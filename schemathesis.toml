@@ -5,6 +5,11 @@
 # a token not present in the database (expected by design — anti-enumeration).
 # Adding 400 to expected-statuses prevents the positive_data_acceptance check from
 # incorrectly flagging this as a failure during the examples phase.
+#
+# Scope, found on #315: `include-path` and `include-method` combine as OR, so this block
+# covers every POST, not only this one. Narrowing it to `include-name` uncovers seven auth
+# POSTs the generator's requests fail on; they are settled in their own issue before it is
+# narrowed. Use `include-name` ("METHOD /path") for any new block.
 [[operations]]
 include-path = "/auth/reset-password"
 include-method = "post"
