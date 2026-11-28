@@ -3241,12 +3241,14 @@
           },
           {
             "schema": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$"
             },
             "required": false,
             "name": "after",
             "in": "query",
-            "description": "Opaque cursor returned from the previous page"
+            "description": "The `nextCursor` of the previous page, base64url. A value this API did not issue is answered 400."
           }
         ],
         "responses": {
@@ -3311,12 +3313,14 @@
           },
           {
             "schema": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$"
             },
             "required": false,
             "name": "after",
             "in": "query",
-            "description": "Opaque cursor returned from the previous page"
+            "description": "The `nextCursor` of the previous page, base64url. A value this API did not issue is answered 400."
           }
         ],
         "responses": {
@@ -4528,7 +4532,7 @@
       "get": {
         "tags": ["Metric Logs"],
         "summary": "Get aggregated statistics for metric logs",
-        "description": "Average, minimum and maximum of the caller's logs, for one metric or all of them. With startDate and/or endDate, only logs with startDate <= loggedAt < endDate are counted. No log in scope answers zeros.",
+        "description": "Average, minimum and maximum of the caller's logs, for one metric or all of them. With startDate and/or endDate, only logs with startDate <= loggedAt < endDate are counted; an endDate at or before startDate is an empty range. No log in scope answers zeros.",
         "security": [
           {
             "BearerAuth": []
@@ -4564,7 +4568,7 @@
             "required": false,
             "name": "endDate",
             "in": "query",
-            "description": "Count logs whose loggedAt is before this instant (exclusive). An ISO 8601 datetime with an offset; must be after startDate when both are given."
+            "description": "Count logs whose loggedAt is before this instant (exclusive). An ISO 8601 datetime with an offset. At or before startDate the range is empty and counts nothing."
           }
         ],
         "responses": {
