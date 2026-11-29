@@ -1,18 +1,42 @@
 # Per-operation Schemathesis overrides.
 # Auto-discovered by `schemathesis run` when invoked from the repo root.
-
-# POST /auth/reset-password always returns 400 for schema-valid requests that carry
-# a token not present in the database (expected by design — anti-enumeration).
-# Adding 400 to expected-statuses prevents the positive_data_acceptance check from
-# incorrectly flagging this as a failure during the examples phase.
 #
-# Scope, found on #315: `include-path` and `include-method` combine as OR, so this block
-# covers every POST, not only this one. Narrowing it to `include-name` uncovers seven auth
-# POSTs the generator's requests fail on; they are settled in their own issue before it is
-# narrowed. Use `include-name` ("METHOD /path") for any new block.
+# Name every operation a block covers with `include-name` ("METHOD /path"), which matches it
+# exactly. In Schemathesis 4.4.4 a block's `include-*` keys combine as OR, so `include-path`
+# with `include-method` covered every operation of that method: this file's one block excused
+# 400 and 5xx on every POST until #364. Each block excuses only 400, never a 5xx.
+#
+# Excuse a 400 here only for a secret the generator cannot know (a token, a password). A value
+# the generator merely gets wrong, such as a cursor it did not receive, is fixed in the contract
+# hook instead (`tests/contract/hooks/seeded_ids.py`), so the operation's other 400s stay
+# visible (ADR-0104). `POST /invites/accept` is excluded from the run instead, in
+# `run-local.js`: its success needs a token no generated request carries.
+
+# A token the generator cannot know. Each route refuses one that is not in the database with
+# 400, by design (anti-enumeration): the reset link, the verification link and the
+# email-change link (#364).
 [[operations]]
-include-path = "/auth/reset-password"
-include-method = "post"
+include-name = [
+  "POST /auth/reset-password",
+  "POST /auth/verify-email",
+  "POST /auth/confirm-email-change",
+]
 
 [operations.checks.positive_data_acceptance]
-expected-statuses = ["2xx", "400", "401", "403", "404", "5xx"]
+expected-statuses = ["2xx", "400", "401", "403", "404"]
+
+# A current password the generator cannot know. A wrong one is a 400 on `currentPassword`, by
+# design (ADR-0098). The contract hook does not inject the real one: a change-password would
+# then change the contract user's password, and a change-email start a pending change, under
+# every later case (#364). It holds while the contract server runs with Redis off: the
+# credential-attempt counter then fails open. With Redis on, the sixth wrong guess answers 429,
+# which this block must not excuse, since it would hide a real limiter bug: turning Redis on for
+# the contract run means revisiting this block.
+[[operations]]
+include-name = [
+  "POST /auth/change-password",
+  "POST /auth/change-email",
+]
+
+[operations.checks.positive_data_acceptance]
+expected-statuses = ["2xx", "400", "401", "403", "404"]

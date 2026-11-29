@@ -1,7 +1,12 @@
 import { OpenApiGeneratorV31 } from "@asteasolutions/zod-to-openapi";
 import type { ComponentsObject } from "openapi3-ts/oas31";
 import { z } from "zod";
-import { openApiDocument, registry } from "./openapi-config.js";
+import {
+  REFRESH_TOKEN_EXAMPLE,
+  REFRESH_TOKEN_PATTERN,
+  openApiDocument,
+  registry,
+} from "./openapi-config.js";
 import { APP_SHORT_NAME } from "@/config/app-name.js";
 import {
   LoginRequestSchema,
@@ -68,6 +73,18 @@ import {
   GetByIdParamSchema,
   GetTrendParamsSchema,
 } from "@/types/api/zod-request-params.schema.js";
+
+// The refresh cookie as login sets it: 64 random bytes in base64url, 86 characters
+// (`RefreshTokenCrypto`). As any string, the generator sent a Cookie header Node's parser
+// refused, answered 400 "Malformed HTTP request" (#364).
+const refreshCookie = (description: string) =>
+  z
+    .string()
+    .regex(new RegExp(REFRESH_TOKEN_PATTERN))
+    .openapi({
+      description: `${description}; 86 base64url characters`,
+      example: REFRESH_TOKEN_EXAMPLE,
+    });
 
 // Response headers, declared once in openapi-config.ts (kit
 // error-envelope-residuals, D-09). A route that sets the refresh cookie, clears
@@ -446,10 +463,9 @@ registry.registerPath({
     "client sends it itself.",
   request: {
     cookies: z.object({
-      [`${APP_SHORT_NAME}_refresh`]: z.string().optional().openapi({
-        description: "Opaque refresh token; without it, logout revokes nothing",
-        example: "dGVzdC1yZWZyZXNoLXRva2Vu",
-      }),
+      [`${APP_SHORT_NAME}_refresh`]: refreshCookie(
+        "Opaque refresh token; without it, logout revokes nothing",
+      ).optional(),
     }),
   },
   responses: {
@@ -482,10 +498,9 @@ registry.registerPath({
     "If the presented token was already revoked, the entire token family is invalidated (reuse detection).",
   request: {
     cookies: z.object({
-      [`${APP_SHORT_NAME}_refresh`]: z.string().openapi({
-        description: "Opaque refresh token set by login",
-        example: "dGVzdC1yZWZyZXNoLXRva2Vu",
-      }),
+      [`${APP_SHORT_NAME}_refresh`]: refreshCookie(
+        "Opaque refresh token set by login",
+      ),
     }),
   },
   responses: {
