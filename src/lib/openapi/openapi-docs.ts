@@ -1446,7 +1446,7 @@ registry.registerPath({
   tags: ["Metric Logs"],
   summary: "Get aggregated statistics for metric logs",
   description:
-    "Average, minimum and maximum of the caller's logs, for one metric or all of them. With startDate and/or endDate, only logs with startDate <= loggedAt < endDate are counted. No log in scope answers zeros.",
+    "Average, minimum and maximum of the caller's logs, for one metric or all of them. With startDate and/or endDate, only logs with startDate <= loggedAt < endDate are counted; an endDate at or before startDate is an empty range. No log in scope answers zeros.",
   security: [{ BearerAuth: [] }],
   request: {
     query: MetricLogStatsQuerySchema,

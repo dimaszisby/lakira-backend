@@ -10,6 +10,11 @@
   register row B-79 (finding X20 of the dated run of 2026-10-20; N10 and F4 of the 2026-06-05 run),
   with the stats key of X11/X21 of B-82 (register D-09)
 
+> **Status note (2026-11-28).** Decision 2 is amended by
+> [ADR-0104](./adr-0104-what-the-spec-admits-the-api-accepts.md) (#315): an `endDate` at or
+> before `startDate` is an empty range and answers zeros, no longer 400. The spec could not state
+> the rule, so the contract run failed on it.
+
 ---
 
 ## Context

@@ -437,6 +437,33 @@ describe("Organization Membership API", () => {
         status: "active",
       });
     });
+
+    // #315 (ADR-0104): a cursor the API did not issue stays a 400, on both lists, though
+    // the spec now admits any non-empty base64url value; the contract hook sends none.
+    it("refuses a cursor it did not issue, empty or not, on both lists", async () => {
+      const { token } = await createTestUser();
+      const orgId = decodeOrgId(token);
+      // "ABC" in base64url, which decodes to no cursor.
+      for (const after of ["", "QUJD"]) {
+        for (const path of [
+          "/api/v1/organizations",
+          `/api/v1/organizations/${orgId}/members`,
+        ]) {
+          const res = await api
+            .get(path)
+            .query({ after })
+            .set("Authorization", authHeader(token));
+          expect({ path, after, status: res.status }).toEqual({
+            path,
+            after,
+            status: 400,
+          });
+          expect(res.body.errors).toEqual([
+            { field: "after", message: "Invalid cursor" },
+          ]);
+        }
+      }
+    });
   });
 
   describe("PATCH /api/v1/memberships/:id", () => {

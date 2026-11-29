@@ -557,6 +557,17 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
             _set_case_body(case, body)
 
     # Organization routes (fuzz-organization-routes kit)
+    # Both lists page by an opaque cursor: `after` must be a nextCursor this API issued, and
+    # any other value is answered 400 by design, so a generated one would read as a refused
+    # schema-compliant request. A positive case drops it rather than the gate excusing every
+    # 400 on these operations, which would hide a wrong 400 on `limit` (#315, ADR-0104).
+    if (
+        is_positive
+        and method == "GET"
+        and (_is_path(case, "/organizations") or _is_path(case, "/organizations/{id}/members"))
+        and isinstance(case.query, dict)
+    ):
+        case.query.pop("after", None)
     if _is_path(case, "/organizations/{id}/members"):
         case.path_parameters = _update(case.path_parameters, {"id": PRIMARY_ORG_ID})
     if _is_path(case, "/memberships/{id}"):

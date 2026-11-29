@@ -136,21 +136,13 @@ export const listMetricQueryViaCursor = listMetricCursorBase
 
 // Logs with `startDate <= loggedAt < endDate`, as the analytics range is bounded; either bound
 // may be left open. An ISO datetime with an offset, so each names one instant (ADR-0079).
-export const aggregatedStatsQuery = z
-  .object({
-    metricId: zUUID.optional(),
-    startDate: zISODateTime.optional(),
-    endDate: zISODateTime.optional(),
-  })
-  .superRefine(({ startDate, endDate }, ctx) => {
-    if (startDate && endDate && Date.parse(endDate) <= Date.parse(startDate)) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["endDate"],
-        message: "endDate must be after startDate",
-      });
-    }
-  });
+// An endDate at or before startDate is an empty range: it counts nothing and answers zeros,
+// rather than a 400 the spec could not state (#315, ADR-0104).
+export const aggregatedStatsQuery = z.object({
+  metricId: zUUID.optional(),
+  startDate: zISODateTime.optional(),
+  endDate: zISODateTime.optional(),
+});
 
 export const createMetricLogSchema = z.object({ body: metricLogBody });
 export const updateMetricLogSchema = z.object({

@@ -182,7 +182,7 @@ export const MetricLogStatsQuerySchema = MetricIdQuerySchema.extend({
   ),
   endDate: statsBoundSchema(
     "endDate",
-    "Count logs whose loggedAt is before this instant (exclusive). An ISO 8601 datetime with an offset; must be after startDate when both are given.",
+    "Count logs whose loggedAt is before this instant (exclusive). An ISO 8601 datetime with an offset. At or before startDate the range is empty and counts nothing.",
   ),
 });
 
@@ -508,7 +508,19 @@ export const MembershipPageQuerySchema = z.object({
     .openapi(
       queryParamMetadata("limit", "Rows per page, 1 to 100; 100 when omitted"),
     ),
-  after: z.string().optional().openapi(cursorAfterParam),
+  // An opaque cursor: the spec states its shape, and that one this API did not issue is
+  // refused; no pattern can say which values it issued (#315, ADR-0104).
+  after: z
+    .string()
+    .min(1)
+    .regex(/^[A-Za-z0-9_-]+$/)
+    .optional()
+    .openapi(
+      queryParamMetadata(
+        "after",
+        "The `nextCursor` of the previous page, base64url. A value this API did not issue is answered 400.",
+      ),
+    ),
 });
 
 const membershipNextCursor = z.string().nullable().openapi({

@@ -102,10 +102,26 @@ describe("GET /metric-logs/stats", () => {
     expect(empty.body.data).toEqual({ average: 0, min: 0, max: 0 });
   });
 
-  it("refuses a range that ends before it starts, and a datetime with no offset", async () => {
+  // #315 (ADR-0104): an endDate at or before startDate is an empty half-open range. It
+  // answered 400, which the spec could not state, so the contract run failed on it.
+  it("counts nothing over a range that ends at or before it starts", async () => {
+    // Values 1..10, logged at 00:00:01 to 00:00:10: there are logs on both sides.
+    await insertLogs(metricId, 10);
     for (const query of [
-      { startDate: "2025-01-02T00:00:00Z", endDate: "2025-01-01T00:00:00Z" },
-      { startDate: "2025-01-01T00:00:00Z", endDate: "2025-01-01T00:00:00Z" },
+      { startDate: "2025-01-01T00:00:07Z", endDate: "2025-01-01T00:00:03Z" },
+      { startDate: "2025-01-01T00:00:05Z", endDate: "2025-01-01T00:00:05Z" },
+    ]) {
+      const res = await stats({ metricId, ...query });
+      expect({ query, status: res.status, data: res.body.data }).toEqual({
+        query,
+        status: 200,
+        data: { average: 0, min: 0, max: 0 },
+      });
+    }
+  });
+
+  it("refuses a datetime with no offset, or no datetime at all", async () => {
+    for (const query of [
       { startDate: "2025-01-01T00:00:00" },
       { endDate: "2025-01-01" },
       { startDate: "yesterday" },
