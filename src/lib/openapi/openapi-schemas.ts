@@ -22,8 +22,9 @@ import { isIanaTimeZone, TZ_REGEX } from "@/utils/time-zone.js";
 import { zUsername } from "@/constants/zod/zod-rules.js";
 
 // Common Schemas
-const EMAIL_PATTERN = "^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$";
-const EMAIL_REGEX = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+// zod's own email check, the one every request schema runs (`zEmail`). The spec's copy allowed
+// `%`, which zod refuses, so it admitted addresses the API answered 400 (#364).
+const EMAIL_PATTERN = z.regexes.email.source;
 const UUID_PATTERN =
   "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$";
 const UUID_REGEX = new RegExp(UUID_PATTERN);
@@ -36,7 +37,6 @@ const emailSchema = (example: string) =>
   z
     .string()
     .email()
-    .regex(EMAIL_REGEX, { message: "Invalid email address" })
     .openapi({ example, format: "email", pattern: EMAIL_PATTERN });
 
 export const UuidSchema = registerSchema(
