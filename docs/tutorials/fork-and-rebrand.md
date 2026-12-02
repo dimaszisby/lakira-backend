@@ -144,20 +144,22 @@ docs/explanation/product-requirements.md
 The script removed `docs/internal/`, which held the upstream SaaS-readiness audit — the honest
 assessment of this template. To read it, re-run step 2 with `--keep-internal` on a fresh copy, or
 read it in the upstream repository; its live status is
-`docs/internal/audits/saas-readiness/FINAL-AUDIT-SUMMARY.md`. As of the run of 2026-11-14 the
-verdict is **not fork-ready**: no P0 or P1 is open, and all six caveats hold closed, but two P2
-account-security findings take the authentication category below the gate. A password reset or
-change does not end existing sessions, so a stolen refresh cookie keeps working; and
-`PUT /auth/profile` changes the email or the password on an access token alone, with a changed
-address still marked verified. Fix both before you ship. Six other P2 findings are open. With the
-queue on (`RABBITMQ_ENABLED=true`): a channel the broker closes is not reopened, so the worker can
-sit idle while alive, and the worker reports to no error monitor; a slow mail provider can push
-email jobs past the pool's 60 s wait (a P3, sized by `DB_POOL_MAX`). Elsewhere: `GET /metrics`
-reports every goal type as "Not Set"; three operations' spec admits values the API refuses; an
-invitation carries the inviter's username, which has no length or character rule, into its
-subject; and the production deploy gate cannot be passed by a pull-request merge. The script
-generates `JWT_SECRET`, the database password and the broker login, not a Redis password (step 3).
-Other open findings are P3 hardening.
+`docs/internal/audits/saas-readiness/FINAL-AUDIT-SUMMARY.md`. As of the run of 2026-11-29 the
+verdict is **GOLD WITH CAVEATS**: no P0 or P1 is open, the fork-ready gate passes, and all six
+caveats hold closed. A password reset or change ends every other session, and the email and the
+password change only through routes that ask for the current password, with a new address
+confirmed from its own inbox. What holds back a clean GOLD is a P3: an email the API sends itself
+(with the queue off, the default, or when a publish fails) holds a database connection for the
+send, so a slow mail provider and many sends at once can make other requests wait past the pool's
+60 s timeout. Ten P2 findings are open. A metric or category name is unique per user, not per
+organization, so a member of two organizations cannot reuse a name in the second. CI's contract
+job checks only the spec's examples, and the spec still admits some values the API refuses.
+Nothing starts the built worker in CI or the image; a cancelled push can cut a deploy short, and a
+failed deploy hook passes; when Redis gives up, the process exits outside its shutdown, taking
+the email worker with it; and the production deploy gate cannot be passed by a pull-request merge.
+The lockout fails open without Redis, proxied users share one per-IP budget, and there is no
+metrics or tracing beyond Sentry. The script generates `JWT_SECRET`, the database password and the
+broker login, not a Redis password (step 3). Other open findings are P3 hardening.
 
 The two findings that used to sit here are **closed**:
 
