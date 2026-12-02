@@ -458,6 +458,45 @@ describe("Architecture enforcement", () => {
       }
     });
 
+    // ADR-0105 (#310, X62 of 2026-11-29): only a worker's handler sends inside the job's
+    // transaction, where a failed send rolls back and is retried. An in-process fallback
+    // goes through runOnceThenSend, which commits first and sends holding no connection.
+    // A file that so much as names runOnce is a caller: a destructured or bracketed call
+    // is caught too (review L2). A new queue handler is added to the list by name.
+    const RUN_ONCE_ALLOWED = [
+      "shared/application/ports/MessageIdempotencyPort.ts",
+      "shared/infrastructure/queue/SequelizeMessageIdempotency.ts",
+      "shared/application/messaging/run-once-then-send.ts",
+      "features/public/metric-log/application/use-cases/GenerateDummyMetricLogsHandler.ts",
+      "features/shared/auth/application/use-cases/SendAccountNoticeHandler.ts",
+      "features/shared/auth/application/use-cases/SendEmailChangeEmailHandler.ts",
+      "features/shared/auth/application/use-cases/SendInviteEmailHandler.ts",
+      "features/shared/auth/application/use-cases/SendPasswordResetEmailHandler.ts",
+      "features/shared/auth/application/use-cases/SendVerificationEmailHandler.ts",
+    ];
+    const filesMatching = (pattern: RegExp) =>
+      getAllSourceFiles(SRC)
+        .filter((file) => pattern.test(fs.readFileSync(file, "utf-8")))
+        .map((file) => path.relative(SRC, file));
+
+    it("names runOnce only in a queue handler, runOnceThenSend and the port", () => {
+      for (const rel of RUN_ONCE_ALLOWED) {
+        expect(fs.existsSync(path.join(SRC, rel))).toBe(true);
+      }
+      expect(
+        filesMatching(/\brunOnce\b/).filter(
+          (rel) => !RUN_ONCE_ALLOWED.includes(rel),
+        ),
+      ).toEqual([]);
+    });
+
+    // Releasing a record undoes the dedup: only the fallback whose send failed may.
+    it("releases a processed message only from runOnceThenSend", () => {
+      expect(filesMatching(/idempotency\??\s*\.\s*release\b/)).toEqual([
+        "shared/application/messaging/run-once-then-send.ts",
+      ]);
+    });
+
     it("src/worker.ts imports no feature internals", () => {
       expect(featureInternalImports(read("worker.ts"))).toEqual([]);
     });

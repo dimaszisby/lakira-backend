@@ -11,6 +11,8 @@ import type {
 } from "@/shared/application/ports/MessageQueuePort.js";
 import { QUEUES } from "@/shared/application/messaging/job-routes.js";
 import { drainBackgroundTasks } from "@/utils/background-tasks.js";
+import { sequelize } from "@/infrastructure/db/models.js";
+import { QueryTypes } from "sequelize";
 import { TEST_ORG_ID, createUserRow } from "../../helpers/db-fixtures.js";
 
 /**
@@ -21,11 +23,45 @@ import { TEST_ORG_ID, createUserRow } from "../../helpers/db-fixtures.js";
  */
 class RecordingEmailSender implements EmailSender {
   sent: EmailMessage[] = [];
+  /** How many sends to fail before one succeeds. */
+  failNext = 0;
+  /** Runs at the start of each send, while the caller waits on it. */
+  onSend: (message: EmailMessage) => Promise<void> = async () => undefined;
 
   async send(message: EmailMessage): Promise<void> {
+    await this.onSend(message);
+    if (this.failNext > 0) {
+      this.failNext--;
+      throw new Error("provider down");
+    }
     this.sent.push(message);
   }
 }
+
+/** Connections to this database holding a transaction open while doing nothing. */
+const idleInTransaction = async () => {
+  const [row] = await sequelize.query<{ n: string }>(
+    `SELECT count(*) AS n FROM pg_stat_activity
+      WHERE datname = current_database() AND state LIKE 'idle in transaction%'`,
+    { type: QueryTypes.SELECT },
+  );
+  return Number(row!.n);
+};
+
+/**
+ * The job's dedup row as another connection sees it: only once it has committed. Read
+ * through the pool, as the request's next query would be (ADR-0105).
+ */
+const committedJob = async (job: Published) => {
+  const rows = await sequelize.query<{ queue: string }>(
+    "SELECT queue FROM processed_messages WHERE message_id = :messageId",
+    {
+      replacements: { messageId: job.options.messageId },
+      type: QueryTypes.SELECT,
+    },
+  );
+  return rows.length;
+};
 
 type Published = { payload: MessagePayload; options: PublishOptions };
 
@@ -269,5 +305,204 @@ describe("an email whose publish timed out after reaching the broker", () => {
 
       expect(sender.sent).toHaveLength(1);
     });
+  });
+
+  // ADR-0105 (X62 of 2026-11-29). The fallback commits the job, then sends holding no
+  // connection; a send that fails releases the job, so the copy on the broker is still sent.
+  describe("a fallback whose send fails leaves the job to the worker", () => {
+    it("sends the verification email once, from the worker", async () => {
+      const { sender, queue, feature } = setup();
+      sender.failNext = 1;
+      const user = await createUserRow();
+
+      await feature.scheduleEmailVerification.execute({
+        userId: user.id,
+        reason: "resend",
+      });
+      await drainBackgroundTasks();
+      expect(await committedJob(queue.published[0])).toBe(0);
+      await feature.sendVerificationEmailHandler.handle(
+        delivered(queue.published[0]),
+        { queue: QUEUES.AUTH_SEND_VERIFICATION_EMAIL },
+      );
+
+      expect(sender.sent).toHaveLength(1);
+    });
+
+    it("sends the password-reset email once, from the worker", async () => {
+      const { sender, queue, feature } = setup();
+      sender.failNext = 1;
+      const user = await createUserRow();
+
+      await feature.requestPasswordReset.execute({ email: user.email });
+      expect(await committedJob(queue.published[0])).toBe(0);
+      await feature.sendPasswordResetEmailHandler.handle(
+        delivered(queue.published[0]),
+        { queue: QUEUES.AUTH_SEND_PASSWORD_RESET_EMAIL },
+      );
+
+      expect(sender.sent).toHaveLength(1);
+    });
+
+    // The request fails and deletes the invite nobody received (ADR-0070 D-03). The job's
+    // record is kept (review L1), so the worker acks its copy and sends no dead link; the
+    // inviter's retry replaces the invite.
+    it("fails the invite, deletes it, and the worker sends nothing", async () => {
+      const { sender, queue, feature } = setup();
+      sender.failNext = 1;
+      const inviter = await createUserRow();
+
+      await expect(
+        feature.inviteUserToOrganization.execute({
+          organizationId: TEST_ORG_ID,
+          email: `invitee-${inviter.id}@example.com`,
+          role: "member",
+          inviterUserId: inviter.id,
+          inviterRole: "owner",
+        }),
+      ).rejects.toThrow("provider down");
+      expect(await committedJob(queue.published[0])).toBe(1);
+      await feature.sendInviteEmailHandler.handle(
+        delivered(queue.published[0]),
+        { queue: QUEUES.AUTH_SEND_INVITE_EMAIL },
+      );
+
+      expect(sender.sent).toHaveLength(0);
+    });
+
+    it("sends the email-change confirmation once, from the worker", async () => {
+      const { sender, queue, feature } = setup();
+      const user = await createUserRow({ password: "Current1!" });
+      const email = `moved-${user.id}@example.com`;
+      // The confirmation is the first send; the notice to the old address goes after it.
+      sender.failNext = 1;
+
+      await feature.requestEmailChange.execute({
+        userId: user.id,
+        currentPassword: "Current1!",
+        email,
+      });
+      await drainBackgroundTasks();
+      const job = queue.published.find(
+        ({ options }) => options.routingKey === "auth.send-email-change-email",
+      )!;
+      expect(await committedJob(job)).toBe(0);
+      await feature.sendEmailChangeEmailHandler.handle(delivered(job), {
+        queue: QUEUES.AUTH_SEND_EMAIL_CHANGE_EMAIL,
+      });
+
+      expect(sender.sent.filter((m) => m.to === email)).toHaveLength(1);
+    });
+
+    it("sends an account notice once, from the worker", async () => {
+      const { sender, queue, feature } = setup();
+      sender.failNext = 1;
+      const user = await createUserRow();
+
+      await feature.scheduleAccountNotice.execute({
+        userId: user.id,
+        notice: "password_changed",
+      });
+      await drainBackgroundTasks();
+      expect(await committedJob(queue.published[0])).toBe(0);
+      await feature.sendAccountNoticeHandler.handle(
+        delivered(queue.published[0]),
+        { queue: QUEUES.AUTH_SEND_ACCOUNT_NOTICE },
+      );
+
+      expect(sender.sent).toHaveLength(1);
+    });
+  });
+
+  // ADR-0105 (X62), review L4: the property itself. While the provider is called, no
+  // connection to this database sits idle in a transaction; on dev each of these held one.
+  // Integration runs in band, so no other test's transaction is counted.
+  describe("holds no transaction open while the provider is called", () => {
+    const fallbacks: [
+      string,
+      (feature: ReturnType<typeof setup>["feature"]) => Promise<unknown>,
+    ][] = [
+      [
+        "verification",
+        async (feature) => {
+          const user = await createUserRow();
+          await feature.scheduleEmailVerification.execute({
+            userId: user.id,
+            reason: "resend",
+          });
+        },
+      ],
+      [
+        "password reset",
+        async (feature) => {
+          const user = await createUserRow();
+          await feature.requestPasswordReset.execute({ email: user.email });
+        },
+      ],
+      [
+        "invite",
+        async (feature) => {
+          const inviter = await createUserRow();
+          await feature.inviteUserToOrganization.execute({
+            organizationId: TEST_ORG_ID,
+            email: `invitee-${inviter.id}@example.com`,
+            role: "member",
+            inviterUserId: inviter.id,
+            inviterRole: "owner",
+          });
+        },
+      ],
+      [
+        "email change",
+        async (feature) => {
+          const user = await createUserRow({ password: "Current1!" });
+          await feature.requestEmailChange.execute({
+            userId: user.id,
+            currentPassword: "Current1!",
+            email: `moved-${user.id}@example.com`,
+          });
+        },
+      ],
+      [
+        "account notice",
+        async (feature) => {
+          const user = await createUserRow();
+          await feature.scheduleAccountNotice.execute({
+            userId: user.id,
+            notice: "password_changed",
+          });
+        },
+      ],
+    ];
+
+    it.each(fallbacks)("the %s fallback", async (_name, run) => {
+      const { sender, feature } = setup();
+      const open: number[] = [];
+      sender.onSend = async () => {
+        open.push(await idleInTransaction());
+      };
+
+      await run(feature);
+      await drainBackgroundTasks();
+
+      expect(sender.sent.length).toBeGreaterThan(0);
+      expect(open).toEqual(open.map(() => 0));
+    });
+  });
+
+  // ADR-0105 (X62): while the provider is called, the job has committed, so the request
+  // holds no connection for the send.
+  it("commits a fallback's job before it calls the provider", async () => {
+    const { sender, queue, feature } = setup();
+    const seen: number[] = [];
+    sender.onSend = async () => {
+      seen.push(await committedJob(queue.published[0]));
+    };
+    const user = await createUserRow();
+
+    await feature.requestPasswordReset.execute({ email: user.email });
+
+    expect(seen).toEqual([1]);
+    expect(sender.sent).toHaveLength(1);
   });
 });

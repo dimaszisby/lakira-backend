@@ -65,12 +65,17 @@ const buildEmail = () => ({
 
 // queue-failure-paths D-03: a fallback runs the job under the published message's id, so
 // the worker's copy of it is a duplicate. This fake runs the work, or reports a duplicate.
-const fakeIdempotency = () => {
+// `events` records each commit and send in order (ADR-0105: the API sends after the commit).
+const fakeIdempotency = (events: string[]) => {
   const outcome = { next: "processed" as "processed" | "duplicate" };
   const port: jest.Mocked<MessageIdempotencyPort> = {
+    release: jest.fn(async (_key) => {
+      events.push("release");
+    }),
     runOnce: jest.fn(async (_key, work) => {
       if (outcome.next === "duplicate") return "duplicate";
       await work(TX);
+      events.push("commit");
       return "processed";
     }),
   };
@@ -78,7 +83,8 @@ const fakeIdempotency = () => {
 };
 
 const build = ({ queueEnabled = false } = {}) => {
-  const idempotency = fakeIdempotency();
+  const events: string[] = [];
+  const idempotency = fakeIdempotency(events);
   const inviteRepo: jest.Mocked<OrganizationInviteRepository> = {
     save: jest.fn(),
     findById: jest.fn(),
@@ -97,7 +103,9 @@ const build = ({ queueEnabled = false } = {}) => {
     save: jest.fn(),
   };
   const emailSender: jest.Mocked<EmailSender> = {
-    send: jest.fn(),
+    send: jest.fn(async () => {
+      events.push("send");
+    }),
   };
   const queue: jest.Mocked<MessageQueuePort> = {
     isEnabled: jest.fn(() => queueEnabled),
@@ -106,7 +114,11 @@ const build = ({ queueEnabled = false } = {}) => {
   };
   const tx: TransactionPort = {
     runInTransaction: jest.fn(
-      async <T>(fn: (t: PersistenceTransaction) => Promise<T>) => fn(TX),
+      async <T>(fn: (t: PersistenceTransaction) => Promise<T>) => {
+        const result = await fn(TX);
+        events.push("commit");
+        return result;
+      },
     ) as TransactionPort["runInTransaction"],
   };
   const buildEmailMock = jest
@@ -134,6 +146,7 @@ const build = ({ queueEnabled = false } = {}) => {
     queue,
     buildEmailMock,
     idempotency,
+    events,
   };
 };
 
@@ -284,8 +297,12 @@ describe("InviteUserToOrganization", () => {
   // Two invites for one address racing: the second save loses at the index,
   // the repository answers 409, and no email goes out. Since #249 that race is
   // the only 409.
-  it("sends no email when save reports a pending invite", async () => {
-    const { sut, inviteRepo, orgRepo, emailSender } = build();
+  // With the queue on, the save comes first. With it off, the send does (ADR-0105), so a
+  // racing invite refused here has already been emailed a link that never works.
+  it("sends no email when save reports a pending invite, with the queue on", async () => {
+    const { sut, inviteRepo, orgRepo, emailSender, queue } = build({
+      queueEnabled: true,
+    });
     orgRepo.findById.mockResolvedValue(makeOrg());
     inviteRepo.save.mockRejectedValue(
       new AppError("An invitation is already pending for this email", 409),
@@ -301,6 +318,7 @@ describe("InviteUserToOrganization", () => {
       }),
     ).rejects.toMatchObject({ statusCode: 409 });
     expect(emailSender.send).not.toHaveBeenCalled();
+    expect(queue.publish).not.toHaveBeenCalled();
   });
 
   it("stores SHA-256 hash, not raw token", async () => {
@@ -321,7 +339,8 @@ describe("InviteUserToOrganization", () => {
     expect(savedData.tokenHash).toMatch(/^[0-9a-f]{64}$/);
   });
 
-  it("throws when email sending fails", async () => {
+  // ADR-0105: a failed send writes nothing, so a pending invite it would replace stays.
+  it("writes nothing and throws when the send fails with the queue off", async () => {
     const { sut, inviteRepo, orgRepo, emailSender } = build();
     orgRepo.findById.mockResolvedValue(makeOrg());
     inviteRepo.save.mockResolvedValue(makePendingInvite());
@@ -336,17 +355,21 @@ describe("InviteUserToOrganization", () => {
         inviterRole: "owner",
       }),
     ).rejects.toThrow("SMTP down");
+    expect(inviteRepo.deletePendingByEmailAndOrg).not.toHaveBeenCalled();
+    expect(inviteRepo.save).not.toHaveBeenCalled();
   });
 
-  // durable-invite-email D-03: the row rolls back with the failed send.
-  it("saves and sends inside one transaction with the queue off", async () => {
-    const { sut, inviteRepo, orgRepo, emailSender, buildEmailMock } = build();
+  // ADR-0105 (X62): a request holds no connection while it waits on the provider.
+  it("sends before it opens a transaction, with the queue off", async () => {
+    const { sut, inviteRepo, orgRepo, emailSender, buildEmailMock, events } =
+      build();
     orgRepo.findById.mockResolvedValue(makeOrg());
     inviteRepo.save.mockResolvedValue(makePendingInvite());
 
     await sut.execute(input);
 
     expect(inviteRepo.save.mock.calls[0][1]).toBe(TX);
+    expect(events).toEqual(["send", "commit"]);
     expect(emailSender.send).toHaveBeenCalledTimes(1);
     // The saved hash is the emailed token's.
     expect(inviteRepo.save.mock.calls[0][0].tokenHash).toBe(
@@ -414,11 +437,30 @@ describe("InviteUserToOrganization", () => {
       expect(inviteRepo.deleteById).not.toHaveBeenCalled();
     });
 
-    // D-03: an invite nobody received must not answer 409 on the retry.
-    it("deletes the invite and throws when the publish and the send both fail", async () => {
-      const { sut, inviteRepo, orgRepo, emailSender, queue } = build({
+    // ADR-0105 (X62): the publish, then the fallback's commit, then its send.
+    it("sends the fallback after its transaction commits", async () => {
+      const { sut, inviteRepo, orgRepo, queue, events, idempotency } = build({
         queueEnabled: true,
       });
+      orgRepo.findById.mockResolvedValue(makeOrg());
+      inviteRepo.save.mockResolvedValue(makePendingInvite());
+      inviteRepo.findById.mockResolvedValue(makePendingInvite());
+      queue.publish.mockRejectedValueOnce(new Error("Timeout"));
+
+      await sut.execute(input);
+
+      // The invite's own commit, then the job's, then the send.
+      expect(events).toEqual(["commit", "commit", "send"]);
+      expect(idempotency.port.release).not.toHaveBeenCalled();
+    });
+
+    // D-03: an invite nobody received must not answer 409 on the retry. ADR-0105, review L1:
+    // the job's record is kept, since a copy on the broker would find no invite anyway.
+    it("deletes the invite, keeps the job's record and throws when the publish and the send both fail", async () => {
+      const { sut, inviteRepo, orgRepo, emailSender, queue, idempotency } =
+        build({
+          queueEnabled: true,
+        });
       orgRepo.findById.mockResolvedValue(makeOrg());
       inviteRepo.save.mockResolvedValue(makePendingInvite());
       inviteRepo.findById.mockResolvedValue(makePendingInvite());
@@ -427,6 +469,7 @@ describe("InviteUserToOrganization", () => {
 
       await expect(sut.execute(input)).rejects.toThrow("SMTP down");
 
+      expect(idempotency.port.release).not.toHaveBeenCalled();
       expect(inviteRepo.deleteById).toHaveBeenCalledWith(INVITE_ID);
     });
 

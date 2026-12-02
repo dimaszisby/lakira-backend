@@ -57,9 +57,25 @@ export class RequestEmailVerification {
     userId: string,
     tx: PersistenceTransaction,
   ): Promise<void> {
-    const email = await this.issue(userId, tx);
+    const email = await this.prepareInTransaction(userId, tx);
     if (!email) return;
     await this.emailSender.send(email);
+  }
+
+  /**
+   * The job's writes, through `tx`, and the email they owe, unsent; null when none is
+   * owed. The API's fallback sends it after the commit (ADR-0105).
+   */
+  prepareInTransaction(
+    userId: string,
+    tx: PersistenceTransaction,
+  ): Promise<EmailMessage | null> {
+    return this.issue(userId, tx);
+  }
+
+  /** Sends a message `prepareInTransaction` built. */
+  send(message: EmailMessage): Promise<void> {
+    return this.emailSender.send(message);
   }
 
   /** Revokes the user's earlier tokens and mints one; null when no email is owed. */

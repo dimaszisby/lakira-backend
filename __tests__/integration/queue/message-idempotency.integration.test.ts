@@ -39,4 +39,27 @@ describe("SequelizeMessageIdempotency", () => {
 
     expect(work).toHaveBeenCalledTimes(1);
   });
+
+  // ADR-0105: the API's fallback releases a job whose send failed, so the worker runs it.
+  it("runs a released message again, on that queue only", async () => {
+    const messageId = randomUUID();
+    await idempotency.runOnce({ messageId, queue: "q.one" }, work);
+    await idempotency.runOnce({ messageId, queue: "q.two" }, work);
+
+    await idempotency.release({ messageId, queue: "q.one" });
+
+    await expect(
+      idempotency.runOnce({ messageId, queue: "q.one" }, work),
+    ).resolves.toBe("processed");
+    await expect(
+      idempotency.runOnce({ messageId, queue: "q.two" }, work),
+    ).resolves.toBe("duplicate");
+    expect(work).toHaveBeenCalledTimes(3);
+  });
+
+  it("refuses to release an unusable message id", async () => {
+    await expect(
+      idempotency.release({ messageId: "", queue: "q.one" }),
+    ).rejects.toThrow("unusable messageId");
+  });
 });

@@ -200,11 +200,20 @@ failure, or marked `void` with a comment saying why nothing awaits it. Shutdown 
   in `src/worker.ts` takes the worker's one `JobSlots`, sized from `DB_POOL_MAX`, so the worker
   runs no more jobs at once than its pool holds (ADR-0100); `ConsumerOptions.slots` is required, and
   `architecture.test.ts` fails on a consumer that gets a set of its own. The password-reset email does the same,
-  with its fallback in the request (ADR-0069), and so does the invite email, whose fallback saves
-  the invite and sends inside one transaction (ADR-0070).
+  with its fallback in the request (ADR-0069), and so does the invite email (ADR-0070).
+- **Only the worker sends inside a transaction.** The API process commits, then sends holding no
+  connection: a request that waited on the provider inside a transaction held a pooled connection
+  for the send, and enough of them took the whole pool (ADR-0105, X62). A use case splits its job
+  into `prepareInTransaction`, which writes through `tx` and returns the message, and the send; the
+  worker's `executeInTransaction` runs both inside `runOnce`.
 - A failed publish may still have reached the broker, so a fallback after one is the job itself:
-  `runOnce` under the `messageId` it tried to publish and the job's queue (`QUEUES` in
-  `job-routes.ts`), so whichever of it and the worker runs second sends nothing. An unroutable
+  `runOnceThenSend` (`src/shared/application/messaging/`) under the `messageId` it tried to
+  publish and the job's queue (`QUEUES` in `job-routes.ts`), so whichever of it and the worker runs
+  second sends nothing. It commits the job, then sends, and releases the job's record when the send
+  fails, so a copy that reaches the worker after the release is still sent; one the worker takes
+  during the send is read as a duplicate, and is lost if the send fails (ADR-0105). Only the queue
+  handlers listed in `architecture.test.ts` call `runOnce` themselves, and only `runOnceThenSend`
+  calls `release`. An unroutable
   publish rejects, and a channel the broker refuses makes the publisher report itself off, so the
   caller takes its queue-off path instead of the process stopping (ADR-0080). A channel the broker
   closes, or whose consumer it cancels, is reopened with backoff through `ReopeningChannel`, which

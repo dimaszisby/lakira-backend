@@ -142,10 +142,11 @@ promoted from kit `D-NN` entries again (ADR-0043 from `registration-session`, AD
 | [ADR-0102](./adr-0102-a-channel-the-broker-closes-is-reopened.md)                        | A channel the broker closes is reopened                                                                                   | Accepted                                            | 2026-11-28 | issue #312                                        |
 | [ADR-0103](./adr-0103-the-worker-reports-to-sentry.md)                                   | The worker reports to Sentry: once per parked job, once per channel outage                                                | Accepted                                            | 2026-11-28 | issue #313                                        |
 | [ADR-0104](./adr-0104-what-the-spec-admits-the-api-accepts.md)                           | What the spec admits the API accepts: an empty stats range counts nothing, and no made-up cursor is sent                  | Accepted                                            | 2026-11-28 | issue #315                                        |
+| [ADR-0105](./adr-0105-the-api-sends-an-email-after-its-transaction-commits.md)           | The API sends an email after its transaction commits, and a fallback whose send fails releases its job                    | Accepted                                            | 2026-12-02 | issue #310                                        |
 
 ## Adding one
 
-Take the next free number — **ADR-0105** as of 2026-11-28 — copy the shape of an existing record, and write `Status: Accepted` in the pull request that
+Take the next free number — **ADR-0106** as of 2026-12-02 — copy the shape of an existing record, and write `Status: Accepted` in the pull request that
 makes it, once the owner has approved it; `Proposed` only while it waits for that (ADR-0085).
 Flip to `Accepted` in the same PR that implements it — a registry full of stale `Proposed` entries
 is worse than no registry, because readers cannot tell intent from fact.

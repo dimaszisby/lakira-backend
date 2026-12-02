@@ -6,6 +6,7 @@ import {
   ROUTING_KEYS,
 } from "@/shared/application/messaging/job-routes.js";
 import type { MessageIdempotencyPort } from "@/shared/application/ports/MessageIdempotencyPort.js";
+import { runOnceThenSend } from "@/shared/application/messaging/run-once-then-send.js";
 import type { MessageQueuePort } from "@/shared/application/ports/MessageQueuePort.js";
 import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
@@ -16,7 +17,7 @@ import {
 } from "@/shared/domain/errors/DomainError.js";
 import { UserRepository } from "../../domain/repositories/UserRepository.js";
 import { EmailChangeTokenRepository } from "../../domain/repositories/EmailChangeTokenRepository.js";
-import { EmailSender } from "../ports/EmailSender.js";
+import { EmailSender, type EmailMessage } from "../ports/EmailSender.js";
 import { ConfirmCurrentPassword } from "./ConfirmCurrentPassword.js";
 import { ScheduleAccountNotice } from "./ScheduleAccountNotice.js";
 
@@ -108,9 +109,13 @@ export class RequestEmailChange {
    */
   private async sendConfirmation(requestId: string): Promise<void> {
     if (!this.queue.isEnabled()) {
-      await this.sendInRequest(requestId, (work) =>
-        this.tx.runInTransaction(work),
-      );
+      // The token commits, then the email is sent holding no connection (ADR-0105).
+      await this.sendInRequest(requestId, async () => {
+        const message = await this.tx.runInTransaction((tx) =>
+          this.prepareInTransaction(requestId, tx),
+        );
+        if (message) await this.emailSender.send(message);
+      });
       return;
     }
 
@@ -129,10 +134,13 @@ export class RequestEmailChange {
       );
     }
 
-    await this.sendInRequest(requestId, async (work) => {
-      const outcome = await this.idempotency.runOnce(
+    // After the commit too; a failed send leaves the job to the worker (ADR-0105).
+    await this.sendInRequest(requestId, async () => {
+      const outcome = await runOnceThenSend(
+        this.idempotency,
         { messageId, queue: QUEUES.AUTH_SEND_EMAIL_CHANGE_EMAIL },
-        work,
+        (tx) => this.prepareInTransaction(requestId, tx),
+        (message) => this.emailSender.send(message),
       );
       if (outcome === "duplicate") {
         logger.info(
@@ -146,12 +154,10 @@ export class RequestEmailChange {
   /** In the request: a failed send is logged, not retried; asking again sends another. */
   private async sendInRequest(
     requestId: string,
-    run: (
-      work: (tx: PersistenceTransaction) => Promise<void>,
-    ) => Promise<unknown>,
+    run: () => Promise<unknown>,
   ): Promise<void> {
     try {
-      await run((tx) => this.executeInTransaction(requestId, tx));
+      await run();
     } catch (error) {
       logger.error("Failed to send email change confirmation", {
         requestId,
@@ -170,9 +176,22 @@ export class RequestEmailChange {
     requestId: string,
     tx: PersistenceTransaction,
   ): Promise<void> {
+    const message = await this.prepareInTransaction(requestId, tx);
+    if (message) await this.emailSender.send(message);
+  }
+
+  /**
+   * Mints the token and stores its hash through `tx`, and builds the email to the new
+   * address, unsent; null for a row already spent, superseded or expired. The request
+   * sends it after the commit (ADR-0105).
+   */
+  private async prepareInTransaction(
+    requestId: string,
+    tx: PersistenceTransaction,
+  ): Promise<EmailMessage | null> {
     const request = await this.emailChangeTokenRepo.findById(requestId, tx);
     const now = this.deps.now ? this.deps.now() : new Date();
-    if (!request || !request.isUsable(now)) return;
+    if (!request || !request.isUsable(now)) return null;
 
     const rawToken = crypto.randomBytes(32).toString("base64url");
     const tokenHash = crypto
@@ -185,7 +204,7 @@ export class RequestEmailChange {
       this.buildLink(rawToken),
       EMAIL_CHANGE_TOKEN_TTL_HOURS,
     );
-    await this.emailSender.send({ to: request.newEmail, ...message });
+    return { to: request.newEmail, ...message };
   }
 
   private buildLink(rawToken: string): string {

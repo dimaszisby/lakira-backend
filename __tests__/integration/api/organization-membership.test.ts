@@ -287,9 +287,10 @@ describe("Organization Membership API", () => {
         expect(statuses[0]).toBe(201);
         expect([201, 409]).toContain(statuses[1]);
         expect(await invitesFor(orgId)).toHaveLength(1);
-        expect(emailCapture.sent).toHaveLength(
-          statuses.filter((status) => status === 201).length,
-        );
+        // With the queue off each request sends before it saves, holding no connection
+        // (ADR-0105), so both are emailed; a request that then loses at the index has sent
+        // a link that never works.
+        expect(emailCapture.sent).toHaveLength(2);
       });
 
       it("AC-1: a save that skips the check is refused with the same 409", async () => {

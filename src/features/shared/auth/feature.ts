@@ -2,6 +2,7 @@ import { env } from "@/config/envManager.js";
 import { redisClient } from "@/utils/redis-client.js";
 import logger from "@/utils/logger.js";
 import { QUEUES } from "@/shared/application/messaging/job-routes.js";
+import { runOnceThenSend } from "@/shared/application/messaging/run-once-then-send.js";
 import {
   checkLockout,
   recordFailedAttempt,
@@ -128,7 +129,8 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
   const emailChangeTokenRepo = new EmailChangeTokenRepositorySequelize();
   const hasher = new BcryptPasswordHasher();
   const token = new JwtTokenProvider();
-  // Bounded: a queued email is sent inside its job's transaction (ADR-0077).
+  // Bounded: the worker sends a queued email inside its job's transaction (ADR-0077);
+  // this process sends after the commit (ADR-0105).
   const emailSender =
     overrides.emailSender ?? new TimeoutEmailSender(buildEmailSender());
 
@@ -182,9 +184,11 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
         runInBackground(
           `verification-email:${reason}`,
           async () => {
-            const outcome = await idempotency.runOnce(
+            const outcome = await runOnceThenSend(
+              idempotency,
               { messageId, queue: QUEUES.AUTH_SEND_VERIFICATION_EMAIL },
-              (tx) => requestEmailVerification.executeInTransaction(userId, tx),
+              (tx) => requestEmailVerification.prepareInTransaction(userId, tx),
+              (message) => requestEmailVerification.send(message),
             );
             if (outcome === "duplicate") {
               logger.info(
@@ -220,9 +224,11 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
       runInBackground(
         `account-notice:${job.notice}`,
         async () => {
-          const outcome = await idempotency.runOnce(
+          const outcome = await runOnceThenSend(
+            idempotency,
             { messageId, queue: QUEUES.AUTH_SEND_ACCOUNT_NOTICE },
-            (tx) => sendAccountNotice.executeInTransaction(job, tx),
+            (tx) => sendAccountNotice.prepareInTransaction(job, tx),
+            (message) => sendAccountNotice.send(message),
           );
           if (outcome === "duplicate") {
             logger.info(
