@@ -22,4 +22,12 @@ export interface MessageIdempotencyPort {
     key: IdempotencyKey,
     work: (tx: PersistenceTransaction) => Promise<void>,
   ): Promise<IdempotencyOutcome>;
+
+  /**
+   * Forgets a message recorded as processed, so a delivery of it runs again. For the API's
+   * in-process fallback, which records the job, commits, then sends: when that send fails,
+   * a copy that reaches the worker afterwards must still be sent (ADR-0105). Use it through
+   * `runOnceThenSend`, never after work whose writes must not run twice.
+   */
+  release(key: IdempotencyKey): Promise<void>;
 }

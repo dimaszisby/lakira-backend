@@ -18,6 +18,14 @@
 > (`src/composition/features.ts`) builds one auth feature with the server's publisher, and
 > `src/app.ts` hands it to the auth, organization, invite and membership routers. The invite route
 > still publishes with the server's publisher (audit 2026-10-20, X46).
+>
+> **Status note (2026-12-02).** Decision 3 is amended by
+> [ADR-0105](./adr-0105-the-api-sends-an-email-after-its-transaction-commits.md) (#310, X62): with the
+> queue off, the email is sent holding no connection, then the invite is replaced and saved, so a
+> failed send still leaves the earlier invite as it was; an invite whose save fails after its send
+> has emailed a link that never works. A fallback after a failed publish commits the job, then
+> sends, and releases the job's record if the send fails. The worker's side, decision 2, is
+> unchanged.
 
 ---
 

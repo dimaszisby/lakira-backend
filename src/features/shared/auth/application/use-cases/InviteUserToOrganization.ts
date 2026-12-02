@@ -10,6 +10,7 @@ import {
   ROUTING_KEYS,
 } from "@/shared/application/messaging/job-routes.js";
 import type { MessageIdempotencyPort } from "@/shared/application/ports/MessageIdempotencyPort.js";
+import { runOnceThenSend } from "@/shared/application/messaging/run-once-then-send.js";
 import type { MessageQueuePort } from "@/shared/application/ports/MessageQueuePort.js";
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 import { OrganizationInviteRepository } from "../../domain/repositories/OrganizationInviteRepository.js";
@@ -68,8 +69,9 @@ export class InviteUserToOrganization {
    * A pending invite for the address is replaced: deleted in the transaction that
    * saves the new one, so its link stops working and the newer role wins (#249,
    * ADR-0093). Hands the email to the worker when the queue is on (ADR-0070).
-   * Otherwise the replacement and the send share one transaction, so a failed send
-   * leaves the earlier invite as it was (D-03).
+   * Otherwise the email is sent holding no connection, then the replacement is saved,
+   * so a failed send leaves the earlier invite as it was (ADR-0105, which amends
+   * ADR-0070's D-03).
    */
   async execute(input: InviteUserToOrganizationInput): Promise<void> {
     if (input.inviterRole !== "owner" && input.inviterRole !== "admin") {
@@ -109,10 +111,12 @@ export class InviteUserToOrganization {
     };
 
     if (!this.queue.isEnabled()) {
-      await this.tx.runInTransaction(async (tx) => {
-        await replace(tx);
-        await this.emailSender.send(this.message(email, rawToken));
-      });
+      // Sent first, holding no connection, then saved (ADR-0105). A failed send writes
+      // nothing, so a pending invite it would replace keeps working, link and all (#249).
+      // If the save then fails (the database, or a racing invite's 409), the link sent
+      // never works; the inviter's retry sends one that does.
+      await this.emailSender.send(this.message(email, rawToken));
+      await this.tx.runInTransaction(replace);
       return;
     }
 
@@ -140,11 +144,17 @@ export class InviteUserToOrganization {
 
     // The publish may still have reached the broker, so the fallback is the job itself, under
     // the id it was published with: whichever of this and the worker runs second sends nothing
-    // (queue-failure-paths D-03, ADR-0080; audit 2026-10-20 X68).
+    // (queue-failure-paths D-03, ADR-0080; audit 2026-10-20 X68). It sends after the commit
+    // (ADR-0105). A failed send keeps the job's record: the invite is deleted below, so a
+    // copy on the broker has nothing to send, and a released one could email a link the
+    // delete then kills (review L1).
     try {
-      const outcome = await this.idempotency.runOnce(
+      const outcome = await runOnceThenSend(
+        this.idempotency,
         { messageId, queue: QUEUES.AUTH_SEND_INVITE_EMAIL },
-        (tx) => this.executeInTransaction(invite.id, tx),
+        (tx) => this.prepareInTransaction(invite.id, tx),
+        (message) => this.emailSender.send(message),
+        { releaseOnFailure: false },
       );
       if (outcome === "duplicate") {
         logger.info("[RABBITMQ] Invite email already sent by the worker.", {
@@ -168,24 +178,39 @@ export class InviteUserToOrganization {
     inviteId: string,
     tx: PersistenceTransaction,
   ): Promise<void> {
+    const message = await this.prepareInTransaction(inviteId, tx);
+    if (message) await this.emailSender.send(message);
+  }
+
+  /**
+   * Replaces the invite's token with one minted here, through `tx`, and builds its email,
+   * unsent. Null for an invite that is gone, accepted or expired, or whose organization is
+   * deleted. The request's fallback sends it after the commit (ADR-0105).
+   */
+  private async prepareInTransaction(
+    inviteId: string,
+    tx: PersistenceTransaction,
+  ): Promise<EmailMessage | null> {
     const invite = await this.inviteRepo.findById(inviteId, tx);
-    if (!invite || invite.isAccepted() || invite.isExpired(this.now())) return;
+    if (!invite || invite.isAccepted() || invite.isExpired(this.now())) {
+      return null;
+    }
 
     const org = await this.orgRepo.findById(invite.organizationId, tx);
     // A deleted organization's invite sends nothing.
-    if (!org) return;
+    if (!org) return null;
 
-    await this.sendFor(invite, tx);
+    return this.tokenFor(invite, tx);
   }
 
-  /** Replaces the invite's token with one minted here, then sends its link. */
-  private async sendFor(
+  /** Replaces the invite's token with one minted here, and builds its link's email. */
+  private async tokenFor(
     invite: OrganizationInvite,
     tx: PersistenceTransaction,
-  ): Promise<void> {
+  ): Promise<EmailMessage> {
     const { rawToken, tokenHash } = mintToken();
     await this.inviteRepo.replaceTokenHash(invite.id, tokenHash, tx);
-    await this.emailSender.send(this.message(invite.email, rawToken));
+    return this.message(invite.email, rawToken);
   }
 
   private message(to: string, rawToken: string): EmailMessage {

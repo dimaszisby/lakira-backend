@@ -20,6 +20,15 @@
 > whole connection (#312). The publisher reports itself disabled from a close as well as from an
 > `error`, and the consumer consumes nothing until its channel is reopened, not "until the
 > library's next setup succeeds".
+>
+> **Status note (2026-12-02).** Decision 3 is amended by
+> [ADR-0105](./adr-0105-the-api-sends-an-email-after-its-transaction-commits.md) (#310, X62): a
+> fallback runs the job's writes inside `runOnce`, under the same key, and sends after the commit,
+> through `runOnceThenSend`. A send that fails releases the job's record, so a copy that reaches
+> the worker after the release is still sent. Whichever runs second still sends nothing. The
+> guarantee is no longer whole: a copy the worker takes during the fallback's send reads the
+> committed record as a duplicate, and if that send fails the email is lost (ADR-0105,
+> Consequences).
 
 ---
 

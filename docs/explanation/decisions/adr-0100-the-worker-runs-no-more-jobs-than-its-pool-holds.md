@@ -10,6 +10,11 @@
 - **Origin:** the owner chose to gate jobs to the pool on 2026-11-26, in the plan for #310; the
   prefetch cap and the per-channel abort came from that plan's review
 
+> **Status note (2026-12-02).** The API process's sends, out of scope below, are settled by
+> [ADR-0105](./adr-0105-the-api-sends-an-email-after-its-transaction-commits.md) (#310): the dated run
+> of 2026-11-29 found that one connection per request, held for a send, could take the whole pool.
+> The API now sends after its transaction commits. The worker's decision below is unchanged.
+
 ---
 
 ## Context

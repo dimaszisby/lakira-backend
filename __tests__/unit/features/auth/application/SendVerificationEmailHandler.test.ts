@@ -23,6 +23,7 @@ const build = () => {
     executeInTransaction,
   } as unknown as RequestEmailVerification;
   const idempotency: jest.Mocked<MessageIdempotencyPort> = {
+    release: jest.fn(async (_key) => {}),
     runOnce: jest.fn(async (_key, work) => {
       await work(TX);
       return "processed" as const;

@@ -88,9 +88,18 @@ const build = ({ queueEnabled = true } = {}) => {
     publish: jest.fn(),
     close: jest.fn(),
   } as unknown as jest.Mocked<MessageQueuePort>;
+  // How many transactions are open, so a test can see what a send happened inside
+  // (ADR-0105: the request sends with none open).
+  const open = { transactions: 0 };
   const idempotency: jest.Mocked<MessageIdempotencyPort> = {
+    release: jest.fn(async (_key) => {}),
     runOnce: jest.fn(async (_key, work) => {
-      await work("job-tx");
+      open.transactions++;
+      try {
+        await work("job-tx");
+      } finally {
+        open.transactions--;
+      }
       return "processed" as const;
     }),
   };
@@ -101,7 +110,14 @@ const build = ({ queueEnabled = true } = {}) => {
     execute: jest.fn<ScheduleAccountNotice["execute"]>(),
   } as unknown as jest.Mocked<ScheduleAccountNotice>;
   const tx = {
-    runInTransaction: jest.fn().mockImplementation((fn: any) => fn("fake-tx")),
+    runInTransaction: jest.fn().mockImplementation(async (fn: any) => {
+      open.transactions++;
+      try {
+        return await fn("fake-tx");
+      } finally {
+        open.transactions--;
+      }
+    }),
   } as unknown as jest.Mocked<TransactionPort>;
   const buildEmail = jest.fn((link: string, hours: number) => ({
     subject: "Confirm",
@@ -137,6 +153,7 @@ const build = ({ queueEnabled = true } = {}) => {
     notices,
     tx,
     buildEmail,
+    open,
   };
 };
 
@@ -244,6 +261,49 @@ describe("RequestEmailChange (credential-changes D-02, D-05)", () => {
     expect(emailSender.send).toHaveBeenCalledWith(
       expect.objectContaining({ to: "new@example.com" }),
     );
+  });
+
+  // ADR-0105 (X62): the token commits, then the email goes with no transaction open.
+  it.each([
+    ["with the queue off", false],
+    ["after a failed publish", true],
+  ])(
+    "%s, sends the confirmation with no transaction open",
+    async (_label, queueEnabled) => {
+      const { sut, queue, tokenRepo, emailSender, open } = build({
+        queueEnabled,
+      });
+      queue.publish.mockRejectedValue(new Error("confirm timeout"));
+      tokenRepo.findById.mockResolvedValue(makeRequest());
+      jest.spyOn(logger, "warn").mockImplementation(() => logger);
+      const openAtSend: number[] = [];
+      emailSender.send.mockImplementation(async () => {
+        openAtSend.push(open.transactions);
+      });
+
+      await sut.execute(INPUT);
+
+      expect(tokenRepo.setTokenHash).toHaveBeenCalledTimes(1);
+      expect(openAtSend).toEqual([0]);
+    },
+  );
+
+  // ADR-0105: a copy that reached the broker is still sent by the worker.
+  it("after a failed publish, releases the job when the send fails", async () => {
+    const { sut, queue, idempotency, tokenRepo, emailSender } = build();
+    queue.publish.mockRejectedValue(new Error("confirm timeout"));
+    tokenRepo.findById.mockResolvedValue(makeRequest());
+    emailSender.send.mockRejectedValue(new Error("smtp down"));
+    jest.spyOn(logger, "warn").mockImplementation(() => logger);
+    jest.spyOn(logger, "error").mockImplementation(() => logger);
+
+    await expect(sut.execute(INPUT)).resolves.toBeUndefined();
+
+    const { messageId } = queue.publish.mock.calls[0][2];
+    expect(idempotency.release).toHaveBeenCalledWith({
+      messageId,
+      queue: QUEUES.AUTH_SEND_EMAIL_CHANGE_EMAIL,
+    });
   });
 
   // ADR-0080: a publish that failed may have reached the broker.
