@@ -54,7 +54,7 @@ Frequently needed:
 - `docs/explanation/decisions/` — 104 ADRs, one per file; check **Status** before trusting one
 - `docs/reference/api/lakira-backend-openapi.json` — generated, CI-drift-gated, never hand-edited
 
-`docs/internal/audits/saas-readiness/FINAL-AUDIT-SUMMARY.md` is the live risk status (as of the dated run of 2026-11-14, issue #299: NOT FORK-READY. ADR-001 criterion 3 fails on category 1, at 67%, on two P2 findings: a password reset or change revokes no session (Y6), and the email changes on a bearer token alone and stays verified (Y7). X62 is narrowed to a P3 and still gates GOLD. X60 and the six P2 findings of 2026-10-20 are confirmed closed; every caveat, C1 to C6, holds closed on the routes ADR-012 names; no open P0 or P1. Next: Y6, Y7 and X62, then another dated run).
+`docs/internal/audits/saas-readiness/FINAL-AUDIT-SUMMARY.md` is the live risk status (as of the dated run of 2026-11-29, issue #363: GOLD WITH CAVEATS. ADR-001 passes on every criterion; Y6 and Y7 are confirmed closed and category 1 is back at 83%. Clean GOLD is not restated: X62 is open at P3, an email the API process sends itself holds a pooled connection for the send. Every caveat, C1 to C6, holds closed on the routes ADR-012 names; no open P0 or P1. Next: X62, then another dated run).
 
 ## Task Defaults
 
