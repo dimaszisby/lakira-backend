@@ -105,12 +105,26 @@ describe("MetricCategoryRepoSequelize", () => {
     await expect(
       repo.existsByName("user-1", TEST_ORG_ID, "Planning"),
     ).resolves.toBe(true);
-    expect(metricCategoryModel.count).toHaveBeenCalledWith({
-      where: {
-        userId: "user-1",
-        organizationId: TEST_ORG_ID,
-        name: "Planning",
-      },
+    const where = (metricCategoryModel.count.mock.calls[0][0] as any).where;
+    expect(where).toMatchObject({
+      userId: "user-1",
+      organizationId: TEST_ORG_ID,
+    });
+    expect(where).not.toHaveProperty("name");
+  });
+
+  it("existsByName compares lower(name) with lower() of the name, as the index does (ADR-0106)", async () => {
+    metricCategoryModel.count.mockResolvedValue(0);
+
+    await repo.existsByName("user-1", TEST_ORG_ID, "PlanNing");
+
+    // Reads Sequelize's Where object, so an upgrade may reshape it; the
+    // behaviour is covered against Postgres in
+    // names-unique-per-organization.test.ts.
+    const where = (metricCategoryModel.count.mock.calls[0][0] as any).where;
+    expect(where[Op.and]).toMatchObject({
+      attribute: { fn: "lower" },
+      logic: { fn: "lower", args: ["PlanNing"] },
     });
   });
 

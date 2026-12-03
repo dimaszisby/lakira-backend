@@ -43,9 +43,22 @@ export class MetricCategoryRepoSequelize implements MetricCategoryRepository {
     return row ? toDomain(row) : null;
   }
 
+  /**
+   * Case-insensitive, as `uq_metric_categories_org_user_name` is (ADR-0106).
+   * Both sides go through Postgres's `lower()`, the function the index uses:
+   * JavaScript's `toLowerCase()` differs from it on some letters (a final
+   * sigma, a dotted I), and the check would then disagree with the index.
+   */
   async existsByName(userId: string, organizationId: string, name: string) {
     const count = await models.MetricCategory.count({
-      where: { userId, organizationId, name },
+      where: {
+        userId,
+        organizationId,
+        [Op.and]: Sequelize.where(
+          Sequelize.fn("lower", Sequelize.col("name")),
+          Sequelize.fn("lower", name),
+        ),
+      },
     });
     return count > 0;
   }

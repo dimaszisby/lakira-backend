@@ -113,8 +113,9 @@ Key relational and constraint requirements:
 - Metric optionally references category and original metric (`SET NULL` on delete).
 - Metric has one settings row (`metric_id` unique).
 - Metric logs enforce unique (`metric_id`, `logged_at`).
-- Active metric and category names are unique per user, case-insensitive (partial unique indexes
-  on `(user_id, lower(name)) WHERE deleted_at IS NULL`).
+- Active metric and category names are unique per user within an organization,
+  case-insensitive (partial unique indexes on
+  `(organization_id, user_id, lower(name)) WHERE deleted_at IS NULL`; ADR-0106).
 - Soft delete (`deleted_at`) on `users`, `organizations`, `metrics` and `metric_categories`.
 
 ## 7. Non-Functional Requirements (As-Built)
