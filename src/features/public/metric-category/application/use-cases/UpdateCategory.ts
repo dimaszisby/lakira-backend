@@ -41,7 +41,9 @@ export class UpdateCategory {
       throw new NotFoundError("Metric Category not found");
     }
 
-    if (name && name !== current.name) {
+    // Names compare case-insensitively (ADR-0106): a rename that changes only
+    // the case is the category's own name, not another's.
+    if (name && name.toLowerCase() !== current.name.toLowerCase()) {
       const exists = await this.repo.existsByName(userId, organizationId, name);
       if (exists) {
         throw new ConflictError("Metric Category name already exists");

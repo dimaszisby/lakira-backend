@@ -159,15 +159,17 @@ Indexed on `(user_id, used_at)`, and `uq_email_change_tokens_pending_user` is a 
 | `is_public`          | boolean      | no   | `true`               |                                             |
 | `deleted_at`         | timestamptz  | yes  |                      | soft delete                                 |
 
-Unique on `(user_id, lower(name)) WHERE deleted_at IS NULL` — names are case-insensitively
-unique per user, and a soft-deleted metric frees its name.
+Unique on `(organization_id, user_id, lower(name)) WHERE deleted_at IS NULL`
+(`uq_metrics_org_user_name`) — names are case-insensitively unique per user within an
+organization, and a soft-deleted metric frees its name (ADR-0106).
 
 ### `metric_categories`
 
 `id`, `user_id` (**CASCADE**), `organization_id` (**RESTRICT**), `name` varchar(255),
 `color` varchar(255) default `'#E897A3'`, `icon` varchar(255) default `'📁'`, `deleted_at`.
 
-Unique on `(user_id, lower(name)) WHERE deleted_at IS NULL`.
+Unique on `(organization_id, user_id, lower(name)) WHERE deleted_at IS NULL`
+(`uq_metric_categories_org_user_name`, ADR-0106).
 Also carries a trigram GIN index on `name` for fuzzy search.
 
 ### `metric_logs`
