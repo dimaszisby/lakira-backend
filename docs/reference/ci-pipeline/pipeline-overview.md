@@ -72,8 +72,9 @@ The workflow (`name: Lakira Backend CI`) has these jobs:
 5. **tests** (`Unit & Integration Tests`, needs `unit` and `integration`) – the check the rulesets
    require. It runs `if: always()` and fails unless both suites passed: without `if: always()` a
    failed suite would leave it skipped, which GitHub counts as passed (ADR-0081)
-6. **contract_local** (needs `security_delta`) – Schemathesis against a locally started backend;
-   it starts its own server, so it does not wait for the tests
+6. **contract_local** (needs `security_delta`) – Schemathesis against a locally started backend,
+   on the `gate` profile: the spec's examples, then its coverage and fuzzing phases, with a fixed
+   seed (#370). It starts its own server, so it does not wait for the tests
 7. **deploy_staging** (needs `tests` and `contract_local`) – Deploy backend to Render staging
    (`staging` branch only)
 8. **smoke_staging** (needs `deploy_staging`) – Smoke suite against live staging, with a login
@@ -119,7 +120,7 @@ Later, you may add:
     - `typecheck`
     - `test:unit`
     - `test:integration`
-    - `test:contract:schemathesis:local`
+    - `test:contract:schemathesis:local:gate`
     - `seed:contract-tests`
     - `format:check`
     - `docs:openapi:check`
@@ -195,7 +196,7 @@ CI jobs call the same scripts and commands referenced in those documents, ensuri
 
 ## 7. Merge Requirements & Branch Protection
 
-- The `contract_local` job is part of the default pipeline and must stay **green** before PR merges to `main`/`dev`/`staging`.
+- The `contract_local` job is part of the default pipeline and must stay **green** before PR merges to `main`/`dev`/`staging`. It runs the `gate` profile; `npm run contract:local:gate` reproduces it locally, seed included.
 - Enforce this via GitHub branch protection rules:
   1. Open **Repository Settings → Branches → Branch protection rules**.
   2. Require status checks to pass before merging and add `contract_local` (job name) to the required checks list.

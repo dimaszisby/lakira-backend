@@ -74,7 +74,7 @@ Standard jobs:
 - `checks` – lint, format, typecheck, OpenAPI check
 - `security_delta` – security framework tests, dependency delta, gate evaluation
 - `tests` – unit + integration tests
-- `contract_local` – Schemathesis against a locally started backend
+- `contract_local` – Schemathesis against a locally started backend, on the `gate` profile (#370)
 - `deploy_staging` – deploy to Render staging (`staging` branch only)
 - `smoke_staging` – smoke suite against live staging (`staging` branch only)
 - `deploy_production` – deploy to production (`main` branch only, approval-gated)
@@ -311,7 +311,8 @@ When a job fails:
    - Identify if the failure is in install, migrations, tests, or contract suite.
 2. **If contract tests fail**:
    - Read the failing check in the job log — Schemathesis prints the failing case,
-     the received vs documented status codes, and a `curl` line that reproduces it,
+     the received vs documented status codes, and a `curl` line that reproduces it.
+     `npm run contract:local:gate` runs the same profile and seed locally,
    - For detail, download the `schemathesis-contract-local` artifact and open the JUnit
      XML or the HAR. Note the artifact step has no `if: always()`, so it only uploads on
      green runs — the job log is the reliable source on failure,

@@ -26,8 +26,9 @@ This guide explains how Lakira Backend’s automation works and what a junior de
    - The job `Unit & Integration Tests` (`tests`) is the required check: it passes only when both
      passed, and fails, not skips, when either fails (ADR-0081). Read the failing suite's own job
 4. **Contract Tests (job: `contract_local`, needs `security_delta`)**
-   - Seeds fixtures, boots the built server, runs Schemathesis against the spec. It runs alongside
-     the test suites.
+   - Seeds fixtures, boots the built server, runs Schemathesis against the spec on the `gate`
+     profile: the spec's examples, then its coverage and fuzzing phases, with a fixed seed (#370).
+     It runs alongside the test suites.
 5. **Deploy (`deploy_staging` → `smoke_staging` on `staging`; `deploy_production` on `main`)**, each
    needing `tests` and `contract_local`
 
@@ -100,13 +101,13 @@ Document command outputs or screenshots in the PR description for easier reviewe
 
 ## 4. CI Failure Playbook
 
-| Stage             | Typical Failure Causes                                  | What To Do                                                                                                                                          |
-| ----------------- | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Static checks     | Lint/type errors, formatting drift, OpenAPI diffs       | Re-run same command locally, fix, re-run `npm run lint` & `npm run lint:tests`.                                                                     |
-| Security gate     | Unresolved High/Critical findings from delta checks     | Run `npm run security:delta:gate`, inspect `tmp/security/security-gate-result.json`, remediate blockers, then re-run.                               |
-| Unit tests        | Missing coverage, flaky mocks, updated business logic   | Add/update suites under `__tests__/unit/**`, ensure `withTestEnv` usage.                                                                            |
-| Integration tests | DB migrations, Sequelize schema drift, HTTP regressions | Re-run `npm run test:integration`, check migrations and seed data.                                                                                  |
-| Contract/E2E      | API schema mismatch, environment drift                  | Rerun `npm run docs:openapi:generate`, refresh contract seeds, export a Schemathesis token (see §7), and ensure `DISABLE_RATE_LIMITING=true` in CI. |
+| Stage             | Typical Failure Causes                                  | What To Do                                                                                                                                                                                                                          |
+| ----------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Static checks     | Lint/type errors, formatting drift, OpenAPI diffs       | Re-run same command locally, fix, re-run `npm run lint` & `npm run lint:tests`.                                                                                                                                                     |
+| Security gate     | Unresolved High/Critical findings from delta checks     | Run `npm run security:delta:gate`, inspect `tmp/security/security-gate-result.json`, remediate blockers, then re-run.                                                                                                               |
+| Unit tests        | Missing coverage, flaky mocks, updated business logic   | Add/update suites under `__tests__/unit/**`, ensure `withTestEnv` usage.                                                                                                                                                            |
+| Integration tests | DB migrations, Sequelize schema drift, HTTP regressions | Re-run `npm run test:integration`, check migrations and seed data.                                                                                                                                                                  |
+| Contract/E2E      | API schema mismatch, environment drift                  | Reproduce with `npm run contract:local:gate` (CI's profile and seed); otherwise rerun `npm run docs:openapi:generate`, refresh contract seeds, export a Schemathesis token (see §7), and ensure `DISABLE_RATE_LIMITING=true` in CI. |
 
 Always push fixes to the same branch; reruns are automatic once CI detects new commits.
 
@@ -164,9 +165,9 @@ Always push fixes to the same branch; reruns are automatic once CI detects new c
    ```
    The hook module keeps Hypothesis pointing at seeded IDs; the npm scripts set this env var automatically, but export it when invoking `schemathesis run …` manually.
 4. **Run suites**
-   - Schemathesis: `npm run docs:openapi:generate && npm run test:contract:schemathesis:local`
+   - Schemathesis: `npm run docs:openapi:generate && npm run test:contract:schemathesis:local:gate`, the profile CI runs. The bare `test:contract:schemathesis:local` runs `quick`, the spec's examples only.
 5. **CI parity**  
-   The `tests` and `contract_local` jobs already set `DISABLE_RATE_LIMITING=true` and extract the same token in `backend-ci.yml`. If a contract job fails, inspect the artifacts under `tests/contract/schemathesis/reports/**`, review `tmp/backend-contract.log`, and mirror `npm run contract:local:full` locally (adjust `CONTRACT_LOCAL_PORT` if needed) for parity.
+   The `tests` and `contract_local` jobs already set `DISABLE_RATE_LIMITING=true` and extract the same token in `backend-ci.yml`. If a contract job fails, the job log prints the failing case and a `curl` line that reproduces it; inspect the artifacts under `tests/contract/schemathesis/reports/**`, review `tmp/backend-contract.log`, and mirror `npm run contract:local:gate` locally (adjust `CONTRACT_LOCAL_PORT` if needed): the same profile and seed as CI.
 
 ### Validation expectations during contract runs
 

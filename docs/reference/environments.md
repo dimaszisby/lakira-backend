@@ -96,6 +96,7 @@ Related secret names:
 
 - **Backend runtime:**
   - Runs inside the `contract_local` job using `npm run start:test` on `http://localhost:4000`.
+    Schemathesis runs against it on the `gate` profile (#370).
 - **Postgres service (CI):**
   - Image: `postgres:18`
   - Host (from runner steps): `localhost` (GitHub Actions maps the service port to 127.0.0.1)

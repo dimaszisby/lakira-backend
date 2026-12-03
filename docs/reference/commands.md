@@ -70,7 +70,7 @@ it; the `test:contract:*` scripts assume a server is already up.
 | `npm run contract:local:gate`              | Profile used as the CI gate                                                                                                                                                                                            |
 | `npm run contract:local:full`              | Full fuzzing profile                                                                                                                                                                                                   |
 | `npm run test:smoke`                       | Smoke-test a deployed environment (`SMOKE_BASE_URL`), with a login round trip when `SMOKE_EMAIL` and `SMOKE_PASSWORD` are set: [the pre-production sequence](../how-to/ci-cd/run-the-pre-production-smoke-sequence.md) |
-| `npm run test:contract:schemathesis:local` | Schemathesis only, against a running server                                                                                                                                                                            |
+| `npm run test:contract:schemathesis:local` | Schemathesis only, against a running server, on `quick` unless `SCHEMATHESIS_LOCAL_PROFILE` names another; CI runs its `:gate` form                                                                                    |
 | `npm run seed:contract-tests`              | Write deterministic fixtures to `tmp/contract-seed.json`                                                                                                                                                               |
 
 Schemathesis needs Python ≥ 3.11:
