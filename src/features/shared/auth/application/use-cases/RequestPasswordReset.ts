@@ -6,6 +6,7 @@ import {
   ROUTING_KEYS,
 } from "@/shared/application/messaging/job-routes.js";
 import type { MessageIdempotencyPort } from "@/shared/application/ports/MessageIdempotencyPort.js";
+import { runOnceThenSend } from "@/shared/application/messaging/run-once-then-send.js";
 import type { MessageQueuePort } from "@/shared/application/ports/MessageQueuePort.js";
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 import type { AuthUser } from "../../domain/entities/AuthUser.js";
@@ -84,16 +85,20 @@ export class RequestPasswordReset {
   /**
    * A publish that failed may still have reached the broker, so the fallback is the job
    * itself, recorded under the id it was published with: whichever of this and the worker runs
-   * second sends nothing (queue-failure-paths D-03, ADR-0080; audit 2026-10-20 X68).
+   * second sends nothing (queue-failure-paths D-03, ADR-0080; audit 2026-10-20 X68). It sends
+   * after the commit, holding no connection, and a failed send leaves the job to the worker
+   * (ADR-0105).
    */
   private async sendJobInRequest(
     userId: string,
     messageId: string,
   ): Promise<void> {
     try {
-      const outcome = await this.idempotency.runOnce(
+      const outcome = await runOnceThenSend(
+        this.idempotency,
         { messageId, queue: QUEUES.AUTH_SEND_PASSWORD_RESET_EMAIL },
-        (tx) => this.executeInTransaction(userId, tx),
+        (tx) => this.prepareInTransaction(userId, tx),
+        (message) => this.emailSender.send(message),
       );
       if (outcome === "duplicate") {
         logger.info(
@@ -118,9 +123,18 @@ export class RequestPasswordReset {
     userId: string,
     tx: PersistenceTransaction,
   ): Promise<void> {
+    const message = await this.prepareInTransaction(userId, tx);
+    if (message) await this.emailSender.send(message);
+  }
+
+  /** The job's token writes, through `tx`, and the email, unsent; null with no user. */
+  private async prepareInTransaction(
+    userId: string,
+    tx: PersistenceTransaction,
+  ): Promise<EmailMessage | null> {
     const user = await this.userRepo.findById(userId, tx);
-    if (!user) return;
-    await this.emailSender.send(await this.issue(user, tx));
+    if (!user) return null;
+    return this.issue(user, tx);
   }
 
   /** In the request: a failed send is logged, not retried. */

@@ -13,6 +13,17 @@
   - after its review: the contract hook drops a generated cursor rather than the gate excusing a
     400, and the over-broad `schemathesis.toml` block is settled in its own issue.
 
+> **Status note (2026-11-29).** Decision 4's open item is settled in #364. Every
+> `schemathesis.toml` block now names its operations with `include-name`, and only five excuse a
+> 400: three for an unknown token, two for an unknown current password. None excuses a 5xx. Two
+> of the seven auth POSTs that narrowing uncovered were spec defects, both fixed in the spec: the
+> email pattern (now zod's own), and the refresh cookie (now 86 base64url characters).
+> A by-name exception is taken here where decision 3 refused one for the cursor: the cursor can
+> be dropped in the hook, while a token or a current password is a secret no generated request
+> can hold. What an exception hides is a wrong 400 on those routes' other fields; the shared
+> `emailSchema` and `openapi-request-patterns.test.ts` pin the email and cookie rules, and the
+> hook matches the password confirmation so the excused 400 is the intended one.
+
 ---
 
 ## Context

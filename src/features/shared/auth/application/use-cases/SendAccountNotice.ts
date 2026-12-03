@@ -62,8 +62,24 @@ export class SendAccountNotice {
     job: AccountNoticeJob,
     tx: PersistenceTransaction,
   ): Promise<void> {
-    const message = await this.build(job, tx);
+    const message = await this.prepareInTransaction(job, tx);
     if (message) await this.emailSender.send(message);
+  }
+
+  /**
+   * The notice, read through `tx` and unsent; null when no one is left to tell. The API's
+   * fallback sends it after the commit (ADR-0105).
+   */
+  prepareInTransaction(
+    job: AccountNoticeJob,
+    tx: PersistenceTransaction,
+  ): Promise<EmailMessage | null> {
+    return this.build(job, tx);
+  }
+
+  /** Sends a message `prepareInTransaction` built. */
+  send(message: EmailMessage): Promise<void> {
+    return this.emailSender.send(message);
   }
 
   /** Null when there is no one left to tell: the row or the user is gone. */

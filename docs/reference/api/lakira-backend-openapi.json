@@ -57,7 +57,7 @@
         "schema": {
           "type": "string"
         },
-        "example": "lakira_refresh=dGVzdC1yZWZyZXNoLXRva2Vu; Max-Age=604800; Path=/api/v1/auth; HttpOnly; SameSite=Strict"
+        "example": "lakira_refresh=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb; Max-Age=604800; Path=/api/v1/auth; HttpOnly; SameSite=Strict"
       },
       "ClearedRefreshCookie": {
         "description": "Clears the `lakira_refresh` cookie: an empty value with an expiry in the past, on the same `Path=/api/v1/auth`, `HttpOnly` and `SameSite=Strict`.",
@@ -451,7 +451,7 @@
           "email": {
             "type": "string",
             "format": "email",
-            "pattern": "^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
             "example": "user@example.com"
           },
           "password": {
@@ -528,7 +528,7 @@
           "email": {
             "type": "string",
             "format": "email",
-            "pattern": "^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
             "example": "invitee@example.com"
           },
           "role": {
@@ -715,7 +715,7 @@
           "email": {
             "type": "string",
             "format": "email",
-            "pattern": "^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
             "example": "newuser@example.com"
           },
           "password": {
@@ -783,7 +783,7 @@
           "email": {
             "type": "string",
             "format": "email",
-            "pattern": "^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
             "example": "new-address@example.com"
           }
         },
@@ -806,7 +806,7 @@
           "email": {
             "type": "string",
             "format": "email",
-            "pattern": "^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
             "example": "user@example.com"
           }
         },
@@ -2783,11 +2783,12 @@
           {
             "schema": {
               "type": "string",
-              "description": "Opaque refresh token; without it, logout revokes nothing",
-              "example": "dGVzdC1yZWZyZXNoLXRva2Vu"
+              "pattern": "^[A-Za-z0-9_-]{86}$",
+              "description": "Opaque refresh token; without it, logout revokes nothing; 86 base64url characters",
+              "example": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
             },
             "required": false,
-            "description": "Opaque refresh token; without it, logout revokes nothing",
+            "description": "Opaque refresh token; without it, logout revokes nothing; 86 base64url characters",
             "name": "lakira_refresh",
             "in": "cookie"
           }
@@ -2829,11 +2830,12 @@
           {
             "schema": {
               "type": "string",
-              "description": "Opaque refresh token set by login",
-              "example": "dGVzdC1yZWZyZXNoLXRva2Vu"
+              "pattern": "^[A-Za-z0-9_-]{86}$",
+              "description": "Opaque refresh token set by login; 86 base64url characters",
+              "example": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
             },
             "required": true,
-            "description": "Opaque refresh token set by login",
+            "description": "Opaque refresh token set by login; 86 base64url characters",
             "name": "lakira_refresh",
             "in": "cookie"
           }

@@ -36,12 +36,18 @@ const TX = { id: "tx" } as unknown as PersistenceTransaction;
 
 // queue-failure-paths D-03: a fallback runs the job under the published message's id, so
 // the worker's copy of it is a duplicate. This fake runs the work, or reports a duplicate.
+// `committed` turns true once the work's transaction would commit (ADR-0105).
 const fakeIdempotency = () => {
-  const outcome = { next: "processed" as "processed" | "duplicate" };
+  const outcome = {
+    next: "processed" as "processed" | "duplicate",
+    committed: false,
+  };
   const port: jest.Mocked<MessageIdempotencyPort> = {
+    release: jest.fn(async (_key) => {}),
     runOnce: jest.fn(async (_key, work) => {
       if (outcome.next === "duplicate") return "duplicate";
       await work(TX);
+      outcome.committed = true;
       return "processed";
     }),
   };
@@ -256,6 +262,24 @@ describe("RequestPasswordReset use case", () => {
       expect(emailSender.send).toHaveBeenCalledTimes(1);
     });
 
+    // ADR-0105 (X62): the request holds no connection while it waits on the provider.
+    it("sends the fallback after its transaction commits", async () => {
+      const { sut, userRepo, tokenRepo, emailSender, queue, idempotency } =
+        build({ queueEnabled: true });
+      userRepo.findByEmail.mockResolvedValue(makeUser());
+      userRepo.findById.mockResolvedValue(makeUser());
+      tokenRepo.create.mockImplementation(savedToken);
+      queue.publish.mockRejectedValueOnce(new Error("Timeout"));
+      const committedAtSend: boolean[] = [];
+      emailSender.send.mockImplementation(async () => {
+        committedAtSend.push(idempotency.outcome.committed);
+      });
+
+      await sut.execute({ email: "user@example.com" });
+
+      expect(committedAtSend).toEqual([true]);
+    });
+
     it("sends nothing when the worker already sent the job", async () => {
       const { sut, userRepo, emailSender, queue, idempotency } = build({
         queueEnabled: true,
@@ -270,10 +294,12 @@ describe("RequestPasswordReset use case", () => {
       expect(emailSender.send).not.toHaveBeenCalled();
     });
 
-    it("does not throw when the fallback's send fails", async () => {
-      const { sut, userRepo, tokenRepo, emailSender, queue } = build({
-        queueEnabled: true,
-      });
+    // ADR-0105: the job's record is released, so a copy that reached the broker is sent.
+    it("releases the job, and does not throw, when the fallback's send fails", async () => {
+      const { sut, userRepo, tokenRepo, emailSender, queue, idempotency } =
+        build({
+          queueEnabled: true,
+        });
       userRepo.findByEmail.mockResolvedValue(makeUser());
       userRepo.findById.mockResolvedValue(makeUser());
       tokenRepo.create.mockImplementation(savedToken);
@@ -283,6 +309,10 @@ describe("RequestPasswordReset use case", () => {
       await expect(
         sut.execute({ email: "user@example.com" }),
       ).resolves.toBeUndefined();
+      expect(idempotency.port.release).toHaveBeenCalledWith({
+        messageId: queue.publish.mock.calls[0][2].messageId,
+        queue: QUEUES.AUTH_SEND_PASSWORD_RESET_EMAIL,
+      });
     });
   });
 

@@ -750,6 +750,20 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
             body["alertThresholds"] = None
         _set_case_body(case, body)
 
+    # change-password and reset-password refuse a confirmation that differs from the password,
+    # which a generated pair almost always does. Matched here, the 400 the gate excuses on them
+    # is the unknown current password or token, not this refine (#364).
+    if (
+        is_positive
+        and method == "POST"
+        and (_is_path(case, "/auth/change-password") or _is_path(case, "/auth/reset-password"))
+        and isinstance(case.body, dict)
+        and isinstance(case.body.get("password"), str)
+    ):
+        body = dict(case.body)
+        body["passwordConfirmation"] = body["password"]
+        _set_case_body(case, body)
+
     # Ensure creates use unique identifiers to avoid conflict 409s.
     if method == "POST" and _is_path(case, "/auth/register"):
         body = case.body if isinstance(case.body, dict) else {}

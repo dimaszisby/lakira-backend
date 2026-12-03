@@ -195,6 +195,7 @@ describe("SendAccountNoticeHandler", () => {
   const build = () => {
     const executeInTransaction = jest.fn(async () => undefined);
     const idempotency: jest.Mocked<MessageIdempotencyPort> = {
+      release: jest.fn(async (_key) => {}),
       runOnce: jest.fn(async (_key, work) => {
         await work("job-tx");
         return "processed" as const;

@@ -1,5 +1,6 @@
 import { Transaction, UniqueConstraintError } from "sequelize";
 import sequelize from "@/config/db.js";
+import logger from "@/utils/logger.js";
 import { ProcessedMessage } from "./persistence/processed-message.sequelize.js";
 import { TerminalMessageError } from "@/shared/application/errors/TerminalMessageError.js";
 import type {
@@ -36,13 +37,7 @@ export class SequelizeMessageIdempotency implements MessageIdempotencyPort {
     { messageId, queue, organizationId = null }: IdempotencyKey,
     work: (tx: PersistenceTransaction) => Promise<void>,
   ): Promise<IdempotencyOutcome> {
-    if (
-      typeof messageId !== "string" ||
-      messageId.length === 0 ||
-      messageId.length > MAX_MESSAGE_ID_LENGTH
-    ) {
-      throw new InvalidMessageIdError(messageId);
-    }
+    assertUsableMessageId(messageId);
 
     try {
       await sequelize.transaction(async (transaction: Transaction) => {
@@ -69,5 +64,33 @@ export class SequelizeMessageIdempotency implements MessageIdempotencyPort {
       }
       throw error;
     }
+  }
+
+  /** Deletes this key's record only: the same id under another queue stays (ADR-0105). */
+  async release({ messageId, queue }: IdempotencyKey): Promise<void> {
+    assertUsableMessageId(messageId);
+    const deleted = await ProcessedMessage.destroy({
+      where: { messageId, queue },
+    });
+    // Nothing to delete means the key differs from the one recorded, and the worker would
+    // still read its copy as done (review L5).
+    if (deleted === 0) {
+      logger.warn("[RABBITMQ] Released a job that had no record.", {
+        messageId,
+        queue,
+      });
+    }
+  }
+}
+
+function assertUsableMessageId(
+  messageId: unknown,
+): asserts messageId is string {
+  if (
+    typeof messageId !== "string" ||
+    messageId.length === 0 ||
+    messageId.length > MAX_MESSAGE_ID_LENGTH
+  ) {
+    throw new InvalidMessageIdError(messageId);
   }
 }
