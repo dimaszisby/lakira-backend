@@ -51,7 +51,7 @@ Frequently needed:
   table maps each old `B-NN` and `O-NN` to its issue
 - `docs/reference/commands.md` — canonical npm scripts (do not keep a second copy elsewhere)
 - `docs/reference/configuration.md` — all 76 env vars
-- `docs/explanation/decisions/` — 106 ADRs, one per file; check **Status** before trusting one
+- `docs/explanation/decisions/` — 107 ADRs, one per file; check **Status** before trusting one
 - `docs/reference/api/lakira-backend-openapi.json` — generated, CI-drift-gated, never hand-edited
 
 `docs/internal/audits/saas-readiness/FINAL-AUDIT-SUMMARY.md` is the live risk status (as of the dated run of 2026-11-29, issue #363: GOLD WITH CAVEATS. ADR-001 passes on every criterion; Y6 and Y7 are confirmed closed and category 1 is back at 83%. Clean GOLD is not restated: X62 is open at P3, an email the API process sends itself holds a pooled connection for the send. Every caveat, C1 to C6, holds closed on the routes ADR-012 names; no open P0 or P1. Next: X62, then another dated run).

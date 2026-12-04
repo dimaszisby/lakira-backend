@@ -95,30 +95,45 @@ function buildTags(tagString) {
     .filter(Boolean);
 }
 
+// A worker thread that raises dies with this line on stderr, and Schemathesis still
+// exits 0: the operations it held go untested, a phase reports them "skipped", and the
+// run passes. A spec Schemathesis 4.4.4 could not cover did exactly that (#371).
+const WORKER_CRASH = /^Exception in thread /m;
+
 function runCommand(command, args, options = {}) {
   const { captureStdout, ...spawnOptions } = options;
   return new Promise((resolve, reject) => {
-    const stdio = captureStdout ? ["inherit", "pipe", "inherit"] : "inherit";
+    const stdio = captureStdout ? ["inherit", "pipe", "pipe"] : "inherit";
     const child = spawn(command, args, { stdio, ...spawnOptions });
     let capturedStdout = "";
+    let capturedStderr = "";
     if (captureStdout) {
       child.stdout.on("data", (chunk) => {
         process.stdout.write(chunk);
         capturedStdout += chunk.toString();
+      });
+      child.stderr.on("data", (chunk) => {
+        process.stderr.write(chunk);
+        capturedStderr += chunk.toString();
       });
     }
     child.on("error", (error) => {
       error.capturedStdout = capturedStdout;
       reject(error);
     });
-    child.on("exit", (code) => {
-      if (code === 0) {
+    // "close", not "exit": "exit" can fire before the pipes deliver their last chunk, and a
+    // crash printed at the very end would then be missed.
+    child.on("close", (code) => {
+      const workerCrashed = WORKER_CRASH.test(capturedStderr);
+      if (code === 0 && !workerCrashed) {
         resolve(capturedStdout);
         return;
       }
 
       const error = new Error(
-        `Command "${[command, ...args].join(" ")}" exited with code ${code}`,
+        workerCrashed
+          ? `Command "${[command, ...args].join(" ")}" lost a worker thread, so some operations went untested`
+          : `Command "${[command, ...args].join(" ")}" exited with code ${code}`,
       );
       error.capturedStdout = capturedStdout;
       reject(error);
