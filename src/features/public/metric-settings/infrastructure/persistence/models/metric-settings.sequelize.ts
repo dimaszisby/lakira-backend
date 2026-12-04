@@ -12,6 +12,17 @@ import {
 } from "@/types/db/metric-settings.types.js";
 import type { Metric } from "@/features/metric/infrastructure/persistence/models/metric.sequelize.js";
 import type { DbModels } from "@/infrastructure/db/types.js";
+import { calendarDay } from "../../../domain/time-frame.js";
+
+/**
+ * DATEONLY formats a `Date` in the host's zone, so the stored day, and the check below,
+ * depended on where the server ran: a deadline later on the start's UTC day answered 500 on
+ * a UTC host and was stored on a New York one (#371). Each date is stored as its UTC day.
+ */
+const toUtcDay = (value: unknown): string | null =>
+  value === null || value === undefined || value === ""
+    ? null
+    : calendarDay(new Date(value as string | Date));
 
 export interface MetricSettingsAttributes extends MetricSettingsAttributesBase {
   id: string;
@@ -107,10 +118,20 @@ export class MetricSettings
         startDate: {
           type: DataTypes.DATEONLY,
           allowNull: true,
+          set(value: unknown) {
+            // The attribute is declared `Date`; a DATEONLY column takes the day as text.
+            this.setDataValue("startDate", toUtcDay(value) as unknown as Date);
+          },
         },
         deadlineDate: {
           type: DataTypes.DATEONLY,
           allowNull: true,
+          set(value: unknown) {
+            this.setDataValue(
+              "deadlineDate",
+              toUtcDay(value) as unknown as Date,
+            );
+          },
           validate: {
             isAfterStart(this: { startDate: string | null }, value: unknown) {
               if (this.startDate && value) {

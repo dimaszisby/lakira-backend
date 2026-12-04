@@ -18,10 +18,13 @@ import {
   hasUnpairedSurrogates,
 } from "@/shared/utils/text-validation.js";
 import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
+import { deadlineIsAfterStart } from "../../domain/time-frame.js";
 
 extendZodWithOpenApi(z);
 
 export const settingsParams = z.object({ id: zUUID });
+
+const DEADLINE_MESSAGE = "deadlineDate must be on a later day than startDate.";
 
 const timeFrameMixin = (data: {
   timeFrameEnabled?: boolean;
@@ -31,7 +34,7 @@ const timeFrameMixin = (data: {
   data.timeFrameEnabled === true &&
   (!data.startDate ||
     !data.deadlineDate ||
-    data.deadlineDate <= data.startDate);
+    !deadlineIsAfterStart(data.startDate, data.deadlineDate));
 
 const zDateOptionalNullable = zDateOptional
   .optional()
@@ -97,17 +100,20 @@ export const settingsBody = rawSettingsBody
           path: ["deadlineDate"],
         });
       }
-      if (
-        data.startDate &&
-        data.deadlineDate &&
-        data.deadlineDate <= data.startDate
-      ) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "deadlineDate must be after startDate.",
-          path: ["deadlineDate"],
-        });
-      }
+    }
+    // Whenever both are sent, not only with the time frame on: a create stores the
+    // dates as sent, and the model refuses a deadline on or before the start's day,
+    // which answered 500 (#371). The dates are days, so the days are compared.
+    if (
+      data.startDate &&
+      data.deadlineDate &&
+      !deadlineIsAfterStart(data.startDate, data.deadlineDate)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: DEADLINE_MESSAGE,
+        path: ["deadlineDate"],
+      });
     }
   })
   .transform((data) => ({
@@ -171,11 +177,11 @@ export const settingsBodyPartial = updateSettingsBody
       if (
         data.startDate &&
         data.deadlineDate &&
-        data.deadlineDate <= data.startDate
+        !deadlineIsAfterStart(data.startDate, data.deadlineDate)
       ) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: "deadlineDate must be after startDate.",
+          message: DEADLINE_MESSAGE,
           path: ["deadlineDate"],
         });
       }

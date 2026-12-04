@@ -218,6 +218,83 @@ describe("Metric Settings API", () => {
     expect(res.body.status).toBe("fail");
   });
 
+  // A create stores the dates as sent even with the time frame off, and the model refuses
+  // a deadline at or before the start: that answered 500 until the request schema checked
+  // the order whenever both are sent (#371).
+  it.each([
+    ["before", "2024-01-02T00:00:00Z", "2024-01-01T00:00:00Z"],
+    ["equal to", "2024-01-01T00:00:00Z", "2024-01-01T00:00:00Z"],
+  ])(
+    "refuses a deadline %s the start with the time frame off, with 400",
+    async (_label, startDate, deadlineDate) => {
+      await api
+        .delete(`/api/v1/metric-settings/${baseSettingsId}`)
+        .set("Authorization", authHeader(token));
+
+      const res = await api
+        .post("/api/v1/metric-settings")
+        .set("Authorization", authHeader(token))
+        .send({ metricId, timeFrameEnabled: false, startDate, deadlineDate });
+
+      expect(res.status).toBe(400);
+      expect(res.body.errors).toEqual([
+        expect.objectContaining({ field: "body.deadlineDate" }),
+      ]);
+    },
+  );
+
+  // The dates are stored as calendar days (DATEONLY), and the model refuses a deadline on
+  // or before the start's day. A later instant on the same UTC day passed every check above
+  // the database and answered 500 (#371).
+  const SAME_DAY = {
+    timeFrameEnabled: true,
+    startDate: "2024-01-01T00:00:00Z",
+    deadlineDate: "2024-01-01T12:00:00Z",
+  };
+
+  it("refuses a deadline on the start's UTC day on create, with 400", async () => {
+    await api
+      .delete(`/api/v1/metric-settings/${baseSettingsId}`)
+      .set("Authorization", authHeader(token));
+
+    const res = await api
+      .post("/api/v1/metric-settings")
+      .set("Authorization", authHeader(token))
+      .send({ metricId, ...SAME_DAY });
+
+    expect(res.status).toBe(400);
+    expect(res.body.errors).toEqual([
+      expect.objectContaining({ field: "body.deadlineDate" }),
+    ]);
+  });
+
+  it("refuses a deadline on the start's UTC day on update, with 400", async () => {
+    const res = await api
+      .put(`/api/v1/metric-settings/${baseSettingsId}`)
+      .set("Authorization", authHeader(token))
+      .send(SAME_DAY);
+
+    expect(res.status).toBe(400);
+    expect(res.body.errors).toEqual([
+      expect.objectContaining({ field: "body.deadlineDate" }),
+    ]);
+  });
+
+  it("stores each date as its UTC day, whatever the time of day", async () => {
+    const res = await api
+      .put(`/api/v1/metric-settings/${baseSettingsId}`)
+      .set("Authorization", authHeader(token))
+      .send({
+        timeFrameEnabled: true,
+        startDate: "2024-01-01T23:30:00Z",
+        deadlineDate: "2024-01-02T00:30:00Z",
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.startDate).toBe("2024-01-01T00:00:00.000Z");
+    expect(res.body.data.deadlineDate).toBe("2024-01-02T00:00:00.000Z");
+  });
+
   it("returns 404 for unknown settings", async () => {
     const unknownId = "00000000-0000-4000-8000-000000000999";
     const res = await api

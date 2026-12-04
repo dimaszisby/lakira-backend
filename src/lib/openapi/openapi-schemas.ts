@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ZodOpenAPIMetadata } from "@asteasolutions/zod-to-openapi";
 import { registerSchema } from "./openapi-config.js";
 import {
   metricBody,
@@ -21,6 +22,12 @@ import {
 import { isIanaTimeZone, TZ_REGEX } from "@/utils/time-zone.js";
 import { zUsername } from "@/constants/zod/zod-rules.js";
 
+// openapi3-ts's `SchemaObject`, which the generator's metadata takes, has no `if`,
+// `then`, `else` or `propertyNames`, though OpenAPI 3.1 allows them: such rules are cast
+// once, here (#371).
+type SchemaRule = Record<string, unknown>;
+const schemaRules = (rules: SchemaRule) => rules as Partial<ZodOpenAPIMetadata>;
+
 // Common Schemas
 // zod's own email check, the one every request schema runs (`zEmail`). The spec's copy allowed
 // `%`, which zod refuses, so it admitted addresses the API answered 400 (#364).
@@ -28,8 +35,25 @@ const EMAIL_PATTERN = z.regexes.email.source;
 const UUID_PATTERN =
   "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$";
 const UUID_REGEX = new RegExp(UUID_PATTERN);
+// zod's own `datetime()` rule, the one the analytics routes run: UTC with a `Z`, an
+// uppercase `T`, and no offset. Spelled with `[0-9]`, since the contract run generates
+// from it with Python's `re`, whose `\d` takes any Unicode digit (#371).
+const UTC_DATETIME_PATTERN = z.regexes
+  .datetime({ precision: null, offset: false, local: false })
+  .source.replaceAll("\\d", "[0-9]");
 const CONTROL_CHARS_PATTERN = "^[^\\u0000-\\u001F\\u007F]*$";
 const CONTROL_CHARS_REGEX = new RegExp(CONTROL_CHARS_PATTERN);
+// What the display-option patch admits: the route trims the text, then refuses it empty or
+// holding a control character (#371). So whitespace, control whitespace such as a tab
+// included, may sit at either end; inside, no control character may. The sets are spelled
+// out, because the contract run generates from this pattern with Python's `re`, whose `\s`
+// is not JavaScript's.
+const TRIM_WHITESPACE =
+  "\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF";
+const CONTROL_CHARS = "\\u0000-\\u001F\\u007F";
+const KEPT_CHAR = `[^${CONTROL_CHARS}${TRIM_WHITESPACE}]`;
+const NOT_BLANK_TEXT_PATTERN = `^[${TRIM_WHITESPACE}]*${KEPT_CHAR}(?:[^${CONTROL_CHARS}]*${KEPT_CHAR})?[${TRIM_WHITESPACE}]*$`;
+const NOT_BLANK_TEXT_REGEX = new RegExp(NOT_BLANK_TEXT_PATTERN);
 const NON_WHITESPACE_PATTERN = "^.*\\S.*$";
 const NON_WHITESPACE_REGEX = /^.*\S.*$/;
 
@@ -588,12 +612,25 @@ export const RegisterRequestSchema = registerSchema(
     }),
 );
 
+// The route's own rule: any key but two. `password` and `email` are refused with 400
+// (ADR-0098); any other unknown key is dropped. The spec says exactly that, through
+// `propertyNames`: a closed body would refuse what the API accepts, and forbidding the two
+// keys as properties (`not: {}`) left Schemathesis's coverage phase unable to build a
+// body (#371).
 export const UpdateUserRequestSchema = registerSchema(
   "UpdateUserRequest",
-  z.object({
-    username: zUsername.optional().openapi({ example: "updateduser" }),
-    isPublicProfile: z.boolean().optional().openapi({ example: false }),
-  }),
+  z
+    .object({
+      username: zUsername.optional().openapi({ example: "updateduser" }),
+      isPublicProfile: z.boolean().optional().openapi({ example: false }),
+    })
+    .openapi({
+      description:
+        "The profile only. `password` and `email` are refused with 400: they change through `POST /auth/change-password` and `POST /auth/change-email`. Any other key is ignored.",
+      ...schemaRules({
+        propertyNames: { not: { enum: ["password", "email"] } },
+      }),
+    }),
 );
 
 export const ChangePasswordRequestSchema = registerSchema(
@@ -986,9 +1023,64 @@ const MetricSettingsOrNullSchema = MetricSettingsSchema.or(
   }),
 );
 
+// The settings bodies' rules between fields, which the generator cannot read from a
+// refine, stated as JSON Schema so a client and the contract run see them (ADR-0107,
+// #371). That `deadlineDate` follows `startDate` compares two values, which a schema
+// cannot state, so the descriptions say it.
+//
+// No `allOf` here holds more than one schema. Schemathesis 4.4.4's coverage phase
+// re-canonicalises such an `allOf` and, with an `if` in it, recurses until Hypothesis
+// aborts the worker; the run still exits 0, having skipped the operation. So the two
+// date rules chain through `else`, and the alert rule sits alone in `allOf`.
+//
+const BOTH_DATES_REQUIRED: SchemaRule = {
+  required: ["startDate", "deadlineDate"],
+  properties: {
+    startDate: { type: "string", format: "date-time" },
+    deadlineDate: { type: "string", format: "date-time" },
+  },
+};
+const TIME_FRAME_ENABLED: SchemaRule = {
+  properties: { timeFrameEnabled: { const: true } },
+  required: ["timeFrameEnabled"],
+};
+const DEADLINE_AFTER_START =
+  "Both dates are stored as their UTC calendar day, and `deadlineDate` must fall on a later day than `startDate` whenever both are sent; one on or before that day is refused with 400.";
+
+const CREATE_SETTINGS_RULES = schemaRules({
+  if: TIME_FRAME_ENABLED,
+  then: BOTH_DATES_REQUIRED,
+});
+
+const UPDATE_SETTINGS_RULES = schemaRules({
+  if: TIME_FRAME_ENABLED,
+  then: BOTH_DATES_REQUIRED,
+  else: {
+    if: {
+      not: { required: ["timeFrameEnabled"] },
+      anyOf: [{ required: ["startDate"] }, { required: ["deadlineDate"] }],
+    },
+    then: BOTH_DATES_REQUIRED,
+  },
+  allOf: [
+    {
+      if: {
+        properties: { alertEnabled: { const: true } },
+        required: ["alertEnabled"],
+      },
+      then: {
+        required: ["alertThresholds"],
+        properties: { alertThresholds: { type: "integer" } },
+      },
+    },
+  ],
+});
+
 export const CreateMetricSettingsRequestSchema = registerSchema(
   "CreateMetricSettingsRequest",
   settingsBody.openapi({
+    description: `With \`timeFrameEnabled\` true, \`startDate\` and \`deadlineDate\` are required and not null. ${DEADLINE_AFTER_START}`,
+    ...CREATE_SETTINGS_RULES,
     example: {
       metricId: "55555555-eeee-4eee-8eee-000000000005",
       goalEnabled: true,
@@ -1008,6 +1100,9 @@ export const CreateMetricSettingsRequestSchema = registerSchema(
 export const UpdateMetricSettingsRequestSchema = registerSchema(
   "UpdateMetricSettingsRequest",
   settingsBodyPartial.openapi({
+    description:
+      "Send at least one field. With `timeFrameEnabled` true, or with either date and no `timeFrameEnabled`, `startDate` and `deadlineDate` are both required and not null, and `deadlineDate` must fall on a later UTC day than `startDate` (otherwise 400); each date is stored as its UTC day. With `timeFrameEnabled` false, both dates are cleared, whatever is sent. With `alertEnabled` true, `alertThresholds` is required and not null.",
+    ...UPDATE_SETTINGS_RULES,
     example: {
       goalEnabled: true,
       goalType: "incremental",
@@ -1022,8 +1117,12 @@ export const UpdateMetricSettingsRequestSchema = registerSchema(
 const displayOptionPatchTextSchema = z
   .string()
   .min(1)
-  .regex(CONTROL_CHARS_REGEX)
-  .openapi({ pattern: CONTROL_CHARS_PATTERN });
+  .regex(NOT_BLANK_TEXT_REGEX)
+  .openapi({
+    pattern: NOT_BLANK_TEXT_PATTERN,
+    description:
+      "Trimmed, then checked: whitespace alone, a control character inside the text, or an unpaired UTF-16 surrogate is refused with 400.",
+  });
 
 const MetricDisplayOptionsPatchSchema = z
   .object({
@@ -1254,7 +1353,7 @@ const VisualizationQueryRawSchema = z
           in: "query",
           required: false,
           description:
-            "IANA timezone (defaults to Asia/Jakarta when omitted). Leave the parameter out rather than sending an empty string.",
+            "An IANA time zone the server knows (defaults to Asia/Jakarta when omitted). A name that fits the pattern but is not a zone is refused with 400. Leave the parameter out rather than sending an empty string.",
         },
       }),
     fill: FillEnumSchema.default("none").openapi({
@@ -1270,12 +1369,13 @@ const VisualizationQueryRawSchema = z
       .datetime()
       .optional()
       .openapi({
+        pattern: UTC_DATETIME_PATTERN,
         param: {
           name: "start",
           in: "query",
           required: false,
           description:
-            "Absolute start ISO timestamp. Must be paired with `end` when supplied; sending only one side of the range is invalid.",
+            "Absolute start, a UTC date-time ending in `Z`: an offset such as `+07:00` is refused with 400. Send it with `end` and without `last`: a request with only one of `start` and `end` is refused with 400, and so is a range of more than `VIZ_MAX_BUCKETS` buckets of `bucket`.",
         },
       }),
     end: z
@@ -1283,12 +1383,13 @@ const VisualizationQueryRawSchema = z
       .datetime()
       .optional()
       .openapi({
+        pattern: UTC_DATETIME_PATTERN,
         param: {
           name: "end",
           in: "query",
           required: false,
           description:
-            "Absolute end ISO timestamp. Must be paired with `start` (and occur after it).",
+            "Absolute end, a UTC date-time ending in `Z`, strictly after `start`. An `end` at or before `start` is refused with 400, and so is one sent without `start`.",
         },
       }),
     last: RelativeLastWindowSchema.openapi({
@@ -1297,7 +1398,7 @@ const VisualizationQueryRawSchema = z
         in: "query",
         required: false,
         description:
-          "Relative range such as 7d or 12m (defaults to 30d; minimum is 1). The range runs through the end of the current bucket in the `tz` zone, so it includes values logged today, and it starts that many hours, days, weeks, months or years before that end; `meta.range.endISO` is therefore in the future. Provide either this parameter or both `start` and `end`, not both; large windows may be rejected based on the bucket size.",
+          "Relative range such as 7d or 12m (defaults to 30d; minimum is 1). The range runs through the end of the current bucket in the `tz` zone, so it includes values logged today, and it starts that many hours, days, weeks, months or years before that end; `meta.range.endISO` is therefore in the future. Send either this parameter or `start` and `end`: a request with both is refused with 400. A range of more than `VIZ_MAX_BUCKETS` buckets of `bucket` (400 by default), whether it comes from `last`, from `start` and `end`, or from the 30d default, is refused with 400: with `bucket=1h`, a request that sends no range is 722 buckets.",
       },
     }),
   })
