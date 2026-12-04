@@ -9,7 +9,8 @@
 # Excuse a 400 here only for a secret the generator cannot know (a token, a password). A value
 # the generator merely gets wrong, such as a cursor it did not receive, is fixed in the contract
 # hook instead (`tests/contract/hooks/seeded_ids.py`), so the operation's other 400s stay
-# visible (ADR-0104). `POST /invites/accept` is excluded from the run instead, in
+# visible (ADR-0104). A rule the spec cannot state as a schema is stated in its description
+# and gets one hook rewrite naming ADR-0107; nothing else is rewritten (#371). `POST /invites/accept` is excluded from the run instead, in
 # `run-local.js`: its success needs a token no generated request carries.
 
 # A token the generator cannot know. Each route refuses one that is not in the database with

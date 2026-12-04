@@ -23,6 +23,13 @@
 > can hold. What an exception hides is a wrong 400 on those routes' other fields; the shared
 > `emailSchema` and `openapi-request-patterns.test.ts` pin the email and cookie rules, and the
 > hook matches the password confirmation so the excused 400 is the intended one.
+>
+> **Status note (2026-12-04).** The title now holds beyond the stats range and the organization
+> lists. #371 applied the same rule to the profile, the metric-settings bodies, the display patch
+> and both analytics routes, and wrote the order down as
+> [ADR-0107](./adr-0107-the-spec-states-what-it-refuses.md): the API accepts it, or the spec
+> states the refusal as a schema, or in the description with one named hook rewrite. The decisions
+> below are unchanged.
 
 ---
 

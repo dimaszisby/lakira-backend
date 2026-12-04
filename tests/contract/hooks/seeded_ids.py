@@ -295,6 +295,9 @@ def _to_iso(value: datetime) -> str:
 
 
 def _normalize_range(query: Dict[str, Any]) -> None:
+    # The analytics routes' rules between query parameters, which the spec states in their
+    # descriptions and cannot state as a schema (ADR-0107, #371): `start` and `end` come
+    # together, `end` is after `start`, and the range holds at most VIZ_MAX_BUCKETS buckets.
     start_raw = query.get("start")
     end_raw = query.get("end")
 
@@ -325,6 +328,20 @@ def _normalize_range(query: Dict[str, Any]) -> None:
     query["end"] = _to_iso(end_dt)
 
 
+def _order_settings_dates(body: Dict[str, Any]) -> None:
+    # The settings bodies' one rule the spec states only in prose, since a schema cannot
+    # compare two values (ADR-0107, #371): `deadlineDate` falls on a later UTC day than
+    # `startDate`, the dates being stored as days.
+    start_dt = _parse_iso(body.get("startDate"))
+    deadline_dt = _parse_iso(body.get("deadlineDate"))
+    if not (start_dt and deadline_dt):
+        return
+    start_day = start_dt.astimezone(timezone.utc).date()
+    if deadline_dt.astimezone(timezone.utc).date() <= start_day:
+        next_day = datetime.combine(start_day, datetime.min.time(), timezone.utc)
+        body["deadlineDate"] = _to_iso(next_day + timedelta(days=1))
+
+
 def _coerce_bucket(value: Any) -> str:
     if isinstance(value, (list, tuple)) and value:
         value = value[0]
@@ -333,47 +350,29 @@ def _coerce_bucket(value: Any) -> str:
     return "1d"
 
 
-def _normalize_dashboard_limit(query: Dict[str, Any]) -> None:
-    raw = query.get("limit")
-    if raw is None:
-        return
-    try:
-        value = int(raw)
-    except Exception:
-        query["limit"] = 10
-        return
-    if value < 1:
-        query["limit"] = 1
-    elif value > 48:
-        query["limit"] = 48
-    else:
-        query["limit"] = value
-
-
 def _safe_last(bucket: Any) -> str:
     unit = BUCKET_UNIT.get(_coerce_bucket(bucket), "d")
     amount = min(30, MAX_BUCKETS)
     return f"{amount}{unit}"
 
 
-def _normalize_last(query: Dict[str, Any], *, allow_with_range: bool = True) -> None:
-    if not allow_with_range and (query.get("start") is not None or query.get("end") is not None):
+def _normalize_last(query: Dict[str, Any]) -> None:
+    # The same routes' rules on `last` (ADR-0107, #371): it is never sent with `start` or
+    # `end`, and its window holds at most VIZ_MAX_BUCKETS buckets of `bucket`. The 30d
+    # default counts too: with `bucket=1h` it is 722 buckets, so a request with no range
+    # at all is refused.
+    if query.get("start") is not None or query.get("end") is not None:
         query.pop("last", None)
         return
     last_raw = query.get("last")
-    bucket = _coerce_bucket(query.get("bucket"))
-    if not isinstance(last_raw, str) or not last_raw:
-        query["last"] = _safe_last(bucket)
-        return
+    if not isinstance(last_raw, str):
+        last_raw = "30d"
     match = LAST_WINDOW_RE.match(last_raw.strip())
     if match is None:
-        query["last"] = _safe_last(bucket)
         return
+    bucket = _coerce_bucket(query.get("bucket"))
     amount = int(match.group(1))
     unit = match.group(2)
-    if amount <= 0:
-        query["last"] = _safe_last(bucket)
-        return
     bucket_seconds = BUCKET_SECONDS.get(bucket, BUCKET_SECONDS["1d"])
     window_seconds = amount * LAST_UNIT_SECONDS[unit]
     est = math.ceil(window_seconds / bucket_seconds) + 2
@@ -396,6 +395,9 @@ def _is_valid_tz(value: Any) -> bool:
 
 
 def _force_valid_tz(query: Dict[str, Any]) -> None:
+    # `tz` names a zone the server knows; the spec says so and cannot list them, since the
+    # list follows the runtime's ICU (ADR-0107, #371). Python's zone list is not Node's, so
+    # a zone only Node knows is rewritten too; that costs a case, never a false failure.
     tz = query.get("tz")
     if tz is None:
         return
@@ -486,13 +488,8 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
         if isinstance(username, str) and username:
             body["username"] = username
         body["isPublicProfile"] = bool(PRIMARY_USER.get("isPublicProfile", True))
-        # The route changes the profile only, and refuses a credential with a 400
-        # (credential-changes D-01, ADR-0098): the password and the email have
-        # their own routes. Keeping them out also keeps the credential baseline
-        # stable across generated auth flows.
-        body.pop("password", None)
-        body.pop("email", None)
-        body.pop("role", None)
+        # Data, not a rule: the contract user keeps its own name and visibility, which
+        # later cases rely on. The spec forbids `password` and `email` itself (#371).
         _set_case_body(case, body)
 
     # Keep generated negative cases intact so Schemathesis can assert rejection paths.
@@ -592,10 +589,8 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
     # Analytics dashboard range normalization (no seed data required).
     if _is_path(case, "/analytics/dashboard"):
         query = _ensure_mapping(case.query)
-        query["bucket"] = _coerce_bucket(query.get("bucket"))
         _normalize_range(query)
-        _normalize_last(query, allow_with_range=False)
-        _normalize_dashboard_limit(query)
+        _normalize_last(query)
         _force_valid_tz(query)
         case.query = query
 
@@ -605,9 +600,8 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
             case.path_parameters, {"metricId": PRIMARY_METRIC_ID}
         )
         query = _ensure_mapping(case.query)
-        query["bucket"] = _coerce_bucket(query.get("bucket"))
         _normalize_range(query)
-        _normalize_last(query, allow_with_range=False)
+        _normalize_last(query)
         _force_valid_tz(query)
         case.query = query
 
@@ -636,6 +630,9 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
         case.path_parameters = _update(case.path_parameters, {"id": PRIMARY_SETTINGS_ID})
         if method in ("PATCH", "PUT"):
             body = case.body if isinstance(case.body, dict) else {}
+            # The spec refuses an empty object (`minProperties: 1`), but Schemathesis
+            # 4.4.4's coverage phase sends `{}` anyway and calls it schema-compliant: a
+            # generator gap, not a spec gap (#371).
             display = body.get("displayOptions")
             if not isinstance(display, dict) or not display:
                 body["displayOptions"] = {"showOnDashboard": True}
@@ -687,67 +684,15 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
                 "No seeded metric IDs available for metric settings creation."
             )
         USED_SETTINGS_METRIC_IDS.add(metric_id)
-        body = {
-            "metricId": metric_id,
-            "goalEnabled": False,
-            "goalType": None,
-            "goalValue": None,
-            "timeFrameEnabled": False,
-            "startDate": None,
-            "deadlineDate": None,
-            "alertEnabled": False,
-            "alertThresholds": None,
-            "displayOptions": {
-                "showOnDashboard": True,
-                "priority": 1,
-                "chartType": "line",
-                "color": "#E897A3",
-            },
-        }
+        # Data: a metric that has no settings yet, since a second create is a 409.
+        body = dict(case.body) if isinstance(case.body, dict) else {}
+        body["metricId"] = metric_id
+        _order_settings_dates(body)
         _set_case_body(case, body)
 
     if method in ("PUT", "PATCH") and _is_path(case, "/metric-settings/{id}"):
         body = case.body if isinstance(case.body, dict) else {}
-        if not body:
-            body["alertEnabled"] = False
-        if body.get("goalEnabled") is True:
-            if body.get("goalType") in (None, ""):
-                body["goalType"] = "cumulative"
-            goal_value = body.get("goalValue")
-            if not isinstance(goal_value, (int, float)) or goal_value <= 0:
-                body["goalValue"] = 1
-        elif body.get("goalEnabled") is False:
-            if body.get("goalType") not in (None, "cumulative", "incremental"):
-                body.pop("goalType", None)
-            goal_value = body.get("goalValue")
-            if isinstance(goal_value, (int, float)) and goal_value <= 0:
-                body["goalValue"] = None
-        start_dt = _parse_iso(body.get("startDate"))
-        deadline_dt = _parse_iso(body.get("deadlineDate"))
-        time_frame_enabled = body.get("timeFrameEnabled") is True
-        has_start = "startDate" in body
-        has_deadline = "deadlineDate" in body
-        requires_dates = time_frame_enabled or has_start or has_deadline
-        if requires_dates and start_dt is None:
-            start_dt = datetime.now(timezone.utc)
-            body["startDate"] = _to_iso(start_dt)
-        if requires_dates and deadline_dt is None:
-            base_dt = start_dt or datetime.now(timezone.utc)
-            deadline_dt = base_dt + timedelta(days=1)
-            body["deadlineDate"] = _to_iso(deadline_dt)
-        if start_dt and deadline_dt and deadline_dt <= start_dt:
-            deadline_dt = start_dt + timedelta(days=1)
-            body["deadlineDate"] = _to_iso(deadline_dt)
-        if body.get("alertEnabled") is True:
-            threshold = body.get("alertThresholds")
-            if (
-                not isinstance(threshold, int)
-                or isinstance(threshold, bool)
-                or not (0 <= threshold <= 100)
-            ):
-                body["alertThresholds"] = 80
-        elif body.get("alertEnabled") is False:
-            body["alertThresholds"] = None
+        _order_settings_dates(body)
         _set_case_body(case, body)
 
     # change-password and reset-password refuse a confirmation that differs from the password,

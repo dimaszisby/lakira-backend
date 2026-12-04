@@ -1,4 +1,5 @@
 import { ValidationError } from "@/shared/domain/errors/DomainError.js";
+import { deadlineIsAfterStart } from "../time-frame.js";
 
 export type DisplayOptionsProps = {
   showOnDashboard: boolean;
@@ -95,8 +96,10 @@ export class MetricSettings {
           "Valid startDate and deadlineDate required when timeFrameEnabled is true",
         );
       }
-      if (update.deadlineDate <= update.startDate) {
-        throw new ValidationError("deadlineDate must be after startDate");
+      if (!deadlineIsAfterStart(update.startDate, update.deadlineDate)) {
+        throw new ValidationError(
+          "deadlineDate must be on a later day than startDate",
+        );
       }
     }
 
