@@ -144,22 +144,21 @@ docs/explanation/product-requirements.md
 The script removed `docs/internal/`, which held the upstream SaaS-readiness audit — the honest
 assessment of this template. To read it, re-run step 2 with `--keep-internal` on a fresh copy, or
 read it in the upstream repository; its live status is
-`docs/internal/audits/saas-readiness/FINAL-AUDIT-SUMMARY.md`. As of the run of 2026-11-29 the
+`docs/internal/audits/saas-readiness/FINAL-AUDIT-SUMMARY.md`. As of the run of 2026-12-04 the
 verdict is **GOLD WITH CAVEATS**: no P0 or P1 is open, the fork-ready gate passes, and all six
-caveats hold closed. A password reset or change ends every other session, and the email and the
-password change only through routes that ask for the current password, with a new address
-confirmed from its own inbox. What holds back a clean GOLD is a P3: an email the API sends itself
-(with the queue off, the default, or when a publish fails) holds a database connection for the
-send, so a slow mail provider and many sends at once can make other requests wait past the pool's
-60 s timeout. Ten P2 findings are open. A metric or category name is unique per user, not per
-organization, so a member of two organizations cannot reuse a name in the second. CI's contract
-job checks only the spec's examples, and the spec still admits some values the API refuses.
-Nothing starts the built worker in CI or the image; a cancelled push can cut a deploy short, and a
-failed deploy hook passes; when Redis gives up, the process exits outside its shutdown, taking
-the email worker with it; and the production deploy gate cannot be passed by a pull-request merge.
-The lockout fails open without Redis, proxied users share one per-IP budget, and there is no
-metrics or tracing beyond Sentry. The script generates `JWT_SECRET`, the database password and the
-broker login, not a Redis password (step 3). Other open findings are P3 hardening.
+caveats hold closed. A metric or category name is unique within an organization, and CI's contract
+job fuzzes the spec as well as checking its examples. What holds back a clean GOLD is a P3: a
+worker job sends its email while holding the user's rows, so a password change for that user can
+wait up to one send, at most 10 s; the API process itself no longer holds a connection while it
+sends. Eight P2 findings are open. Parallel wrong-password logins can outrun the login lockout,
+and a login with the old password during a password change can keep its session. A category name
+longer than 255 characters answers 500. A cancelled push can cut a deploy short, a failed deploy
+hook passes, and the production deploy gate cannot be passed by a pull-request merge. The lockout
+fails open without Redis, proxied users share one per-IP budget, and there is no metrics or
+tracing beyond Sentry. Bootstrap leaves `.github/CODEOWNERS`, `.github/labels.json` and the
+frontend link in `SECURITY.md` pointing at the upstream project; change them by hand. The script
+generates `JWT_SECRET`, the database password and the broker login, not a Redis password
+(step 3). Other open findings are P3 hardening.
 
 The two findings that used to sit here are **closed**:
 

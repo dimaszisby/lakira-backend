@@ -1,8 +1,8 @@
 # SaaS Readiness — Final Audit Summary (Gone-Gold Closeout)
 
-**Current verdict (dated run of 2026-11-29): GOLD WITH CAVEATS.** ADR-001 passes on every
-criterion; clean GOLD is held back by X62, open at P3. See the paragraph dated 2026-11-29 below and
-[`audit-2026-11-29.md`](./audit-2026-11-29.md). The paragraphs that follow are the history of the
+**Current verdict (dated run of 2026-12-04): GOLD WITH CAVEATS.** ADR-001 passes on every
+criterion; clean GOLD is held back by X62, open at P3 on the worker alone. See the paragraph dated
+2026-12-04 below and [`audit-2026-12-04.md`](./audit-2026-12-04.md). The paragraphs that follow are the history of the
 verdict, oldest first.
 
 **Status:** **GOLD WITH CAVEATS** — the N1+N2+F1 downgrade is **lifted as of 2026-08-23**.
@@ -127,6 +127,20 @@ judged criterion 2 on the reruns and CI (kit D-04, D-07). New P2 findings: Z22 (
 never fuzzes) and Z40 (names unique per user, not per organization); Y63, Y65 and Y67 regraded P2.
 Next step: X62, then another dated run.
 
+**2026-12-04 re-audit: GOLD WITH CAVEATS; X62 narrowed to the worker, Z40 and Z22 confirmed
+closed.** [`audit-2026-12-04.md`](./audit-2026-12-04.md) grades a window of 5 commits (#368 to
+#383) with four graders on Opus at high effort, from a session that wrote none of it (issue #384).
+**The API process no longer holds a connection for a send**: twenty invites at once on a pool of
+two, with a 9 s sender, answered twenty 201s with the queue off and with the broker stopped, and a
+profile read timed alongside took at most 76 ms. **X62 is not closed**: a worker job still sends
+while holding the user's rows, and a password change for that user waited 8.9 s behind a 9 s send
+(reproduced, P3). **Z40 and Z22 are confirmed closed**; Y22's rest narrowed to P3. C1 to C6, S1 and
+S2 hold closed on their routes, and X60 holds. The Linux container's first `npm test` lost two Jest
+workers to its memory limit (#372); the owner judged criterion 2 on the reruns, the host and CI
+(kit D-07). New or raised P2 findings: Q1 (the login lockout can be raced), Z1 (a login during a
+password change keeps its session) and Q40 (a long category name answers 500), each reproduced.
+Next step: X62's worker half, then another dated run.
+
 The **Status** paragraph at the top records the closures as they stood on 2026-09-24, when all six
 were believed closed.
 
@@ -136,10 +150,11 @@ audits) but surfaced two **NEW P0** (cache-layer cross-tenant scoping) and one *
 (`DISABLE_RATE_LIMITING` has no production guard) findings that all three prior audits missed.
 The repo is **not safely shippable** as a SaaS base until N1+N2+F1 land (cumulative ≤2h);
 the original C1–C6 caveats remain open-unchanged.
-**As of:** 2026-11-29 · **Branch:** `docs/363-saas-reaudit-2026-11-29` @ `7b77763`
-**Authoritative audit:** [`audit-2026-11-29.md`](./audit-2026-11-29.md) (a grade for every
+**As of:** 2026-12-04 · **Branch:** `docs/384-saas-reaudit-2026-12-04` @ `3e71521`
+**Authoritative audit:** [`audit-2026-12-04.md`](./audit-2026-12-04.md) (a grade for every
 condition, fork dry-run, live reproductions and full 65-item re-grade, on Node 24).
-Prior authoritative audits: [`audit-2026-11-14.md`](./audit-2026-11-14.md),
+Prior authoritative audits: [`audit-2026-11-29.md`](./audit-2026-11-29.md),
+[`audit-2026-11-14.md`](./audit-2026-11-14.md),
 [`audit-2026-10-20.md`](./audit-2026-10-20.md),
 [`audit-2026-10-12.md`](./audit-2026-10-12.md), [`audit-2026-10-10.md`](./audit-2026-10-10.md),
 [`audit-2026-10-05-b.md`](./audit-2026-10-05-b.md),
@@ -610,6 +625,13 @@ closed; under ADR-012 they count closed (kit D-06). Beside them, reopening nothi
 beside C5, Y3 and Y4 beside C6, Y40 to Y42, Y47 and Z41 beside C4, Z20 beside C3, Z24 beside C2,
 Y23 beside C1. No caveat blocks the verdict; X62 does.
 
+**C1 to C6 — confirmed closed a fifth time (2026-12-04).** The dated run
+[`audit-2026-12-04.md`](./audit-2026-12-04.md) § 4.1. Each caveat graded on its named routes and
+reproduced, C1 by a fork run. C3, C4, C5 and C6 were graded open-progressed on their whole purpose
+with every named route closed; under ADR-012 they count closed (kit D-01 item 3). Beside them,
+reopening nothing: Y1, Y2, X13's rest and Q6 beside C5, Y3 and Y4 beside C6, Y40 to Y42, Y47 and
+Z41 beside C4, Z20 beside C3, Y23 beside C1. No caveat blocks the verdict; X62 does.
+
 ---
 
 ## 5. Possible issues — needs human judgment (not blockers)
@@ -650,6 +672,7 @@ defects to fix blindly:
 | 2026-10-20     | [`audit-2026-10-20.md`](./audit-2026-10-20.md)                         | **GOLD WITH CAVEATS** (reconfirmed; every caveat closed; clean GOLD blocked by X62 and X60) | ADR-001 gate **PASS** on Node 24; 53 pass / 8 partial / 4 fail; C5 closed, C1 to C4 and C6 confirmed; 0 P0, 2 P1 (X60, X62), 6 P2 findings             |
 | 2026-11-14     | [`audit-2026-11-14.md`](./audit-2026-11-14.md)                         | **NOT FORK-READY** (ADR-001 criterion 3 fails on category 1; clean GOLD blocked by X62)     | ADR-001 gate **FAIL** (category 1 at 67%); 49 pass / 12 partial / 4 fail; X60 and the six P2 closed; X62 open at P3; 0 P0, 0 P1, 8 new P2 findings     |
 | 2026-11-29     | [`audit-2026-11-29.md`](./audit-2026-11-29.md)                         | **GOLD WITH CAVEATS** (clean GOLD blocked by X62)                                           | ADR-001 gate **PASS** (category 1 at 83%); 49 pass / 12 partial / 4 fail; Y6, Y7 closed; X62 open at P3; 0 P0, 0 P1, 2 new P2 findings                 |
+| 2026-12-04     | [`audit-2026-12-04.md`](./audit-2026-12-04.md)                         | **GOLD WITH CAVEATS** (clean GOLD blocked by X62's worker half)                             | ADR-001 gate **PASS** (category 4 at 81%); 49 pass / 12 partial / 4 fail; Z40, Z22 closed; X62 open at P3; 0 P0, 0 P1, 3 new or raised P2 findings     |
 
 **Key disagreements the independent run raised with the 05-20 self-audit** (full evidence in
 the dated file): security findings 1→8 medium; `svix` present transitively via `resend`;
@@ -820,13 +843,20 @@ the list still reads as the history it is.
     CAVEATS**. X62 is narrowed to the API process's own sends and still blocks a clean GOLD.
     **Next:** X62 (#310), **then** another dated run, which can restate GOLD if it closes and
     nothing new gates it. The new P2 findings, Z22 and Z40, and Y22's rest are issues; "what's
-    next" is the issue query, not this list.
+    next" is the issue query, not this list. Done, see item 16.
+16. **Dated run of 2026-12-04** — [`audit-2026-12-04.md`](./audit-2026-12-04.md), issue #384. The
+    API process no longer holds a connection for a send, and Z40 and Z22 are confirmed closed; the
+    verdict stays **GOLD WITH CAVEATS**. X62 is narrowed to the worker, whose job holds the user's
+    rows while it sends. **Next:** X62's worker half (#310), **then** another dated run, which can
+    restate GOLD if it closes and nothing new gates it. The new or raised P2 findings, Q1, Z1 and
+    Q40, are issues; "what's next" is the issue query, not this list.
 
 ---
 
 ## 9. Related documents
 
-- [`audit-2026-11-29.md`](./audit-2026-11-29.md) — **current authoritative audit** (four graders on Opus from a session that wrote none of the window, fork dry-run, live reproductions, full re-grade on Node 24)
+- [`audit-2026-12-04.md`](./audit-2026-12-04.md) — **current authoritative audit** (four graders on Opus at high effort from a session that wrote none of the window, fork dry-run, live reproductions, full re-grade on Node 24)
+- [`audit-2026-11-29.md`](./audit-2026-11-29.md) — prior authoritative audit
 - [`audit-2026-11-14.md`](./audit-2026-11-14.md) — prior authoritative audit
 - [`audit-2026-10-20.md`](./audit-2026-10-20.md) — prior authoritative audit
 - [`audit-2026-10-12.md`](./audit-2026-10-12.md) — prior authoritative audit
