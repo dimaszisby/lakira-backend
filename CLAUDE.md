@@ -54,7 +54,7 @@ Frequently needed:
 - `docs/explanation/decisions/` — 107 ADRs, one per file; check **Status** before trusting one
 - `docs/reference/api/lakira-backend-openapi.json` — generated, CI-drift-gated, never hand-edited
 
-`docs/internal/audits/saas-readiness/FINAL-AUDIT-SUMMARY.md` is the live risk status (as of the dated run of 2026-11-29, issue #363: GOLD WITH CAVEATS. ADR-001 passes on every criterion; Y6 and Y7 are confirmed closed and category 1 is back at 83%. Clean GOLD is not restated: X62 is open at P3, an email the API process sends itself holds a pooled connection for the send. Every caveat, C1 to C6, holds closed on the routes ADR-012 names; no open P0 or P1. Next: X62, then another dated run).
+`docs/internal/audits/saas-readiness/FINAL-AUDIT-SUMMARY.md` is the live risk status (as of the dated run of 2026-12-04, issue #384: GOLD WITH CAVEATS. ADR-001 passes on every criterion. The API process no longer holds a connection for a send; clean GOLD is not restated because X62 stays open at P3 on the worker, whose job holds the user's rows while it sends, so a password change for that user waits up to one send. Every caveat, C1 to C6, holds closed on the routes ADR-012 names; no open P0 or P1; three new P2s, Q1, Z1 and Q40. Next: X62's worker half, then another dated run).
 
 ## Task Defaults
 
