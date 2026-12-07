@@ -192,8 +192,9 @@ failure, or marked `void` with a comment saying why nothing awaits it. Shutdown 
   the worker sends, and falls back to `runInBackground` only when the queue is off or a publish
   fails. A new job follows it: the message carries ids, never an address or a token; the handler
   reads its body with `readJobBody` and checks every field before acting, so a bad one parks
-  (`src/shared/application/messaging/job-body.ts`); it does its writes and its side effect inside
-  `MessageIdempotencyPort.runOnce`, which records it per queue; and its queue is declared through
+  (`src/shared/application/messaging/job-body.ts`); it does its writes inside
+  `MessageIdempotencyPort.runOnce`, which records it per queue, and an email job sends after that
+  commits (below); and its queue is declared through
   `assertWorkQueue` in `topology.ts`, its retries waiting in a queue per delay (ADR-0073). Inside
   `runOnce`, every repository call passes the `tx` the work receives, so a job holds one connection;
   a read through the pool there deadlocks once the pool is full of jobs (ADR-0077). Its consumer
@@ -201,19 +202,23 @@ failure, or marked `void` with a comment saying why nothing awaits it. Shutdown 
   runs no more jobs at once than its pool holds (ADR-0100); `ConsumerOptions.slots` is required, and
   `architecture.test.ts` fails on a consumer that gets a set of its own. The password-reset email does the same,
   with its fallback in the request (ADR-0069), and so does the invite email (ADR-0070).
-- **Only the worker sends inside a transaction.** The API process commits, then sends holding no
-  connection: a request that waited on the provider inside a transaction held a pooled connection
-  for the send, and enough of them took the whole pool (ADR-0105, X62). A use case splits its job
-  into `prepareInTransaction`, which writes through `tx` and returns the message, and the send; the
-  worker's `executeInTransaction` runs both inside `runOnce`.
+- **No process sends inside a transaction** (ADR-0105, ADR-0108; X62). A request or a job that
+  waited on the provider inside a transaction held a pooled connection, and the rows it wrote, for
+  the send: enough requests took the whole pool, and a job held up a password change for its user.
+  A use case splits its job into `prepareInTransaction`, which writes through `tx` and returns the
+  message, and `send`. `runOnceThenSend` (`src/shared/application/messaging/`) commits the writes
+  and the job's record as pending, sends holding no connection, then marks the record complete;
+  a failed send releases it. A worker's email handler calls `runQueuedSend`, which throws the
+  retryable `SendInFlightError` for a copy that meets a send in flight, so the consumer retries it,
+  uncounted, instead of acking it; a copy that finds the record pending past
+  `EMAIL_JOB_STALE_AFTER_MS` takes the job over, its sender taken for dead.
 - A failed publish may still have reached the broker, so a fallback after one is the job itself:
   `runOnceThenSend` (`src/shared/application/messaging/`) under the `messageId` it tried to
   publish and the job's queue (`QUEUES` in `job-routes.ts`), so whichever of it and the worker runs
-  second sends nothing. It commits the job, then sends, and releases the job's record when the send
-  fails, so a copy that reaches the worker after the release is still sent; one the worker takes
-  during the send is read as a duplicate, and is lost if the send fails (ADR-0105). Only the queue
-  handlers listed in `architecture.test.ts` call `runOnce` themselves, and only `runOnceThenSend`
-  calls `release`. An unroutable
+  second sends nothing; a copy the worker takes during the fallback's send is retried, and is sent
+  if that send fails (ADR-0108). Only the jobs listed in `architecture.test.ts` call `runOnce`
+  themselves, every worker email handler calls `runQueuedSend`, and only `runOnceThenSend` calls
+  `complete` and `release`. An unroutable
   publish rejects, and a channel the broker refuses makes the publisher report itself off, so the
   caller takes its queue-off path instead of the process stopping (ADR-0080). A channel the broker
   closes, or whose consumer it cancels, is reopened with backoff through `ReopeningChannel`, which

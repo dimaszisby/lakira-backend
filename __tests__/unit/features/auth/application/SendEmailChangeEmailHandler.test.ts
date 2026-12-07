@@ -14,24 +14,28 @@ const message = (body: string): IncomingMessage => ({
 });
 
 const build = () => {
-  const executeInTransaction = jest.fn(async () => undefined);
+  const prepareInTransaction = jest.fn(
+    async (..._args: unknown[]): Promise<unknown> => "the email",
+  );
+  const send = jest.fn(async (_message: unknown) => undefined);
   const idempotency: jest.Mocked<MessageIdempotencyPort> = {
     release: jest.fn(async (_key) => {}),
+    complete: jest.fn(async (_key) => {}),
     runOnce: jest.fn(async (_key, work) => {
       await work("job-tx");
       return "processed" as const;
     }),
   };
   const sut = new SendEmailChangeEmailHandler(
-    { executeInTransaction } as unknown as RequestEmailChange,
+    { prepareInTransaction, send } as unknown as RequestEmailChange,
     idempotency,
   );
-  return { sut, executeInTransaction, idempotency };
+  return { sut, prepareInTransaction, send, idempotency };
 };
 
 describe("SendEmailChangeEmailHandler (credential-changes D-05)", () => {
-  it("mints and sends inside the idempotency transaction", async () => {
-    const { sut, executeInTransaction, idempotency } = build();
+  it("prepares inside the job's transaction and sends after it commits", async () => {
+    const { sut, prepareInTransaction, send, idempotency } = build();
 
     await sut.handle(message(JSON.stringify({ requestId: REQUEST_ID })), {
       queue: QUEUE,
@@ -40,13 +44,16 @@ describe("SendEmailChangeEmailHandler (credential-changes D-05)", () => {
     expect(idempotency.runOnce).toHaveBeenCalledWith(
       { messageId: "msg-1", queue: QUEUE },
       expect.any(Function),
+      { pending: true },
     );
-    expect(executeInTransaction).toHaveBeenCalledWith(REQUEST_ID, "job-tx");
+    expect(prepareInTransaction).toHaveBeenCalledWith(REQUEST_ID, "job-tx");
+    expect(send).toHaveBeenCalledWith("the email");
+    expect(idempotency.complete).toHaveBeenCalledTimes(1);
   });
 
   it("lets a failed send throw, so the consumer retries it", async () => {
-    const { sut, executeInTransaction } = build();
-    executeInTransaction.mockRejectedValueOnce(new Error("smtp down"));
+    const { sut, prepareInTransaction, send } = build();
+    send.mockRejectedValueOnce(new Error("smtp down"));
 
     await expect(
       sut.handle(message(JSON.stringify({ requestId: REQUEST_ID })), {
@@ -60,7 +67,7 @@ describe("SendEmailChangeEmailHandler (credential-changes D-05)", () => {
     ["no request id", JSON.stringify({})],
     ["a request id that is not a UUID", JSON.stringify({ requestId: "1" })],
   ])("parks a message with %s", async (_name, body) => {
-    const { sut, executeInTransaction } = build();
+    const { sut, prepareInTransaction, send } = build();
 
     const error = await sut.handle(message(body), { queue: QUEUE }).then(
       () => null,
@@ -68,6 +75,6 @@ describe("SendEmailChangeEmailHandler (credential-changes D-05)", () => {
     );
 
     expect(isTerminalMessageError(error)).toBe(true);
-    expect(executeInTransaction).not.toHaveBeenCalled();
+    expect(prepareInTransaction).not.toHaveBeenCalled();
   });
 });

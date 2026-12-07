@@ -55,18 +55,6 @@ export class SendAccountNotice {
   }
 
   /**
-   * For the queued job. Every read passes `tx` (ADR-0077), and a failed send
-   * throws, so the job is retried.
-   */
-  async executeInTransaction(
-    job: AccountNoticeJob,
-    tx: PersistenceTransaction,
-  ): Promise<void> {
-    const message = await this.prepareInTransaction(job, tx);
-    if (message) await this.emailSender.send(message);
-  }
-
-  /**
    * The notice, read through `tx` and unsent; null when no one is left to tell. The API's
    * fallback sends it after the commit (ADR-0105).
    */

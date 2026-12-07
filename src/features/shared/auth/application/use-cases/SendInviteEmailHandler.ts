@@ -1,10 +1,10 @@
-import logger from "@/utils/logger.js";
 import { TerminalMessageError } from "@/shared/application/errors/TerminalMessageError.js";
 import {
   isUuid,
   readJobBody,
 } from "@/shared/application/messaging/job-body.js";
 import type { MessageIdempotencyPort } from "@/shared/application/ports/MessageIdempotencyPort.js";
+import { runQueuedSend } from "@/shared/application/messaging/run-once-then-send.js";
 import type {
   IncomingMessage,
   MessageContext,
@@ -25,19 +25,15 @@ export class SendInviteEmailHandler {
     const { inviteId } = parseJob(msg.content);
     const messageId = msg.properties.messageId as unknown;
 
-    // The token hash and the dedup record share one transaction, and the send
-    // runs inside it: a failed send rolls both back and the consumer retries
-    // (D-02).
-    const outcome = await this.idempotency.runOnce({ messageId, queue }, (tx) =>
-      this.inviteUserToOrganization.executeInTransaction(inviteId, tx),
+    // The job's writes and its record commit, then the email is sent holding no
+    // connection, so no row waits on the provider. A failed send releases the record and
+    // the consumer retries; a copy that meets a send in flight is retried too (ADR-0108).
+    await runQueuedSend(
+      this.idempotency,
+      { messageId, queue },
+      (tx) => this.inviteUserToOrganization.prepareInTransaction(inviteId, tx),
+      (message) => this.inviteUserToOrganization.send(message),
     );
-
-    if (outcome === "duplicate") {
-      logger.info("[RABBITMQ] Duplicate message skipped.", {
-        messageId,
-        queue,
-      });
-    }
   }
 }
 

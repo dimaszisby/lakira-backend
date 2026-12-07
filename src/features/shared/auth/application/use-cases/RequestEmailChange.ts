@@ -142,9 +142,9 @@ export class RequestEmailChange {
         (tx) => this.prepareInTransaction(requestId, tx),
         (message) => this.emailSender.send(message),
       );
-      if (outcome === "duplicate") {
+      if (outcome !== "processed") {
         logger.info(
-          "[RABBITMQ] Email change confirmation already sent by the worker.",
+          "[RABBITMQ] Email change confirmation sent, or being sent, by the worker.",
           { requestId, messageId },
         );
       }
@@ -166,18 +166,9 @@ export class RequestEmailChange {
     }
   }
 
-  /**
-   * For the queued job. Mints the token, stores its hash on the row and sends
-   * to the new address, all through `tx`: a failed send rolls the hash back and
-   * the job is retried with a fresh one. A row already spent, superseded or
-   * expired sends nothing.
-   */
-  async executeInTransaction(
-    requestId: string,
-    tx: PersistenceTransaction,
-  ): Promise<void> {
-    const message = await this.prepareInTransaction(requestId, tx);
-    if (message) await this.emailSender.send(message);
+  /** Sends a message `prepareInTransaction` built. */
+  send(message: EmailMessage): Promise<void> {
+    return this.emailSender.send(message);
   }
 
   /**
@@ -185,7 +176,7 @@ export class RequestEmailChange {
    * address, unsent; null for a row already spent, superseded or expired. The request
    * sends it after the commit (ADR-0105).
    */
-  private async prepareInTransaction(
+  async prepareInTransaction(
     requestId: string,
     tx: PersistenceTransaction,
   ): Promise<EmailMessage | null> {

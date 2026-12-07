@@ -212,7 +212,9 @@ and display configuration:
 RabbitMQ idempotency ledger. **PK** (`message_id` varchar(36), `queue` varchar(255)): a message
 is processed once per queue it reaches (ADR-0073). `processed_at` timestamptz, indexed
 (`processed_messages_processed_at_idx`), `organization_id` uuid nullable (→ `organizations` SET
-NULL, so a deleted organization cannot break message replay).
+NULL, so a deleted organization cannot break message replay). `completed_at` timestamptz nullable,
+default `NOW()`: null while an email job that committed its record is still sending, set once the
+email has gone out (ADR-0108).
 
 ### `SequelizeMeta`
 

@@ -18,12 +18,17 @@ const message = (
 });
 
 const build = () => {
-  const executeInTransaction = jest.fn(async () => undefined);
+  const prepareInTransaction = jest.fn(
+    async (..._args: unknown[]): Promise<unknown> => "the email",
+  );
+  const send = jest.fn(async (_message: unknown) => undefined);
   const requestEmailVerification = {
-    executeInTransaction,
+    prepareInTransaction,
+    send,
   } as unknown as RequestEmailVerification;
   const idempotency: jest.Mocked<MessageIdempotencyPort> = {
     release: jest.fn(async (_key) => {}),
+    complete: jest.fn(async (_key) => {}),
     runOnce: jest.fn(async (_key, work) => {
       await work(TX);
       return "processed" as const;
@@ -33,7 +38,7 @@ const build = () => {
     requestEmailVerification,
     idempotency,
   );
-  return { sut, executeInTransaction, idempotency };
+  return { sut, prepareInTransaction, send, idempotency };
 };
 
 const terminal = async (promise: Promise<unknown>) => {
@@ -45,8 +50,8 @@ const terminal = async (promise: Promise<unknown>) => {
 };
 
 describe("SendVerificationEmailHandler", () => {
-  it("sends inside the idempotency transaction, keyed by message and queue", async () => {
-    const { sut, executeInTransaction, idempotency } = build();
+  it("prepares inside the job's transaction and sends after it commits", async () => {
+    const { sut, prepareInTransaction, send, idempotency } = build();
 
     await sut.handle(message(JSON.stringify({ userId: USER_ID })), {
       queue: QUEUE,
@@ -55,15 +60,18 @@ describe("SendVerificationEmailHandler", () => {
     expect(idempotency.runOnce).toHaveBeenCalledWith(
       { messageId: "msg-1", queue: QUEUE },
       expect.any(Function),
+      { pending: true },
     );
-    expect(executeInTransaction).toHaveBeenCalledWith(USER_ID, TX);
+    expect(prepareInTransaction).toHaveBeenCalledWith(USER_ID, TX);
+    expect(send).toHaveBeenCalledWith("the email");
+    expect(idempotency.complete).toHaveBeenCalledTimes(1);
   });
 
   // durable-verification-email D-03: the failure must reach the consumer, which
   // retries; swallowing it would record the message as processed.
   it("lets a failed send throw, so the consumer retries it", async () => {
-    const { sut, executeInTransaction } = build();
-    executeInTransaction.mockRejectedValueOnce(new Error("smtp down"));
+    const { sut, prepareInTransaction, send } = build();
+    send.mockRejectedValueOnce(new Error("smtp down"));
 
     await expect(
       sut.handle(message(JSON.stringify({ userId: USER_ID })), {
@@ -73,14 +81,14 @@ describe("SendVerificationEmailHandler", () => {
   });
 
   it("skips a duplicate without sending", async () => {
-    const { sut, executeInTransaction, idempotency } = build();
+    const { sut, prepareInTransaction, send, idempotency } = build();
     idempotency.runOnce.mockResolvedValueOnce("duplicate");
 
     await sut.handle(message(JSON.stringify({ userId: USER_ID })), {
       queue: QUEUE,
     });
 
-    expect(executeInTransaction).not.toHaveBeenCalled();
+    expect(prepareInTransaction).not.toHaveBeenCalled();
   });
 
   it("parks malformed JSON", async () => {

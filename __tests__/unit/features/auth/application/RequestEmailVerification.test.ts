@@ -10,6 +10,12 @@ import { AuthUser } from "@/features/auth/domain/entities/AuthUser.js";
 import { EmailVerificationToken } from "@/features/auth/domain/entities/EmailVerificationToken.js";
 import { buildEmailVerificationEmail } from "@/features/auth/infrastructure/email/templates/email-verification.js";
 
+/** The worker's run of a job: prepared inside its transaction, then sent (ADR-0108). */
+const runJob = async (sut: any, arg: unknown, tx: unknown): Promise<void> => {
+  const message = await sut.prepareInTransaction(arg, tx);
+  if (message) await sut.send(message);
+};
+
 const FROZEN_NOW = new Date("2026-05-08T10:00:00.000Z");
 
 const makeUser = (emailVerifiedAt: Date | null = null) =>
@@ -141,7 +147,7 @@ describe("RequestEmailVerification use case", () => {
 
   // durable-verification-email D-03: the queued job writes the token in the
   // caller's transaction and lets a failed send throw, so both roll back.
-  describe("executeInTransaction", () => {
+  describe("prepareInTransaction, then send (the worker's side)", () => {
     const TX = { id: "tx-1" };
     const saveToken = (tokenRepo: ReturnType<typeof build>["tokenRepo"]) =>
       tokenRepo.save.mockImplementation(async (data) =>
@@ -160,7 +166,7 @@ describe("RequestEmailVerification use case", () => {
       userRepo.findById.mockResolvedValue(makeUser(null));
       saveToken(tokenRepo);
 
-      await sut.executeInTransaction("user-1", TX);
+      await runJob(sut, "user-1", TX);
 
       // One connection per job (worker-cancel-and-one-connection-per-job D-02).
       expect(userRepo.findById).toHaveBeenCalledWith("user-1", TX);
@@ -179,9 +185,7 @@ describe("RequestEmailVerification use case", () => {
       saveToken(tokenRepo);
       emailSender.send.mockRejectedValue(new Error("smtp down"));
 
-      await expect(sut.executeInTransaction("user-1", TX)).rejects.toThrow(
-        "smtp down",
-      );
+      await expect(runJob(sut, "user-1", TX)).rejects.toThrow("smtp down");
       expect(tokenRepo.save).toHaveBeenCalledTimes(1);
     });
 
@@ -190,8 +194,8 @@ describe("RequestEmailVerification use case", () => {
       userRepo.findById.mockResolvedValueOnce(null);
       userRepo.findById.mockResolvedValueOnce(makeUser(FROZEN_NOW));
 
-      await sut.executeInTransaction("missing", TX);
-      await sut.executeInTransaction("user-1", TX);
+      await runJob(sut, "missing", TX);
+      await runJob(sut, "user-1", TX);
 
       expect(tokenRepo.save).not.toHaveBeenCalled();
       expect(emailSender.send).not.toHaveBeenCalled();

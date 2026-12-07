@@ -1,10 +1,10 @@
-import logger from "@/utils/logger.js";
 import { TerminalMessageError } from "@/shared/application/errors/TerminalMessageError.js";
 import {
   isUuid,
   readJobBody,
 } from "@/shared/application/messaging/job-body.js";
 import type { MessageIdempotencyPort } from "@/shared/application/ports/MessageIdempotencyPort.js";
+import { runQueuedSend } from "@/shared/application/messaging/run-once-then-send.js";
 import type {
   IncomingMessage,
   MessageContext,
@@ -25,18 +25,15 @@ export class SendEmailChangeEmailHandler {
     const { requestId } = parseJob(msg.content);
     const messageId = msg.properties.messageId as unknown;
 
-    // The token's hash and the dedup record share one transaction, and the
-    // send runs inside it: a failed send rolls both back and the consumer retries.
-    const outcome = await this.idempotency.runOnce({ messageId, queue }, (tx) =>
-      this.requestEmailChange.executeInTransaction(requestId, tx),
+    // The job's writes and its record commit, then the email is sent holding no
+    // connection, so no row waits on the provider. A failed send releases the record and
+    // the consumer retries; a copy that meets a send in flight is retried too (ADR-0108).
+    await runQueuedSend(
+      this.idempotency,
+      { messageId, queue },
+      (tx) => this.requestEmailChange.prepareInTransaction(requestId, tx),
+      (message) => this.requestEmailChange.send(message),
     );
-
-    if (outcome === "duplicate") {
-      logger.info("[RABBITMQ] Duplicate message skipped.", {
-        messageId,
-        queue,
-      });
-    }
   }
 }
 

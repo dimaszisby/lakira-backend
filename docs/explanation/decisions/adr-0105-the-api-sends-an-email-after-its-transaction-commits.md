@@ -15,6 +15,10 @@
   first would lose a pending invite on a failed re-invite, to send the queue-off invite before
   its write
 
+> **Status note (2026-12-07).** [ADR-0108](./adr-0108-a-job-commits-its-record-as-pending-then-sends.md) (#310, #378) extends this decision to the worker, so no
+> process sends inside a transaction, and closes the loss in Consequences: a job's record is
+> pending until its send has gone out, and a copy that finds it pending is retried, not acked.
+
 ---
 
 ## Context

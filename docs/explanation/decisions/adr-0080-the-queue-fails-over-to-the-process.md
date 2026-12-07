@@ -30,6 +30,10 @@
 > committed record as a duplicate, and if that send fails the email is lost (ADR-0105,
 > Consequences).
 
+> **Status note (2026-12-07).** The guarantee is whole again ([ADR-0108](./adr-0108-a-job-commits-its-record-as-pending-then-sends.md), #378): a copy the worker
+> takes during the fallback's send reads the record as pending and is retried, not acked, so a
+> send that then fails is still made by a later delivery.
+
 ---
 
 ## Context
