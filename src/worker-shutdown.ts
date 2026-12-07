@@ -39,7 +39,9 @@ export const buildWorkerFlush =
  * On a clean stop the consumers drain, within a bound that leaves the closes after them inside
  * the deadline. After a crash they close without draining, as the server skips its drain: the
  * process state is unknown, unacked messages return to the queue, and a job that had committed
- * is absorbed by the dedup on redelivery (queue-failure-paths D-04, ADR-0080; audit X67).
+ * is absorbed by the dedup on redelivery (queue-failure-paths D-04, ADR-0080; audit X67). An
+ * email job that had committed but not finished its send left its record pending: the
+ * redelivery is retried until the send's bound passes, then runs the job again (ADR-0108).
  */
 export const buildWorkerShutdownSteps =
   (resources: () => WorkerResources) =>

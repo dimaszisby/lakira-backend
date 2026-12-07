@@ -1,10 +1,10 @@
-import logger from "@/utils/logger.js";
 import { TerminalMessageError } from "@/shared/application/errors/TerminalMessageError.js";
 import {
   isUuid,
   readJobBody,
 } from "@/shared/application/messaging/job-body.js";
 import type { MessageIdempotencyPort } from "@/shared/application/ports/MessageIdempotencyPort.js";
+import { runQueuedSend } from "@/shared/application/messaging/run-once-then-send.js";
 import type {
   IncomingMessage,
   MessageContext,
@@ -27,18 +27,15 @@ export class SendAccountNoticeHandler {
     const job = parseJob(msg.content);
     const messageId = msg.properties.messageId as unknown;
 
-    // The dedup record and the send share one transaction: a failed send
-    // rolls the record back and the consumer retries.
-    const outcome = await this.idempotency.runOnce({ messageId, queue }, (tx) =>
-      this.sendAccountNotice.executeInTransaction(job, tx),
+    // The job's writes and its record commit, then the email is sent holding no
+    // connection, so no row waits on the provider. A failed send releases the record and
+    // the consumer retries; a copy that meets a send in flight is retried too (ADR-0108).
+    await runQueuedSend(
+      this.idempotency,
+      { messageId, queue },
+      (tx) => this.sendAccountNotice.prepareInTransaction(job, tx),
+      (message) => this.sendAccountNotice.send(message),
     );
-
-    if (outcome === "duplicate") {
-      logger.info("[RABBITMQ] Duplicate message skipped.", {
-        messageId,
-        queue,
-      });
-    }
   }
 }
 

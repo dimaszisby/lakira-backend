@@ -100,9 +100,9 @@ export class RequestPasswordReset {
         (tx) => this.prepareInTransaction(userId, tx),
         (message) => this.emailSender.send(message),
       );
-      if (outcome === "duplicate") {
+      if (outcome !== "processed") {
         logger.info(
-          "[RABBITMQ] Password reset email already sent by the worker.",
+          "[RABBITMQ] Password reset email sent, or being sent, by the worker.",
           { userId, messageId },
         );
       }
@@ -114,21 +114,13 @@ export class RequestPasswordReset {
     }
   }
 
-  /**
-   * For the queued job (durable-password-reset-email D-02). The tokens are
-   * written through `tx` and a failed send throws, so the caller's transaction
-   * rolls them back with it and the job is retried.
-   */
-  async executeInTransaction(
-    userId: string,
-    tx: PersistenceTransaction,
-  ): Promise<void> {
-    const message = await this.prepareInTransaction(userId, tx);
-    if (message) await this.emailSender.send(message);
+  /** Sends a message `prepareInTransaction` built. */
+  send(message: EmailMessage): Promise<void> {
+    return this.emailSender.send(message);
   }
 
   /** The job's token writes, through `tx`, and the email, unsent; null with no user. */
-  private async prepareInTransaction(
+  async prepareInTransaction(
     userId: string,
     tx: PersistenceTransaction,
   ): Promise<EmailMessage | null> {

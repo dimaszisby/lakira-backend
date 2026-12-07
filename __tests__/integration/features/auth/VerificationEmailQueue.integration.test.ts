@@ -266,15 +266,16 @@ describe("The verification email via RabbitMQ", () => {
     expect(invocations).toBe(2);
     expect(await depth(QUEUES.PARKING)).toBe(0);
 
-    // The token minted by the failed attempt rolled back with it (D-03): one
-    // row, and the link that was sent is the one that works. The email is sent
-    // before the job's transaction commits, so the row is waited for.
+    // The failed attempt's token committed before its send (ADR-0108), and the retry
+    // invalidated it when it minted its own: two rows, one live, and the link that was
+    // sent is the one that works.
     expect(
-      await pollUntil(
-        "the token to commit",
-        () => models.EmailVerificationToken.count({ where: { userId } }),
-        (n) => n >= 1,
-      ),
+      await models.EmailVerificationToken.count({ where: { userId } }),
+    ).toBe(2);
+    expect(
+      await models.EmailVerificationToken.count({
+        where: { userId, usedAt: null },
+      }),
     ).toBe(1);
     const verified = await api
       .post("/api/v1/auth/verify-email")

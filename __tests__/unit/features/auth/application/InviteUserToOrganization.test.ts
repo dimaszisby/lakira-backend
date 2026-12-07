@@ -18,6 +18,12 @@ import {
 } from "@/shared/application/messaging/job-routes.js";
 import AppError from "@/utils/AppError.js";
 
+/** The worker's run of a job: prepared inside its transaction, then sent (ADR-0108). */
+const runJob = async (sut: any, arg: unknown, tx: unknown): Promise<void> => {
+  const message = await sut.prepareInTransaction(arg, tx);
+  if (message) await sut.send(message);
+};
+
 const NOW = new Date("2025-06-01T00:00:00Z");
 
 const makeOrg = () =>
@@ -71,6 +77,9 @@ const fakeIdempotency = (events: string[]) => {
   const port: jest.Mocked<MessageIdempotencyPort> = {
     release: jest.fn(async (_key) => {
       events.push("release");
+    }),
+    complete: jest.fn(async (_key) => {
+      events.push("complete");
     }),
     runOnce: jest.fn(async (_key, work) => {
       if (outcome.next === "duplicate") return "duplicate";
@@ -426,6 +435,7 @@ describe("InviteUserToOrganization", () => {
           queue: QUEUES.AUTH_SEND_INVITE_EMAIL,
         },
         expect.any(Function),
+        { pending: true },
       );
 
       expect(inviteRepo.replaceTokenHash).toHaveBeenCalledWith(
@@ -449,8 +459,8 @@ describe("InviteUserToOrganization", () => {
 
       await sut.execute(input);
 
-      // The invite's own commit, then the job's, then the send.
-      expect(events).toEqual(["commit", "commit", "send"]);
+      // The invite's own commit, then the job's, then the send, then its completion.
+      expect(events).toEqual(["commit", "commit", "send", "complete"]);
       expect(idempotency.port.release).not.toHaveBeenCalled();
     });
 
@@ -487,13 +497,13 @@ describe("InviteUserToOrganization", () => {
     });
   });
 
-  describe("executeInTransaction (the worker's side)", () => {
+  describe("prepareInTransaction, then send (the worker's side)", () => {
     it("replaces the token hash through the transaction and sends its link", async () => {
       const { sut, inviteRepo, orgRepo, emailSender, buildEmailMock } = build();
       inviteRepo.findById.mockResolvedValue(makePendingInvite());
       orgRepo.findById.mockResolvedValue(makeOrg());
 
-      await sut.executeInTransaction(INVITE_ID, TX);
+      await runJob(sut, INVITE_ID, TX);
 
       expect(inviteRepo.findById).toHaveBeenCalledWith(INVITE_ID, TX);
       // One connection per job (worker-cancel-and-one-connection-per-job D-02).
@@ -515,9 +525,7 @@ describe("InviteUserToOrganization", () => {
       orgRepo.findById.mockResolvedValue(makeOrg());
       emailSender.send.mockRejectedValue(new Error("SMTP down"));
 
-      await expect(sut.executeInTransaction(INVITE_ID, TX)).rejects.toThrow(
-        "SMTP down",
-      );
+      await expect(runJob(sut, INVITE_ID, TX)).rejects.toThrow("SMTP down");
     });
 
     it.each([
@@ -529,7 +537,7 @@ describe("InviteUserToOrganization", () => {
       inviteRepo.findById.mockResolvedValue(invite);
       orgRepo.findById.mockResolvedValue(makeOrg());
 
-      await sut.executeInTransaction(INVITE_ID, TX);
+      await runJob(sut, INVITE_ID, TX);
 
       expect(inviteRepo.replaceTokenHash).not.toHaveBeenCalled();
       expect(emailSender.send).not.toHaveBeenCalled();

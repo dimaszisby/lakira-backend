@@ -17,6 +17,11 @@
 > ([ADR-0100](./adr-0100-the-worker-runs-no-more-jobs-than-its-pool-holds.md)). The decision below
 > is unchanged.
 
+> **Status note (2026-12-07).** A queued email no longer sends inside its job's transaction
+> ([ADR-0108](./adr-0108-a-job-commits-its-record-as-pending-then-sends.md), #310, X62 of the dated run of 2026-12-04): the job's writes and its dedup record commit,
+> then it sends holding no connection. Sending inside held the user's rows for the send. A job
+> still holds one connection while its transaction runs, and every read inside passes `tx`.
+
 ---
 
 ## Context

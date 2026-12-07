@@ -458,21 +458,17 @@ describe("Architecture enforcement", () => {
       }
     });
 
-    // ADR-0105 (#310, X62 of 2026-11-29): only a worker's handler sends inside the job's
-    // transaction, where a failed send rolls back and is retried. An in-process fallback
-    // goes through runOnceThenSend, which commits first and sends holding no connection.
-    // A file that so much as names runOnce is a caller: a destructured or bracketed call
-    // is caught too (review L2). A new queue handler is added to the list by name.
+    // ADR-0105, ADR-0108 (#310, X62 of 2026-11-29 and 2026-12-04): no email job sends
+    // inside its transaction. The worker's email handlers and the API's fallbacks go
+    // through runOnceThenSend, which commits the job's record pending, sends holding no
+    // connection, then marks it complete. Only a job with no send, the dummy logs, calls
+    // runOnce itself. A file that so much as names runOnce is a caller: a destructured or
+    // bracketed call is caught too (review L2). A new queue handler is added by name.
     const RUN_ONCE_ALLOWED = [
       "shared/application/ports/MessageIdempotencyPort.ts",
       "shared/infrastructure/queue/SequelizeMessageIdempotency.ts",
       "shared/application/messaging/run-once-then-send.ts",
       "features/public/metric-log/application/use-cases/GenerateDummyMetricLogsHandler.ts",
-      "features/shared/auth/application/use-cases/SendAccountNoticeHandler.ts",
-      "features/shared/auth/application/use-cases/SendEmailChangeEmailHandler.ts",
-      "features/shared/auth/application/use-cases/SendInviteEmailHandler.ts",
-      "features/shared/auth/application/use-cases/SendPasswordResetEmailHandler.ts",
-      "features/shared/auth/application/use-cases/SendVerificationEmailHandler.ts",
     ];
     const filesMatching = (pattern: RegExp) =>
       getAllSourceFiles(SRC)
@@ -490,11 +486,34 @@ describe("Architecture enforcement", () => {
       ).toEqual([]);
     });
 
-    // Releasing a record undoes the dedup: only the fallback whose send failed may.
+    // Releasing a record undoes the dedup: only a job whose send failed may. Completing
+    // one says its email went out: only the job that sent it may (ADR-0108).
     it("releases a processed message only from runOnceThenSend", () => {
       expect(filesMatching(/idempotency\??\s*\.\s*release\b/)).toEqual([
         "shared/application/messaging/run-once-then-send.ts",
       ]);
+    });
+
+    it("completes a pending message only from runOnceThenSend", () => {
+      expect(filesMatching(/idempotency\??\s*\.\s*complete\b/)).toEqual([
+        "shared/application/messaging/run-once-then-send.ts",
+      ]);
+    });
+
+    it("runs every worker email handler through runQueuedSend", () => {
+      const handlers = getAllSourceFiles(SRC)
+        .map((file) => path.relative(SRC, file))
+        .filter((rel) =>
+          /^features\/shared\/auth\/application\/use-cases\/Send\w+Handler\.ts$/.test(
+            rel,
+          ),
+        );
+      expect(handlers).toHaveLength(5);
+      for (const rel of handlers) {
+        expect(fs.readFileSync(path.join(SRC, rel), "utf-8")).toMatch(
+          /\brunQueuedSend\(/,
+        );
+      }
     });
 
     it("src/worker.ts imports no feature internals", () => {

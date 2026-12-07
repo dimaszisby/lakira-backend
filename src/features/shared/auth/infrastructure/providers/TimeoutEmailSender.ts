@@ -6,13 +6,20 @@ import {
 } from "../../application/ports/EmailSender.js";
 
 /**
- * How long a send may take. A queued email is sent inside its job's
- * transaction (ADR-0067), so a provider that hangs would hold that
- * transaction's connection for as long as it hangs (ADR-0077). The worker
- * runs no more jobs than its pool holds, so a slow send makes the next job
- * wait for a slot, not on the pool (ADR-0100).
+ * How long a send may take. A job sends after its transaction commits, holding no
+ * connection (ADR-0105, ADR-0108), but its slot stays taken for the send: the worker
+ * runs no more jobs than its pool holds, so a slow send makes the next job wait for a
+ * slot, not on the pool (ADR-0100).
  */
 export const EMAIL_SEND_TIMEOUT_MS = 10_000;
+
+/**
+ * How long a job's record may stay pending before its sender is taken for dead and the
+ * job runs again (ADR-0108): the send's own bound, plus a margin for the commit before it
+ * and the completion after it. It must stay above EMAIL_SEND_TIMEOUT_MS, or a send still
+ * inside its bound is run a second time.
+ */
+export const EMAIL_JOB_STALE_AFTER_MS = EMAIL_SEND_TIMEOUT_MS + 30_000;
 
 /**
  * Bounds whichever sender `EMAIL_PROVIDER` selects. A send still running at

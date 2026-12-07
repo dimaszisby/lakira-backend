@@ -1,5 +1,6 @@
 import { describe, it, expect } from "@jest/globals";
 import { TerminalMessageError } from "@/shared/application/errors/TerminalMessageError.js";
+import { SendInFlightError } from "@/shared/application/errors/SendInFlightError.js";
 import { InvalidMessageIdError } from "@/shared/infrastructure/queue/SequelizeMessageIdempotency.js";
 import {
   MAX_RETRY_DELAY_MS,
@@ -31,6 +32,23 @@ describe("decideOnFailure", () => {
       action: "park",
       reason: "terminal",
     });
+  });
+
+  // ADR-0108 (review M1): a copy redelivered after a crash late in its retries waits for
+  // the dead sender's bound without spending its budget, so it never parks unsent.
+  it("retries a copy in flight without spending the budget, even when it is spent", () => {
+    const inFlight = new SendInFlightError("msg-1", "q");
+    expect(decide(inFlight, 0)).toEqual({
+      action: "retry",
+      nextRetryCount: 0,
+      delayMs: 2000,
+    });
+    expect(decide(inFlight, 5)).toEqual({
+      action: "retry",
+      nextRetryCount: 5,
+      delayMs: 64_000,
+    });
+    expect(decide(inFlight, 0, 0).action).toBe("retry");
   });
 
   it("parks once the retry budget is spent", () => {

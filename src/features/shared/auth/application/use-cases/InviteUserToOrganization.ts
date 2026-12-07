@@ -156,11 +156,14 @@ export class InviteUserToOrganization {
         (message) => this.emailSender.send(message),
         { releaseOnFailure: false },
       );
-      if (outcome === "duplicate") {
-        logger.info("[RABBITMQ] Invite email already sent by the worker.", {
-          inviteId: invite.id,
-          messageId,
-        });
+      if (outcome !== "processed") {
+        logger.info(
+          "[RABBITMQ] Invite email sent, or being sent, by the worker.",
+          {
+            inviteId: invite.id,
+            messageId,
+          },
+        );
       }
     } catch (error) {
       // Nobody received it, so it must not answer 409 on the retry (D-03).
@@ -169,17 +172,9 @@ export class InviteUserToOrganization {
     }
   }
 
-  /**
-   * For the queued job (durable-invite-email D-02). The new token's hash is
-   * written through `tx` and a failed send throws, so the caller's transaction
-   * rolls it back and the job is retried.
-   */
-  async executeInTransaction(
-    inviteId: string,
-    tx: PersistenceTransaction,
-  ): Promise<void> {
-    const message = await this.prepareInTransaction(inviteId, tx);
-    if (message) await this.emailSender.send(message);
+  /** Sends a message `prepareInTransaction` built. */
+  send(message: EmailMessage): Promise<void> {
+    return this.emailSender.send(message);
   }
 
   /**
@@ -187,7 +182,7 @@ export class InviteUserToOrganization {
    * unsent. Null for an invite that is gone, accepted or expired, or whose organization is
    * deleted. The request's fallback sends it after the commit (ADR-0105).
    */
-  private async prepareInTransaction(
+  async prepareInTransaction(
     inviteId: string,
     tx: PersistenceTransaction,
   ): Promise<EmailMessage | null> {

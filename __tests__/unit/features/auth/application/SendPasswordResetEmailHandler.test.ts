@@ -4,6 +4,7 @@ import type { RequestPasswordReset } from "@/features/auth/application/use-cases
 import type { MessageIdempotencyPort } from "@/shared/application/ports/MessageIdempotencyPort.js";
 import type { IncomingMessage } from "@/shared/application/ports/MessageHandlerPort.js";
 import { isTerminalMessageError } from "@/shared/application/errors/TerminalMessageError.js";
+import { SendInFlightError } from "@/shared/application/errors/SendInFlightError.js";
 
 const USER_ID = "8c0e2b1a-4f5d-4e6a-9b7c-1d2e3f4a5b6c";
 const QUEUE = "lakira.auth.send-password-reset-email";
@@ -18,12 +19,17 @@ const message = (
 });
 
 const build = () => {
-  const executeInTransaction = jest.fn(async () => undefined);
+  const prepareInTransaction = jest.fn(
+    async (..._args: unknown[]): Promise<unknown> => "the email",
+  );
+  const send = jest.fn(async (_message: unknown) => undefined);
   const requestPasswordReset = {
-    executeInTransaction,
+    prepareInTransaction,
+    send,
   } as unknown as RequestPasswordReset;
   const idempotency: jest.Mocked<MessageIdempotencyPort> = {
     release: jest.fn(async (_key) => {}),
+    complete: jest.fn(async (_key) => {}),
     runOnce: jest.fn(async (_key, work) => {
       await work(TX);
       return "processed" as const;
@@ -33,7 +39,7 @@ const build = () => {
     requestPasswordReset,
     idempotency,
   );
-  return { sut, executeInTransaction, idempotency };
+  return { sut, prepareInTransaction, send, idempotency };
 };
 
 const terminal = async (promise: Promise<unknown>) => {
@@ -45,8 +51,8 @@ const terminal = async (promise: Promise<unknown>) => {
 };
 
 describe("SendPasswordResetEmailHandler", () => {
-  it("sends inside the idempotency transaction, keyed by message and queue", async () => {
-    const { sut, executeInTransaction, idempotency } = build();
+  it("prepares inside the job's transaction and sends after it commits", async () => {
+    const { sut, prepareInTransaction, send, idempotency } = build();
 
     await sut.handle(message(JSON.stringify({ userId: USER_ID })), {
       queue: QUEUE,
@@ -55,15 +61,18 @@ describe("SendPasswordResetEmailHandler", () => {
     expect(idempotency.runOnce).toHaveBeenCalledWith(
       { messageId: "msg-1", queue: QUEUE },
       expect.any(Function),
+      { pending: true },
     );
-    expect(executeInTransaction).toHaveBeenCalledWith(USER_ID, TX);
+    expect(prepareInTransaction).toHaveBeenCalledWith(USER_ID, TX);
+    expect(send).toHaveBeenCalledWith("the email");
+    expect(idempotency.complete).toHaveBeenCalledTimes(1);
   });
 
   // durable-password-reset-email D-02: the failure must reach the consumer, which
   // retries; swallowing it would record the message as processed.
   it("lets a failed send throw, so the consumer retries it", async () => {
-    const { sut, executeInTransaction } = build();
-    executeInTransaction.mockRejectedValueOnce(new Error("smtp down"));
+    const { sut, prepareInTransaction, send } = build();
+    send.mockRejectedValueOnce(new Error("smtp down"));
 
     await expect(
       sut.handle(message(JSON.stringify({ userId: USER_ID })), {
@@ -73,14 +82,33 @@ describe("SendPasswordResetEmailHandler", () => {
   });
 
   it("skips a duplicate without sending", async () => {
-    const { sut, executeInTransaction, idempotency } = build();
+    const { sut, prepareInTransaction, send, idempotency } = build();
     idempotency.runOnce.mockResolvedValueOnce("duplicate");
 
     await sut.handle(message(JSON.stringify({ userId: USER_ID })), {
       queue: QUEUE,
     });
 
-    expect(executeInTransaction).not.toHaveBeenCalled();
+    expect(prepareInTransaction).not.toHaveBeenCalled();
+  });
+
+  // #378, ADR-0108: a copy that meets another run's send in flight is retried, not acked,
+  // so a send that then fails is still made by a later delivery.
+  it("throws a retryable error for a copy whose send is in flight", async () => {
+    const { sut, prepareInTransaction, send, idempotency } = build();
+    idempotency.runOnce.mockResolvedValueOnce("in-flight");
+
+    const error = await sut
+      .handle(message(JSON.stringify({ userId: USER_ID })), { queue: QUEUE })
+      .then(
+        () => null,
+        (e: unknown) => e,
+      );
+
+    expect(error).toBeInstanceOf(SendInFlightError);
+    expect(isTerminalMessageError(error)).toBe(false);
+    expect(prepareInTransaction).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
   });
 
   it("parks malformed JSON", async () => {

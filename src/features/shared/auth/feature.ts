@@ -19,7 +19,10 @@ import { JwtTokenProvider } from "./infrastructure/providers/JwtTokenProvider.js
 import { ConsoleEmailSender } from "./infrastructure/providers/ConsoleEmailSender.js";
 import { ResendEmailSender } from "./infrastructure/providers/ResendEmailSender.js";
 import { MailpitEmailSender } from "./infrastructure/providers/MailpitEmailSender.js";
-import { TimeoutEmailSender } from "./infrastructure/providers/TimeoutEmailSender.js";
+import {
+  EMAIL_JOB_STALE_AFTER_MS,
+  TimeoutEmailSender,
+} from "./infrastructure/providers/TimeoutEmailSender.js";
 import { EmailSender } from "./application/ports/EmailSender.js";
 import type { LoginAttemptsPort } from "./application/ports/LoginAttemptsPort.js";
 import { OrganizationRepositorySequelize } from "./infrastructure/persistence/OrganizationRepositorySequelize.js";
@@ -168,7 +171,10 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
   );
   const messageQueue = overrides.messageQueue ?? new NoopMessageQueue();
   const idempotency =
-    overrides.idempotency ?? new SequelizeMessageIdempotency();
+    overrides.idempotency ??
+    new SequelizeMessageIdempotency({
+      pendingStaleAfterMs: EMAIL_JOB_STALE_AFTER_MS,
+    });
   // Queued when the server passes a queue; otherwise, and when a publish fails,
   // sent in this process after the response, as before (ADR-0067).
   const scheduleEmailVerification = new ScheduleEmailVerification(
@@ -190,9 +196,9 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
               (tx) => requestEmailVerification.prepareInTransaction(userId, tx),
               (message) => requestEmailVerification.send(message),
             );
-            if (outcome === "duplicate") {
+            if (outcome !== "processed") {
               logger.info(
-                "[RABBITMQ] Verification email already sent by the worker.",
+                "[RABBITMQ] Verification email sent, or being sent, by the worker.",
                 { userId, messageId },
               );
             }
@@ -230,9 +236,9 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
             (tx) => sendAccountNotice.prepareInTransaction(job, tx),
             (message) => sendAccountNotice.send(message),
           );
-          if (outcome === "duplicate") {
+          if (outcome !== "processed") {
             logger.info(
-              "[RABBITMQ] Account notice already sent by the worker.",
+              "[RABBITMQ] Account notice sent, or being sent, by the worker.",
               {
                 userId: job.userId,
                 messageId,

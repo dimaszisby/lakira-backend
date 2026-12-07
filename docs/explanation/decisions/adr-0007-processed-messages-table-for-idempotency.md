@@ -8,6 +8,11 @@
 > [ADR-0073](./adr-0073-dedup-per-queue-and-retry-tiers.md): keyed on `message_id` alone, a second
 > queue bound to the same routing key skipped its copy as a duplicate. `processed_at` is indexed.
 
+> **Status note (2026-12-07).** A record can be pending since [ADR-0108](./adr-0108-a-job-commits-its-record-as-pending-then-sends.md) (#310, #378):
+> `completed_at` is null while an email job that committed its record is still sending. A copy that
+> finds a pending record retries while the send may be running, and runs the job again once its
+> bound has passed. A record written with no state is complete, as before.
+
 ---
 
 ## Context

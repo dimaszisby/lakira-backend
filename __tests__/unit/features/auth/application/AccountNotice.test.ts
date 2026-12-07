@@ -17,6 +17,12 @@ import {
 } from "@/shared/application/messaging/job-routes.js";
 import logger from "@/utils/logger.js";
 
+/** The worker's run of a job: prepared inside its transaction, then sent (ADR-0108). */
+const runJob = async (sut: any, arg: unknown, tx: unknown): Promise<void> => {
+  const message = await sut.prepareInTransaction(arg, tx);
+  if (message) await sut.send(message);
+};
+
 const USER_ID = "8c0e2b1a-4f5d-4e6a-9b7c-1d2e3f4a5b6c";
 const REQUEST_ID = "5b1d9c2e-0a7f-4c3b-8e6d-2f4a1b3c5d7e";
 const NOW = new Date("2026-11-25T10:00:00.000Z");
@@ -119,7 +125,8 @@ describe("SendAccountNotice (AC-7, AC-10)", () => {
     const { sut, tokenRepo, emailSender, deps } = build();
     tokenRepo.findById.mockResolvedValue(request());
 
-    await sut.executeInTransaction(
+    await runJob(
+      sut,
       {
         userId: USER_ID,
         notice: "email_change_requested",
@@ -139,7 +146,8 @@ describe("SendAccountNotice (AC-7, AC-10)", () => {
     const { sut, tokenRepo, emailSender } = build();
     tokenRepo.findById.mockResolvedValue(request("someone-else"));
 
-    await sut.executeInTransaction(
+    await runJob(
+      sut,
       {
         userId: USER_ID,
         notice: "email_change_requested",
@@ -155,7 +163,8 @@ describe("SendAccountNotice (AC-7, AC-10)", () => {
     const { sut, userRepo, emailSender } = build();
     userRepo.findById.mockResolvedValue(user());
 
-    await sut.executeInTransaction(
+    await runJob(
+      sut,
       { userId: USER_ID, notice: "password_changed" },
       "job-tx",
     );
@@ -193,23 +202,27 @@ describe("SendAccountNoticeHandler", () => {
     properties: { messageId: "msg-1" },
   });
   const build = () => {
-    const executeInTransaction = jest.fn(async () => undefined);
+    const prepareInTransaction = jest.fn(
+      async (..._args: unknown[]): Promise<unknown> => "the email",
+    );
+    const send = jest.fn(async (_message: unknown) => undefined);
     const idempotency: jest.Mocked<MessageIdempotencyPort> = {
       release: jest.fn(async (_key) => {}),
+      complete: jest.fn(async (_key) => {}),
       runOnce: jest.fn(async (_key, work) => {
         await work("job-tx");
         return "processed" as const;
       }),
     };
     const sut = new SendAccountNoticeHandler(
-      { executeInTransaction } as unknown as SendAccountNotice,
+      { prepareInTransaction, send } as unknown as SendAccountNotice,
       idempotency,
     );
-    return { sut, executeInTransaction, idempotency };
+    return { sut, prepareInTransaction, send, idempotency };
   };
 
-  it("sends inside the idempotency transaction, keyed by message and queue", async () => {
-    const { sut, executeInTransaction, idempotency } = build();
+  it("prepares inside the job's transaction and sends after it commits", async () => {
+    const { sut, prepareInTransaction, send, idempotency } = build();
     const job = {
       userId: USER_ID,
       notice: "email_change_requested",
@@ -221,12 +234,15 @@ describe("SendAccountNoticeHandler", () => {
     expect(idempotency.runOnce).toHaveBeenCalledWith(
       { messageId: "msg-1", queue: QUEUE },
       expect.any(Function),
+      { pending: true },
     );
-    expect(executeInTransaction).toHaveBeenCalledWith(job, "job-tx");
+    expect(prepareInTransaction).toHaveBeenCalledWith(job, "job-tx");
+    expect(send).toHaveBeenCalledWith("the email");
+    expect(idempotency.complete).toHaveBeenCalledTimes(1);
   });
 
   it("drops a stray request id from a password notice", async () => {
-    const { sut, executeInTransaction } = build();
+    const { sut, prepareInTransaction, send } = build();
 
     await sut.handle(
       message({
@@ -237,7 +253,7 @@ describe("SendAccountNoticeHandler", () => {
       { queue: QUEUE },
     );
 
-    expect(executeInTransaction).toHaveBeenCalledWith(
+    expect(prepareInTransaction).toHaveBeenCalledWith(
       { userId: USER_ID, notice: "password_changed" },
       "job-tx",
     );
@@ -251,7 +267,7 @@ describe("SendAccountNoticeHandler", () => {
       { userId: USER_ID, notice: "email_change_requested" },
     ],
   ])("parks a job with %s", async (_name, body) => {
-    const { sut, executeInTransaction } = build();
+    const { sut, prepareInTransaction, send } = build();
 
     const error = await sut.handle(message(body), { queue: QUEUE }).then(
       () => null,
@@ -259,6 +275,6 @@ describe("SendAccountNoticeHandler", () => {
     );
 
     expect(isTerminalMessageError(error)).toBe(true);
-    expect(executeInTransaction).not.toHaveBeenCalled();
+    expect(prepareInTransaction).not.toHaveBeenCalled();
   });
 });
