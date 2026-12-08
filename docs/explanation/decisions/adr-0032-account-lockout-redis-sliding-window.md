@@ -4,6 +4,17 @@
 - **Date:** 2026-05-18
 - **Origin:** `ADR-001` in the Production readiness kit — [`production-readiness`](../../internal/initiatives/production-readiness/decisions.md)
 
+> **Status note (2026-12-07).** Decisions 3 and 4 are amended by #386 (Q1 of the dated run of
+> 2026-12-04): parallel wrong guesses all read the same count when it was checked first and recorded
+> after bcrypt, so 30 at once were all judged. Each attempt is now counted before it is judged, the
+> way the credential routes count (credential-changes D-04): `reserveLoginAttempt` in
+> `loginLockout.ts`, an INCR at the edge, answers 429 with `Retry-After` past 5 in the window, so at
+> most 5 are judged however they are sent. The window starts at the first attempt, and a refused key
+> found with no expiry is given one. `LoginUser` clears the count once the password is verified,
+> before the membership check, so only wrong guesses keep counting. `checkLockout` and
+> `recordFailedAttempt` are gone. Decision 5 holds when Redis errors; a closed client lets the
+> attempt through without a line of its own.
+
 ---
 
 ## Context

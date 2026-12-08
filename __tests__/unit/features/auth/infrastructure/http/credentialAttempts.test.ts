@@ -15,9 +15,9 @@ type MockRedis = jest.Mocked<LockoutRedisClient> & { isOpen: boolean };
 const buildRedis = (overrides: Partial<MockRedis> = {}): MockRedis =>
   ({
     isOpen: true,
-    get: jest.fn<LockoutRedisClient["get"]>(),
     incr: jest.fn<LockoutRedisClient["incr"]>(),
     expire: jest.fn<LockoutRedisClient["expire"]>(),
+    ttl: jest.fn<LockoutRedisClient["ttl"]>(),
     del: jest.fn<LockoutRedisClient["del"]>(),
     ...overrides,
   }) as MockRedis;
@@ -27,69 +27,71 @@ const USER_ID = "8f9c2f4e-6a1b-4c3d-9e8f-0a1b2c3d4e5f";
 describe("credentialAttemptCounter (credential-changes D-04)", () => {
   afterEach(() => jest.restoreAllMocks());
 
+  /** A Redis whose INCR counts from 1, as the real one does. */
+  const counting = (redis: MockRedis) => {
+    let n = 0;
+    redis.incr.mockImplementation(async () => {
+      n += 1;
+      return n;
+    });
+    return redis;
+  };
+
   it("keys by user id under its own prefix, apart from the login lockout", async () => {
-    const redis = buildRedis();
-    redis.get.mockResolvedValue(null);
+    const redis = counting(buildRedis());
 
-    await credentialAttemptCounter.check(USER_ID, redis);
+    await credentialAttemptCounter.reserve(USER_ID, redis);
 
-    expect(redis.get).toHaveBeenCalledWith(
+    expect(redis.incr).toHaveBeenCalledWith(
       `auth:credential-attempts:${USER_ID}`,
     );
   });
 
-  it("refuses with 429 and its own message at the login lockout's threshold", async () => {
+  it("refuses with 429 and its own message past the login lockout's threshold", async () => {
     const redis = buildRedis();
-    redis.get.mockResolvedValue(String(LOCKOUT_THRESHOLD));
+    redis.incr.mockResolvedValue(LOCKOUT_THRESHOLD + 1);
 
     await expect(
-      credentialAttemptCounter.check(USER_ID, redis),
+      credentialAttemptCounter.reserve(USER_ID, redis),
     ).rejects.toMatchObject({
       statusCode: 429,
       message: "Too many incorrect passwords. Please try again later.",
     });
   });
 
-  it("starts the window on the first failure and logs the user id, never an address, at the threshold", async () => {
-    const warn = jest.spyOn(logger, "warn").mockImplementation(() => logger);
-    const redis = buildRedis();
-    redis.incr.mockResolvedValueOnce(1);
+  it("starts the window on the first attempt", async () => {
+    const redis = counting(buildRedis());
 
-    await credentialAttemptCounter.recordFailure(USER_ID, redis);
+    await credentialAttemptCounter.reserve(USER_ID, redis);
+    await credentialAttemptCounter.reserve(USER_ID, redis);
+
+    expect(redis.expire).toHaveBeenCalledTimes(1);
     expect(redis.expire).toHaveBeenCalledWith(
       `auth:credential-attempts:${USER_ID}`,
       LOCKOUT_TTL_SECONDS,
     );
-
-    redis.incr.mockResolvedValueOnce(LOCKOUT_THRESHOLD);
-    await credentialAttemptCounter.recordFailure(USER_ID, redis);
-    expect(warn).toHaveBeenCalledWith("auth.credentials.attempts_exceeded", {
-      userId: USER_ID,
-    });
   });
 
   it("fails open, logged under its own name, when Redis is down", async () => {
     const warn = jest.spyOn(logger, "warn").mockImplementation(() => logger);
     const redis = buildRedis();
-    redis.get.mockRejectedValue(new Error("ECONNREFUSED"));
+    redis.incr.mockRejectedValue(new Error("ECONNREFUSED"));
 
     await expect(
-      credentialAttemptCounter.check(USER_ID, redis),
+      credentialAttemptCounter.reserve(USER_ID, redis),
     ).resolves.toBeUndefined();
     expect(warn).toHaveBeenCalledWith(
       "auth.credentials.redis_unavailable",
-      expect.objectContaining({ op: "check" }),
+      expect.objectContaining({ op: "reserve" }),
     );
   });
 
   it("passes without touching a closed client", async () => {
     const redis = buildRedis({ isOpen: false });
 
-    await credentialAttemptCounter.check(USER_ID, redis);
-    await credentialAttemptCounter.recordFailure(USER_ID, redis);
+    await credentialAttemptCounter.reserve(USER_ID, redis);
     await credentialAttemptCounter.reset(USER_ID, redis);
 
-    expect(redis.get).not.toHaveBeenCalled();
     expect(redis.incr).not.toHaveBeenCalled();
     expect(redis.del).not.toHaveBeenCalled();
   });
@@ -117,16 +119,6 @@ describe("credentialAttemptCounter (credential-changes D-04)", () => {
     });
   });
 
-  it("reserve fails open when Redis is down", async () => {
-    jest.spyOn(logger, "warn").mockImplementation(() => logger);
-    const redis = buildRedis();
-    redis.incr.mockRejectedValue(new Error("ECONNREFUSED"));
-
-    await expect(
-      credentialAttemptCounter.reserve(USER_ID, redis),
-    ).resolves.toBeUndefined();
-  });
-
   it("reset deletes the user's count", async () => {
     const redis = buildRedis();
 
@@ -150,19 +142,29 @@ describe("makeAttemptCounter", () => {
       meta: (s) => ({ subject: s }),
     });
     const redis = buildRedis();
-    redis.incr.mockResolvedValueOnce(1).mockResolvedValueOnce(2);
+    redis.incr
+      .mockResolvedValueOnce(1)
+      .mockResolvedValueOnce(2)
+      .mockResolvedValueOnce(3)
+      .mockResolvedValueOnce(4);
 
-    await counter.recordFailure("a", redis);
-    await counter.recordFailure("a", redis);
+    await counter.reserve("a", redis);
+    await counter.reserve("a", redis);
     expect(redis.expire).toHaveBeenCalledTimes(1);
     expect(redis.expire).toHaveBeenCalledWith("test:a", 60);
-    expect(warn).toHaveBeenCalledWith("test.triggered", { subject: "a" });
+    expect(warn).not.toHaveBeenCalled();
 
-    redis.get.mockResolvedValue("2");
-    await expect(counter.check("a", redis)).rejects.toMatchObject({
+    await expect(counter.reserve("a", redis)).rejects.toMatchObject({
       statusCode: 429,
       message: "slow down",
     });
+    expect(warn).toHaveBeenCalledWith("test.triggered", { subject: "a" });
+
+    // The trigger is logged once per window, not on every refusal after it.
+    await expect(counter.reserve("a", redis)).rejects.toMatchObject({
+      statusCode: 429,
+    });
+    expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();
   });
 });

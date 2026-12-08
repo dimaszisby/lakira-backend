@@ -116,6 +116,13 @@ in 15 minutes, apart from the login lockout): the edge reserves each attempt bef
 and answers 429 past the limit, so parallel guesses cannot outrun it. A new credential route goes
 through both.
 
+Sign-in is bounded per address by the login lockout (`auth:lockout:<hashEmail>`, 5 in 15 minutes,
+ADR-0032) the same way: the edge reserves each attempt with `reserveLoginAttempt` before
+`LoginUser` judges it, and answers 429 with `Retry-After` past the limit, so parallel guesses
+cannot outrun it (#386). An unknown address is counted like a real one. `LoginUser` clears the
+count once the password is verified, before the membership check. Both counters fail open when
+Redis errors, logged.
+
 An email change waits for the new address to confirm it (ADR-0099): the pending row keeps both
 addresses, the link's token is minted by its job and stored only as a hash, and confirming spends
 it with one conditional update, marks the address verified and spends the user's verification and

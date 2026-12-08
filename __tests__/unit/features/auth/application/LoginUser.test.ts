@@ -85,7 +85,6 @@ const build = () => {
     30,
   );
   const attempts: jest.Mocked<LoginAttemptsPort> = {
-    recordFailure: jest.fn(),
     reset: jest.fn(),
   };
   const sut = new LoginUser(
@@ -140,27 +139,24 @@ describe("LoginUser use case", () => {
     expect(result.token).toBe("jwt");
     expect(result.rawRefreshToken).toBeDefined();
     expect(refreshTokenRepo.save).toHaveBeenCalled();
-    // application-errors D-04: a success clears the count, under the address
-    // as typed, which is what the lockout check reads.
+    // A verified password clears the count, under the address as typed, which is
+    // what the edge reserved under (#386).
     expect(attempts.reset).toHaveBeenCalledWith(" User@example.com ");
-    expect(attempts.recordFailure).not.toHaveBeenCalled();
   });
 
-  // application-errors D-04: the use case decides what counts toward the
-  // lockout. The controller used to, by matching a 401.
-  it("records a failed attempt and throws when user is not found", async () => {
+  // #386: the edge counts every attempt before it is judged, so a refusal here
+  // records nothing more, and only a verified password clears the count.
+  it("throws, and clears nothing, when user is not found", async () => {
     const { sut, repo, attempts } = build();
     repo.findByEmail.mockResolvedValue(null);
 
     await expect(
       sut.execute({ email: "Missing@example.com", password: "Password123!" }),
     ).rejects.toBeInstanceOf(UnauthorizedError);
-    expect(attempts.recordFailure).toHaveBeenCalledTimes(1);
-    expect(attempts.recordFailure).toHaveBeenCalledWith("Missing@example.com");
     expect(attempts.reset).not.toHaveBeenCalled();
   });
 
-  it("records a failed attempt and throws when password mismatch", async () => {
+  it("throws, and clears nothing, when password mismatch", async () => {
     const { sut, repo, hasher, attempts } = build();
     repo.findByEmail.mockResolvedValue(makeUser());
     hasher.compare.mockResolvedValue(false);
@@ -171,12 +167,13 @@ describe("LoginUser use case", () => {
       kind: "unauthorized",
       message: "Invalid email or password",
     });
-    expect(attempts.recordFailure).toHaveBeenCalledTimes(1);
-    expect(attempts.recordFailure).toHaveBeenCalledWith("user@example.com");
     expect(attempts.reset).not.toHaveBeenCalled();
   });
 
-  it("throws 403 when user has no active membership, counting nothing", async () => {
+  // The attempt was reserved at the edge; a right password must not stay counted
+  // because something after it failed, or a user with no membership would lock
+  // themselves out without a wrong guess.
+  it("throws 403 when user has no active membership, having cleared the count", async () => {
     const { sut, repo, hasher, membershipRepo, attempts } = build();
     repo.findByEmail.mockResolvedValue(makeUser());
     hasher.compare.mockResolvedValue(true);
@@ -185,7 +182,20 @@ describe("LoginUser use case", () => {
     await expect(
       sut.execute({ email: "user@example.com", password: "Password123!" }),
     ).rejects.toMatchObject({ kind: "forbidden" });
-    expect(attempts.recordFailure).not.toHaveBeenCalled();
-    expect(attempts.reset).not.toHaveBeenCalled();
+    expect(attempts.reset).toHaveBeenCalledWith("user@example.com");
+  });
+
+  it("clears the count before a session that fails to issue", async () => {
+    const { sut, repo, hasher, membershipRepo, refreshTokenRepo, attempts } =
+      build();
+    repo.findByEmail.mockResolvedValue(makeUser());
+    hasher.compare.mockResolvedValue(true);
+    membershipRepo.findDefaultByUser.mockResolvedValue(makeMembership());
+    refreshTokenRepo.save.mockRejectedValue(new Error("db down"));
+
+    await expect(
+      sut.execute({ email: "user@example.com", password: "Password123!" }),
+    ).rejects.toThrow("db down");
+    expect(attempts.reset).toHaveBeenCalledWith("user@example.com");
   });
 });

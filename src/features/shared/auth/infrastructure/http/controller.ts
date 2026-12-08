@@ -115,16 +115,13 @@ const login = (feature: AuthFeature) =>
       body: { email, password },
     } = pickLoginUser(req);
 
-    try {
-      await feature.loginLockout.check(email);
-    } catch (err) {
-      if (err instanceof AppError && err.statusCode === 429) {
-        res.setHeader("Retry-After", String(LOCKOUT_TTL_SECONDS));
-      }
-      throw err;
-    }
+    // Counted before it is judged (#386); a verified password clears the count.
+    await reserveAttempt(
+      () => feature.loginLockout.reserve(email),
+      LOCKOUT_TTL_SECONDS,
+      res,
+    );
 
-    // A failure is counted, and a success resets, inside the use case.
     const result = await feature.loginUser.execute({
       email,
       password,
@@ -167,24 +164,37 @@ const updateProfile = (feature: AuthFeature) =>
   });
 
 /**
- * Each attempt at a credential route is counted before it is judged; past the
- * limit it gets a 429 and no password comparison, as the login lockout answers
- * (credential-changes D-04). Both routes share one count per user.
+ * Each attempt at a password is counted before it is judged; past the limit it
+ * gets a 429 with `Retry-After` and no password comparison. The login lockout
+ * (ADR-0032, #386) and the credential routes (credential-changes D-04) answer
+ * the same way through this one helper.
  */
-const reserveCredentialAttempt = async (
-  feature: AuthFeature,
-  userId: string,
+const reserveAttempt = async (
+  reserve: () => Promise<void>,
+  retryAfterSeconds: number,
   res: Response,
 ): Promise<void> => {
   try {
-    await feature.credentialAttempts.reserve(userId);
+    await reserve();
   } catch (err) {
     if (err instanceof AppError && err.statusCode === 429) {
-      res.setHeader("Retry-After", String(CREDENTIAL_ATTEMPTS_TTL_SECONDS));
+      res.setHeader("Retry-After", String(retryAfterSeconds));
     }
     throw err;
   }
 };
+
+/** Both credential routes share one count per user. */
+const reserveCredentialAttempt = (
+  feature: AuthFeature,
+  userId: string,
+  res: Response,
+): Promise<void> =>
+  reserveAttempt(
+    () => feature.credentialAttempts.reserve(userId),
+    CREDENTIAL_ATTEMPTS_TTL_SECONDS,
+    res,
+  );
 
 const changePassword = (feature: AuthFeature) =>
   catchAsync(async (req: AuthRequest, res: Response) => {

@@ -11,6 +11,12 @@
   [`application-errors`](../../internal/initiatives/application-errors/decisions.md); register row
   B-30; audit A0929 R7
 
+> **Status note (2026-12-07).** Decision 4 is amended by #386: the HTTP edge counts every sign-in
+> attempt before it is judged, and `LoginAttemptsPort` keeps only `reset`. `LoginUser` records
+> nothing on a refusal, and clears the count once the password is verified, so a no-membership 403
+> clears it too: that user guessed nothing wrong. Deciding what a failure is stays with the use case
+> in the sense that matters: only a verified password clears the count.
+
 ---
 
 ## Context
