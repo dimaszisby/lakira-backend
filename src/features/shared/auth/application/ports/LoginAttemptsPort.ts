@@ -1,10 +1,9 @@
 /**
- * Counts failed sign-ins toward the lockout (ADR-0032). `LoginUser` decides what a
- * failure is; the adapter decides how it is stored. Checking whether an address is
- * locked out stays at the HTTP edge, which answers 429 with `Retry-After`
- * (application-errors D-04).
+ * Clears the login lockout's count (ADR-0032). The HTTP edge counts every attempt
+ * before it is judged and answers 429 past the threshold, with `Retry-After` (#386);
+ * `LoginUser` clears the count once a password is verified, so only wrong guesses
+ * keep counting. The adapter decides how the count is stored.
  */
 export interface LoginAttemptsPort {
-  recordFailure(email: string): Promise<void>;
   reset(email: string): Promise<void>;
 }

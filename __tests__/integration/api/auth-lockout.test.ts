@@ -40,6 +40,60 @@ describeRedis("POST /api/v1/auth/login — account lockout", () => {
     await redisClient.del(lockoutKey(payload.email));
   });
 
+  // #386 (Q1 of the dated run of 2026-12-04): wrong guesses sent together all read
+  // the same count when it was checked first and recorded after bcrypt, and 30 of
+  // them answered 30 x 401. Each is now counted before it is judged.
+  it("judges at most 5 of 30 parallel wrong guesses", async () => {
+    const payload = buildUserPayload();
+    await api.post("/api/v1/auth/register").send(payload).expect(201);
+    await redisClient.del(lockoutKey(payload.email));
+
+    const statuses = (
+      await Promise.all(
+        Array.from({ length: 30 }, () =>
+          api.post("/api/v1/auth/login").send({
+            email: payload.email,
+            password: "WrongPassword!",
+          }),
+        ),
+      )
+    ).map((res) => res.status);
+
+    expect(statuses.filter((s) => s === 401)).toHaveLength(5);
+    expect(statuses.filter((s) => s === 429)).toHaveLength(25);
+
+    // One window, started by the first attempt and not extended by the refusals.
+    const ttl = await redisClient.ttl(lockoutKey(payload.email));
+    expect(ttl).toBeGreaterThan(0);
+    expect(ttl).toBeLessThanOrEqual(900);
+
+    // Locked: the right password is refused too until the window passes.
+    const right = await api.post("/api/v1/auth/login").send({
+      email: payload.email,
+      password: payload.password,
+    });
+    expect(right.status).toBe(429);
+
+    await redisClient.del(lockoutKey(payload.email));
+  });
+
+  // The lockout says nothing about whether an account exists.
+  it("answers an unregistered address as it answers a real one", async () => {
+    const email = `nobody-${Date.now()}@example.com`;
+    await redisClient.del(lockoutKey(email));
+
+    const statuses: number[] = [];
+    for (let attempt = 1; attempt <= 6; attempt += 1) {
+      const res = await api
+        .post("/api/v1/auth/login")
+        .send({ email, password: "WrongPassword!" });
+      statuses.push(res.status);
+    }
+
+    expect(statuses).toEqual([401, 401, 401, 401, 401, 429]);
+    await redisClient.del(lockoutKey(email));
+  });
+
   it("resets the counter after a successful login", async () => {
     const payload = buildUserPayload();
     await api.post("/api/v1/auth/register").send(payload).expect(201);

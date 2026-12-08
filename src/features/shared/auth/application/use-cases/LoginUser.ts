@@ -36,10 +36,15 @@ export class LoginUser {
   async execute(input: LoginInput): Promise<LoginResult> {
     const normalized = input.email.trim().toLowerCase();
     const user = await this.repo.findByEmail(normalized);
-    if (!user) return this.refuse(input.email);
+    if (!user) return this.refuse();
 
     const valid = await this.hasher.compare(input.password, user.passwordHash);
-    if (!valid) return this.refuse(input.email);
+    if (!valid) return this.refuse();
+
+    // The edge counted this attempt before it was judged (#386). A verified password
+    // clears the count here, before anything else can fail: a user with no membership,
+    // or a session that fails to issue, has guessed nothing wrong.
+    await this.attempts.reset(input.email);
 
     const membership = await this.membershipRepo.findDefaultByUser(user.id);
     if (!membership) {
@@ -60,17 +65,14 @@ export class LoginUser {
       ip: input.ip,
     });
 
-    await this.attempts.reset(input.email);
-
     return { user, token, rawRefreshToken: rawToken };
   }
 
   /**
-   * A wrong email or password counts toward the lockout, under the address as
-   * it was typed, which is what the lockout check reads (application-errors D-04).
+   * A wrong email or password is refused; the attempt was already counted toward
+   * the lockout at the edge, under the address as it was typed (#386).
    */
-  private async refuse(email: string): Promise<never> {
-    await this.attempts.recordFailure(email);
+  private refuse(): never {
     throw new UnauthorizedError("Invalid email or password");
   }
 }

@@ -31,10 +31,6 @@ class InMemoryLockoutRedis implements LockoutRedisClient {
   readonly isOpen = true;
   private counts = new Map<string, number>();
 
-  async get(key: string) {
-    const count = this.counts.get(key);
-    return count === undefined ? null : String(count);
-  }
   async incr(key: string) {
     const next = (this.counts.get(key) ?? 0) + 1;
     this.counts.set(key, next);
@@ -42,6 +38,9 @@ class InMemoryLockoutRedis implements LockoutRedisClient {
   }
   async expire() {
     return true;
+  }
+  async ttl(key: string) {
+    return this.counts.has(key) ? 900 : -2;
   }
   async del(key: string | string[]) {
     for (const k of Array.isArray(key) ? key : [key]) this.counts.delete(k);

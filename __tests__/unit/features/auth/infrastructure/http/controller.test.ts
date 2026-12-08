@@ -39,8 +39,10 @@ const switchOrganizationExecute: AsyncMock = jest.fn();
 
 const assertAuthenticatedMock = jest.fn();
 
-const checkLockoutMock: AsyncMock = jest.fn(async () => undefined) as AsyncMock;
-const checkCredentialAttemptsMock: AsyncMock = jest.fn(
+const reserveLoginAttemptMock: AsyncMock = jest.fn(
+  async () => undefined,
+) as AsyncMock;
+const reserveCredentialAttemptMock: AsyncMock = jest.fn(
   async () => undefined,
 ) as AsyncMock;
 
@@ -63,14 +65,14 @@ const buildFeatureMocks = (): AuthFeature =>
     changePassword: { execute: changePasswordExecute },
     requestEmailChange: { execute: requestEmailChangeExecute },
     confirmEmailChange: { execute: confirmEmailChangeExecute },
-    credentialAttempts: { reserve: checkCredentialAttemptsMock },
+    credentialAttempts: { reserve: reserveCredentialAttemptMock },
     rotateRefreshToken: { execute: rotateRefreshTokenExecute },
     revokeRefreshTokenFamily: { execute: revokeRefreshTokenFamilyExecute },
     scheduleEmailVerification: { execute: scheduleEmailVerificationExecute },
     verifyEmail: { execute: verifyEmailExecute },
     switchOrganization: { execute: switchOrganizationExecute },
     loginLockout: {
-      check: checkLockoutMock,
+      reserve: reserveLoginAttemptMock,
     },
   }) as unknown as AuthFeature;
 
@@ -209,11 +211,14 @@ describe("Auth HTTP controller", () => {
         data: expect.objectContaining({ token: "jwt" }),
       }),
     );
-    expect(checkLockoutMock).toHaveBeenCalledWith("user@example.com");
+    expect(reserveLoginAttemptMock).toHaveBeenCalledWith("user@example.com");
+    // #386: the attempt is counted before it is judged.
+    expect(reserveLoginAttemptMock.mock.invocationCallOrder[0]).toBeLessThan(
+      loginExecute.mock.invocationCallOrder[0],
+    );
   });
 
-  // application-errors D-04: LoginUser counts the failure; the controller only
-  // checks the lockout and hands the error on.
+  // #386: the edge counts the attempt before it is judged; a refusal is handed on.
   it("passes a failed login to the error handler", async () => {
     const { UnauthorizedError } =
       await import("@/shared/domain/errors/DomainError.js");
@@ -231,13 +236,13 @@ describe("Auth HTTP controller", () => {
     await login(req, response, errorNext);
     await new Promise((resolve) => setImmediate(resolve));
 
-    expect(checkLockoutMock).toHaveBeenCalledWith("user@example.com");
+    expect(reserveLoginAttemptMock).toHaveBeenCalledWith("user@example.com");
     expect(errorNext).toHaveBeenCalledWith(failure);
   });
 
-  it("sets Retry-After header and skips use case when lockout returns 429", async () => {
+  it("sets Retry-After header and skips use case when the reserve returns 429", async () => {
     const { default: AppError } = await import("@/utils/AppError.js");
-    checkLockoutMock.mockRejectedValueOnce(
+    reserveLoginAttemptMock.mockRejectedValueOnce(
       new AppError("Too many failed login attempts", 429),
     );
 
@@ -364,7 +369,7 @@ describe("Auth HTTP controller", () => {
     );
     await new Promise((resolve) => setImmediate(resolve));
 
-    expect(checkCredentialAttemptsMock).toHaveBeenCalledWith("user-1");
+    expect(reserveCredentialAttemptMock).toHaveBeenCalledWith("user-1");
     expect(changePasswordExecute).toHaveBeenCalledWith({
       userId: "user-1",
       organizationId: "org-1",
@@ -387,7 +392,7 @@ describe("Auth HTTP controller", () => {
 
   it("answers the credential counter's 429 with Retry-After, before any check of the password", async () => {
     const AppError = (await import("@/utils/AppError.js")).default;
-    checkCredentialAttemptsMock.mockRejectedValueOnce(
+    reserveCredentialAttemptMock.mockRejectedValueOnce(
       new AppError(
         "Too many incorrect passwords. Please try again later.",
         429,
@@ -428,9 +433,9 @@ describe("Auth HTTP controller", () => {
     );
     await new Promise((resolve) => setImmediate(resolve));
 
-    expect(checkCredentialAttemptsMock).toHaveBeenCalledWith("user-1");
+    expect(reserveCredentialAttemptMock).toHaveBeenCalledWith("user-1");
     expect(
-      checkCredentialAttemptsMock.mock.invocationCallOrder[0],
+      reserveCredentialAttemptMock.mock.invocationCallOrder[0],
     ).toBeLessThan(requestEmailChangeExecute.mock.invocationCallOrder[0]);
     expect(requestEmailChangeExecute).toHaveBeenCalledWith({
       userId: "user-1",
@@ -446,7 +451,7 @@ describe("Auth HTTP controller", () => {
 
   it("answers an email change past the shared counter with 429 and Retry-After", async () => {
     const AppError = (await import("@/utils/AppError.js")).default;
-    checkCredentialAttemptsMock.mockRejectedValueOnce(
+    reserveCredentialAttemptMock.mockRejectedValueOnce(
       new AppError(
         "Too many incorrect passwords. Please try again later.",
         429,

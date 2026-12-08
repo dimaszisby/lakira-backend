@@ -4,8 +4,7 @@ import logger from "@/utils/logger.js";
 import { QUEUES } from "@/shared/application/messaging/job-routes.js";
 import { runOnceThenSend } from "@/shared/application/messaging/run-once-then-send.js";
 import {
-  checkLockout,
-  recordFailedAttempt,
+  reserveLoginAttempt,
   resetLockout,
   type LockoutRedisClient,
 } from "./infrastructure/http/loginLockout.js";
@@ -103,13 +102,12 @@ export type AuthFeatureOverrides = {
 export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
   const lockoutRedis: LockoutRedisClient =
     overrides.lockoutRedis ?? redisClient;
-  // The edge checks the lockout and answers 429; LoginUser counts the failures
-  // (application-errors D-04).
+  // The edge reserves each sign-in attempt before it is judged and answers 429
+  // past the limit; LoginUser clears the count on a verified password (#386).
   const loginLockout = {
-    check: (email: string) => checkLockout(email, lockoutRedis),
+    reserve: (email: string) => reserveLoginAttempt(email, lockoutRedis),
   };
   const loginAttempts: LoginAttemptsPort = {
-    recordFailure: (email) => recordFailedAttempt(email, lockoutRedis),
     reset: (email) => resetLockout(email, lockoutRedis),
   };
   // Wrong current passwords at the credential routes, per user, on the same
