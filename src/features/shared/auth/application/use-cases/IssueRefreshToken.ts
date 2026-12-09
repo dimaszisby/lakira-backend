@@ -5,6 +5,11 @@ import { TokenHasher } from "../ports/TokenHasher.js";
 
 export type IssueRefreshTokenInput = {
   userId: string;
+  /**
+   * The version of the password this session was opened with: the one verified, or
+   * the access token's for a switch (ADR-0109). A refresh refuses a stale one.
+   */
+  passwordVersion: number;
   familyId?: string;
   organizationId?: string | null;
   userAgent?: string | null;
@@ -30,6 +35,7 @@ export class IssueRefreshToken {
     const tokenHash = this.tokenHasher.hash(rawToken);
 
     const refreshToken = RefreshToken.issue(input.userId, tokenHash, {
+      passwordVersion: input.passwordVersion,
       familyId: input.familyId,
       organizationId: input.organizationId,
       ttlDays: this.ttlDays,
@@ -50,6 +56,7 @@ export class IssueRefreshToken {
     const tokenHash = this.tokenHasher.hash(rawToken);
 
     const refreshToken = RefreshToken.issue(input.userId, tokenHash, {
+      passwordVersion: input.passwordVersion,
       familyId: input.familyId,
       organizationId: input.organizationId,
       ttlDays: this.ttlDays,

@@ -20,6 +20,7 @@ const CLAIMS: TokenClaims = {
   userId: "user-1",
   email: "user@example.com",
   organizationId: "org-1",
+  passwordVersion: 0,
   iat: 0,
   exp: 0,
 };

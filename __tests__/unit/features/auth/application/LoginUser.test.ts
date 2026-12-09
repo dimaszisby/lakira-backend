@@ -12,12 +12,13 @@ import { Membership } from "@/features/auth/domain/entities/Membership.js";
 import { UnauthorizedError } from "@/shared/domain/errors/DomainError.js";
 import type { LoginAttemptsPort } from "@/features/auth/application/ports/LoginAttemptsPort.js";
 
-const makeUser = () =>
+const makeUser = (passwordVersion = 0) =>
   AuthUser.fromPersistence({
     id: "user-1",
     email: "user@example.com",
     username: "tester",
     passwordHash: "hash",
+    passwordVersion,
     isPublicProfile: true,
     createdAt: new Date(),
     updatedAt: new Date(),
@@ -142,6 +143,22 @@ describe("LoginUser use case", () => {
     // A verified password clears the count, under the address as typed, which is
     // what the edge reserved under (#386).
     expect(attempts.reset).toHaveBeenCalledWith(" User@example.com ");
+  });
+
+  // ADR-0109 (#387): the session carries the version read with the verified hash.
+  it("stamps the access and refresh tokens with the user's password version", async () => {
+    const { sut, repo, membershipRepo, hasher, token, refreshTokenRepo } =
+      build();
+    repo.findByEmail.mockResolvedValue(makeUser(4));
+    membershipRepo.findDefaultByUser.mockResolvedValue(makeMembership());
+    hasher.compare.mockResolvedValue(true);
+    token.sign.mockReturnValue("jwt");
+    refreshTokenRepo.save.mockResolvedValue(undefined);
+
+    await sut.execute({ email: "user@example.com", password: "Password123!" });
+
+    expect(token.sign).toHaveBeenCalledWith(expect.objectContaining({ pv: 4 }));
+    expect(refreshTokenRepo.save.mock.calls[0]![0].passwordVersion).toBe(4);
   });
 
   // #386: the edge counts every attempt before it is judged, so a refusal here

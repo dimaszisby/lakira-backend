@@ -602,6 +602,7 @@ describe("Auth HTTP controller", () => {
       body: { organizationId: targetOrgId },
       headers: { "user-agent": "test" },
       ip: "127.0.0.1",
+      tokenPasswordVersion: 3,
     } as unknown as AuthRequest;
 
     const response = res();
@@ -610,6 +611,8 @@ describe("Auth HTTP controller", () => {
     expect(switchOrganizationExecute).toHaveBeenCalledWith({
       userId: "user-1",
       organizationId: targetOrgId,
+      // The access token's version (ADR-0109).
+      passwordVersion: 3,
       userAgent: "test",
       ip: "127.0.0.1",
     });

@@ -35,12 +35,13 @@ const makeRefreshToken = (
     ...overrides,
   });
 
-const makeUser = () =>
+const makeUser = (passwordVersion = 0) =>
   AuthUser.fromPersistence({
     id: "user-1",
     email: "user@example.com",
     username: "tester",
     passwordHash: "hash",
+    passwordVersion,
     isPublicProfile: true,
     createdAt: new Date(),
     updatedAt: new Date(),
@@ -142,6 +143,48 @@ describe("RotateRefreshToken use case", () => {
     expect(result.accessToken).toBe("new-access-jwt");
     expect(result.rawRefreshToken).toBeDefined();
     expect(refreshTokenRepo.save).toHaveBeenCalledTimes(2);
+  });
+
+  // ADR-0109 (#387): a token saved after a password change's revocation carries the
+  // old version, and ends at its first refresh as a revoked one does.
+  it("refuses a token issued under an older password version, ending its family", async () => {
+    const { sut, refreshTokenRepo, userRepo } = build();
+    const warn = jest.spyOn(logger, "warn").mockImplementation(() => logger);
+    refreshTokenRepo.findByTokenHashForUpdate.mockResolvedValue(
+      makeRefreshToken({ passwordVersion: 1 }),
+    );
+    userRepo.findById.mockResolvedValue(makeUser(2));
+
+    await expect(sut.execute({ rawToken: RAW_TOKEN })).rejects.toMatchObject({
+      kind: "unauthorized",
+    });
+
+    expect(refreshTokenRepo.revokeFamily).toHaveBeenCalledWith("fam-1");
+    expect(refreshTokenRepo.save).not.toHaveBeenCalled();
+    // What Z1 looked like: logged apart from an ordinary ended session, ids only.
+    expect(warn).toHaveBeenCalledWith("auth.refresh.stale_password_version", {
+      userId: "user-1",
+      familyId: "fam-1",
+    });
+    warn.mockRestore();
+  });
+
+  it("carries the version through a rotation, into both tokens", async () => {
+    const { sut, refreshTokenRepo, userRepo, membershipRepo, tokenProvider } =
+      build();
+    refreshTokenRepo.findByTokenHashForUpdate.mockResolvedValue(
+      makeRefreshToken({ passwordVersion: 2 }),
+    );
+    userRepo.findById.mockResolvedValue(makeUser(2));
+    membershipRepo.findByUserAndOrg.mockResolvedValue(makeMembership());
+
+    await sut.execute({ rawToken: RAW_TOKEN });
+
+    const issued = refreshTokenRepo.save.mock.calls[0][0];
+    expect(issued.passwordVersion).toBe(2);
+    expect(tokenProvider.sign).toHaveBeenCalledWith(
+      expect.objectContaining({ pv: 2 }),
+    );
   });
 
   it("throws 401 when token hash not found", async () => {

@@ -14,6 +14,7 @@ import { RefreshTokenRepositorySequelize } from "./infrastructure/persistence/Re
 import { EmailVerificationTokenRepositorySequelize } from "./infrastructure/persistence/EmailVerificationTokenRepositorySequelize.js";
 import { EmailChangeTokenRepositorySequelize } from "./infrastructure/persistence/EmailChangeTokenRepositorySequelize.js";
 import { BcryptPasswordHasher } from "./infrastructure/providers/BcryptPasswordHasher.js";
+import type { PasswordHasher } from "./application/ports/PasswordHasher.js";
 import { JwtTokenProvider } from "./infrastructure/providers/JwtTokenProvider.js";
 import { ConsoleEmailSender } from "./infrastructure/providers/ConsoleEmailSender.js";
 import { ResendEmailSender } from "./infrastructure/providers/ResendEmailSender.js";
@@ -97,6 +98,8 @@ export type AuthFeatureOverrides = {
    */
   messageQueue?: MessageQueuePort;
   idempotency?: MessageIdempotencyPort;
+  /** For tests that hold a password check open while another request commits. */
+  passwordHasher?: PasswordHasher;
 };
 
 export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
@@ -128,7 +131,7 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
   const emailVerificationTokenRepo =
     new EmailVerificationTokenRepositorySequelize();
   const emailChangeTokenRepo = new EmailChangeTokenRepositorySequelize();
-  const hasher = new BcryptPasswordHasher();
+  const hasher = overrides.passwordHasher ?? new BcryptPasswordHasher();
   const token = new JwtTokenProvider();
   // Bounded: the worker sends a queued email inside its job's transaction (ADR-0077);
   // this process sends after the commit (ADR-0105).

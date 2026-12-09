@@ -32,7 +32,10 @@ describe("RefreshToken entity", () => {
   });
 
   it("issue() creates a new token with generated id and familyId", () => {
-    const rt = RefreshToken.issue("user-1", "hash-val", { ttlDays: 7 });
+    const rt = RefreshToken.issue("user-1", "hash-val", {
+      ttlDays: 7,
+      passwordVersion: 0,
+    });
     expect(rt.userId).toBe("user-1");
     expect(rt.tokenHash).toBe("hash-val");
     expect(rt.id).toBeDefined();
@@ -43,6 +46,7 @@ describe("RefreshToken entity", () => {
 
   it("issue() uses provided familyId", () => {
     const rt = RefreshToken.issue("user-1", "hash", {
+      passwordVersion: 0,
       familyId: "my-family",
     });
     expect(rt.familyId).toBe("my-family");

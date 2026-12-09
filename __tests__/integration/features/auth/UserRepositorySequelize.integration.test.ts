@@ -1,5 +1,5 @@
 import { UserRepositorySequelize } from "@/features/auth/infrastructure/persistence/UserRepositorySequelize.js";
-import { models } from "@/infrastructure/db/models.js";
+import { models, sequelize } from "@/infrastructure/db/models.js";
 import { createUserRow, truncateAllTables } from "../../helpers/db-fixtures.js";
 
 const repo = new UserRepositorySequelize();
@@ -65,7 +65,7 @@ describe("UserRepositorySequelize (integration)", () => {
     created.togglePublicProfile(false);
     created.setPasswordHash("next");
 
-    const saved = await repo.save(created);
+    const saved = await sequelize.transaction((tx) => repo.save(created, tx));
     const row = await models.User.findByPk(saved.id);
 
     expect(row?.email).toBe("edited@example.com");
@@ -86,10 +86,85 @@ describe("UserRepositorySequelize (integration)", () => {
     );
 
     stale!.setPasswordHash("NewPassword123!");
-    await repo.save(stale!);
+    await sequelize.transaction((tx) => repo.save(stale!, tx));
 
     const reloaded = await models.User.findByPk(row.id);
     expect(reloaded?.email).toBe("after@example.com");
     expect(reloaded?.password).toMatch(/^\$2[aby]\$\d{2}\$/);
+  });
+
+  // ADR-0109 (#387): every password write bumps the version in SQL, inside the
+  // transaction that writes the password, so two writes that read the same version
+  // still end up two apart.
+  describe("the password version", () => {
+    const saveIn = (user: Parameters<typeof repo.save>[0]) =>
+      sequelize.transaction((tx) => repo.save(user, tx));
+
+    it("starts at 0 and is bumped by each password save", async () => {
+      const row = await createUserRow();
+      const user = (await repo.findById(row.id))!;
+      expect(user.passwordVersion).toBe(0);
+
+      user.setPasswordHash("NewPassword123!");
+      const saved = await saveIn(user);
+      expect(saved.passwordVersion).toBe(1);
+    });
+
+    // Review M3: B blocks on A's row lock, then bumps from A's committed value.
+    it("is bumped twice by two overlapping saves that read the same version", async () => {
+      const row = await createUserRow();
+      const first = (await repo.findById(row.id))!;
+      const second = (await repo.findById(row.id))!;
+      first.setPasswordHash("FirstPassword123!");
+      second.setPasswordHash("SecondPassword123!");
+
+      let commitA!: () => void;
+      const aHeld = new Promise<void>((resolve) => {
+        commitA = resolve;
+      });
+      let aSaved!: () => void;
+      const aDone = new Promise<void>((resolve) => {
+        aSaved = resolve;
+      });
+      const a = sequelize.transaction(async (tx) => {
+        const saved = await repo.save(first, tx);
+        aSaved();
+        await aHeld;
+        return saved;
+      });
+      await aDone;
+      const b = sequelize.transaction((tx) => repo.save(second, tx));
+      // B is waiting on A's lock; let A commit.
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      commitA();
+
+      expect((await a).passwordVersion).toBe(1);
+      expect((await b).passwordVersion).toBe(2);
+      const reloaded = await repo.findById(row.id);
+      expect(reloaded?.passwordVersion).toBe(2);
+    });
+
+    it("is left alone by a save that changes no password", async () => {
+      const row = await createUserRow();
+      const user = (await repo.findById(row.id))!;
+
+      user.togglePublicProfile(false);
+      const saved = await repo.save(user);
+
+      expect(saved.passwordVersion).toBe(0);
+    });
+
+    // Review L1: outside a transaction the reload could return another request's bump.
+    it("refuses a password save outside a transaction, writing nothing", async () => {
+      const row = await createUserRow();
+      const user = (await repo.findById(row.id))!;
+      user.setPasswordHash("NewPassword123!");
+
+      await expect(repo.save(user)).rejects.toThrow("inside a transaction");
+      expect((await repo.findById(row.id))?.passwordHash).toBe(
+        (await models.User.findByPk(row.id))?.password,
+      );
+      expect((await repo.findById(row.id))?.passwordVersion).toBe(0);
+    });
   });
 });

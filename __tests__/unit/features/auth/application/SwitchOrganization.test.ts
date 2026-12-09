@@ -10,12 +10,14 @@ import { AuthUser } from "@/features/auth/domain/entities/AuthUser.js";
 import { Membership } from "@/features/auth/domain/entities/Membership.js";
 import { RefreshToken } from "@/features/auth/domain/entities/RefreshToken.js";
 
-const makeUser = () =>
+// The access token in INPUT holds version 2, as this user does unless a test says otherwise.
+const makeUser = (passwordVersion = 2) =>
   AuthUser.fromPersistence({
     id: "user-1",
     email: "user@example.com",
     username: "tester",
     passwordHash: "hash",
+    passwordVersion,
     isPublicProfile: true,
     createdAt: new Date(),
     updatedAt: new Date(),
@@ -115,6 +117,7 @@ const build = () => {
 const INPUT = {
   userId: "user-1",
   organizationId: "org-2",
+  passwordVersion: 2,
   userAgent: "Mozilla/5.0",
   ip: "127.0.0.1",
 };
@@ -134,9 +137,11 @@ describe("SwitchOrganization use case", () => {
     expect(result.accessToken).toBe("new-access-jwt");
     expect(result.rawRefreshToken).toBeDefined();
     expect(tokenProvider.sign).toHaveBeenCalledWith(
-      expect.objectContaining({ organizationId: "org-2" }),
+      expect.objectContaining({ organizationId: "org-2", pv: 2 }),
     );
     expect(refreshTokenRepo.save).toHaveBeenCalled();
+    // ADR-0109: the access token's version, never the user's current one.
+    expect(refreshTokenRepo.save.mock.calls[0][0].passwordVersion).toBe(2);
   });
 
   it("throws 403 when no membership in target org", async () => {
@@ -209,5 +214,21 @@ describe("SwitchOrganization use case", () => {
 
     expect(refreshTokenRepo.revokeFamily).not.toHaveBeenCalled();
     expect(result.accessToken).toBeDefined();
+  });
+
+  // ADR-0109, #387 review H1: a token from before a password change cannot renew
+  // itself, and ends no session trying.
+  it("refuses an access token whose password version is behind the user's", async () => {
+    const { sut, membershipRepo, userRepo, refreshTokenRepo, tokenProvider } =
+      build();
+    membershipRepo.findByUserAndOrg.mockResolvedValue(makeMembership());
+    userRepo.findById.mockResolvedValue(makeUser(3));
+
+    await expect(sut.execute(INPUT)).rejects.toMatchObject({
+      kind: "unauthorized",
+    });
+    expect(refreshTokenRepo.revokeFamily).not.toHaveBeenCalled();
+    expect(refreshTokenRepo.save).not.toHaveBeenCalled();
+    expect(tokenProvider.sign).not.toHaveBeenCalled();
   });
 });

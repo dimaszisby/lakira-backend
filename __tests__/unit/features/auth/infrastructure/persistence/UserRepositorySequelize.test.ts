@@ -107,7 +107,9 @@ describe("UserRepositorySequelize", () => {
     user.changeUsername("new");
     user.togglePublicProfile(false);
     user.setPasswordHash("next");
-    const saved = await repo.save(user);
+    jest.spyOn(models.User, "increment").mockResolvedValue(undefined as never);
+    const tx = { fake: "transaction" };
+    const saved = await repo.save(user, tx);
 
     expect(instance.update).toHaveBeenCalledWith(
       {
@@ -116,7 +118,7 @@ describe("UserRepositorySequelize", () => {
         password: "next",
         isPublicProfile: false,
       },
-      { transaction: undefined },
+      { transaction: tx },
     );
     expect(instance.reload).toHaveBeenCalled();
     expect(saved.email).toBe("user@example.com");
@@ -131,12 +133,27 @@ describe("UserRepositorySequelize", () => {
     const user = await repo.findById("user-1");
 
     user!.setPasswordHash("next");
-    await repo.save(user!);
+    jest.spyOn(models.User, "increment").mockResolvedValue(undefined as never);
+    const tx = { fake: "transaction" };
+    await repo.save(user!, tx);
 
     expect(instance.update).toHaveBeenCalledWith(
       { password: "next" },
-      { transaction: undefined },
+      { transaction: tx },
     );
+  });
+
+  // ADR-0109 (#387 review L1): outside a transaction the reload could return a
+  // version another request bumped.
+  it("refuses a password save outside a transaction, writing nothing", async () => {
+    const instance = makeRow();
+    jest.spyOn(models.User, "findByPk").mockResolvedValue(instance as any);
+    const repo = new UserRepositorySequelize();
+    const user = await repo.findById("user-1");
+    user!.setPasswordHash("next");
+
+    await expect(repo.save(user!)).rejects.toThrow("inside a transaction");
+    expect(instance.update).not.toHaveBeenCalled();
   });
 
   it("writes nothing when nothing changed", async () => {
@@ -156,6 +173,9 @@ describe("UserRepositorySequelize", () => {
     const instance = makeRow();
     const findByPkSpy = jest.spyOn(models.User, "findByPk") as any;
     findByPkSpy.mockResolvedValue(instance);
+    const incrementSpy = jest
+      .spyOn(models.User, "increment")
+      .mockResolvedValue(undefined as never);
     const repo = new UserRepositorySequelize();
     const tx = { fake: "transaction" };
     const user = await repo.findById("user-1");
@@ -167,6 +187,15 @@ describe("UserRepositorySequelize", () => {
     expect(instance.update).toHaveBeenCalledWith(expect.any(Object), {
       transaction: tx,
     });
+    // ADR-0109: the password version is bumped in SQL, in the same transaction.
+    expect(incrementSpy).toHaveBeenCalledWith("passwordVersion", {
+      by: 1,
+      where: { id: "user-1" },
+      transaction: tx,
+    });
+    expect(incrementSpy.mock.invocationCallOrder[0]).toBeLessThan(
+      instance.reload.mock.invocationCallOrder[0],
+    );
     expect(instance.reload).toHaveBeenCalledWith({ transaction: tx });
   });
 

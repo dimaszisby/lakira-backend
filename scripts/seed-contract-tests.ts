@@ -958,12 +958,14 @@ async function main() {
     email: result.primaryUser.email,
     username: result.primaryUser.username,
     organizationId: SEED_IDS.primaryOrg,
+    pv: 0,
   });
   const secondaryToken = tokens.sign({
     id: result.secondaryUser.id,
     email: result.secondaryUser.email,
     username: result.secondaryUser.username,
     organizationId: SEED_IDS.secondaryOrg,
+    pv: 0,
   });
 
   const output = {
