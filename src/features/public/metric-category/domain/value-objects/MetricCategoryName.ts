@@ -1,14 +1,15 @@
-const MAX_LENGTH = 64;
+import { METRIC_CATEGORY_NAME_RULE } from "@/shared/constants/metric-constraints.js";
+import { getUnicodeLength } from "@/shared/utils/text-validation.js";
 
 export class MetricCategoryName {
   private constructor(private readonly value: string) {}
 
   static create(raw: string) {
     const trimmed = raw.trim();
-    if (trimmed.length === 0) {
+    if (getUnicodeLength(trimmed) < METRIC_CATEGORY_NAME_RULE.min) {
       throw new Error("Category name is required");
     }
-    if (trimmed.length > MAX_LENGTH) {
+    if (getUnicodeLength(trimmed) > METRIC_CATEGORY_NAME_RULE.max) {
       throw new Error("Category name is too long");
     }
     return new MetricCategoryName(trimmed);

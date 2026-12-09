@@ -46,6 +46,14 @@ Secret naming already used in docs:
   - keep backward compatibility in `v1`, or
   - introduce `v2` endpoints and run a controlled migration.
 
+### Field limits the frontend mirrors
+
+- **A category's name** (`POST` and `PUT /metric-categories`) is trimmed, then must be 1 to 64
+  characters, counted as code points, with no control characters; anything else answers 400 on
+  `body.name`. Color and icon are at most 255 and hold no NUL byte. Before 2026-12-09 a name only
+  had to be non-empty, so an existing category can hold a longer name, which a `PUT` sending it
+  back unchanged now refuses (ADR-0110, #388).
+
 ---
 
 ## 3. Auth, CORS, CSRF, Cookie/Domain/SameSite

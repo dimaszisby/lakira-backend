@@ -2,6 +2,9 @@ import { z } from "zod";
 import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
 import { ZodMessages } from "@/constants/zod/zod-messages.js"; // centralized error messages
 import {
+  METRIC_CATEGORY_COLOR_RULE,
+  METRIC_CATEGORY_ICON_RULE,
+  METRIC_CATEGORY_NAME_RULE,
   METRIC_DESCRIPTION_RULE,
   METRIC_LOG_VALUE_RULE,
   METRIC_NAME_RULE,
@@ -72,20 +75,6 @@ export const zPasswordConfirmation = z
 export const zPublicProfile = z.boolean().optional();
 
 /**
- * * Metric Category
- */
-export const zMetricCategoryName = z
-  .string()
-  .min(1, { message: ZodMessages.metricCategory.nameRequired });
-export const zMetricCategoryColor = z
-  .string()
-  .min(1, { message: ZodMessages.metricCategory.colorRequired });
-export const zMetricCategoryIcon = z
-  .string()
-  .min(1, { message: ZodMessages.metricCategory.iconRequired });
-export const zMetricCategoryDeletedAt = zDateOptional.optional().nullable();
-
-/**
  * * Metric
  */
 const CONTROL_CHARS_PATTERN_SOURCE = "^[^\\u0000-\\u001F\\u007F]*$";
@@ -126,6 +115,65 @@ export const zMetricName = z
     minLength: METRIC_NAME_RULE.min,
     maxLength: METRIC_NAME_RULE.max,
   });
+/**
+ * * Metric Category
+ */
+// The domain's name rule, applied to the request (#388, ADR-0110): trimmed, 1 to
+// 64 code points, as MetricCategoryName holds it. Before, only a non-empty
+// string was asked for, so a name the column could not hold answered 500.
+export const zMetricCategoryName = z
+  .string()
+  .superRefine((value, ctx) => {
+    if (hasInvalidControlChars(value) || hasUnpairedSurrogates(value)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: ZodMessages.metricCategory.invalidCharacters,
+      });
+    }
+  })
+  .transform((value) => value.trim())
+  .superRefine((value, ctx) => {
+    if (fallsBelowUnicodeLength(value, METRIC_CATEGORY_NAME_RULE.min)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: ZodMessages.metricCategory.nameRequired,
+      });
+    }
+    if (exceedsUnicodeLength(value, METRIC_CATEGORY_NAME_RULE.max)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: ZodMessages.metricCategory.nameTooLong,
+      });
+    }
+  })
+  .openapi({
+    pattern: CONTROL_CHARS_PATTERN_SOURCE,
+    minLength: METRIC_CATEGORY_NAME_RULE.min,
+    maxLength: METRIC_CATEGORY_NAME_RULE.max,
+  });
+// Sequelize writes a NUL byte into the SQL as the two characters "\\0", so the
+// row would hold something other than what was sent (#388 review M1).
+const hasNoNulByte = (value: string) => !value.includes("\u0000");
+export const zMetricCategoryColor = z
+  .string()
+  .min(1, { message: ZodMessages.metricCategory.colorRequired })
+  .max(METRIC_CATEGORY_COLOR_RULE.max, {
+    message: ZodMessages.metricCategory.colorTooLong,
+  })
+  .refine(hasNoNulByte, {
+    message: ZodMessages.metricCategory.invalidCharacters,
+  });
+export const zMetricCategoryIcon = z
+  .string()
+  .min(1, { message: ZodMessages.metricCategory.iconRequired })
+  .max(METRIC_CATEGORY_ICON_RULE.max, {
+    message: ZodMessages.metricCategory.iconTooLong,
+  })
+  .refine(hasNoNulByte, {
+    message: ZodMessages.metricCategory.invalidCharacters,
+  });
+export const zMetricCategoryDeletedAt = zDateOptional.optional().nullable();
+
 export const zMetricCategoryId = z
   .string()
   .guid({ message: ZodMessages.metric.invalidCategoryId })

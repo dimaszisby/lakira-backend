@@ -108,6 +108,101 @@ describe("Metric Category API", () => {
     expect(res.body.status).toBe("fail");
   });
 
+  // #388 (Q40, dated run of 2026-12-04; ADR-0110): the request follows the
+  // domain's name rule, so a name the column cannot hold answers 400, not 500.
+  describe("the name rule", () => {
+    const post = (body: Record<string, unknown>) =>
+      api
+        .post("/api/v1/metric-categories")
+        .set("Authorization", authHeader(token))
+        .send(buildCategoryPayload(body));
+    const fields = (res: { body: { errors?: { field: string }[] } }) =>
+      (res.body.errors ?? []).map((e) => e.field);
+
+    it.each([
+      ["300 characters", "a".repeat(300)],
+      ["65 characters", "a".repeat(65)],
+      ["only whitespace", "   "],
+    ])("refuses a name of %s with 400 on create", async (_label, name) => {
+      const res = await post({ name });
+
+      expect(res.status).toBe(400);
+      expect(fields(res)).toEqual(["body.name"]);
+    });
+
+    it("accepts a name of 64 characters, counting an emoji as one", async () => {
+      const name = `${"a".repeat(63)}💪`;
+      const res = await post({ name });
+
+      expect(res.status).toBe(201);
+      expect(res.body.data.name).toBe(name);
+    });
+
+    it("stores a trimmed name, so a padded one is the same name", async () => {
+      const first = await post({ name: "  Health  " });
+      expect(first.status).toBe(201);
+      expect(first.body.data.name).toBe("Health");
+
+      const second = await post({ name: "Health" });
+      expect(second.status).toBe(409);
+    });
+
+    it.each([
+      ["300 characters", "a".repeat(300)],
+      ["only whitespace", "   "],
+    ])("refuses a name of %s with 400 on update", async (_label, name) => {
+      const { category } = await createCategory(token, { name: "Body" });
+      const res = await api
+        .put(`/api/v1/metric-categories/${category.id}`)
+        .set("Authorization", authHeader(token))
+        .send({ name });
+
+      expect(res.status).toBe(400);
+      expect(fields(res)).toEqual(["body.name"]);
+    });
+
+    it.each(["color", "icon"])(
+      "refuses a %s longer than its column with 400",
+      async (field) => {
+        const res = await post({ name: "Long", [field]: "a".repeat(300) });
+
+        expect(res.status).toBe(400);
+        expect(fields(res)).toEqual([`body.${field}`]);
+      },
+    );
+
+    // Review M1: Sequelize writes a NUL byte as the two characters "\\0", so
+    // the row held something other than what was sent; it answered 201.
+    it.each(["color", "icon"])(
+      "refuses a %s holding a NUL byte with 400",
+      async (field) => {
+        const res = await post({ name: "Nul", [field]: "a\u0000b" });
+
+        expect(res.status).toBe(400);
+        expect(fields(res)).toEqual([`body.${field}`]);
+      },
+    );
+
+    it("names the rule a refused name broke", async () => {
+      const blank = await post({ name: "   " });
+      const long = await post({ name: "a".repeat(65) });
+
+      expect(blank.body.errors[0].message).toBe("Name is required");
+      expect(long.body.errors[0].message).toBe("Name exceeds length limit");
+    });
+
+    it("stores a trimmed name on update", async () => {
+      const { category } = await createCategory(token, { name: "Body" });
+      const res = await api
+        .put(`/api/v1/metric-categories/${category.id}`)
+        .set("Authorization", authHeader(token))
+        .send({ name: "  Body Mass  " });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.name).toBe("Body Mass");
+    });
+  });
+
   it("returns 404 for unknown categories", async () => {
     const unknownId = "11111111-1111-1111-1111-111111111111";
     const [getRes, putRes, deleteRes] = await Promise.all([
