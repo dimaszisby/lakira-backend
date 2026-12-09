@@ -20,6 +20,8 @@ Atomic field validators use `z` prefix:
   `USERNAME_RULE` (`src/shared/constants/username-rule.ts`), which the spec's request schemas use
   too. A profile save checks it in `UpdateProfile`, only when the name changes (ADR-0101)
 - `zMetricName`, `zMetricDescription`, `zMetricDefaultUnit` — metric fields
+- `zMetricCategoryName`, `zMetricCategoryColor`, `zMetricCategoryIcon` — category fields. The
+  name is built from `METRIC_CATEGORY_NAME_RULE`, which `MetricCategoryName` reads too (ADR-0110)
 - `zGoalEnabled`, `zGoalType`, `zGoalValue` — metric settings
 - `zPositiveFloat`, `zLogType` — metric log fields
 - `zDateOptional`, `zISODateTime`, `zISODate`, `zISOTime` — date/time
@@ -34,6 +36,7 @@ All Zod error messages are centralized in `ZodMessages` object, organized by dom
 
 - `ZodMessages.common.*` — shared (UUID, date)
 - `ZodMessages.user.*` — auth-related
+- `ZodMessages.metricCategory.*` — category fields
 - `ZodMessages.metric.*` — metric fields
 - `ZodMessages.metricSettings.*` — settings fields
 - `ZodMessages.metricLog.*` — log fields
