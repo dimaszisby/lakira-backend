@@ -12,6 +12,8 @@ export type RefreshTokenProps = {
   replacedById: string | null;
   userAgent: string | null;
   ip: string | null;
+  /** The user's password version when the token was issued (ADR-0109). Absent reads as 0. */
+  passwordVersion?: number;
 };
 
 export class RefreshToken {
@@ -25,12 +27,14 @@ export class RefreshToken {
     userId: string,
     tokenHash: string,
     opts: {
+      /** The version of the password the session was opened with (ADR-0109). */
+      passwordVersion: number;
       familyId?: string;
       organizationId?: string | null;
       ttlDays?: number;
       userAgent?: string | null;
       ip?: string | null;
-    } = {},
+    },
   ) {
     const now = new Date();
     const ttlDays = opts.ttlDays ?? 30;
@@ -48,6 +52,7 @@ export class RefreshToken {
       replacedById: null,
       userAgent: opts.userAgent ?? null,
       ip: opts.ip ?? null,
+      passwordVersion: opts.passwordVersion,
     });
   }
 
@@ -77,6 +82,9 @@ export class RefreshToken {
   }
   get replacedById() {
     return this.props.replacedById;
+  }
+  get passwordVersion() {
+    return this.props.passwordVersion ?? 0;
   }
   get userAgent() {
     return this.props.userAgent;

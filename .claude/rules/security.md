@@ -98,8 +98,13 @@ and limits stop being shared across instances (twelve-factor TF-12).
 
 A password reset or change revokes every refresh token the user has, in the transaction that
 writes the new hash; a change then issues the session making it a new one (ADR-0097). A new code
-path that sets a password does the same, through `RefreshTokenRepository.revokeAllForUser`.
-Access tokens already issued live out `ACCESS_TOKEN_TTL_SEC`.
+path that sets a password does the same, through `RefreshTokenRepository.revokeAllForUser`, and
+saves it through `UserRepository.save` inside that transaction, which bumps the user's password
+version. Every refresh token carries the version of the password its session was opened with, and
+the access token carries it as `pv`; a refresh, and an organization switch, refuse a stale one, so
+a session saved after the revocation still ends (ADR-0109). A new path that issues a refresh token
+stamps the version it verified: `IssueRefreshToken` requires it. Access tokens already issued live
+out `ACCESS_TOKEN_TTL_SEC`.
 
 Inviting is the one route the base gates on a verified address: `POST /organizations/:id/invites`
 runs `requireVerifiedEmail` after `authMiddleware` and the per-user limiter, because it emails an

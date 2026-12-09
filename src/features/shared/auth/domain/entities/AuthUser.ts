@@ -5,6 +5,11 @@ export type AuthUserProps = {
   passwordHash: string;
   isPublicProfile: boolean;
   emailVerifiedAt?: Date | null;
+  /**
+   * Bumped by the repository on every password write; a session issued under an
+   * older one cannot refresh (ADR-0109). Absent reads as 0.
+   */
+  passwordVersion?: number;
   createdAt: Date;
   updatedAt: Date;
   deletedAt: Date | null;
@@ -43,6 +48,9 @@ export class AuthUser {
   }
   get passwordHash() {
     return this.props.passwordHash;
+  }
+  get passwordVersion() {
+    return this.props.passwordVersion ?? 0;
   }
   get isPublicProfile() {
     return this.props.isPublicProfile;

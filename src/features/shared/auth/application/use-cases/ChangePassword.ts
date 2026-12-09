@@ -11,7 +11,10 @@ import { EmailChangeTokenRepository } from "../../domain/repositories/EmailChang
 import { PasswordHasher } from "../ports/PasswordHasher.js";
 import { ScheduleAccountNotice } from "./ScheduleAccountNotice.js";
 import { IssueRefreshToken } from "./IssueRefreshToken.js";
-import { ConfirmCurrentPassword } from "./ConfirmCurrentPassword.js";
+import {
+  CURRENT_PASSWORD_INCORRECT,
+  ConfirmCurrentPassword,
+} from "./ConfirmCurrentPassword.js";
 
 export const PASSWORD_UNCHANGED =
   "The new password must differ from the current one";
@@ -79,11 +82,23 @@ export class ChangePassword {
     const rawRefreshToken = await this.tx.runInTransaction(async (tx) => {
       await this.emailChangeTokenRepo.supersedeAllForUser(user.id, now, tx);
       await this.refreshTokenRepo.revokeAllForUser(user.id, now, tx);
-      await this.userRepo.save(user, tx);
+      // The save bumps the password version (ADR-0109); this session takes the new
+      // one, so it is the only session that can refresh after the change.
+      const saved = await this.userRepo.save(user, tx);
+      // The current password was checked against the hash read before this
+      // transaction. A reset or another change that committed since bumped the
+      // version too, and this save would silently undo it: refuse, as for a wrong
+      // current password, and roll everything back (#387 review M2).
+      if (saved.passwordVersion !== user.passwordVersion + 1) {
+        throw new ValidationError(CURRENT_PASSWORD_INCORRECT, {
+          field: "currentPassword",
+        });
+      }
       await this.resetTokenRepo.invalidateAllForUser(user.id, now, tx);
       const { rawToken } = await this.issueRefreshToken.executeInTransaction(
         {
           userId: user.id,
+          passwordVersion: saved.passwordVersion,
           organizationId: input.organizationId,
           userAgent: input.userAgent,
           ip: input.ip,

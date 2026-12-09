@@ -123,6 +123,44 @@ describe("JwtTokenProvider", () => {
     });
   });
 
+  // ADR-0109: the password version travels in the token; one signed before it reads 0.
+  describe("the password version claim", () => {
+    it("round-trips pv", async () => {
+      const provider = buildProvider();
+      const token = provider.sign({
+        id: "user-1",
+        email: "user@example.com",
+        username: "tester",
+        organizationId: "org-1",
+        pv: 4,
+      });
+      await expect(provider.verify(token)).resolves.toMatchObject({
+        passwordVersion: 4,
+      });
+    });
+
+    it.each([
+      ["absent", {}],
+      ["not a number", { pv: "4" }],
+      ["fractional", { pv: 1.5 }],
+    ])("reads a pv that is %s as 0", async (_name, extra) => {
+      const provider = buildProvider();
+      const token = jwt.sign(
+        {
+          id: "user-1",
+          email: "user@example.com",
+          organizationId: "org-1",
+          ...extra,
+        },
+        SECRET,
+        { algorithm: "HS256" },
+      );
+      await expect(provider.verify(token)).resolves.toMatchObject({
+        passwordVersion: 0,
+      });
+    });
+  });
+
   describe("sign()", () => {
     it("signs with HS256", () => {
       const token = buildProvider().sign({
@@ -130,6 +168,7 @@ describe("JwtTokenProvider", () => {
         email: "user@example.com",
         username: "tester",
         organizationId: "org-1",
+        pv: 0,
       });
 
       expect(jwt.decode(token, { complete: true })?.header.alg).toBe("HS256");
@@ -142,6 +181,7 @@ describe("JwtTokenProvider", () => {
         email: "user@example.com",
         username: "tester",
         organizationId: "org-1",
+        pv: 0,
       });
 
       const decoded = jwt.verify(token, SECRET) as any;

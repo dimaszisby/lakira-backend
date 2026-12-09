@@ -86,6 +86,7 @@ export class RegisterUser {
         const { rawToken } = await this.issueRefreshToken.executeInTransaction(
           {
             userId: user.id,
+            passwordVersion: user.passwordVersion,
             organizationId: org.id,
             userAgent: input.userAgent ?? null,
             ip: input.ip ?? null,
@@ -102,6 +103,7 @@ export class RegisterUser {
       email: user.email,
       username: user.username,
       organizationId: org.id,
+      pv: user.passwordVersion,
     });
 
     return { user, token, rawRefreshToken };

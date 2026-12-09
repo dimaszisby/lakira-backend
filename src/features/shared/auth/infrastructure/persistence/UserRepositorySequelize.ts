@@ -16,6 +16,7 @@ const toDomain = (row: User): AuthUser =>
     passwordHash: row.password,
     isPublicProfile: row.isPublicProfile ?? !!row.isPublicProfile,
     emailVerifiedAt: row.emailVerifiedAt ?? null,
+    passwordVersion: row.passwordVersion ?? 0,
     createdAt: row.createdAt ?? new Date(0),
     updatedAt: row.updatedAt ?? new Date(0),
     deletedAt: row.deletedAt ?? null,
@@ -81,6 +82,13 @@ export class UserRepositorySequelize implements UserRepository {
 
   async save(user: AuthUser, tx?: PersistenceTransaction): Promise<AuthUser> {
     const transaction = tx as Transaction | undefined;
+    // The write, the version bump and the reload must see one another and no one
+    // else's: outside a transaction, the reload could return a bump another
+    // request committed in between, and a session stamped with it would survive
+    // that change (ADR-0109, #387 review L1).
+    if (user.changedFields.has("passwordHash") && !transaction) {
+      throw new Error("A password is saved only inside a transaction.");
+    }
     const row = await models.User.findByPk(user.id, { transaction });
     if (!row) throw new Error("User not found");
     // Only what the use case changed: a field it merely read may have been
@@ -107,6 +115,16 @@ export class UserRepositorySequelize implements UserRepository {
     }
     if (Object.keys(changes).length > 0) {
       await row.update(changes, { transaction });
+    }
+    // A new password bumps the version in SQL, not from the value this request read:
+    // a change and a reset that both read v would otherwise both write v+1, and the
+    // reset's session would survive the change (ADR-0109).
+    if (user.changedFields.has("passwordHash")) {
+      await models.User.increment("passwordVersion", {
+        by: 1,
+        where: { id: user.id },
+        transaction,
+      });
     }
     await row.reload({ transaction });
     return toDomain(row);

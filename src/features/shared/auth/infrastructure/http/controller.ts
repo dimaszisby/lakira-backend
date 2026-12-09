@@ -343,6 +343,9 @@ const switchOrg = (feature: AuthFeature) =>
     const result = await feature.switchOrganization.execute({
       userId: req.user.id,
       organizationId,
+      // The version this access token holds, so a token from before a password
+      // change cannot mint a session that outlives it (ADR-0109).
+      passwordVersion: req.tokenPasswordVersion ?? 0,
       userAgent: req.headers["user-agent"] ?? null,
       ip: req.ip ?? null,
     });

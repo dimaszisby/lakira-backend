@@ -23,7 +23,7 @@ type RevokeAndReject = {
   kind: "revoke";
   familyId: string;
   /** `reuse`: rotated away, then presented again. `revoked`: a session that ended. */
-  reason: "reuse" | "revoked" | "expired";
+  reason: "reuse" | "revoked" | "expired" | "stale_password";
   ip?: string | null;
   userAgent?: string | null;
   userId?: string;
@@ -79,9 +79,25 @@ export class RotateRefreshToken {
         } as RevokeAndReject;
       }
 
-      const user = await this.userRepo.findById(existing.userId);
+      // Read through the refresh's own transaction: one connection per refresh
+      // (ADR-0077), and the version compared below is the committed one.
+      const user = await this.userRepo.findById(existing.userId, transaction);
       if (!user) {
         throw new UnauthorizedError("Unauthorized: User not found");
+      }
+
+      // Issued under a password that has since changed (ADR-0109): a session that a
+      // change's revocation could not see, because it was saved after it. It ended
+      // with the change, as a revoked one did.
+      if (existing.passwordVersion !== user.passwordVersion) {
+        return {
+          kind: "revoke",
+          familyId: existing.familyId,
+          reason: "stale_password",
+          ip: input.ip,
+          userAgent: input.userAgent,
+          userId: existing.userId,
+        } as RevokeAndReject;
       }
 
       let organizationId: string;
@@ -113,6 +129,7 @@ export class RotateRefreshToken {
         await this.issueRefreshToken.executeInTransaction(
           {
             userId: existing.userId,
+            passwordVersion: existing.passwordVersion,
             familyId: existing.familyId,
             organizationId,
             userAgent: input.userAgent,
@@ -129,6 +146,7 @@ export class RotateRefreshToken {
         email: user.email,
         username: user.username,
         organizationId,
+        pv: existing.passwordVersion,
       } as TokenPayload);
 
       logger.info("auth.refresh.success", {
@@ -149,6 +167,13 @@ export class RotateRefreshToken {
         });
       } else if (result.reason === "revoked") {
         logger.info("auth.refresh.session_ended", {
+          userId: result.userId,
+          familyId: result.familyId,
+        });
+      } else if (result.reason === "stale_password") {
+        // A session that outlived a password change: what Z1 looked like, or a
+        // token stolen before the change. Ids only (#387 review L2).
+        logger.warn("auth.refresh.stale_password_version", {
           userId: result.userId,
           familyId: result.familyId,
         });

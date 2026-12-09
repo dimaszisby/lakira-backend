@@ -40,16 +40,17 @@ users ──< memberships >── organizations
 
 ### `users`
 
-| Column                      | Type         | Null | Default              | Notes               |
-| --------------------------- | ------------ | ---- | -------------------- | ------------------- |
-| `id`                        | uuid         | no   | `uuid_generate_v4()` | PK                  |
-| `username`                  | varchar(255) | no   |                      | unique              |
-| `email`                     | varchar(255) | no   |                      | unique              |
-| `password`                  | varchar(255) | no   |                      | bcrypt hash         |
-| `is_public_profile`         | boolean      | no   | `true`               |                     |
-| `email_verified_at`         | timestamptz  | yes  |                      | null until verified |
-| `created_at` / `updated_at` | timestamptz  | no   | `now()`              |                     |
-| `deleted_at`                | timestamptz  | yes  |                      | soft delete         |
+| Column                      | Type         | Null | Default              | Notes                                     |
+| --------------------------- | ------------ | ---- | -------------------- | ----------------------------------------- |
+| `id`                        | uuid         | no   | `uuid_generate_v4()` | PK                                        |
+| `username`                  | varchar(255) | no   |                      | unique                                    |
+| `email`                     | varchar(255) | no   |                      | unique                                    |
+| `password`                  | varchar(255) | no   |                      | bcrypt hash                               |
+| `is_public_profile`         | boolean      | no   | `true`               |                                           |
+| `email_verified_at`         | timestamptz  | yes  |                      | null until verified                       |
+| `password_version`          | integer      | no   | `0`                  | bumped by every password write (ADR-0109) |
+| `created_at` / `updated_at` | timestamptz  | no   | `now()`              |                                           |
+| `deleted_at`                | timestamptz  | yes  |                      | soft delete                               |
 
 There is **no `role` column** — it was dropped in `20260516000001`. Roles live on `memberships`.
 
@@ -98,19 +99,20 @@ email and nowhere else, so a database compromise does not yield usable tokens.
 
 ### `refresh_tokens`
 
-| Column            | Type         | Null | Default | Notes                       |
-| ----------------- | ------------ | ---- | ------- | --------------------------- |
-| `id`              | uuid         | no   |         | PK                          |
-| `user_id`         | uuid         | no   |         | → `users` **CASCADE**       |
-| `family_id`       | uuid         | no   |         | rotation family; indexed    |
-| `token_hash`      | varchar(64)  | no   |         | unique                      |
-| `issued_at`       | timestamptz  | no   | `now()` |                             |
-| `expires_at`      | timestamptz  | no   |         |                             |
-| `revoked_at`      | timestamptz  | yes  |         |                             |
-| `replaced_by_id`  | uuid         | yes  |         | → `refresh_tokens` SET NULL |
-| `user_agent`      | varchar(512) | yes  |         |                             |
-| `ip`              | varchar(45)  | yes  |         | fits IPv6                   |
-| `organization_id` | uuid         | yes  |         | → `organizations` SET NULL  |
+| Column             | Type         | Null | Default | Notes                                                            |
+| ------------------ | ------------ | ---- | ------- | ---------------------------------------------------------------- |
+| `id`               | uuid         | no   |         | PK                                                               |
+| `user_id`          | uuid         | no   |         | → `users` **CASCADE**                                            |
+| `family_id`        | uuid         | no   |         | rotation family; indexed                                         |
+| `token_hash`       | varchar(64)  | no   |         | unique                                                           |
+| `issued_at`        | timestamptz  | no   | `now()` |                                                                  |
+| `expires_at`       | timestamptz  | no   |         |                                                                  |
+| `revoked_at`       | timestamptz  | yes  |         |                                                                  |
+| `replaced_by_id`   | uuid         | yes  |         | → `refresh_tokens` SET NULL                                      |
+| `user_agent`       | varchar(512) | yes  |         |                                                                  |
+| `ip`               | varchar(45)  | yes  |         | fits IPv6                                                        |
+| `organization_id`  | uuid         | yes  |         | → `organizations` SET NULL                                       |
+| `password_version` | integer      | no   | `0`     | the user's when issued; a refresh refuses a stale one (ADR-0109) |
 
 `family_id` + `replaced_by_id` implement rotation with reuse detection: presenting an already
 replaced token means the family is compromised and the whole family is revoked.

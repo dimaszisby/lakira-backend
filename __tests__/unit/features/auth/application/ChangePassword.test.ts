@@ -18,12 +18,13 @@ import logger from "@/utils/logger.js";
 
 const NOW = new Date("2026-11-24T10:00:00.000Z");
 
-const makeUser = () =>
+const makeUser = (passwordVersion = 0) =>
   AuthUser.fromPersistence({
     id: "user-1",
     email: "user@example.com",
     username: "tester",
     passwordHash: "old-hash",
+    passwordVersion,
     isPublicProfile: true,
     createdAt: new Date(),
     updatedAt: new Date(),
@@ -147,9 +148,11 @@ describe("ChangePassword (credential-changes D-01, ADR-0097)", () => {
     refreshTokenRepo.revokeAllForUser.mockImplementation(async () => {
       writes.push("revokeAllForUser");
     });
+    // The save returns the user with the version it bumped (ADR-0109).
+    const saved = makeUser(1);
     userRepo.save.mockImplementation(async () => {
       writes.push("save");
-      return user;
+      return saved;
     });
     resetTokenRepo.invalidateAllForUser.mockImplementation(async () => {
       writes.push("invalidateResetTokens");
@@ -199,6 +202,8 @@ describe("ChangePassword (credential-changes D-01, ADR-0097)", () => {
     expect(issueRefreshToken.executeInTransaction).toHaveBeenCalledWith(
       {
         userId: "user-1",
+        // This session takes the version the change's save bumped to (ADR-0109).
+        passwordVersion: 1,
         organizationId: "org-1",
         userAgent: "jest-agent",
         ip: "203.0.113.7",
@@ -228,6 +233,24 @@ describe("ChangePassword (credential-changes D-01, ADR-0097)", () => {
       field: "currentPassword",
     });
     expect(tx.runInTransaction).not.toHaveBeenCalled();
+  });
+
+  // #387 review M2: a reset that committed after the current password was checked
+  // bumped the version too; this change must not silently undo it.
+  it("refuses, and issues nothing, when another password write committed meanwhile", async () => {
+    const { sut, userRepo, hasher, issueRefreshToken, notices, tx } = build();
+    userRepo.findById.mockResolvedValue(makeUser(0));
+    hasher.compare.mockResolvedValue(false);
+    hasher.hash.mockResolvedValue("new-hash");
+    // Version 0 was read; the save bumped from a reset's 1 to 2.
+    userRepo.save.mockResolvedValue(makeUser(2));
+
+    await expect(sut.execute(INPUT)).rejects.toMatchObject({
+      field: "currentPassword",
+    });
+    expect(tx.runInTransaction).toHaveBeenCalled();
+    expect(issueRefreshToken.executeInTransaction).not.toHaveBeenCalled();
+    expect(notices.execute).not.toHaveBeenCalled();
   });
 
   it("sends no notice when the transaction fails", async () => {

@@ -3,12 +3,16 @@ export interface TokenPayload {
   email: string;
   username: string;
   organizationId: string;
+  /** The password version the session holds (ADR-0109). */
+  pv: number;
 }
 
 export interface TokenClaims {
   userId: string;
   email: string;
   organizationId: string | null;
+  /** The password version the token was signed under; 0 for a token signed before it existed. */
+  passwordVersion: number;
   iat: number;
   exp: number;
 }

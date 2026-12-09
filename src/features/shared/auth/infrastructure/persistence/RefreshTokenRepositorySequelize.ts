@@ -20,6 +20,7 @@ export class RefreshTokenRepositorySequelize implements RefreshTokenRepository {
         replacedById: token.replacedById,
         userAgent: token.userAgent,
         ip: token.ip,
+        passwordVersion: token.passwordVersion,
       },
       { transaction: tx as Transaction | undefined },
     );

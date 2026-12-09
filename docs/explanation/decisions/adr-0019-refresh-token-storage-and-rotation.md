@@ -19,6 +19,10 @@
 > sends it to `/auth/logout`. Point 6: logout revokes by the cookie only; the header fallback
 > named under Alternatives was never built.
 
+> **Status note (2026-12-09).** A refresh also refuses a token issued under an older password
+> version, revoking its family ([ADR-0109](./adr-0109-a-session-carries-its-password-version.md)):
+> logged as `auth.refresh.stale_password_version`. `refresh_tokens` gains `password_version`.
+
 ---
 
 ## Context
