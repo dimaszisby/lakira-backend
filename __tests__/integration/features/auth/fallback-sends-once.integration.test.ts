@@ -10,6 +10,7 @@ import type {
   PublishOptions,
 } from "@/shared/application/ports/MessageQueuePort.js";
 import { QUEUES } from "@/shared/application/messaging/job-routes.js";
+import { SendInFlightError } from "@/shared/application/errors/SendInFlightError.js";
 import { drainBackgroundTasks } from "@/utils/background-tasks.js";
 import { sequelize } from "@/infrastructure/db/models.js";
 import { QueryTypes } from "sequelize";
@@ -61,6 +62,15 @@ const committedJob = async (job: Published) => {
     },
   );
   return rows.length;
+};
+
+/** Moves the job's claim an hour back, past the bound a dead sender is given (ADR-0108). */
+const ageJob = async (job: Published) => {
+  await sequelize.query(
+    `UPDATE processed_messages SET processed_at = NOW() - INTERVAL '1 hour'
+      WHERE message_id = :messageId`,
+    { replacements: { messageId: job.options.messageId } },
+  );
 };
 
 type Published = { payload: MessagePayload; options: PublishOptions };
@@ -345,12 +355,17 @@ describe("an email whose publish timed out after reaching the broker", () => {
     });
 
     // The request fails and deletes the invite nobody received (ADR-0070 D-03). The job's
-    // record is kept (review L1), so the worker acks its copy and sends no dead link; the
-    // inviter's retry replaces the invite.
+    // record is kept pending (review L1), so the worker's copy is retried while the bound
+    // runs, then runs, finds no invite and sends no dead link (ADR-0108); the inviter's
+    // retry replaces the invite.
     it("fails the invite, deletes it, and the worker sends nothing", async () => {
       const { sender, queue, feature } = setup();
       sender.failNext = 1;
       const inviter = await createUserRow();
+      const deliver = () =>
+        feature.sendInviteEmailHandler.handle(delivered(queue.published[0]), {
+          queue: QUEUES.AUTH_SEND_INVITE_EMAIL,
+        });
 
       await expect(
         feature.inviteUserToOrganization.execute({
@@ -362,10 +377,10 @@ describe("an email whose publish timed out after reaching the broker", () => {
         }),
       ).rejects.toThrow("provider down");
       expect(await committedJob(queue.published[0])).toBe(1);
-      await feature.sendInviteEmailHandler.handle(
-        delivered(queue.published[0]),
-        { queue: QUEUES.AUTH_SEND_INVITE_EMAIL },
-      );
+      await expect(deliver()).rejects.toBeInstanceOf(SendInFlightError);
+
+      await ageJob(queue.published[0]);
+      await deliver();
 
       expect(sender.sent).toHaveLength(0);
     });
@@ -409,6 +424,68 @@ describe("an email whose publish timed out after reaching the broker", () => {
         delivered(queue.published[0]),
         { queue: QUEUES.AUTH_SEND_ACCOUNT_NOTICE },
       );
+
+      expect(sender.sent).toHaveLength(1);
+    });
+  });
+
+  // #378, ADR-0108: the worker takes its copy while the fallback is still sending. The
+  // copy is retried, never acked, so the email is sent whichever way the send ends.
+  describe("a copy the worker takes during the fallback's send", () => {
+    const worker = (
+      feature: ReturnType<typeof setup>["feature"],
+      job: Published,
+    ) =>
+      feature.sendPasswordResetEmailHandler.handle(delivered(job), {
+        queue: QUEUES.AUTH_SEND_PASSWORD_RESET_EMAIL,
+      });
+
+    const duringFirstSend = (
+      sender: RecordingEmailSender,
+      run: () => Promise<unknown>,
+    ) => {
+      const seen: unknown[] = [];
+      sender.onSend = async () => {
+        if (seen.length > 0) return;
+        seen.push(
+          await run().then(
+            () => "acked",
+            (e: unknown) => e,
+          ),
+        );
+      };
+      return seen;
+    };
+
+    it("is sent by the worker's retry when the fallback's send fails", async () => {
+      const { sender, queue, feature } = setup();
+      sender.failNext = 1;
+      const seen = duringFirstSend(sender, () =>
+        worker(feature, queue.published[0]),
+      );
+      const user = await createUserRow();
+
+      await feature.requestPasswordReset.execute({ email: user.email });
+      expect(seen).toHaveLength(1);
+      expect(seen[0]).toBeInstanceOf(SendInFlightError);
+      expect(sender.sent).toHaveLength(0);
+
+      await worker(feature, queue.published[0]);
+
+      expect(sender.sent).toHaveLength(1);
+    });
+
+    it("is sent once when the fallback's send succeeds", async () => {
+      const { sender, queue, feature } = setup();
+      const seen = duringFirstSend(sender, () =>
+        worker(feature, queue.published[0]),
+      );
+      const user = await createUserRow();
+
+      await feature.requestPasswordReset.execute({ email: user.email });
+      expect(seen[0]).toBeInstanceOf(SendInFlightError);
+
+      await worker(feature, queue.published[0]);
 
       expect(sender.sent).toHaveLength(1);
     });

@@ -5,7 +5,9 @@ import { Model, DataTypes, Sequelize, Optional } from "sequelize";
  *
  * Mirrors 20260420000000-create-processed-messages plus the nullable organization_id
  * added by 20260510000005, keyed on (message_id, queue) since 20261020000001: a message
- * is processed once per queue it reaches (ADR-0073). The table has no
+ * is processed once per queue it reaches (ADR-0073), and completed_at since
+ * 20261207000001: null while a job that commits before it sends is sending (ADR-0108).
+ * The table has no
  * created_at/updated_at, so timestamps must stay off despite the global default in db.ts.
  */
 export interface ProcessedMessageAttributes {
@@ -13,11 +15,12 @@ export interface ProcessedMessageAttributes {
   queue: string;
   organizationId: string | null;
   processedAt: Date;
+  completedAt: Date | null;
 }
 
 export type ProcessedMessageCreationAttributes = Optional<
   ProcessedMessageAttributes,
-  "organizationId" | "processedAt"
+  "organizationId" | "processedAt" | "completedAt"
 >;
 
 export class ProcessedMessage
@@ -28,6 +31,7 @@ export class ProcessedMessage
   declare queue: string;
   declare organizationId: string | null;
   declare processedAt: Date;
+  declare completedAt: Date | null;
 
   static initModel(sequelize: Sequelize) {
     ProcessedMessage.init(
@@ -53,6 +57,11 @@ export class ProcessedMessage
         processedAt: {
           type: DataTypes.DATE,
           allowNull: false,
+          defaultValue: Sequelize.literal("NOW()"),
+        },
+        completedAt: {
+          type: DataTypes.DATE,
+          allowNull: true,
           defaultValue: Sequelize.literal("NOW()"),
         },
       },

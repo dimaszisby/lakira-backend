@@ -749,6 +749,12 @@
             "type": "boolean",
             "example": false
           }
+        },
+        "description": "The profile only. `password` and `email` are refused with 400: they change through `POST /auth/change-password` and `POST /auth/change-email`. Any other key is ignored.",
+        "propertyNames": {
+          "not": {
+            "enum": ["password", "email"]
+          }
         }
       },
       "ChangePasswordRequest": {
@@ -1713,6 +1719,28 @@
             "required": ["metricId"]
           }
         ],
+        "description": "With `timeFrameEnabled` true, `startDate` and `deadlineDate` are required and not null. Both dates are stored as their UTC calendar day, and `deadlineDate` must fall on a later day than `startDate` whenever both are sent; one on or before that day is refused with 400.",
+        "if": {
+          "properties": {
+            "timeFrameEnabled": {
+              "const": true
+            }
+          },
+          "required": ["timeFrameEnabled"]
+        },
+        "then": {
+          "required": ["startDate", "deadlineDate"],
+          "properties": {
+            "startDate": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "deadlineDate": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        },
         "example": {
           "metricId": "55555555-eeee-4eee-8eee-000000000005",
           "goalEnabled": true,
@@ -1877,7 +1905,76 @@
           }
         ],
         "minProperties": 1,
-        "description": "Updates must include at least one recognized field. When enabling time frames, include both startDate and deadlineDate.",
+        "description": "Send at least one field. With `timeFrameEnabled` true, or with either date and no `timeFrameEnabled`, `startDate` and `deadlineDate` are both required and not null, and `deadlineDate` must fall on a later UTC day than `startDate` (otherwise 400); each date is stored as its UTC day. With `timeFrameEnabled` false, both dates are cleared, whatever is sent. With `alertEnabled` true, `alertThresholds` is required and not null.",
+        "if": {
+          "properties": {
+            "timeFrameEnabled": {
+              "const": true
+            }
+          },
+          "required": ["timeFrameEnabled"]
+        },
+        "then": {
+          "required": ["startDate", "deadlineDate"],
+          "properties": {
+            "startDate": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "deadlineDate": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        },
+        "else": {
+          "if": {
+            "not": {
+              "required": ["timeFrameEnabled"]
+            },
+            "anyOf": [
+              {
+                "required": ["startDate"]
+              },
+              {
+                "required": ["deadlineDate"]
+              }
+            ]
+          },
+          "then": {
+            "required": ["startDate", "deadlineDate"],
+            "properties": {
+              "startDate": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "deadlineDate": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "alertEnabled": {
+                  "const": true
+                }
+              },
+              "required": ["alertEnabled"]
+            },
+            "then": {
+              "required": ["alertThresholds"],
+              "properties": {
+                "alertThresholds": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        ],
         "example": {
           "goalEnabled": true,
           "goalType": "incremental",
@@ -1904,12 +2001,14 @@
               "chartType": {
                 "type": "string",
                 "minLength": 1,
-                "pattern": "^[^\\u0000-\\u001F\\u007F]*$"
+                "pattern": "^[\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]*[^\\u0000-\\u001F\\u007F\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF](?:[^\\u0000-\\u001F\\u007F]*[^\\u0000-\\u001F\\u007F\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF])?[\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]*$",
+                "description": "Trimmed, then checked: whitespace alone, a control character inside the text, or an unpaired UTF-16 surrogate is refused with 400."
               },
               "color": {
                 "type": "string",
                 "minLength": 1,
-                "pattern": "^[^\\u0000-\\u001F\\u007F]*$"
+                "pattern": "^[\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]*[^\\u0000-\\u001F\\u007F\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF](?:[^\\u0000-\\u001F\\u007F]*[^\\u0000-\\u001F\\u007F\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF])?[\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]*$",
+                "description": "Trimmed, then checked: whitespace alone, a control character inside the text, or an unpaired UTF-16 surrogate is refused with 400."
               }
             },
             "additionalProperties": false,
@@ -5674,7 +5773,7 @@
             "required": false,
             "name": "tz",
             "in": "query",
-            "description": "IANA timezone (defaults to Asia/Jakarta when omitted). Leave the parameter out rather than sending an empty string."
+            "description": "An IANA time zone the server knows (defaults to Asia/Jakarta when omitted). A name that fits the pattern but is not a zone is refused with 400. Leave the parameter out rather than sending an empty string."
           },
           {
             "schema": {
@@ -5690,22 +5789,24 @@
           {
             "schema": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^(?:(?:[0-9][0-9][2468][048]|[0-9][0-9][13579][26]|[0-9][0-9]0[48]|[02468][048]00|[13579][26]00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|(?:02)-(?:0[1-9]|1[0-9]|2[0-8])))T(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:Z))$"
             },
             "required": false,
             "name": "start",
             "in": "query",
-            "description": "Absolute start ISO timestamp. Must be paired with `end` when supplied; sending only one side of the range is invalid."
+            "description": "Absolute start, a UTC date-time ending in `Z`: an offset such as `+07:00` is refused with 400. Send it with `end` and without `last`: a request with only one of `start` and `end` is refused with 400, and so is a range of more than `VIZ_MAX_BUCKETS` buckets of `bucket`."
           },
           {
             "schema": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^(?:(?:[0-9][0-9][2468][048]|[0-9][0-9][13579][26]|[0-9][0-9]0[48]|[02468][048]00|[13579][26]00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|(?:02)-(?:0[1-9]|1[0-9]|2[0-8])))T(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:Z))$"
             },
             "required": false,
             "name": "end",
             "in": "query",
-            "description": "Absolute end ISO timestamp. Must be paired with `start` (and occur after it)."
+            "description": "Absolute end, a UTC date-time ending in `Z`, strictly after `start`. An `end` at or before `start` is refused with 400, and so is one sent without `start`."
           },
           {
             "schema": {
@@ -5715,7 +5816,7 @@
             "required": false,
             "name": "last",
             "in": "query",
-            "description": "Relative range such as 7d or 12m (defaults to 30d; minimum is 1). The range runs through the end of the current bucket in the `tz` zone, so it includes values logged today, and it starts that many hours, days, weeks, months or years before that end; `meta.range.endISO` is therefore in the future. Provide either this parameter or both `start` and `end`, not both; large windows may be rejected based on the bucket size."
+            "description": "Relative range such as 7d or 12m (defaults to 30d; minimum is 1). The range runs through the end of the current bucket in the `tz` zone, so it includes values logged today, and it starts that many hours, days, weeks, months or years before that end; `meta.range.endISO` is therefore in the future. Send either this parameter or `start` and `end`: a request with both is refused with 400. A range of more than `VIZ_MAX_BUCKETS` buckets of `bucket` (400 by default), whether it comes from `last`, from `start` and `end`, or from the 30d default, is refused with 400: with `bucket=1h`, a request that sends no range is 722 buckets."
           },
           {
             "schema": {
@@ -5837,7 +5938,7 @@
             "required": false,
             "name": "tz",
             "in": "query",
-            "description": "IANA timezone (defaults to Asia/Jakarta when omitted). Leave the parameter out rather than sending an empty string."
+            "description": "An IANA time zone the server knows (defaults to Asia/Jakarta when omitted). A name that fits the pattern but is not a zone is refused with 400. Leave the parameter out rather than sending an empty string."
           },
           {
             "schema": {
@@ -5853,22 +5954,24 @@
           {
             "schema": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^(?:(?:[0-9][0-9][2468][048]|[0-9][0-9][13579][26]|[0-9][0-9]0[48]|[02468][048]00|[13579][26]00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|(?:02)-(?:0[1-9]|1[0-9]|2[0-8])))T(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:Z))$"
             },
             "required": false,
             "name": "start",
             "in": "query",
-            "description": "Absolute start ISO timestamp. Must be paired with `end` when supplied; sending only one side of the range is invalid."
+            "description": "Absolute start, a UTC date-time ending in `Z`: an offset such as `+07:00` is refused with 400. Send it with `end` and without `last`: a request with only one of `start` and `end` is refused with 400, and so is a range of more than `VIZ_MAX_BUCKETS` buckets of `bucket`."
           },
           {
             "schema": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^(?:(?:[0-9][0-9][2468][048]|[0-9][0-9][13579][26]|[0-9][0-9]0[48]|[02468][048]00|[13579][26]00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|(?:02)-(?:0[1-9]|1[0-9]|2[0-8])))T(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:Z))$"
             },
             "required": false,
             "name": "end",
             "in": "query",
-            "description": "Absolute end ISO timestamp. Must be paired with `start` (and occur after it)."
+            "description": "Absolute end, a UTC date-time ending in `Z`, strictly after `start`. An `end` at or before `start` is refused with 400, and so is one sent without `start`."
           },
           {
             "schema": {
@@ -5878,7 +5981,7 @@
             "required": false,
             "name": "last",
             "in": "query",
-            "description": "Relative range such as 7d or 12m (defaults to 30d; minimum is 1). The range runs through the end of the current bucket in the `tz` zone, so it includes values logged today, and it starts that many hours, days, weeks, months or years before that end; `meta.range.endISO` is therefore in the future. Provide either this parameter or both `start` and `end`, not both; large windows may be rejected based on the bucket size."
+            "description": "Relative range such as 7d or 12m (defaults to 30d; minimum is 1). The range runs through the end of the current bucket in the `tz` zone, so it includes values logged today, and it starts that many hours, days, weeks, months or years before that end; `meta.range.endISO` is therefore in the future. Send either this parameter or `start` and `end`: a request with both is refused with 400. A range of more than `VIZ_MAX_BUCKETS` buckets of `bucket` (400 by default), whether it comes from `last`, from `start` and `end`, or from the 30d default, is refused with 400: with `bucket=1h`, a request that sends no range is 722 buckets."
           },
           {
             "schema": {

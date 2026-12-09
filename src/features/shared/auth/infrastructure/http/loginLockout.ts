@@ -6,9 +6,12 @@ import {
 
 export type { LockoutRedisClient } from "./attemptCounter.js";
 
-// Semantics: the Nth failed attempt is allowed through (returns 401) and
-// causes the counter to reach LOCKOUT_THRESHOLD. The (N+1)th request — and
-// every subsequent request within the TTL — is blocked with 429.
+// Semantics: each attempt is counted before it is judged. The first
+// LOCKOUT_THRESHOLD attempts in a window are judged (a wrong one answers 401);
+// the next, and every one after it within the TTL, is refused with 429 and no
+// password comparison. Parallel guesses each take a number, so at most
+// LOCKOUT_THRESHOLD are judged however they are sent (#386). A verified
+// password clears the count.
 export const LOCKOUT_THRESHOLD = 5;
 export const LOCKOUT_TTL_SECONDS = 15 * 60;
 
@@ -24,15 +27,10 @@ const loginCounter = makeAttemptCounter({
   meta: (email) => ({ emailHash: hashEmail(email) }),
 });
 
-export const checkLockout = (
+export const reserveLoginAttempt = (
   email: string,
   redis: LockoutRedisClient,
-): Promise<void> => loginCounter.check(email, redis);
-
-export const recordFailedAttempt = (
-  email: string,
-  redis: LockoutRedisClient,
-): Promise<void> => loginCounter.recordFailure(email, redis);
+): Promise<void> => loginCounter.reserve(email, redis);
 
 export const resetLockout = (
   email: string,

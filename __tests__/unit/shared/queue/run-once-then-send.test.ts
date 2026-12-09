@@ -1,26 +1,37 @@
 import { jest } from "@jest/globals";
 import logger from "@/utils/logger.js";
-import { runOnceThenSend } from "@/shared/application/messaging/run-once-then-send.js";
-import type { MessageIdempotencyPort } from "@/shared/application/ports/MessageIdempotencyPort.js";
+import {
+  runOnceThenSend,
+  runQueuedSend,
+} from "@/shared/application/messaging/run-once-then-send.js";
+import { SendInFlightError } from "@/shared/application/errors/SendInFlightError.js";
+import { isTerminalMessageError } from "@/shared/application/errors/TerminalMessageError.js";
+import type {
+  IdempotencyOutcome,
+  MessageIdempotencyPort,
+} from "@/shared/application/ports/MessageIdempotencyPort.js";
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 
 /**
- * ADR-0105 (X62 of 2026-11-29): the API's in-process fallback commits the job, then sends
- * holding no connection, and a failed send releases the job's record so the worker can
- * still send a copy that reached the broker.
+ * ADR-0105 (X62 of 2026-11-29) and ADR-0108 (X62 of 2026-12-04, #378): an email job
+ * commits its record as pending, sends holding no connection, then marks the record
+ * complete; a failed send releases the record so the next delivery runs the job again.
  */
 const TX = { id: "tx" } as unknown as PersistenceTransaction;
 const KEY = { messageId: "msg-1", queue: "lakira.auth.send-x" };
 
-const build = (outcome: "processed" | "duplicate" = "processed") => {
+const build = (outcome: IdempotencyOutcome = "processed") => {
   const events: string[] = [];
   const idempotency: jest.Mocked<MessageIdempotencyPort> = {
     runOnce: jest.fn(async (_key, work) => {
-      if (outcome === "duplicate") return "duplicate";
+      if (outcome !== "processed") return outcome;
       events.push("begin");
       await work(TX);
       events.push("commit");
       return "processed";
+    }),
+    complete: jest.fn(async (_key) => {
+      events.push("complete");
     }),
     release: jest.fn(async (_key) => {
       events.push("release");
@@ -39,21 +50,54 @@ const build = (outcome: "processed" | "duplicate" = "processed") => {
 describe("runOnceThenSend", () => {
   afterEach(() => jest.restoreAllMocks());
 
-  it("prepares inside the job's transaction and sends after it commits", async () => {
+  it("records the job pending, sends after the commit, then marks it complete", async () => {
     const { idempotency, prepare, send, events } = build();
 
     await expect(
       runOnceThenSend(idempotency, KEY, prepare, send),
     ).resolves.toBe("processed");
 
-    expect(idempotency.runOnce).toHaveBeenCalledWith(KEY, expect.any(Function));
+    expect(idempotency.runOnce).toHaveBeenCalledWith(
+      KEY,
+      expect.any(Function),
+      { pending: true },
+    );
     expect(events).toEqual([
       "begin",
       "prepare in tx",
       "commit",
       "send the message",
+      "complete",
     ]);
     expect(idempotency.release).not.toHaveBeenCalled();
+  });
+
+  it("sends nothing, and completes nothing, while another run's send is in flight", async () => {
+    const { idempotency, prepare, send } = build("in-flight");
+
+    await expect(
+      runOnceThenSend(idempotency, KEY, prepare, send),
+    ).resolves.toBe("in-flight");
+
+    expect(prepare).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    expect(idempotency.complete).not.toHaveBeenCalled();
+  });
+
+  it("logs by key, and still resolves, when marking a sent job complete fails", async () => {
+    const { idempotency, prepare, send } = build();
+    idempotency.complete.mockRejectedValueOnce(new Error("db gone"));
+    const error = jest.spyOn(logger, "error").mockImplementation(() => logger);
+
+    await expect(
+      runOnceThenSend(idempotency, KEY, prepare, send),
+    ).resolves.toBe("processed");
+
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining("Could not mark a sent job complete"),
+      expect.objectContaining({ messageId: "msg-1", queue: KEY.queue }),
+    );
   });
 
   it("sends nothing when the worker already ran the job", async () => {
@@ -67,8 +111,8 @@ describe("runOnceThenSend", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it("sends nothing when no email is owed", async () => {
-    const { idempotency, prepare, send } = build();
+  it("sends nothing, and marks the job complete, when no email is owed", async () => {
+    const { idempotency, prepare, send, events } = build();
     prepare.mockResolvedValueOnce(null);
 
     await expect(
@@ -77,6 +121,7 @@ describe("runOnceThenSend", () => {
 
     expect(send).not.toHaveBeenCalled();
     expect(idempotency.release).not.toHaveBeenCalled();
+    expect(events).toEqual(["begin", "commit", "complete"]);
   });
 
   it("releases the job and rethrows when the send fails", async () => {
@@ -130,5 +175,47 @@ describe("runOnceThenSend", () => {
 
     expect(send).not.toHaveBeenCalled();
     expect(idempotency.release).not.toHaveBeenCalled();
+  });
+});
+
+describe("runQueuedSend (a worker's email handler)", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it("throws a retryable SendInFlightError for a copy whose send is in flight (#378)", async () => {
+    const { idempotency, prepare, send } = build("in-flight");
+
+    const error = await runQueuedSend(idempotency, KEY, prepare, send).then(
+      () => null,
+      (e: unknown) => e,
+    );
+
+    expect(error).toBeInstanceOf(SendInFlightError);
+    expect(isTerminalMessageError(error)).toBe(false);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("acks a duplicate, logging it", async () => {
+    const { idempotency, prepare, send } = build("duplicate");
+    const info = jest.spyOn(logger, "info").mockImplementation(() => logger);
+
+    await expect(
+      runQueuedSend(idempotency, KEY, prepare, send),
+    ).resolves.toBeUndefined();
+
+    expect(send).not.toHaveBeenCalled();
+    expect(info).toHaveBeenCalledWith("[RABBITMQ] Duplicate message skipped.", {
+      messageId: "msg-1",
+      queue: KEY.queue,
+    });
+  });
+
+  it("lets a failed send throw after releasing, so the consumer retries it", async () => {
+    const { idempotency, prepare, send } = build();
+    send.mockRejectedValueOnce(new Error("SMTP down"));
+
+    await expect(
+      runQueuedSend(idempotency, KEY, prepare, send),
+    ).rejects.toThrow("SMTP down");
+    expect(idempotency.release).toHaveBeenCalledWith(KEY);
   });
 });

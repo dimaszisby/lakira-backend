@@ -18,6 +18,12 @@ import {
   ROUTING_KEYS,
 } from "@/shared/application/messaging/job-routes.js";
 
+/** The worker's run of a job: prepared inside its transaction, then sent (ADR-0108). */
+const runJob = async (sut: any, arg: unknown, tx: unknown): Promise<void> => {
+  const message = await sut.prepareInTransaction(arg, tx);
+  if (message) await sut.send(message);
+};
+
 const FROZEN_NOW = new Date("2026-04-24T10:00:00.000Z");
 
 const makeUser = () =>
@@ -44,6 +50,7 @@ const fakeIdempotency = () => {
   };
   const port: jest.Mocked<MessageIdempotencyPort> = {
     release: jest.fn(async (_key) => {}),
+    complete: jest.fn(async (_key) => {}),
     runOnce: jest.fn(async (_key, work) => {
       if (outcome.next === "duplicate") return "duplicate";
       await work(TX);
@@ -257,6 +264,7 @@ describe("RequestPasswordReset use case", () => {
           queue: QUEUES.AUTH_SEND_PASSWORD_RESET_EMAIL,
         },
         expect.any(Function),
+        { pending: true },
       );
       expect(tokenRepo.create.mock.calls[0][1]).toBe(TX);
       expect(emailSender.send).toHaveBeenCalledTimes(1);
@@ -316,7 +324,7 @@ describe("RequestPasswordReset use case", () => {
     });
   });
 
-  describe("executeInTransaction (the worker's side)", () => {
+  describe("prepareInTransaction, then send (the worker's side)", () => {
     const tx = { id: "tx" } as unknown as PersistenceTransaction;
 
     it("writes both token calls through the transaction and sends", async () => {
@@ -325,7 +333,7 @@ describe("RequestPasswordReset use case", () => {
       userRepo.findById.mockResolvedValue(user);
       tokenRepo.create.mockImplementation(savedToken);
 
-      await sut.executeInTransaction(user.id, tx);
+      await runJob(sut, user.id, tx);
 
       // One connection per job: the read goes through the job's transaction
       // (worker-cancel-and-one-connection-per-job D-02).
@@ -347,16 +355,14 @@ describe("RequestPasswordReset use case", () => {
       tokenRepo.create.mockImplementation(savedToken);
       emailSender.send.mockRejectedValue(new Error("smtp down"));
 
-      await expect(sut.executeInTransaction("user-1", tx)).rejects.toThrow(
-        "smtp down",
-      );
+      await expect(runJob(sut, "user-1", tx)).rejects.toThrow("smtp down");
     });
 
     it("does nothing when the user no longer exists", async () => {
       const { sut, userRepo, tokenRepo, emailSender } = build();
       userRepo.findById.mockResolvedValue(null);
 
-      await sut.executeInTransaction("user-1", tx);
+      await runJob(sut, "user-1", tx);
 
       expect(tokenRepo.create).not.toHaveBeenCalled();
       expect(emailSender.send).not.toHaveBeenCalled();

@@ -31,7 +31,8 @@ Execution order (left-to-right):
   - `npm run test:integration:coverage`
   - `npm run integration:local`
 - Contract tests:
-  - `npm run test:contract:schemathesis:local`
+  - `npm run test:contract:schemathesis:local` (the `quick` profile: the spec's examples)
+  - `npm run test:contract:schemathesis:local:gate` (adds coverage and fuzzing, seed 42; CI's)
   - `npm run test:contract:schemathesis:staging`
 
 ## 3. CI Gate Expectations
@@ -40,7 +41,8 @@ Execution order (left-to-right):
   1. static checks green
   2. unit tests green
   3. integration tests green
-  4. `contract_local` green
+  4. `contract_local` green, on the `gate` profile, so a body the spec admits and the API
+     refuses fails the merge (#370)
 - Staging contract runs depend on deploy readiness + secrets.
 - Coverage artifacts are retained for unit/integration and contract reports.
 

@@ -49,20 +49,6 @@ export class RequestEmailVerification {
   }
 
   /**
-   * For the queued job (durable-verification-email D-03). The token is written
-   * through `tx` and a failed send throws, so the caller's transaction rolls the
-   * token back with it and the job is retried.
-   */
-  async executeInTransaction(
-    userId: string,
-    tx: PersistenceTransaction,
-  ): Promise<void> {
-    const email = await this.prepareInTransaction(userId, tx);
-    if (!email) return;
-    await this.emailSender.send(email);
-  }
-
-  /**
    * The job's writes, through `tx`, and the email they owe, unsent; null when none is
    * owed. The API's fallback sends it after the commit (ADR-0105).
    */

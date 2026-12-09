@@ -4,8 +4,7 @@ import logger from "@/utils/logger.js";
 import { QUEUES } from "@/shared/application/messaging/job-routes.js";
 import { runOnceThenSend } from "@/shared/application/messaging/run-once-then-send.js";
 import {
-  checkLockout,
-  recordFailedAttempt,
+  reserveLoginAttempt,
   resetLockout,
   type LockoutRedisClient,
 } from "./infrastructure/http/loginLockout.js";
@@ -19,7 +18,10 @@ import { JwtTokenProvider } from "./infrastructure/providers/JwtTokenProvider.js
 import { ConsoleEmailSender } from "./infrastructure/providers/ConsoleEmailSender.js";
 import { ResendEmailSender } from "./infrastructure/providers/ResendEmailSender.js";
 import { MailpitEmailSender } from "./infrastructure/providers/MailpitEmailSender.js";
-import { TimeoutEmailSender } from "./infrastructure/providers/TimeoutEmailSender.js";
+import {
+  EMAIL_JOB_STALE_AFTER_MS,
+  TimeoutEmailSender,
+} from "./infrastructure/providers/TimeoutEmailSender.js";
 import { EmailSender } from "./application/ports/EmailSender.js";
 import type { LoginAttemptsPort } from "./application/ports/LoginAttemptsPort.js";
 import { OrganizationRepositorySequelize } from "./infrastructure/persistence/OrganizationRepositorySequelize.js";
@@ -100,13 +102,12 @@ export type AuthFeatureOverrides = {
 export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
   const lockoutRedis: LockoutRedisClient =
     overrides.lockoutRedis ?? redisClient;
-  // The edge checks the lockout and answers 429; LoginUser counts the failures
-  // (application-errors D-04).
+  // The edge reserves each sign-in attempt before it is judged and answers 429
+  // past the limit; LoginUser clears the count on a verified password (#386).
   const loginLockout = {
-    check: (email: string) => checkLockout(email, lockoutRedis),
+    reserve: (email: string) => reserveLoginAttempt(email, lockoutRedis),
   };
   const loginAttempts: LoginAttemptsPort = {
-    recordFailure: (email) => recordFailedAttempt(email, lockoutRedis),
     reset: (email) => resetLockout(email, lockoutRedis),
   };
   // Wrong current passwords at the credential routes, per user, on the same
@@ -168,7 +169,10 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
   );
   const messageQueue = overrides.messageQueue ?? new NoopMessageQueue();
   const idempotency =
-    overrides.idempotency ?? new SequelizeMessageIdempotency();
+    overrides.idempotency ??
+    new SequelizeMessageIdempotency({
+      pendingStaleAfterMs: EMAIL_JOB_STALE_AFTER_MS,
+    });
   // Queued when the server passes a queue; otherwise, and when a publish fails,
   // sent in this process after the response, as before (ADR-0067).
   const scheduleEmailVerification = new ScheduleEmailVerification(
@@ -190,9 +194,9 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
               (tx) => requestEmailVerification.prepareInTransaction(userId, tx),
               (message) => requestEmailVerification.send(message),
             );
-            if (outcome === "duplicate") {
+            if (outcome !== "processed") {
               logger.info(
-                "[RABBITMQ] Verification email already sent by the worker.",
+                "[RABBITMQ] Verification email sent, or being sent, by the worker.",
                 { userId, messageId },
               );
             }
@@ -230,9 +234,9 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
             (tx) => sendAccountNotice.prepareInTransaction(job, tx),
             (message) => sendAccountNotice.send(message),
           );
-          if (outcome === "duplicate") {
+          if (outcome !== "processed") {
             logger.info(
-              "[RABBITMQ] Account notice already sent by the worker.",
+              "[RABBITMQ] Account notice sent, or being sent, by the worker.",
               {
                 userId: job.userId,
                 messageId,

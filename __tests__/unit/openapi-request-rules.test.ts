@@ -1,0 +1,281 @@
+import fs from "fs";
+import path from "path";
+import { getDashboardVizSchema } from "@/features/public/analytics/infrastructure/http/schema.zod.js";
+import {
+  settingsBody,
+  settingsBodyPartial,
+  updateDisplayOptionsSchema,
+} from "@/features/public/metric-settings/infrastructure/http/schema.zod.js";
+import { updateUserBody } from "@/features/shared/auth/infrastructure/http/schema.zod.js";
+
+/**
+ * Issue #371 (ADR-0107). What the spec admits, the API accepts, or the spec says it refuses
+ * it. The contract hook used to rewrite these values out of its positive cases, so a wrong
+ * 400 on the fields could not show. Each rule the spec can state as a schema is pinned here,
+ * and each rule it states in prose names itself in the description the hook relies on. Where
+ * the spec states a rule, the API's own validator is asked the same question.
+ *
+ * This reads the committed spec, which `docs:openapi:check` keeps equal to what the generator
+ * writes.
+ */
+type Schema = {
+  type?: string | string[];
+  format?: string;
+  pattern?: string;
+  description?: string;
+  required?: string[];
+  additionalProperties?: boolean;
+  properties?: Record<string, Schema>;
+  if?: Schema;
+  then?: Schema;
+  else?: Schema;
+  not?: Schema;
+  const?: unknown;
+  enum?: unknown[];
+  propertyNames?: Schema;
+  allOf?: Schema[];
+  anyOf?: Schema[];
+};
+type Parameter = { name: string; in: string; description?: string };
+type Spec = {
+  paths: Record<string, Record<string, { parameters?: Parameter[] }>>;
+  components: { schemas: Record<string, Schema> };
+};
+
+const ROOT = path.resolve(__dirname, "../..");
+const { name: packageName } = JSON.parse(
+  fs.readFileSync(path.join(ROOT, "package.json"), "utf-8"),
+) as { name: string };
+const spec = JSON.parse(
+  fs.readFileSync(
+    path.join(ROOT, "docs/reference/api", `${packageName}-openapi.json`),
+    "utf-8",
+  ),
+) as Spec;
+const schemas = spec.components.schemas;
+const HOOK = fs.readFileSync(
+  path.join(ROOT, "tests/contract/hooks/seeded_ids.py"),
+  "utf-8",
+);
+
+const BOTH_DATES = {
+  required: ["startDate", "deadlineDate"],
+  properties: {
+    startDate: { type: "string", format: "date-time" },
+    deadlineDate: { type: "string", format: "date-time" },
+  },
+};
+const TIME_FRAME_ON = {
+  properties: { timeFrameEnabled: { const: true } },
+  required: ["timeFrameEnabled"],
+};
+
+/** Every schema in the spec, nested ones included. */
+function* walk(node: unknown): Generator<Schema> {
+  if (Array.isArray(node)) {
+    for (const item of node) yield* walk(item);
+    return;
+  }
+  if (node && typeof node === "object") {
+    yield node as Schema;
+    for (const value of Object.values(node)) yield* walk(value);
+  }
+}
+
+describe("request rules in the OpenAPI spec (#371)", () => {
+  it("refuses the profile's two credentials by name, and leaves the body open as the route does", () => {
+    const profile = schemas.UpdateUserRequest!;
+    expect(profile.additionalProperties).toBeUndefined();
+    expect(profile.propertyNames).toEqual({
+      not: { enum: ["password", "email"] },
+    });
+    expect(profile.description).toContain("`password` and `email`");
+
+    const refused = (body: object) => !updateUserBody.safeParse(body).success;
+    for (const key of profile.propertyNames!.not!.enum as string[]) {
+      expect(refused({ [key]: "x" })).toBe(true);
+    }
+    expect(refused({ role: "admin", isPublicProfile: true })).toBe(false);
+  });
+
+  it("gives a display option patch a pattern that admits exactly what the route accepts", () => {
+    const display =
+      schemas.UpdateDisplayOptionsRequest!.properties!.displayOptions!;
+    const patterns = ["chartType", "color"].map(
+      (field) => display.properties![field]!.pattern!,
+    );
+    expect(new Set(patterns).size).toBe(1);
+    // Python's `re` reads this pattern for the contract run, and its `\s` is not
+    // JavaScript's, so the pattern spells the set out.
+    expect(patterns[0]).not.toMatch(/\\s|\\S/);
+
+    const pattern = new RegExp(patterns[0]!);
+    const routeAccepts = (text: string) =>
+      updateDisplayOptionsSchema.safeParse({
+        params: { id: "11111111-aaaa-4aaa-8aaa-000000000001" },
+        body: { displayOptions: { chartType: text } },
+      }).success;
+    const wrong: string[] = [];
+    // Every BMP code point alone, inside text, and at both ends of it. A lone surrogate is
+    // left out: the route refuses it, the description says so, and a pattern cannot.
+    for (let c = 0; c <= 0xffff; c += 1) {
+      if (c >= 0xd800 && c <= 0xdfff) continue;
+      const ch = String.fromCharCode(c);
+      for (const text of [ch, `a${ch}b`, `${ch}a${ch}`]) {
+        if (pattern.test(text) !== routeAccepts(text)) {
+          wrong.push(`${c.toString(16)}:${JSON.stringify(text)}`);
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it("requires both dates on a create that turns the time frame on", () => {
+    const create = schemas.CreateMetricSettingsRequest!;
+    expect(create.if).toEqual(TIME_FRAME_ON);
+    expect(create.then).toEqual(BOTH_DATES);
+    expect(create.description).toContain(
+      "`deadlineDate` must fall on a later day than `startDate` whenever both are sent",
+    );
+  });
+
+  it("requires both dates on an update that turns the time frame on or sends a date alone", () => {
+    const update = schemas.UpdateMetricSettingsRequest!;
+    expect(update.if).toEqual(TIME_FRAME_ON);
+    expect(update.then).toEqual(BOTH_DATES);
+    expect(update.else).toEqual({
+      if: {
+        not: { required: ["timeFrameEnabled"] },
+        anyOf: [{ required: ["startDate"] }, { required: ["deadlineDate"] }],
+      },
+      then: BOTH_DATES,
+    });
+    expect(update.allOf).toEqual([
+      {
+        if: {
+          properties: { alertEnabled: { const: true } },
+          required: ["alertEnabled"],
+        },
+        then: {
+          required: ["alertThresholds"],
+          properties: { alertThresholds: { type: "integer" } },
+        },
+      },
+    ]);
+    expect(update.description).toContain(
+      "`deadlineDate` must fall on a later UTC day than `startDate`",
+    );
+  });
+
+  // The dates are stored as days, so the route compares days: a later instant on the
+  // start's UTC day answered 500 from the database before (#371).
+  it.each([
+    ["the next UTC day", "2024-01-01T23:30:00Z", "2024-01-02T00:30:00Z", true],
+    [
+      "later the same UTC day",
+      "2024-01-01T00:00:00Z",
+      "2024-01-01T12:00:00Z",
+      false,
+    ],
+    ["the same instant", "2024-01-01T00:00:00Z", "2024-01-01T00:00:00Z", false],
+    ["an earlier day", "2024-01-02T00:00:00Z", "2024-01-01T00:00:00Z", false],
+  ])(
+    "decides a deadline on %s by its UTC day, on create and on update",
+    (_label, startDate, deadlineDate, accepted) => {
+      const dates = { timeFrameEnabled: true, startDate, deadlineDate };
+      expect(
+        settingsBody.safeParse({
+          metricId: "11111111-aaaa-4aaa-8aaa-000000000001",
+          ...dates,
+        }).success,
+      ).toBe(accepted);
+      expect(settingsBodyPartial.safeParse(dates).success).toBe(accepted);
+    },
+  );
+
+  // Schemathesis 4.4.4's coverage phase recurses on such an `allOf` until Hypothesis aborts
+  // the worker, and the run still exits 0 having skipped the operation.
+  it("puts no conditional in an allOf of more than one schema", () => {
+    const offending = [...walk(spec)].filter(
+      (schema) =>
+        (schema.allOf?.length ?? 0) > 1 &&
+        schema.allOf!.some((sub) => [...walk(sub)].some((s) => "if" in s)),
+    );
+    expect(offending).toEqual([]);
+  });
+
+  it.each(["/analytics/metrics/{metricId}", "/analytics/dashboard"])(
+    "states every range rule of %s in its parameters",
+    (route) => {
+      const described = Object.fromEntries(
+        spec.paths[route]!.get!.parameters!.map((p) => [
+          p.name,
+          p.description ?? "",
+        ]),
+      );
+      expect(described.start).toContain("only one of `start` and `end`");
+      expect(described.end).toContain("at or before `start` is refused");
+      expect(described.last).toContain("a request with both is refused");
+      expect(described.last).toContain("`VIZ_MAX_BUCKETS`");
+      expect(described.last).toContain("30d default");
+      expect(described.tz).toContain("not a zone is refused");
+    },
+  );
+});
+
+describe("the analytics range's date-time pattern (#371)", () => {
+  it.each(["/analytics/metrics/{metricId}", "/analytics/dashboard"])(
+    "admits on %s exactly the timestamps the route accepts",
+    (route) => {
+      const params = spec.paths[route]!.get!.parameters! as (Parameter & {
+        schema: Schema;
+      })[];
+      const [start, end] = ["start", "end"].map(
+        (name) =>
+          new RegExp(params.find((p) => p.name === name)!.schema.pattern!),
+      );
+      const routeAccepts = (value: string) =>
+        getDashboardVizSchema.safeParse({
+          query: { start: value, end: "2999-01-01T00:00:00Z" },
+        }).success;
+      for (const value of [
+        "2024-01-01T00:00:00Z",
+        "2024-01-01T00:00:00.123456Z",
+        "2024-02-29T00:00:00Z",
+        "2023-02-29T00:00:00Z",
+        "2024-01-01T00:00:00+07:00",
+        "2024-01-01t00:00:00z",
+        "2024-01-01T00:00Z",
+        "2024-01-01T00:00:00",
+        "2024-01-01T24:00:00Z",
+      ]) {
+        expect([value, start!.test(value)]).toEqual([
+          value,
+          routeAccepts(value),
+        ]);
+        expect(end!.test(value)).toBe(start!.test(value));
+      }
+    },
+  );
+});
+
+describe("the contract hook's rewrites on the #371 operations", () => {
+  it("names a rule (ADR-0107) in each rewrite the spec states only in prose", () => {
+    for (const helper of [
+      "_normalize_range",
+      "_normalize_last",
+      "_force_valid_tz",
+      "_order_settings_dates",
+    ]) {
+      const body = HOOK.split(`def ${helper}(`)[1]!.split("\ndef ")[0]!;
+      expect(body).toContain("ADR-0107, #371");
+    }
+  });
+
+  it("no longer rewrites what the spec now refuses itself", () => {
+    expect(HOOK).not.toContain('body.pop("password"');
+    expect(HOOK).not.toContain('body.pop("email"');
+    expect(HOOK).not.toContain("_normalize_dashboard_limit");
+    expect(HOOK).not.toContain('"timeFrameEnabled": False');
+  });
+});

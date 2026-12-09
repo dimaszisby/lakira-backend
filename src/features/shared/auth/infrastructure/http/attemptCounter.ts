@@ -3,9 +3,10 @@ import logger from "@/utils/logger.js";
 
 export interface LockoutRedisClient {
   readonly isOpen: boolean;
-  get(key: string): Promise<string | null>;
   incr(key: string): Promise<number>;
   expire(key: string, seconds: number): Promise<unknown>;
+  /** Seconds left on the key; -1 when it has none, -2 when it does not exist. */
+  ttl(key: string): Promise<number>;
   del(key: string | string[]): Promise<unknown>;
 }
 
@@ -22,26 +23,25 @@ export type AttemptCounterOptions = {
 };
 
 export type AttemptCounter = {
-  check(subject: string, redis: LockoutRedisClient): Promise<void>;
   /**
    * Counts this attempt before it is judged, and refuses it with 429 once the
    * count passes the threshold. Concurrent attempts each take a number, so at
-   * most `threshold` of them are ever judged in one window; a success calls
-   * `reset`. Where `check` then `recordFailure` lets parallel guesses all read
-   * the same count (credential-changes D-04).
+   * most `threshold` of them are ever judged in one window; a verified one calls
+   * `reset`. Reading the count, then recording a failure after the judgment, let
+   * parallel guesses all read the same count (credential-changes D-04, #386).
    */
   reserve(subject: string, redis: LockoutRedisClient): Promise<void>;
-  recordFailure(subject: string, redis: LockoutRedisClient): Promise<void>;
   reset(subject: string, redis: LockoutRedisClient): Promise<void>;
 };
 
 /**
- * Counts failures per subject in a fixed window, and refuses with 429 once the
- * threshold is reached. The Nth failure is still answered as the route answers
- * any failure; the (N+1)th request, and every one after it within the window,
- * gets the 429. Redis being closed or failing lets the request through (fail
- * open), logged. The login lockout (ADR-0032) and the credential counter
- * (credential-changes D-04) are built on it.
+ * Counts attempts per subject in a fixed window that starts at the first, and
+ * refuses with 429 past the threshold. The first `threshold` attempts are judged
+ * as the route judges any; the next, and every one after it within the window,
+ * gets the 429. Redis failing lets the request through (fail open), logged; a
+ * closed client lets it through unlogged, since the client reports its own
+ * disconnect and a line per attempt would flood the log. The login lockout
+ * (ADR-0032) and the credential counter (credential-changes D-04) are built on it.
  */
 export const makeAttemptCounter = (
   options: AttemptCounterOptions,
@@ -55,21 +55,6 @@ export const makeAttemptCounter = (
   };
 
   return {
-    async check(subject, redis) {
-      let count = 0;
-      try {
-        if (!redis.isOpen) return;
-        const raw = await redis.get(options.keyOf(subject));
-        count = raw ? Number.parseInt(raw, 10) : 0;
-      } catch (err) {
-        logUnavailable("check", err);
-        return;
-      }
-      if (count >= options.threshold) {
-        throw new AppError(options.message, 429);
-      }
-    },
-
     async reserve(subject, redis) {
       let count = 0;
       try {
@@ -78,32 +63,23 @@ export const makeAttemptCounter = (
         count = await redis.incr(key);
         if (count === 1) {
           await redis.expire(key, options.ttlSeconds);
+        } else if (count > options.threshold && (await redis.ttl(key)) === -1) {
+          // The first attempt's EXPIRE was lost (a reset connection, a crash
+          // between the two commands): without this the key never expires, and
+          // the subject is refused until someone deletes it (#386 review L-1).
+          await redis.expire(key, options.ttlSeconds);
         }
       } catch (err) {
         logUnavailable("reserve", err);
-        return;
+        // A refusal already counted still refuses; a failure before the count
+        // was read lets the attempt through.
+        if (count <= options.threshold) return;
       }
       if (count > options.threshold) {
         if (count === options.threshold + 1) {
           logger.warn(options.events.triggered, options.meta(subject));
         }
         throw new AppError(options.message, 429);
-      }
-    },
-
-    async recordFailure(subject, redis) {
-      try {
-        if (!redis.isOpen) return;
-        const key = options.keyOf(subject);
-        const count = await redis.incr(key);
-        if (count === 1) {
-          await redis.expire(key, options.ttlSeconds);
-        }
-        if (count === options.threshold) {
-          logger.warn(options.events.triggered, options.meta(subject));
-        }
-      } catch (err) {
-        logUnavailable("record", err);
       }
     },
 

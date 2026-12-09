@@ -26,6 +26,12 @@ import {
 } from "@/shared/application/messaging/job-routes.js";
 import logger from "@/utils/logger.js";
 
+/** The worker's run of a job: prepared inside its transaction, then sent (ADR-0108). */
+const runJob = async (sut: any, arg: unknown, tx: unknown): Promise<void> => {
+  const message = await sut.prepareInTransaction(arg, tx);
+  if (message) await sut.send(message);
+};
+
 const NOW = new Date("2026-11-25T10:00:00.000Z");
 const REQUEST_ID = "5b1d9c2e-0a7f-4c3b-8e6d-2f4a1b3c5d7e";
 
@@ -93,6 +99,7 @@ const build = ({ queueEnabled = true } = {}) => {
   const open = { transactions: 0 };
   const idempotency: jest.Mocked<MessageIdempotencyPort> = {
     release: jest.fn(async (_key) => {}),
+    complete: jest.fn(async (_key) => {}),
     runOnce: jest.fn(async (_key, work) => {
       open.transactions++;
       try {
@@ -319,6 +326,7 @@ describe("RequestEmailChange (credential-changes D-02, D-05)", () => {
     expect(idempotency.runOnce).toHaveBeenCalledWith(
       { messageId, queue: QUEUES.AUTH_SEND_EMAIL_CHANGE_EMAIL },
       expect.any(Function),
+      { pending: true },
     );
     expect(emailSender.send).toHaveBeenCalledTimes(1);
   });
@@ -336,14 +344,14 @@ describe("RequestEmailChange (credential-changes D-02, D-05)", () => {
   });
 });
 
-describe("RequestEmailChange.executeInTransaction (the job)", () => {
+describe("RequestEmailChange.prepareInTransaction, then send (the job)", () => {
   beforeEach(() => jest.clearAllMocks());
 
   it("mints a token, stores only its hash and sends the link to the new address", async () => {
     const { sut, tokenRepo, emailSender, buildEmail } = build();
     tokenRepo.findById.mockResolvedValue(makeRequest());
 
-    await sut.executeInTransaction(REQUEST_ID, "job-tx");
+    await runJob(sut, REQUEST_ID, "job-tx");
 
     expect(tokenRepo.findById).toHaveBeenCalledWith(REQUEST_ID, "job-tx");
     const [, storedHash, txArg] = tokenRepo.setTokenHash.mock.calls[0];
@@ -371,7 +379,7 @@ describe("RequestEmailChange.executeInTransaction (the job)", () => {
     const { sut, tokenRepo, emailSender } = build();
     tokenRepo.findById.mockResolvedValue(row);
 
-    await sut.executeInTransaction(REQUEST_ID, "job-tx");
+    await runJob(sut, REQUEST_ID, "job-tx");
 
     expect(tokenRepo.setTokenHash).not.toHaveBeenCalled();
     expect(emailSender.send).not.toHaveBeenCalled();
@@ -382,8 +390,8 @@ describe("RequestEmailChange.executeInTransaction (the job)", () => {
     tokenRepo.findById.mockResolvedValue(makeRequest());
     emailSender.send.mockRejectedValue(new Error("smtp down"));
 
-    await expect(
-      sut.executeInTransaction(REQUEST_ID, "job-tx"),
-    ).rejects.toThrow("smtp down");
+    await expect(runJob(sut, REQUEST_ID, "job-tx")).rejects.toThrow(
+      "smtp down",
+    );
   });
 });

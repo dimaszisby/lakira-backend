@@ -1,4 +1,5 @@
 import { isTerminalMessageError } from "@/shared/application/errors/TerminalMessageError.js";
+import { SendInFlightError } from "@/shared/application/errors/SendInFlightError.js";
 
 export const RETRY_COUNT_HEADER = "x-retry-count";
 
@@ -54,6 +55,17 @@ export const decideOnFailure = ({
 }): FailureDecision => {
   if (isTerminalMessageError(error)) {
     return { action: "park", reason: "terminal" };
+  }
+  // Another run of the message is still sending (ADR-0108). Waiting for it spends none of
+  // the budget: a copy redelivered after a crash, late in its retries, would otherwise park
+  // before the dead sender's bound passed. The wait is bounded, because once the bound
+  // passes the copy takes the job over and runs it.
+  if (error instanceof SendInFlightError) {
+    return {
+      action: "retry",
+      nextRetryCount: retryCount,
+      delayMs: retryDelayMs(retryCount, baseDelayMs),
+    };
   }
   if (retryCount >= maxRetries) {
     return { action: "park", reason: "exhausted" };

@@ -5,32 +5,33 @@ import type {
   MessageIdempotencyPort,
 } from "@/shared/application/ports/MessageIdempotencyPort.js";
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
+import { SendInFlightError } from "@/shared/application/errors/SendInFlightError.js";
 
 export type RunOnceThenSendOptions = {
   /**
-   * Release the job's record when the send fails, so the worker can run a copy that reached
-   * the broker. Default true. The invite turns it off: its fallback deletes the invite after
-   * a failed send, so a copy has nothing to send, and one run between the release and the
-   * delete would email a link the delete then kills.
+   * Release the job's record when the send fails, so the next delivery runs the job again.
+   * Default true. The invite's fallback turns it off: it deletes the invite after a failed
+   * send, so a copy has nothing to send, and one run between the release and the delete
+   * would email a link the delete then kills. Its record stays pending, and a worker copy
+   * runs once the bound passes and finds no invite (ADR-0108).
    */
   releaseOnFailure?: boolean;
 };
 
 /**
- * Runs a queued job in this process, after its publish failed: the job's writes and its
- * dedup record commit first, under the key the worker would use, and only then is the
- * message sent, holding no connection (ADR-0105). A request that waited on the email
- * provider inside a transaction held a pooled connection for the send, and enough of them
- * at once starved every other request of the pool (audit 2026-11-29, X62).
+ * Runs an email job so that no transaction is open while it sends, in the worker and in
+ * the API's fallback after a failed publish (ADR-0105, ADR-0108):
  *
- * When the send fails, the record is released, so a copy that reaches the worker after
- * the release still runs. A copy the worker takes during the send reads the committed
- * record as a duplicate and is acked; if the send then fails, that email is lost. Inside
- * one transaction the worker's insert waited for the rollback instead (ADR-0105,
- * Consequences). The send's error is rethrown either way.
+ * 1. the job's writes and its dedup record commit, the record pending;
+ * 2. the message is sent, holding no connection;
+ * 3. the record is marked complete.
  *
- * The worker does not use this: it sends inside the transaction, so a failed send rolls
- * back and is retried (ADR-0077, ADR-0100).
+ * A job that owes no email marks its record complete at once. When the send fails, the
+ * record is released and the error rethrown, so the next delivery runs the job again.
+ * A copy that meets a pending record resolves "in-flight" while the send may still be
+ * running, and runs the job again once the adapter's bound has passed: its sender is
+ * taken for dead (ADR-0108). A job sending inside its transaction held its rows for the
+ * send, and a password change for the same user waited on it (audit 2026-12-04, X62).
  */
 export async function runOnceThenSend<Message>(
   idempotency: MessageIdempotencyPort,
@@ -41,20 +42,67 @@ export async function runOnceThenSend<Message>(
 ): Promise<IdempotencyOutcome> {
   // A holder, not a `let`: TypeScript does not see an assignment made inside the callback.
   const prepared: { message: Message | null } = { message: null };
-  const outcome = await idempotency.runOnce(key, async (tx) => {
-    prepared.message = await prepare(tx);
-  });
-  const { message } = prepared;
-  if (outcome === "duplicate" || message === null) return outcome;
+  const outcome = await idempotency.runOnce(
+    key,
+    async (tx) => {
+      prepared.message = await prepare(tx);
+    },
+    { pending: true },
+  );
+  if (outcome !== "processed") return outcome;
 
-  try {
-    await send(message);
-  } catch (error) {
-    if (releaseOnFailure) await releaseQuietly(idempotency, key);
-    throw error;
+  const { message } = prepared;
+  if (message !== null) {
+    try {
+      await send(message);
+    } catch (error) {
+      if (releaseOnFailure) await releaseQuietly(idempotency, key);
+      throw error;
+    }
   }
+  await completeQuietly(idempotency, key);
   return outcome;
 }
+
+/**
+ * For a worker's email handler: a copy in flight is retried by the consumer, never acked,
+ * so a send that then fails is still made by a later delivery (#378, ADR-0108).
+ */
+export async function runQueuedSend<Message>(
+  idempotency: MessageIdempotencyPort,
+  key: IdempotencyKey,
+  prepare: (tx: PersistenceTransaction) => Promise<Message | null>,
+  send: (message: Message) => Promise<void>,
+): Promise<void> {
+  const outcome = await runOnceThenSend(idempotency, key, prepare, send);
+  if (outcome === "in-flight") {
+    throw new SendInFlightError(key.messageId, key.queue);
+  }
+  if (outcome === "duplicate") {
+    logger.info("[RABBITMQ] Duplicate message skipped.", {
+      messageId: key.messageId,
+      queue: key.queue,
+    });
+  }
+}
+
+/**
+ * A failed completion is logged by key: the email went out, and a later copy that finds
+ * the record still pending past the bound sends it once more (ADR-0108).
+ */
+const completeQuietly = async (
+  idempotency: MessageIdempotencyPort,
+  key: IdempotencyKey,
+): Promise<void> => {
+  try {
+    await idempotency.complete(key);
+  } catch (completeError) {
+    logger.error(
+      "[RABBITMQ] Could not mark a sent job complete; a later copy may send it again.",
+      { messageId: key.messageId, queue: key.queue, error: completeError },
+    );
+  }
+};
 
 /** A failed release is logged by key; the send's error is the one the caller sees. */
 const releaseQuietly = async (
@@ -65,7 +113,7 @@ const releaseQuietly = async (
     await idempotency.release(key);
   } catch (releaseError) {
     logger.error(
-      "[RABBITMQ] Could not release a job whose send failed; the worker will skip it.",
+      "[RABBITMQ] Could not release a job whose send failed; a later copy runs it once its bound passes.",
       { messageId: key.messageId, queue: key.queue, error: releaseError },
     );
   }

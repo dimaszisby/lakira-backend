@@ -15,6 +15,14 @@
 > ([ADR-0099](./adr-0099-an-email-change-waits-for-the-new-address.md)). A password change also
 > cancels a pending email change and sends a notice. The decision below is unchanged.
 
+> **Status note (2026-12-07).** The parallel gap Consequences names for the login lockout is closed
+> in #386: login now reserves each attempt before it is judged, as these routes do.
+>
+> **Status note (2026-12-04).** The spec now states the profile route's refusal: `UpdateUserRequest`
+> refuses `password` and `email` by name (`propertyNames`), and stays open to any other key, which
+> the route drops ([ADR-0107](./adr-0107-the-spec-states-what-it-refuses.md), #371). The decision
+> below is unchanged.
+
 ---
 
 ## Context

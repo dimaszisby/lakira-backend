@@ -377,12 +377,15 @@ jobs:
           )
           echo "value=${TOKEN}" >> "$GITHUB_OUTPUT"
 
+      # The gate profile: the spec's examples, then the coverage and fuzzing phases, with a
+      # fixed seed. `quick`, the runner's default, runs the examples only, so a body the
+      # spec admits and the API refuses passed this job (#370, Z22).
       - name: Run Schemathesis contract tests (local)
         env:
           SCHEMATHESIS_LOCAL_TOKEN: ${{ steps.schemathesis-token.outputs.value }}
           SCHEMATHESIS_LOCAL_BASE_URL: http://localhost:4000/api/v1
           SCHEMATHESIS_CLI: schemathesis
-        run: npm run test:contract:schemathesis:local
+        run: npm run test:contract:schemathesis:local:gate
 
       - name: Dump backend logs on failure
         if: always()

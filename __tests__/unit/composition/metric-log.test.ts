@@ -53,6 +53,7 @@ const build = (outcome: "processed" | "duplicate" = "processed") => {
   } as unknown as MetricAccessPort;
   const idempotency: MessageIdempotencyPort = {
     release: jest.fn(async (_key) => {}),
+    complete: jest.fn(async (_key) => {}),
     runOnce: jest.fn(async () => outcome),
   };
   return buildWiredMetricLogFeature({ metricAccess, idempotency });

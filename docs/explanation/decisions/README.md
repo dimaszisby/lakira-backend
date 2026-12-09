@@ -144,10 +144,12 @@ promoted from kit `D-NN` entries again (ADR-0043 from `registration-session`, AD
 | [ADR-0104](./adr-0104-what-the-spec-admits-the-api-accepts.md)                           | What the spec admits the API accepts: an empty stats range counts nothing, and no made-up cursor is sent                  | Accepted                                            | 2026-11-28 | issue #315                                        |
 | [ADR-0105](./adr-0105-the-api-sends-an-email-after-its-transaction-commits.md)           | The API sends an email after its transaction commits, and a fallback whose send fails releases its job                    | Accepted                                            | 2026-12-02 | issue #310                                        |
 | [ADR-0106](./adr-0106-a-name-is-unique-per-user-within-an-organization.md)               | A metric's or a category's name is unique per user within an organization                                                 | Accepted                                            | 2026-12-02 | issue #369                                        |
+| [ADR-0107](./adr-0107-the-spec-states-what-it-refuses.md)                                | The spec states what the API refuses, as a schema where it can and in its description where it cannot                     | Accepted                                            | 2026-12-04 | issue #371                                        |
+| [ADR-0108](./adr-0108-a-job-commits-its-record-as-pending-then-sends.md)                 | A job commits its record as pending, then sends, and marks it complete                                                    | Accepted                                            | 2026-12-07 | issues #310, #378                                 |
 
 ## Adding one
 
-Take the next free number — **ADR-0107** as of 2026-12-02 — copy the shape of an existing record, and write `Status: Accepted` in the pull request that
+Take the next free number — **ADR-0109** as of 2026-12-07 — copy the shape of an existing record, and write `Status: Accepted` in the pull request that
 makes it, once the owner has approved it; `Proposed` only while it waits for that (ADR-0085).
 Flip to `Accepted` in the same PR that implements it — a registry full of stale `Proposed` entries
 is worse than no registry, because readers cannot tell intent from fact.
