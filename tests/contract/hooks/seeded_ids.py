@@ -716,6 +716,10 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
         body["username"] = f"schemathesis_{suffix}"
         body["email"] = f"schemathesis_{suffix}@example.com"
         password = body.get("password") or "newpassword123"
+        # The spec can say 72 characters, not 72 bytes: a generated password of
+        # multi-byte characters can pass the spec and break the rule (#317 Y10).
+        if not isinstance(password, str) or len(password.encode("utf-8")) > 72:
+            password = "newpassword123"
         body["password"] = password
         body["passwordConfirmation"] = password
         body["isPublicProfile"] = True

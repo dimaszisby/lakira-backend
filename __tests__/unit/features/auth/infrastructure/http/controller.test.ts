@@ -50,6 +50,9 @@ jest.mock("@/utils/auth-guards.js", () => ({
   assertAuthenticated: assertAuthenticatedMock,
 }));
 
+const reportErrorMock = jest.fn();
+jest.mock("@/utils/error-report.js", () => ({ reportError: reportErrorMock }));
+
 const loadController = async () => {
   const controller =
     await import("@/features/auth/infrastructure/http/controller.js");
@@ -108,6 +111,62 @@ describe("Auth HTTP controller", () => {
       resendVerification,
       switchOrg,
     } = createAuthController(buildFeatureMocks()));
+  });
+
+  // #317 Y9 (kit D-03): the answer comes before the work, and the work's failure
+  // still reaches Sentry, tagged with no address (review L3).
+  describe("forgotPassword", () => {
+    const forgot = (execute: AsyncMock) =>
+      createAuthController({
+        ...buildFeatureMocks(),
+        requestPasswordReset: { execute },
+      } as unknown as AuthFeature).forgotPassword;
+
+    it("answers 200 before the reset request finishes", async () => {
+      let finish!: () => void;
+      const execute: AsyncMock = jest.fn(
+        () => new Promise<void>((resolve) => (finish = resolve)),
+      ) as unknown as AsyncMock;
+      const response = res();
+
+      await forgot(execute)(
+        { body: { email: "user@example.com" } } as unknown as AuthRequest,
+        response,
+        next,
+      );
+
+      expect(response.status).toHaveBeenCalledWith(200);
+      expect(execute).toHaveBeenCalledWith({ email: "user@example.com" });
+      finish();
+      const { drainBackgroundTasks } =
+        await import("@/utils/background-tasks.js");
+      await drainBackgroundTasks();
+    });
+
+    it("reports a failed reset request to Sentry with no address, and still answers 200", async () => {
+      const failure = new Error("database down");
+      const execute: AsyncMock = jest.fn(async () => {
+        throw failure;
+      }) as unknown as AsyncMock;
+      const response = res();
+
+      await forgot(execute)(
+        { body: { email: "user@example.com" } } as unknown as AuthRequest,
+        response,
+        next,
+      );
+      const { drainBackgroundTasks } =
+        await import("@/utils/background-tasks.js");
+      await drainBackgroundTasks();
+
+      expect(response.status).toHaveBeenCalledWith(200);
+      expect(reportErrorMock).toHaveBeenCalledWith(failure, {
+        task: "password-reset-request",
+      });
+      expect(JSON.stringify(reportErrorMock.mock.calls)).not.toContain(
+        "user@example.com",
+      );
+    });
   });
 
   it("registers new users via use case", async () => {

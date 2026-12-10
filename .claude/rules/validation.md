@@ -16,7 +16,10 @@ Each feature's HTTP layer has a `schema.zod.ts` file defining request validation
 
 Atomic field validators use `z` prefix:
 
-- `zUUID`, `zEmail`, `zPassword`, `zUsername` — user fields. `zUsername` is a handle, built from
+- `zUUID`, `zEmail`, `zPassword`, `zNewPassword`, `zUsername` — user fields. `zEmail` is at most
+  254 characters; `zNewPassword`, for a password being set (register, change, reset), is at most 72
+  bytes in UTF-8, bcrypt's limit, while `zPassword` (login, the current password) takes any length
+  (`src/shared/constants/credential-rules.ts`, ADR-0111). `zUsername` is a handle, built from
   `USERNAME_RULE` (`src/shared/constants/username-rule.ts`), which the spec's request schemas use
   too. A profile save checks it in `UpdateProfile`, only when the name changes (ADR-0101)
 - `zMetricName`, `zMetricDescription`, `zMetricDefaultUnit` — metric fields

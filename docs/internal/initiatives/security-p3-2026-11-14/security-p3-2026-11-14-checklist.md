@@ -1,0 +1,61 @@
+# Security P3 findings of the 2026-11-14 audit — Checklist
+
+## Phase 1 — PR 1, auth inputs and timing (`fix/317-auth-inputs-and-timing`)
+
+- [x] `src/features/shared/auth/infrastructure/http/attemptCounter.ts` — `SET key 0 EX ttl NX`
+      before `INCR`; `set` on `LockoutRedisClient`
+- [x] `src/features/shared/auth/infrastructure/http/controller.ts` — refresh refuses a cookie that
+      is not a string with 401; logout does not pass one on
+- [x] `src/features/shared/auth/application/use-cases/LoginUser.ts` — a dummy comparison for an
+      unknown address
+- [x] `controller.ts` forgot-password — answers, then runs the use case through `runInBackground`
+- [x] `src/shared/constants/credential-rules.ts` — the email and new-password limits; `zEmail`,
+      `zNewPassword` in `zod-rules.ts`, used by register, change-password and reset
+- [x] ADR for D-03 and D-04; OpenAPI regenerated
+
+## Phase 2 — PR 2, list cursors (`fix/317-list-cursors`)
+
+- [ ] A cursor codec per list, checked in each list's schema through one helper
+- [ ] The four repositories take the decoded cursor
+- [ ] ADR: a list cursor is decoded and checked at the edge
+
+## Phase 3 — PR 3, the client and errors in logs (`fix/317-client-and-errors-in-logs`)
+
+- [ ] One helper names the client in a log line; `RotateRefreshToken` and `rate-limiter.ts` use it
+- [ ] The cache log, `RabbitMQConnection` and both mail senders pass the error
+- [ ] `architecture.test.ts` rules for both
+
+## Phase 4 — PR 4, Sentry and config (`fix/317-sentry-and-config`)
+
+- [ ] `sentry-scrub.ts` — the segment name, `scrubText` on body, `extra` and `contexts`, a metric
+      hook, `server_name`
+- [ ] `src/config/config.cjs` — one lower-casing read of `DB_SSL_REJECT_UNAUTHORIZED`
+- [ ] `SECURITY.md` — the CORS spelling line removed
+
+## Discovered
+
+- [x] Found: the contract hook's register password could exceed 72 bytes as generated → in scope,
+      Phase 1 (`tests/contract/hooks/seeded_ids.py`)
+- [x] Found: the forgot-password work's failure left Sentry once it no longer answered 500 (review
+      L3) → in scope, Phase 1: reported through `reportError`
+
+## Acceptance
+
+- [x] AC-Y5, AC-Y8, AC-Y9, AC-Y10 — PR 1: `loginLockout.test.ts`, `credentialAttempts.test.ts`,
+      `auth-refresh.test.ts`, `LoginUser.test.ts`, `controller.test.ts`, `auth-password-reset.test.ts`,
+      `credential-rules.test.ts`, `auth-credential-limits.test.ts`
+- [ ] AC-Y12 — PR 2
+- [ ] AC-Y3, AC-Y4 — PR 3
+- [ ] AC-Y1, AC-Y2, AC-X13, AC-X1, AC-CORS — PR 4
+
+## Gates
+
+Per pull request:
+
+- [ ] typecheck
+- [ ] lint
+- [ ] format
+- [ ] tests
+- [ ] build
+- [ ] OpenAPI — PRs 1 and 2
+- [ ] security delta — only if a dependency changes

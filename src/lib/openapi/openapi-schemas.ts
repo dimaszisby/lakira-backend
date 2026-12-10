@@ -20,7 +20,8 @@ import {
   generateDummyMetricLogsBody,
 } from "@/features/metric-log/infrastructure/http/schema.zod.js";
 import { isIanaTimeZone, TZ_REGEX } from "@/utils/time-zone.js";
-import { zUsername } from "@/constants/zod/zod-rules.js";
+import { zNewPassword, zUsername } from "@/constants/zod/zod-rules.js";
+import { EMAIL_RULE } from "@/shared/constants/credential-rules.js";
 
 // openapi3-ts's `SchemaObject`, which the generator's metadata takes, has no `if`,
 // `then`, `else` or `propertyNames`, though OpenAPI 3.1 allows them: such rules are cast
@@ -61,6 +62,7 @@ const emailSchema = (example: string) =>
   z
     .string()
     .email()
+    .max(EMAIL_RULE.max)
     .openapi({ example, format: "email", pattern: EMAIL_PATTERN });
 
 export const UuidSchema = registerSchema(
@@ -599,7 +601,8 @@ export const RegisterRequestSchema = registerSchema(
       // The request schema's own rule, so the spec cannot drift from it (#311).
       username: zUsername.openapi({ example: "newuser" }),
       email: emailSchema("newuser@example.com"),
-      password: z.string().min(6).openapi({ example: "newpassword123" }),
+      // The request schema's own rule (#317 Y10).
+      password: zNewPassword.openapi({ example: "newpassword123" }),
       passwordConfirmation: z
         .string()
         .min(6)
@@ -638,7 +641,7 @@ export const ChangePasswordRequestSchema = registerSchema(
   z
     .object({
       currentPassword: z.string().min(1).openapi({ example: "OldPass123!" }),
-      password: z.string().min(6).openapi({ example: "BrandNewPass123!" }),
+      password: zNewPassword.openapi({ example: "BrandNewPass123!" }),
       passwordConfirmation: z
         .string()
         .min(6)
@@ -682,7 +685,7 @@ export const ResetPasswordRequestSchema = registerSchema(
       token: z.string().min(1).openapi({
         example: "AbCdEf0123456789AbCdEf0123456789AbCdEf01",
       }),
-      password: z.string().min(6).openapi({ example: "BrandNewPass123!" }),
+      password: zNewPassword.openapi({ example: "BrandNewPass123!" }),
       passwordConfirmation: z
         .string()
         .min(6)
