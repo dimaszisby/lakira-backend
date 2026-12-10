@@ -5,6 +5,8 @@ import { successResponse } from "@/utils/response-formatter.js";
 import catchAsync from "@/utils/catch-async.js";
 import AppError from "@/utils/AppError.js";
 import logger from "@/utils/logger.js";
+import { runInBackground } from "@/utils/background-tasks.js";
+import { reportError } from "@/utils/error-report.js";
 import { LOCKOUT_TTL_SECONDS } from "./loginLockout.js";
 import { CREDENTIAL_ATTEMPTS_TTL_SECONDS } from "./credentialAttempts.js";
 import { toUserResponseDTO } from "../../infrastructure/mappers/UserMapper.js";
@@ -257,9 +259,19 @@ const confirmEmailChange = (feature: AuthFeature) =>
     successResponse(res, 200, null, "Email changed.");
   });
 
+/**
+ * The refresh cookie, or undefined when it is not a non-empty string.
+ * cookie-parser reads a value starting "j:" as JSON, so a hand-made cookie can
+ * arrive as an object; passed on, it answered 500 (#317 Y8).
+ */
+const refreshCookie = (req: Request): string | undefined => {
+  const value: unknown = req.cookies?.[REFRESH_COOKIE_NAME];
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+};
+
 const refresh = (feature: AuthFeature) =>
   catchAsync(async (req: Request, res: Response) => {
-    const rawToken = req.cookies?.[REFRESH_COOKIE_NAME];
+    const rawToken = refreshCookie(req);
 
     if (!rawToken) {
       throw new AppError("Unauthorized: No refresh token provided", 401);
@@ -278,7 +290,7 @@ const refresh = (feature: AuthFeature) =>
 
 const logout = (feature: AuthFeature) =>
   catchAsync(async (req: Request, res: Response) => {
-    const rawToken = req.cookies?.[REFRESH_COOKIE_NAME];
+    const rawToken = refreshCookie(req);
 
     if (rawToken) {
       try {
@@ -297,7 +309,20 @@ const forgotPassword = (feature: AuthFeature) =>
     const {
       body: { email },
     } = pickForgotPassword(req);
-    await feature.requestPasswordReset.execute({ email });
+    // The answer comes first: the token writes and the send run only for a
+    // registered address, so awaiting them told one from an unknown address by
+    // the time taken (#317 Y9, kit D-03). A failure there is logged, never
+    // answered; the answer was already the same text for every address.
+    // It used to answer 500, which reached Sentry; it is reported there still
+    // (#317 review L3), tagged with no address.
+    runInBackground("password-reset-request", () =>
+      feature.requestPasswordReset
+        .execute({ email })
+        .catch((error: unknown) => {
+          reportError(error, { task: "password-reset-request" });
+          throw error;
+        }),
+    );
     successResponse(res, 200, null, FORGOT_PASSWORD_RESPONSE);
   });
 

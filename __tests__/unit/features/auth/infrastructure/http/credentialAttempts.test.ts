@@ -15,6 +15,7 @@ type MockRedis = jest.Mocked<LockoutRedisClient> & { isOpen: boolean };
 const buildRedis = (overrides: Partial<MockRedis> = {}): MockRedis =>
   ({
     isOpen: true,
+    set: jest.fn<LockoutRedisClient["set"]>(),
     incr: jest.fn<LockoutRedisClient["incr"]>(),
     expire: jest.fn<LockoutRedisClient["expire"]>(),
     ttl: jest.fn<LockoutRedisClient["ttl"]>(),
@@ -65,6 +66,12 @@ describe("credentialAttemptCounter (credential-changes D-04)", () => {
     await credentialAttemptCounter.reserve(USER_ID, redis);
     await credentialAttemptCounter.reserve(USER_ID, redis);
 
+    // #317 Y5: the window and its expiry exist before the count.
+    expect(redis.set).toHaveBeenCalledWith(
+      `auth:credential-attempts:${USER_ID}`,
+      "0",
+      { EX: LOCKOUT_TTL_SECONDS, NX: true },
+    );
     expect(redis.expire).toHaveBeenCalledTimes(1);
     expect(redis.expire).toHaveBeenCalledWith(
       `auth:credential-attempts:${USER_ID}`,

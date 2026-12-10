@@ -12,6 +12,11 @@ import {
 } from "@/shared/constants/metric-constraints.js";
 import { USERNAME_RULE } from "@/shared/constants/username-rule.js";
 import {
+  EMAIL_RULE,
+  NEW_PASSWORD_RULE,
+  passwordBytes,
+} from "@/shared/constants/credential-rules.js";
+import {
   getUnicodeLength,
   hasInvalidControlChars,
   hasUnpairedSurrogates,
@@ -65,10 +70,23 @@ export const zUsername = z
   .openapi({ example: "jane.doe" });
 export const zEmail = z
   .string()
-  .email({ message: ZodMessages.user.emailInvalid });
+  .email({ message: ZodMessages.user.emailInvalid })
+  .max(EMAIL_RULE.max, { message: ZodMessages.user.emailMax });
+// Any password, as login and the current-password field take it.
 export const zPassword = z
   .string()
   .min(6, { message: ZodMessages.user.passwordMin });
+// A password being set: register, change and reset (#317 Y10, ADR-0111).
+export const zNewPassword = zPassword
+  .refine((value) => passwordBytes(value) <= NEW_PASSWORD_RULE.maxBytes, {
+    message: ZodMessages.user.passwordMaxBytes,
+  })
+  .openapi({
+    // JSON Schema counts characters; the rule counts bytes, so this is the
+    // bound a client can check, and the description says the rest.
+    maxLength: NEW_PASSWORD_RULE.maxBytes,
+    description: "At least 6 characters and at most 72 bytes in UTF-8.",
+  });
 export const zPasswordConfirmation = z
   .string()
   .min(6, { message: ZodMessages.user.passwordConfirmMin });

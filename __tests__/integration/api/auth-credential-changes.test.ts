@@ -31,6 +31,11 @@ class InMemoryLockoutRedis implements LockoutRedisClient {
   readonly isOpen = true;
   private counts = new Map<string, number>();
 
+  async set(key: string, value: string, options: { EX: number; NX: true }) {
+    if (options.NX && this.counts.has(key)) return null;
+    this.counts.set(key, Number(value));
+    return "OK";
+  }
   async incr(key: string) {
     const next = (this.counts.get(key) ?? 0) + 1;
     this.counts.set(key, next);
@@ -275,6 +280,7 @@ describe("A password change spends reset links sent before it (AC-5)", () => {
       .post("/api/v1/auth/forgot-password")
       .send({ email: payload.email })
       .expect(200);
+    await drainBackgroundTasks();
     const link = sender.messages.find((m) => /reset/i.test(m.subject))?.text;
     const token = decodeURIComponent(
       (link?.match(/[?&]token=([^&\s"]+)/) ?? [])[1] ?? "",
@@ -446,6 +452,7 @@ describe("POST /auth/confirm-email-change (AC-8, AC-9)", () => {
       .post("/api/v1/auth/forgot-password")
       .send({ email: payload.email })
       .expect(200);
+    await drainBackgroundTasks();
     const resetToken = tokenIn(
       sender.messages.find((m) => /reset/i.test(m.subject))?.text,
     );
@@ -575,6 +582,7 @@ describe("POST /auth/confirm-email-change (AC-8, AC-9)", () => {
       .post("/api/v1/auth/forgot-password")
       .send({ email: payload.email })
       .expect(200);
+    await drainBackgroundTasks();
     const resetToken = tokenIn(
       sender.messages.find((m) => /reset/i.test(m.subject))?.text,
     );
@@ -617,6 +625,7 @@ describe("A password change or reset tells the account's address (AC-10)", () =>
       .post("/api/v1/auth/forgot-password")
       .send({ email: payload.email })
       .expect(200);
+    await drainBackgroundTasks();
     const resetToken = tokenIn(
       sender.messages.find((m) => /reset/i.test(m.subject))?.text,
     );

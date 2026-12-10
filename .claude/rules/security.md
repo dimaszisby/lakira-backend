@@ -124,8 +124,12 @@ through both.
 Sign-in is bounded per address by the login lockout (`auth:lockout:<hashEmail>`, 5 in 15 minutes,
 ADR-0032) the same way: the edge reserves each attempt with `reserveLoginAttempt` before
 `LoginUser` judges it, and answers 429 with `Retry-After` past the limit, so parallel guesses
-cannot outrun it (#386). An unknown address is counted like a real one. `LoginUser` clears the
-count once the password is verified, before the membership check. Both counters fail open when
+cannot outrun it (#386). An unknown address is counted like a real one, and costs a bcrypt comparison against a dummy hash, so
+its answer takes as long as a wrong password's (ADR-0111). `LoginUser` clears the
+count once the password is verified, before the membership check. A counter's key is created with
+its expiry (`SET … EX NX`) before it is counted, and a key found without one is given one, so a count
+never outlives its window (#317 Y5). Forgot-password answers before it looks the address up, and does
+its work through `runInBackground`, reported to Sentry if it fails (ADR-0111). Both counters fail open when
 Redis errors, logged.
 
 An email change waits for the new address to confirm it (ADR-0099): the pending row keeps both

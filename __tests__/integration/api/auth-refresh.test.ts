@@ -95,6 +95,27 @@ describe("Auth Refresh Token Flow", () => {
     expect(familyRevokedRes.status).toBe(401);
   });
 
+  // #317 Y8: cookie-parser reads a value starting "j:" as JSON, so the cookie
+  // arrives as an object; the refresh passed it on and answered 500.
+  it.each(["j:{}", "j:[1]", "j:42"])(
+    "answers 401 to a refresh cookie that parses to %s",
+    async (value) => {
+      const res = await api
+        .post("/api/v1/auth/refresh")
+        .set("Cookie", `${REFRESH_COOKIE_NAME}=${encodeURIComponent(value)}`);
+
+      expect(res.status).toBe(401);
+    },
+  );
+
+  it("logs out with a refresh cookie that is not a string", async () => {
+    const res = await api
+      .post("/api/v1/auth/logout")
+      .set("Cookie", `${REFRESH_COOKIE_NAME}=${encodeURIComponent("j:{}")}`);
+
+    expect(res.status).toBe(200);
+  });
+
   it("POST /auth/logout revokes the refresh token family", async () => {
     const { loginRes } = await loginUser();
     const cookie = extractRefreshCookie(loginRes)!;

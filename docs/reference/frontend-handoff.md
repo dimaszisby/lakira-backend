@@ -48,6 +48,13 @@ Secret naming already used in docs:
 
 ### Field limits the frontend mirrors
 
+- **An email** is at most 254 characters on every route that takes one; longer answers 400 on
+  `email`. **A new password** (register, change-password, reset-password) is 6 characters to 72
+  bytes in UTF-8, bcrypt's limit; longer answers 400 on `password`. A character outside ASCII is
+  two to four bytes, so cap the field by bytes, or at 18 characters of any kind. Login takes a
+  password of any length (ADR-0111, #317).
+- **Forgot-password** answers 200 before it does anything, for every address; a reset email may
+  arrive a moment after the answer (ADR-0111).
 - **A category's name** (`POST` and `PUT /metric-categories`) is trimmed, then must be 1 to 64
   characters, counted as code points, with no control characters; anything else answers 400 on
   `body.name`. Color and icon are at most 255 and hold no NUL byte. Before 2026-12-09 a name only

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   ForbiddenError,
   UnauthorizedError,
@@ -36,7 +37,17 @@ export class LoginUser {
   async execute(input: LoginInput): Promise<LoginResult> {
     const normalized = input.email.trim().toLowerCase();
     const user = await this.repo.findByEmail(normalized);
-    if (!user) return this.refuse();
+    if (!user) {
+      // The same bcrypt work as a known address, so the answer's timing does not
+      // tell a registered address from an unknown one (#317 Y9, kit D-03).
+      try {
+        await this.hasher.compare(input.password, await this.dummyHash());
+      } catch {
+        // The answer is the refusal either way; a failed dummy hash must not
+        // turn an unknown address into a 500 (#317 review L2).
+      }
+      return this.refuse();
+    }
 
     const valid = await this.hasher.compare(input.password, user.passwordHash);
     if (!valid) return this.refuse();
@@ -71,6 +82,20 @@ export class LoginUser {
 
     return { user, token, rawRefreshToken: rawToken };
   }
+
+  /**
+   * A hash nobody's password matches, made once by the same hasher, so it costs
+   * what a real one does whatever the hasher's rounds are.
+   */
+  private dummyHash(): Promise<string> {
+    this.dummy ??= this.hasher.hash(randomUUID()).catch((error: unknown) => {
+      this.dummy = undefined;
+      throw error;
+    });
+    return this.dummy;
+  }
+
+  private dummy: Promise<string> | undefined;
 
   /**
    * A wrong email or password is refused; the attempt was already counted toward

@@ -9,6 +9,7 @@ import {
   EmailMessage,
   EmailSender,
 } from "@/features/auth/application/ports/EmailSender.js";
+import { drainBackgroundTasks } from "@/utils/background-tasks.js";
 
 // An app of this file's own, rebuilt with a replaced auth feature where a test
 // needs one (inject-features-into-routers D-05).
@@ -60,6 +61,7 @@ describe("Password reset API", () => {
       const res = await api
         .post("/api/v1/auth/forgot-password")
         .send({ email: payload.email });
+      await drainBackgroundTasks();
 
       expect(res.status).toBe(200);
       expect(res.body.status).toBe("success");
@@ -83,6 +85,7 @@ describe("Password reset API", () => {
       const res = await api
         .post("/api/v1/auth/forgot-password")
         .send({ email: "missing@example.com" });
+      await drainBackgroundTasks();
 
       expect(res.status).toBe(200);
       expect(res.body.status).toBe("success");
@@ -93,6 +96,46 @@ describe("Password reset API", () => {
       expect(sender.messages).toHaveLength(0);
     });
 
+    // #317 Y9 (kit D-03): the token writes and the send ran only for a known
+    // address, before the answer, so its timing told the two apart. The answer
+    // now comes first, and the work runs after it.
+    it("answers before the reset email is sent, and still sends it", async () => {
+      let openGate!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        openGate = resolve;
+      });
+      const messages: EmailMessage[] = [];
+      api = appWith({
+        auth: buildAuthFeature({
+          emailSender: {
+            async send(message) {
+              await gate;
+              messages.push(message);
+            },
+          },
+        }),
+      });
+      const { payload } = await createTestUser({}, api);
+
+      try {
+        const answered = api
+          .post("/api/v1/auth/forgot-password")
+          .send({ email: payload.email })
+          .then((res) => res.status);
+        const outcome = await Promise.race([
+          answered,
+          new Promise((resolve) => setTimeout(() => resolve("waiting"), 2000)),
+        ]);
+
+        expect(outcome).toBe(200);
+        expect(messages).toHaveLength(0);
+      } finally {
+        openGate();
+      }
+      await drainBackgroundTasks();
+      expect(messages.filter((m) => /reset/i.test(m.subject))).toHaveLength(1);
+    });
+
     it("invalidates prior unused tokens on subsequent requests", async () => {
       installCapturingSender();
       const { payload } = await createTestUser({}, api);
@@ -100,9 +143,11 @@ describe("Password reset API", () => {
       await api
         .post("/api/v1/auth/forgot-password")
         .send({ email: payload.email });
+      await drainBackgroundTasks();
       await api
         .post("/api/v1/auth/forgot-password")
         .send({ email: payload.email });
+      await drainBackgroundTasks();
 
       const tokens = await models.PasswordResetToken.findAll({
         order: [["createdAt", "ASC"]],
@@ -122,6 +167,7 @@ describe("Password reset API", () => {
       const res = await api
         .post("/api/v1/auth/forgot-password")
         .send({ email: "not-an-email" });
+      await drainBackgroundTasks();
       expect(res.status).toBe(400);
     });
   });
@@ -134,6 +180,7 @@ describe("Password reset API", () => {
       const forgotRes = await api
         .post("/api/v1/auth/forgot-password")
         .send({ email: payload.email });
+      await drainBackgroundTasks();
       expect(forgotRes.status).toBe(200);
       const rawToken = extractTokenFromLink(findResetEmail(sender).text);
 
@@ -167,6 +214,7 @@ describe("Password reset API", () => {
       await api
         .post("/api/v1/auth/forgot-password")
         .send({ email: payload.email });
+      await drainBackgroundTasks();
       const rawToken = extractTokenFromLink(findResetEmail(sender).text);
 
       const newPassword = "BrandNewPass123!";
@@ -194,6 +242,7 @@ describe("Password reset API", () => {
       await api
         .post("/api/v1/auth/forgot-password")
         .send({ email: payload.email });
+      await drainBackgroundTasks();
       const rawToken = extractTokenFromLink(findResetEmail(sender).text);
       const reset = (password: string) =>
         api.post("/api/v1/auth/reset-password").send({
@@ -225,6 +274,7 @@ describe("Password reset API", () => {
       await api
         .post("/api/v1/auth/forgot-password")
         .send({ email: payload.email });
+      await drainBackgroundTasks();
       const rawToken = extractTokenFromLink(findResetEmail(sender).text);
 
       await models.PasswordResetToken.update(

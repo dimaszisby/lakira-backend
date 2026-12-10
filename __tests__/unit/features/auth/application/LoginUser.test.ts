@@ -59,7 +59,8 @@ const build = () => {
     delete: jest.fn(),
   };
   const hasher: jest.Mocked<PasswordHasher> = {
-    hash: jest.fn(),
+    // The dummy hash an unknown address is compared against (#317 Y9).
+    hash: jest.fn<PasswordHasher["hash"]>().mockResolvedValue("$2b$10$dummy"),
     compare: jest.fn(),
   };
   const token: jest.Mocked<TokenProvider> = {
@@ -171,6 +172,54 @@ describe("LoginUser use case", () => {
       sut.execute({ email: "Missing@example.com", password: "Password123!" }),
     ).rejects.toBeInstanceOf(UnauthorizedError);
     expect(attempts.reset).not.toHaveBeenCalled();
+  });
+
+  // #317 Y9 (kit D-03): an unknown address costs a bcrypt comparison too, so the
+  // answer's timing does not tell a registered address from an unknown one.
+  it("compares the password against a dummy hash when the user is not found", async () => {
+    const { sut, repo, hasher } = build();
+    repo.findByEmail.mockResolvedValue(null);
+    hasher.hash.mockResolvedValue("$2b$10$dummy");
+    hasher.compare.mockResolvedValue(false);
+
+    await sut
+      .execute({ email: "missing@example.com", password: "Password123!" })
+      .catch(() => undefined);
+    await sut
+      .execute({ email: "other@example.com", password: "Other123!" })
+      .catch(() => undefined);
+
+    expect(hasher.compare).toHaveBeenNthCalledWith(
+      1,
+      "Password123!",
+      "$2b$10$dummy",
+    );
+    expect(hasher.compare).toHaveBeenCalledTimes(2);
+    // Made once, then reused.
+    expect(hasher.hash).toHaveBeenCalledTimes(1);
+  });
+
+  // #317 review L2: the dummy hash failing must not answer an unknown address
+  // differently from a wrong password.
+  it("still refuses an unknown address when the dummy hash fails", async () => {
+    const { sut, repo, hasher } = build();
+    repo.findByEmail.mockResolvedValue(null);
+    hasher.hash.mockRejectedValue(new Error("genSalt failed"));
+
+    await expect(
+      sut.execute({ email: "missing@example.com", password: "x" }),
+    ).rejects.toBeInstanceOf(UnauthorizedError);
+  });
+
+  it("refuses an unknown address even if the dummy comparison matched", async () => {
+    const { sut, repo, hasher } = build();
+    repo.findByEmail.mockResolvedValue(null);
+    hasher.hash.mockResolvedValue("$2b$10$dummy");
+    hasher.compare.mockResolvedValue(true);
+
+    await expect(
+      sut.execute({ email: "missing@example.com", password: "x" }),
+    ).rejects.toBeInstanceOf(UnauthorizedError);
   });
 
   it("throws, and clears nothing, when password mismatch", async () => {

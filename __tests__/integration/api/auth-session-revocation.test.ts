@@ -1,3 +1,4 @@
+import { drainBackgroundTasks } from "@/utils/background-tasks.js";
 import { authHeader, buildUserPayload } from "../helpers/test-utils.js";
 import { appWith } from "../helpers/app-with.js";
 import { buildAuthFeature } from "@/features/auth/feature.js";
@@ -67,6 +68,7 @@ const userWithTwoSessions = async () => {
 
 const resetTokenFor = async (email: string): Promise<string> => {
   const forgot = await api.post("/api/v1/auth/forgot-password").send({ email });
+  await drainBackgroundTasks();
   expect(forgot.status).toBe(200);
   const message = sender.messages.find((m) => /reset/i.test(m.subject));
   const match = message?.text.match(/[?&]token=([^&\s"]+)/);

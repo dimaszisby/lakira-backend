@@ -14,6 +14,7 @@ type MockRedis = jest.Mocked<LockoutRedisClient> & { isOpen: boolean };
 const buildRedis = (overrides: Partial<MockRedis> = {}): MockRedis => {
   const client = {
     isOpen: true,
+    set: jest.fn<LockoutRedisClient["set"]>(),
     incr: jest.fn<LockoutRedisClient["incr"]>(),
     expire: jest.fn<LockoutRedisClient["expire"]>(),
     ttl: jest.fn<LockoutRedisClient["ttl"]>(),
@@ -36,6 +37,38 @@ describe("loginLockout", () => {
       expect(redis.incr).toHaveBeenCalledWith(
         expect.stringMatching(/^auth:lockout:[a-f0-9]{64}$/),
       );
+      expect(redis.expire).toHaveBeenCalledWith(
+        expect.stringMatching(/^auth:lockout:/),
+        LOCKOUT_TTL_SECONDS,
+      );
+    });
+
+    // #317 Y5: the expiry is set with the key, before the count, so an EXPIRE
+    // lost after the INCR can no longer leave a count that never ages out.
+    it("creates the window with its expiry before it counts", async () => {
+      const redis = buildRedis();
+      redis.incr.mockResolvedValue(1);
+
+      await reserveLoginAttempt(email, redis);
+
+      expect(redis.set).toHaveBeenCalledWith(
+        expect.stringMatching(/^auth:lockout:[a-f0-9]{64}$/),
+        "0",
+        { EX: LOCKOUT_TTL_SECONDS, NX: true },
+      );
+      expect(redis.set.mock.invocationCallOrder[0]).toBeLessThan(
+        redis.incr.mock.invocationCallOrder[0],
+      );
+    });
+
+    // #317 review L1: a key with no expiry below the threshold let failures add
+    // up across windows; the check now runs at every count after the first.
+    it("gives a key with no expiry one below the threshold too", async () => {
+      const redis = buildRedis();
+      redis.incr.mockResolvedValue(2);
+      redis.ttl.mockResolvedValue(-1);
+
+      await expect(reserveLoginAttempt(email, redis)).resolves.toBeUndefined();
       expect(redis.expire).toHaveBeenCalledWith(
         expect.stringMatching(/^auth:lockout:/),
         LOCKOUT_TTL_SECONDS,
@@ -169,26 +202,62 @@ describe("loginLockout", () => {
   });
 
   describe("end-to-end with a faux Redis", () => {
-    const makeFauxRedis = (): MockRedis => {
+    /** Keeps each key's count and whether it has an expiry, as Redis does. */
+    const makeFauxRedis = (): MockRedis & { expiring: Set<string> } => {
       const store = new Map<string, number>();
+      const expiring = new Set<string>();
       const redis = {
         isOpen: true,
+        expiring,
+        set: jest.fn(
+          async (
+            key: string,
+            value: string,
+            opts: { EX: number; NX: true },
+          ) => {
+            if (opts.NX && store.has(key)) return null;
+            store.set(key, Number(value));
+            expiring.add(key);
+            return "OK";
+          },
+        ),
         incr: jest.fn(async (key: string) => {
           const next = (store.get(key) ?? 0) + 1;
           store.set(key, next);
           return next;
         }),
-        expire: jest.fn(async () => true),
-        ttl: jest.fn(async (key: string) => (store.has(key) ? 900 : -2)),
+        expire: jest.fn(async (key: string) => {
+          expiring.add(key);
+          return true;
+        }),
+        ttl: jest.fn(async (key: string) =>
+          !store.has(key) ? -2 : expiring.has(key) ? 900 : -1,
+        ),
         del: jest.fn(async (key: string | string[]) => {
           const keys = Array.isArray(key) ? key : [key];
           let n = 0;
-          for (const k of keys) if (store.delete(k)) n += 1;
+          for (const k of keys) {
+            if (store.delete(k)) n += 1;
+            expiring.delete(k);
+          }
           return n;
         }),
-      } as MockRedis;
+      } as unknown as MockRedis & { expiring: Set<string> };
       return redis;
     };
+
+    // #317 Y5: an INCR then a lost EXPIRE left a count of 1 to the threshold that
+    // never aged out; the sixth attempt, days later, was refused.
+    it("keeps the window's expiry when the EXPIRE after the count is lost", async () => {
+      jest.spyOn(logger, "warn").mockImplementation(() => logger);
+      const redis = makeFauxRedis();
+      redis.expire.mockRejectedValue(new Error("ECONNRESET"));
+
+      await expect(reserveLoginAttempt(email, redis)).resolves.toBeUndefined();
+
+      expect(redis.expiring.size).toBe(1);
+      expect(await redis.ttl([...redis.expiring][0])).toBeGreaterThan(0);
+    });
 
     it("judges the threshold's worth of attempts, refuses the next, and unlocks on reset", async () => {
       const redis = makeFauxRedis();
