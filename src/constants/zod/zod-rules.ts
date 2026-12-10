@@ -172,6 +172,9 @@ export const zMetricCategoryName = z
 // Sequelize writes a NUL byte into the SQL as the two characters "\\0", so the
 // row would hold something other than what was sent (#388 review M1).
 const hasNoNulByte = (value: string) => !value.includes("\u0000");
+// The spec says so too, so the contract run never sends one as valid
+// (ADR-0104); the fuzzer found the gap on PUT /metric-categories/{id}.
+const NO_NUL_BYTE_PATTERN = "^[^\\u0000]*$";
 export const zMetricCategoryColor = z
   .string()
   .min(1, { message: ZodMessages.metricCategory.colorRequired })
@@ -180,7 +183,8 @@ export const zMetricCategoryColor = z
   })
   .refine(hasNoNulByte, {
     message: ZodMessages.metricCategory.invalidCharacters,
-  });
+  })
+  .openapi({ pattern: NO_NUL_BYTE_PATTERN });
 export const zMetricCategoryIcon = z
   .string()
   .min(1, { message: ZodMessages.metricCategory.iconRequired })
@@ -189,7 +193,8 @@ export const zMetricCategoryIcon = z
   })
   .refine(hasNoNulByte, {
     message: ZodMessages.metricCategory.invalidCharacters,
-  });
+  })
+  .openapi({ pattern: NO_NUL_BYTE_PATTERN });
 export const zMetricCategoryDeletedAt = zDateOptional.optional().nullable();
 
 export const zMetricCategoryId = z

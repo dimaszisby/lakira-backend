@@ -43,6 +43,11 @@
       scope, Phase 2
 - [x] Found: the spec's `after` and the Schemathesis hook did not know a cursor answers 400 → in
       scope, Phase 2
+- [x] Found: the spec let a category's `color` and `icon` hold a NUL byte, which the API has
+      refused since #397, and the contract run sent one as valid → in scope, Phase 2: a
+      `pattern` on both (ADR-0104)
+- [x] Found: the first push of PR 2 left the hook change out of the commit, so CI ran the old
+      hook → fixed by a second commit
 
 - [x] Found: the contract hook's register password could exceed 72 bytes as generated → in scope,
       Phase 1 (`tests/contract/hooks/seeded_ids.py`)
