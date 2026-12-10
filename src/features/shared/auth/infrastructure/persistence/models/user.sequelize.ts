@@ -43,6 +43,8 @@ const isBcryptHash = (value: unknown): value is string =>
 
 export interface UserAttributes extends UserAttributesBase {
   id?: string;
+  /** Bumped by every password write; a session from an older one cannot refresh (ADR-0109). */
+  passwordVersion?: number;
   createdAt?: Date | null;
   updatedAt?: Date | null;
   deletedAt?: Date | null;
@@ -64,6 +66,7 @@ export class User
   declare password: string;
   declare isPublicProfile: boolean;
   declare emailVerifiedAt?: Date | null;
+  declare passwordVersion?: number;
 
   declare createdAt?: Date | null;
   declare updatedAt?: Date | null;
@@ -100,6 +103,11 @@ export class User
         emailVerifiedAt: {
           type: DataTypes.DATE,
           allowNull: true,
+        },
+        passwordVersion: {
+          type: DataTypes.INTEGER,
+          allowNull: false,
+          defaultValue: 0,
         },
         deletedAt: {
           type: DataTypes.DATE,

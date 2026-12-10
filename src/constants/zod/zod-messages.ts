@@ -36,6 +36,10 @@ export const ZodMessages = {
     nameRequired: "Name is required",
     colorRequired: "Color is required",
     iconRequired: "Icon is required",
+    nameTooLong: "Name exceeds length limit",
+    invalidCharacters: "Contains invalid characters",
+    colorTooLong: "Color exceeds length limit",
+    iconTooLong: "Icon exceeds length limit",
   },
   metric: {
     nameRequired: "Name is required",

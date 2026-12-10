@@ -56,10 +56,14 @@ export class LoginUser {
       email: user.email,
       username: user.username,
       organizationId: membership.organizationId,
+      pv: user.passwordVersion,
     });
 
+    // The version read in the same row as the hash just verified (ADR-0109): a
+    // change that committed since leaves this session unable to refresh.
     const { rawToken } = await this.issueRefreshToken.execute({
       userId: user.id,
+      passwordVersion: user.passwordVersion,
       organizationId: membership.organizationId,
       userAgent: input.userAgent,
       ip: input.ip,

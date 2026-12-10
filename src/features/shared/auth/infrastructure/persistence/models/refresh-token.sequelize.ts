@@ -13,13 +13,21 @@ export interface RefreshTokenAttributes {
   replacedById: string | null;
   userAgent: string | null;
   ip: string | null;
+  /** The user's password version when the token was issued (ADR-0109). */
+  passwordVersion: number;
   createdAt?: Date;
   updatedAt?: Date;
 }
 
 export type RefreshTokenCreationAttributes = Optional<
   RefreshTokenAttributes,
-  "id" | "organizationId" | "revokedAt" | "replacedById" | "userAgent" | "ip"
+  | "id"
+  | "organizationId"
+  | "revokedAt"
+  | "replacedById"
+  | "userAgent"
+  | "ip"
+  | "passwordVersion"
 >;
 
 export class RefreshToken
@@ -37,6 +45,7 @@ export class RefreshToken
   declare replacedById: string | null;
   declare userAgent: string | null;
   declare ip: string | null;
+  declare passwordVersion: number;
   declare createdAt?: Date;
   declare updatedAt?: Date;
 
@@ -88,6 +97,11 @@ export class RefreshToken
         ip: {
           type: DataTypes.STRING(45),
           allowNull: true,
+        },
+        passwordVersion: {
+          type: DataTypes.INTEGER,
+          allowNull: false,
+          defaultValue: 0,
         },
       },
       {

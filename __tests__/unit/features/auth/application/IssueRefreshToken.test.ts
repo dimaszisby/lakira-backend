@@ -30,7 +30,7 @@ describe("IssueRefreshToken use case", () => {
   it("issues a token and persists it", async () => {
     const { sut, refreshTokenRepo, tokenHasher } = build();
 
-    const result = await sut.execute({ userId: "user-1" });
+    const result = await sut.execute({ userId: "user-1", passwordVersion: 0 });
 
     expect(tokenHasher.generate).toHaveBeenCalled();
     expect(tokenHasher.hash).toHaveBeenCalledWith("raw-token-abc");
@@ -45,6 +45,7 @@ describe("IssueRefreshToken use case", () => {
 
     const result = await sut.execute({
       userId: "user-1",
+      passwordVersion: 0,
       familyId: "existing-family",
     });
 
@@ -55,7 +56,7 @@ describe("IssueRefreshToken use case", () => {
     const { sut } = build();
 
     const before = Date.now();
-    const result = await sut.execute({ userId: "user-1" });
+    const result = await sut.execute({ userId: "user-1", passwordVersion: 0 });
     const expectedMin = before + 30 * 24 * 60 * 60 * 1000 - 1000;
 
     expect(result.refreshToken.expiresAt.getTime()).toBeGreaterThanOrEqual(
@@ -68,11 +69,21 @@ describe("IssueRefreshToken use case", () => {
 
     const result = await sut.execute({
       userId: "user-1",
+      passwordVersion: 0,
       userAgent: "TestAgent",
       ip: "10.0.0.1",
     });
 
     expect(result.refreshToken.userAgent).toBe("TestAgent");
     expect(result.refreshToken.ip).toBe("10.0.0.1");
+  });
+
+  // ADR-0109: the token carries the version of the password the session was opened with.
+  it("stamps the password version it is given", async () => {
+    const { sut } = build();
+
+    const result = await sut.execute({ userId: "user-1", passwordVersion: 3 });
+
+    expect(result.refreshToken.passwordVersion).toBe(3);
   });
 });

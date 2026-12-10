@@ -46,6 +46,14 @@ Secret naming already used in docs:
   - keep backward compatibility in `v1`, or
   - introduce `v2` endpoints and run a controlled migration.
 
+### Field limits the frontend mirrors
+
+- **A category's name** (`POST` and `PUT /metric-categories`) is trimmed, then must be 1 to 64
+  characters, counted as code points, with no control characters; anything else answers 400 on
+  `body.name`. Color and icon are at most 255 and hold no NUL byte. Before 2026-12-09 a name only
+  had to be non-empty, so an existing category can hold a longer name, which a `PUT` sending it
+  back unchanged now refuses (ADR-0110, #388).
+
 ---
 
 ## 3. Auth, CORS, CSRF, Cookie/Domain/SameSite
@@ -85,7 +93,10 @@ Secret naming already used in docs:
   the user has: each refresh cookie issued before it answers `401` at `/auth/refresh`. A change
   sends the session making it a new refresh cookie with its `200`, so that session continues;
   whatever relays the backend's `Set-Cookie` must relay this one too, or the session ends when its
-  access token expires. Access tokens already issued stay valid until they expire (ADR-0097).
+  access token expires. Access tokens already issued stay valid until they expire (ADR-0097), but
+  one from before the change cannot switch organization: `/switch-org` answers `401` until the
+  session has refreshed, which gives it a token from the new password (ADR-0109). A login that
+  raced the change returns a cookie that answers `401` at its first refresh.
   A change or reset also emails the account's address that its password was changed (ADR-0099).
 - Other auth routes: `/forgot-password`, `/reset-password`, `/verify-email`,
   `/resend-verification`, `/switch-org` (all under `/api/v1/auth`).

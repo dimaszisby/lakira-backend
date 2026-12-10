@@ -184,6 +184,7 @@ describe("RegisterUser use case", () => {
       email: user.email,
       username: user.username,
       organizationId: org.id,
+      pv: 0,
     });
     expect(result).toEqual({
       user,
@@ -209,6 +210,7 @@ describe("RegisterUser use case", () => {
     expect(b.issueRefreshToken.executeInTransaction).toHaveBeenCalledWith(
       {
         userId: user.id,
+        passwordVersion: 0,
         organizationId: org.id,
         userAgent: null,
         ip: null,

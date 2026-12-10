@@ -16,4 +16,5 @@ export const toDomainRefreshToken = (
     replacedById: row.replacedById ?? null,
     userAgent: row.userAgent ?? null,
     ip: row.ip ?? null,
+    passwordVersion: row.passwordVersion ?? 0,
   });

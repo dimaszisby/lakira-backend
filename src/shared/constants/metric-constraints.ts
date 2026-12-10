@@ -16,3 +16,20 @@ export const METRIC_LOG_VALUE_RULE = {
   min: 0,
   max: 1_000_000,
 };
+
+// A category's name: its length limits, read by the request schema and by
+// MetricCategoryName so the two cannot drift (#388, ADR-0110). Only the schema
+// also refuses control characters; the entity is off the HTTP path.
+export const METRIC_CATEGORY_NAME_RULE = {
+  min: 1,
+  max: 64,
+};
+
+// Color and icon are bounded by their VARCHAR(255) columns, nothing stricter.
+export const METRIC_CATEGORY_COLOR_RULE = {
+  max: 255,
+};
+
+export const METRIC_CATEGORY_ICON_RULE = {
+  max: 255,
+};

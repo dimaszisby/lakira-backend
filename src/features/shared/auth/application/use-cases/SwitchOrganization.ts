@@ -11,6 +11,12 @@ import { IssueRefreshToken } from "./IssueRefreshToken.js";
 export type SwitchOrganizationInput = {
   userId: string;
   organizationId: string;
+  /**
+   * The password version of the access token making the switch (ADR-0109), never the
+   * user's current one: a token from before a password change mints a session that
+   * cannot refresh.
+   */
+  passwordVersion: number;
   userAgent?: string | null;
   ip?: string | null;
 };
@@ -45,6 +51,15 @@ export class SwitchOrganization {
     const user = await this.userRepo.findById(input.userId);
     if (!user) throw new UnauthorizedError("Unauthorized: User not found");
 
+    // An access token signed before a password change may live out its TTL
+    // (ADR-0097), but it may not renew itself: each switch signs a fresh one, so
+    // without this a token from the old password could switch, and end the user's
+    // other sessions, forever (ADR-0109, #387 review H1). Refused before anything
+    // is revoked.
+    if (input.passwordVersion !== user.passwordVersion) {
+      throw new UnauthorizedError("Unauthorized: Session ended");
+    }
+
     const activeTokens = await this.refreshTokenRepo.findActiveByUser(
       input.userId,
     );
@@ -58,10 +73,12 @@ export class SwitchOrganization {
       email: user.email,
       username: user.username,
       organizationId: input.organizationId,
+      pv: input.passwordVersion,
     });
 
     const { rawToken } = await this.issueRefreshToken.execute({
       userId: user.id,
+      passwordVersion: input.passwordVersion,
       organizationId: input.organizationId,
       userAgent: input.userAgent,
       ip: input.ip,

@@ -14,6 +14,14 @@
 > The re-issued cookie moved with it, now `RefreshCookie` on that route's 200;
 > `ReissuedRefreshCookie` is gone. The decision below is unchanged.
 
+> **Status note (2026-12-09).** The revocation's one `UPDATE` could not see a refresh token saved
+> after it ran: a login that verified the old password just before, a rotation, a switch (#387, Z1
+> of the dated run of 2026-12-04). [ADR-0109](./adr-0109-a-session-carries-its-password-version.md)
+> closes it with a password version every session carries, which a refresh checks; it supersedes
+> the `password_changed_at` this record names as a next step, and the in-flight refresh and switch
+> races it lists. An access token still lives out its TTL, but can no longer renew itself by
+> switching organization.
+
 ---
 
 ## Context
