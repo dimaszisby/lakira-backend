@@ -109,6 +109,12 @@ wired in (C3, `docs/internal/todos/2026-09-01-todo-error-envelope.md`).
   out unchanged, so an invalidation pattern naming one still matches (ADR-0075). The metric-log
   keys are in `…/metric-log/infrastructure/http/cache-keys.ts`; a single resource's key names
   every value the handler checks it against, as the single-log key names its metric
+- A list's `after` cursor is declared once, with `defineListCursor`
+  (`src/shared/utils/list-cursor.ts`), in the list's `infrastructure/http/<list>-cursor.ts`: its
+  sorts, the fields a cursor carries and their kinds, and the field each sort pages by. The schema
+  takes `after` through `zListCursor(codec)`, which answers 400 "Invalid cursor" for anything the
+  codec does not decode, and the repository decodes the string with the same codec. A bare
+  `JSON.parse` of a cursor put a hand-made id or date into the SQL and answered 500 (ADR-0112)
 - A list's `includeTotal` is `zStrictBooleanQuery` from `src/constants/zod/zod-rules.ts`: only
   `true` or `false`. `z.coerce.boolean()` reads `"false"` as true; never use it for a query value
 - `cacheMiddleware` stores a response only when its status is 200, because a hit is always

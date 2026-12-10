@@ -920,12 +920,14 @@
           "color": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 255
+            "maxLength": 255,
+            "pattern": "^[^\\u0000]*$"
           },
           "icon": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 255
+            "maxLength": 255,
+            "pattern": "^[^\\u0000]*$"
           }
         },
         "required": ["name", "color", "icon"],
@@ -947,12 +949,14 @@
           "color": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 255
+            "maxLength": 255,
+            "pattern": "^[^\\u0000]*$"
           },
           "icon": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 255
+            "maxLength": 255,
+            "pattern": "^[^\\u0000]*$"
           }
         },
         "example": {
@@ -3766,7 +3770,7 @@
             "required": false,
             "name": "after",
             "in": "query",
-            "description": "Opaque cursor returned from the previous page"
+            "description": "The `nextCursor` of the previous page. Any other value answers 400."
           },
           {
             "schema": {
@@ -4150,7 +4154,7 @@
             "required": false,
             "name": "after",
             "in": "query",
-            "description": "Opaque cursor returned from the previous page"
+            "description": "The `nextCursor` of the previous page. Any other value answers 400."
           },
           {
             "schema": {
@@ -4578,7 +4582,7 @@
             "required": false,
             "name": "after",
             "in": "query",
-            "description": "Opaque cursor returned from the previous page"
+            "description": "The `nextCursor` of the previous page. Any other value answers 400."
           },
           {
             "schema": {
@@ -5281,7 +5285,7 @@
             "required": false,
             "name": "after",
             "in": "query",
-            "description": "Opaque cursor returned from the previous page"
+            "description": "The `nextCursor` of the previous page. Any other value answers 400."
           },
           {
             "schema": {

@@ -172,6 +172,9 @@ export const zMetricCategoryName = z
 // Sequelize writes a NUL byte into the SQL as the two characters "\\0", so the
 // row would hold something other than what was sent (#388 review M1).
 const hasNoNulByte = (value: string) => !value.includes("\u0000");
+// The spec says so too, so the contract run never sends one as valid
+// (ADR-0104); the fuzzer found the gap on PUT /metric-categories/{id}.
+const NO_NUL_BYTE_PATTERN = "^[^\\u0000]*$";
 export const zMetricCategoryColor = z
   .string()
   .min(1, { message: ZodMessages.metricCategory.colorRequired })
@@ -180,7 +183,8 @@ export const zMetricCategoryColor = z
   })
   .refine(hasNoNulByte, {
     message: ZodMessages.metricCategory.invalidCharacters,
-  });
+  })
+  .openapi({ pattern: NO_NUL_BYTE_PATTERN });
 export const zMetricCategoryIcon = z
   .string()
   .min(1, { message: ZodMessages.metricCategory.iconRequired })
@@ -189,7 +193,8 @@ export const zMetricCategoryIcon = z
   })
   .refine(hasNoNulByte, {
     message: ZodMessages.metricCategory.invalidCharacters,
-  });
+  })
+  .openapi({ pattern: NO_NUL_BYTE_PATTERN });
 export const zMetricCategoryDeletedAt = zDateOptional.optional().nullable();
 
 export const zMetricCategoryId = z
@@ -356,3 +361,32 @@ export const zStrictBooleanQuery = z
     return value;
   })
   .pipe(z.boolean());
+
+/**
+ * A list's `after`: blank, absent or null means the first page; anything else
+ * must be a cursor the list's codec decodes, or the query answers 400 "Invalid
+ * cursor" (ADR-0112). The string passes on unchanged, for the repository to
+ * decode with the same codec. A cursor answered 500 once its id or date reached
+ * the SQL unchecked (#317 Y12, Q20).
+ */
+export const zListCursor = (codec: { decode: (raw: string) => unknown }) =>
+  z
+    .union([z.string(), z.undefined(), z.null()])
+    .optional()
+    .transform((value, ctx) => {
+      if (typeof value !== "string") return undefined;
+      const trimmed = value.trim();
+      if (!trimmed) return undefined;
+      if (codec.decode(trimmed) === null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Invalid cursor",
+        });
+        return z.NEVER;
+      }
+      return trimmed;
+    })
+    .openapi({
+      type: "string",
+      description: "The `nextCursor` of the previous page.",
+    });

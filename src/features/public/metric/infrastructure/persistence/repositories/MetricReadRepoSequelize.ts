@@ -28,6 +28,9 @@ import {
   FindOptions,
 } from "sequelize";
 import type { Metric as MetricModel } from "../models/metric.sequelize.js";
+import { metricCursor } from "../../http/metric-cursor.js";
+
+type MetricListCursor = NonNullable<ReturnType<typeof metricCursor.decode>>;
 
 export class MetricReadRepoSequelize implements MetricReadRepository {
   async listMetrics(opts: ListOpts): Promise<ListMetricsResult> {
@@ -42,7 +45,7 @@ export class MetricReadRepoSequelize implements MetricReadRepository {
       includeTotal,
     } = opts;
     const { field, dir } = normalizeSort(sort);
-    const cursor = after ? decodeCursor(after) : null;
+    const cursor = after ? metricCursor.decode(after) : null;
     const where = buildWhere(userId, organizationId, q, filter);
 
     const attributes = baseAttributesWithLogCount() as FindAttributeOptions;
@@ -92,7 +95,7 @@ export class MetricReadRepoSequelize implements MetricReadRepository {
     let nextCursor: string | undefined;
     if (hasMore && slice.length) {
       const last = slice[slice.length - 1];
-      const payload: CursorPayload = {
+      const payload: MetricListCursor = {
         sort,
         id: last.id,
         createdAt: last.createdAt?.toISOString(),
@@ -100,7 +103,7 @@ export class MetricReadRepoSequelize implements MetricReadRepository {
         nameLower: last.name?.toLowerCase(),
         logCount: logCountOf(last),
       };
-      nextCursor = encodeCursor(payload);
+      nextCursor = metricCursor.encode(payload);
     }
 
     let totalCount: number | undefined;
@@ -207,15 +210,6 @@ export class MetricReadRepoSequelize implements MetricReadRepository {
   }
 }
 
-type CursorPayload = {
-  sort: SortParam;
-  id: string;
-  createdAt?: string;
-  updatedAt?: string;
-  nameLower?: string;
-  logCount?: number;
-};
-
 const LOG_COUNT_SQL =
   '(SELECT COUNT(*) FROM "public"."metric_logs" ml ' +
   'WHERE ml."metric_id" = "Metric"."id")';
@@ -274,7 +268,7 @@ function buildWhere(
 }
 
 function buildCursorPredicate(
-  cursor: CursorPayload,
+  cursor: MetricListCursor,
   field: SortField,
   dir: Dir,
 ): WhereOptions {
@@ -367,17 +361,5 @@ function buildOrder(field: SortField, dir: Dir): OrderItem[] {
         ["createdAt", dir],
         ["id", dir],
       ];
-  }
-}
-
-function encodeCursor(c: CursorPayload): string {
-  return Buffer.from(JSON.stringify(c)).toString("base64url");
-}
-
-function decodeCursor(s: string): CursorPayload | null {
-  try {
-    return JSON.parse(Buffer.from(s, "base64url").toString("utf8"));
-  } catch {
-    return null;
   }
 }

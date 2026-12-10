@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { metricCursor, METRIC_LIST_SORTS } from "./metric-cursor.js";
 import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
 import {
   zUUID,
@@ -9,6 +10,7 @@ import {
   zMetricIsPublic,
   zMetricOriginalId,
   zStrictBooleanQuery,
+  zListCursor,
 } from "@/constants/zod/zod-rules.js";
 import { ZodMessages } from "@/constants/zod/zod-messages.js";
 
@@ -94,27 +96,9 @@ export const listMetricsQuery = z.object({
 const listMetricQueryRaw = z
   .object({
     limit: z.coerce.number().int().min(1).max(100).default(20),
-    sort: z
-      .enum([
-        "createdAt",
-        "-createdAt",
-        "updatedAt",
-        "-updatedAt",
-        "name",
-        "-name",
-        "logCount",
-        "-logCount",
-      ] as const)
-      .default("-createdAt"),
+    sort: z.enum(METRIC_LIST_SORTS).default("-createdAt"),
     q: normalizedSearchParam,
-    after: z
-      .union([z.string(), z.undefined(), z.null()])
-      .optional()
-      .transform((value) => {
-        if (typeof value !== "string") return undefined;
-        const trimmed = value.trim();
-        return trimmed.length ? trimmed : undefined;
-      }),
+    after: zListCursor(metricCursor),
     includeTotal: zStrictBooleanQuery.optional().default(false),
   })
   .merge(FilterSchema)

@@ -7,6 +7,13 @@ import {
 } from "@/features/metric-settings/infrastructure/http/schema.zod.js";
 
 const uuid = "0b57a95f-6c2b-4af2-87a8-47b594edc1d7";
+const cursor = Buffer.from(
+  JSON.stringify({
+    sort: "-updatedAt",
+    id: uuid,
+    updatedAt: "2026-12-10T08:00:00.000Z",
+  }),
+).toString("base64url");
 
 const baseSettings = {
   metricId: uuid,
@@ -130,7 +137,7 @@ describe("metric-settings schemas", () => {
       limit: "50",
       sort: "-updatedAt",
       q: " focus ",
-      after: "cursor",
+      after: cursor,
       includeTotal: "true",
       "filter[metricId]": uuid,
       "filter[isActive]": "true",
@@ -140,6 +147,31 @@ describe("metric-settings schemas", () => {
     expect(parsed.sort).toBe("-updatedAt");
     expect(parsed.q).toBe("focus");
     expect(parsed.filter).toEqual({ metricId: uuid, isActive: true });
+    expect(parsed.after).toBe(cursor);
+  });
+
+  // #317 Q20 (ADR-0112): a cursor the list did not write is a 400, not a 500
+  // once its id reaches the SQL.
+  it.each([
+    "cursor",
+    Buffer.from('{"sort":"-updatedAt","id":"x"}').toString("base64url"),
+  ])("refuses a cursor the list did not write: %s", (after) => {
+    const result = listMetricSettingsViaCursorSchema.shape.query.safeParse({
+      sort: "-updatedAt",
+      after,
+    });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]).toMatchObject({
+      path: ["after"],
+      message: "Invalid cursor",
+    });
+  });
+
+  it("passes a blank cursor on as none", () => {
+    const parsed = listMetricSettingsViaCursorSchema.shape.query.parse({
+      after: "  ",
+    });
+    expect(parsed.after).toBeUndefined();
   });
 
   it("validates displayOptions payload for updateDisplayOptionsSchema", () => {

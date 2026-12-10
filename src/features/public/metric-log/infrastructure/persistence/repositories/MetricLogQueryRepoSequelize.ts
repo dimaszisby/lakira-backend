@@ -8,6 +8,11 @@ import type {
   SortParam,
 } from "../../../application/ports/MetricLogQueryPort.js";
 import { Op, OrderItem, WhereOptions } from "sequelize";
+import { metricLogCursor } from "../../http/metric-log-cursor.js";
+
+type MetricLogListCursor = NonNullable<
+  ReturnType<typeof metricLogCursor.decode>
+>;
 
 export class MetricLogQueryRepoSequelize implements MetricLogQueryPort {
   async listLogs(options: ListOpts): Promise<ListLogsResult> {
@@ -33,7 +38,7 @@ export class MetricLogQueryRepoSequelize implements MetricLogQueryPort {
 
     let where: WhereOptions = { ...baseWhere };
     if (after) {
-      const cursor = decodeCursor(after);
+      const cursor = metricLogCursor.decode(after);
       if (cursor && cursor.sort === sort) {
         where = {
           [Op.and]: [baseWhere, buildCursorPredicate(cursor, field, dir)],
@@ -57,7 +62,7 @@ export class MetricLogQueryRepoSequelize implements MetricLogQueryPort {
     let nextCursor: string | undefined;
     if (hasMore && rows.length) {
       const last = rows[pageSize - 1];
-      const payload: CursorPayload = { sort, id: last.id };
+      const payload: MetricLogListCursor = { sort, id: last.id };
       if (field === "createdAt")
         payload.createdAt = new Date(last.createdAt).toISOString();
       else if (field === "updatedAt")
@@ -65,7 +70,7 @@ export class MetricLogQueryRepoSequelize implements MetricLogQueryPort {
       else if (field === "loggedAt")
         payload.loggedAt = new Date(last.loggedAt).toISOString();
       else if (field === "logValue") payload.logValue = last.logValue;
-      nextCursor = encodeCursor(payload);
+      nextCursor = metricLogCursor.encode(payload);
     }
 
     return {
@@ -79,15 +84,6 @@ export class MetricLogQueryRepoSequelize implements MetricLogQueryPort {
     };
   }
 }
-
-type CursorPayload = {
-  sort: SortParam;
-  id: string;
-  createdAt?: string;
-  updatedAt?: string;
-  logValue?: number;
-  loggedAt?: string;
-};
 
 type RawLog = {
   id: string;
@@ -130,7 +126,7 @@ function buildWhere(
 }
 
 function buildCursorPredicate(
-  cursor: CursorPayload,
+  cursor: MetricLogListCursor,
   field: SortField,
   dir: Dir,
 ): WhereOptions {
@@ -232,18 +228,6 @@ function includeForOwnership(userId: string, organizationId: string) {
       where: { userId, organizationId, deletedAt: null },
     },
   ];
-}
-
-function encodeCursor(c: CursorPayload): string {
-  return Buffer.from(JSON.stringify(c)).toString("base64url");
-}
-
-function decodeCursor(s: string): CursorPayload | null {
-  try {
-    return JSON.parse(Buffer.from(s, "base64url").toString("utf8"));
-  } catch {
-    return null;
-  }
 }
 
 const toDomain = (row: RawLog): MetricLogDomain => ({

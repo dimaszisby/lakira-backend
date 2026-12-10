@@ -116,7 +116,8 @@ describe("MetricLogQueryRepoSequelize", () => {
     metricLogModel.findAll.mockResolvedValue([]);
     const afterPayload = {
       sort: "-logValue",
-      id: "log-77",
+      // A UUID: the cursor codec refuses any other id (ADR-0112).
+      id: "00000000-0000-4000-8000-000000000077",
       logValue: 42,
     };
     const after = Buffer.from(JSON.stringify(afterPayload)).toString(
