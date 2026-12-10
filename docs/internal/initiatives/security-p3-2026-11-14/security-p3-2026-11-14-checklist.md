@@ -15,9 +15,12 @@
 
 ## Phase 2 — PR 2, list cursors (`fix/317-list-cursors`)
 
-- [ ] A cursor codec per list, checked in each list's schema through one helper
-- [ ] The four repositories take the decoded cursor
-- [ ] ADR: a list cursor is decoded and checked at the edge
+- [x] A cursor codec per list, checked in each list's schema through one helper:
+      `defineListCursor` (`src/shared/utils/list-cursor.ts`), `infrastructure/http/<list>-cursor.ts`
+      for each list, `zListCursor` in `zod-rules.ts`
+- [x] The four repositories decode with their list's codec; they take the string, not the decoded
+      cursor (D-05)
+- [x] ADR-0112: a list cursor is decoded and checked at the edge
 
 ## Phase 3 — PR 3, the client and errors in logs (`fix/317-client-and-errors-in-logs`)
 
@@ -34,6 +37,13 @@
 
 ## Discovered
 
+- [x] Found: the plan's "repositories take the decoded cursor" changes each list's query type and
+      cache key for no gain → in scope, Phase 2: decoded twice with one codec (D-05)
+- [x] Found: year 0 and stray base64url characters passed a first codec (review M1, L4) → in
+      scope, Phase 2
+- [x] Found: the spec's `after` and the Schemathesis hook did not know a cursor answers 400 → in
+      scope, Phase 2
+
 - [x] Found: the contract hook's register password could exceed 72 bytes as generated → in scope,
       Phase 1 (`tests/contract/hooks/seeded_ids.py`)
 - [x] Found: the forgot-password work's failure left Sentry once it no longer answered 500 (review
@@ -44,7 +54,7 @@
 - [x] AC-Y5, AC-Y8, AC-Y9, AC-Y10 — PR 1: `loginLockout.test.ts`, `credentialAttempts.test.ts`,
       `auth-refresh.test.ts`, `LoginUser.test.ts`, `controller.test.ts`, `auth-password-reset.test.ts`,
       `credential-rules.test.ts`, `auth-credential-limits.test.ts`
-- [ ] AC-Y12 — PR 2
+- [x] AC-Y12 — PR 2: `list-cursors.test.ts`, `list-cursor.test.ts`, the metric-settings `schema.zod.test.ts`
 - [ ] AC-Y3, AC-Y4 — PR 3
 - [ ] AC-Y1, AC-Y2, AC-X13, AC-X1, AC-CORS — PR 4
 

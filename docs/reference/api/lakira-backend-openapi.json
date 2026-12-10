@@ -3766,7 +3766,7 @@
             "required": false,
             "name": "after",
             "in": "query",
-            "description": "Opaque cursor returned from the previous page"
+            "description": "The `nextCursor` of the previous page. Any other value answers 400."
           },
           {
             "schema": {
@@ -4150,7 +4150,7 @@
             "required": false,
             "name": "after",
             "in": "query",
-            "description": "Opaque cursor returned from the previous page"
+            "description": "The `nextCursor` of the previous page. Any other value answers 400."
           },
           {
             "schema": {
@@ -4578,7 +4578,7 @@
             "required": false,
             "name": "after",
             "in": "query",
-            "description": "Opaque cursor returned from the previous page"
+            "description": "The `nextCursor` of the previous page. Any other value answers 400."
           },
           {
             "schema": {
@@ -5281,7 +5281,7 @@
             "required": false,
             "name": "after",
             "in": "query",
-            "description": "Opaque cursor returned from the previous page"
+            "description": "The `nextCursor` of the previous page. Any other value answers 400."
           },
           {
             "schema": {

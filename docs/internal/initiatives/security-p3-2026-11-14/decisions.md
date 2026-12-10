@@ -62,3 +62,26 @@ and still means only its first 72 bytes.
 Promoted to the architecture decision registry as
 **[ADR-0111](../../../explanation/decisions/adr-0111-credential-limits-and-equal-timing.md)**,
 with D-03. That file is authoritative; this entry is a pointer for the reasoning above.
+
+## D-05 — A list cursor is checked by one codec, at the edge and in the repository
+
+- **Status:** Accepted (in the pull request for Phase 2)
+- **Date:** 2026-12-10
+
+**Context.** AC-Y12: the four metric lists decoded `after` in their repositories with a bare
+`JSON.parse`, so a hand-made id or date reached the SQL and answered 500. The plan said the
+repositories would take the decoded cursor.
+**Decision.** Each list declares its cursor once, with `defineListCursor`
+(`src/shared/utils/list-cursor.ts`): its sorts, the fields a cursor may carry and their kinds,
+and the field each sort pages by. The query schema refuses what the codec does not decode
+(`zListCursor`, 400 "Invalid cursor"), and passes the string on; the repository decodes it again
+with the same codec.
+**Options considered.** Passing the decoded cursor down, as the plan said: it changes each list's
+query type, use case and cache key for no gain in safety, since both sides use one codec. One
+codec per list written by hand, as the organization list has: four more copies of the same checks.
+**Consequences.** A cursor is decoded twice per request, which costs microseconds. A cursor the API
+issued before this still decodes: the bytes are unchanged.
+
+Promoted to the architecture decision registry as
+**[ADR-0112](../../../explanation/decisions/adr-0112-list-cursors-are-checked-at-the-edge.md)**.
+That file is authoritative; this entry is a pointer for the reasoning above.

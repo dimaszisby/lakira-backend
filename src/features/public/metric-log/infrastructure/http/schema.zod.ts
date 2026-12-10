@@ -5,8 +5,10 @@ import {
   zUUID,
   zISODateTime,
   zStrictBooleanQuery,
+  zListCursor,
 } from "@/constants/zod/zod-rules.js";
 import { z } from "zod";
+import { metricLogCursor, METRIC_LOG_LIST_SORTS } from "./metric-log-cursor.js";
 import { ZodMessages } from "@/constants/zod/zod-messages.js";
 import { MAX_DUMMY_METRIC_LOGS } from "../../application/use-cases/GenerateDummyMetricLogs.js";
 
@@ -91,25 +93,9 @@ export const listMetricsQuery = z.object({
 const listMetricCursorBase = z
   .object({
     limit: z.coerce.number().int().min(1).max(100).default(20),
-    sort: z
-      .enum([
-        "createdAt",
-        "-createdAt",
-        "updatedAt",
-        "-updatedAt",
-        "logValue",
-        "-logValue",
-        "loggedAt",
-        "-loggedAt",
-      ] as const)
-      .default("-createdAt"),
+    sort: z.enum(METRIC_LOG_LIST_SORTS).default("-createdAt"),
     q: normalizedSearchParam,
-    after: z
-      .union([z.string(), z.undefined(), z.null()])
-      .optional()
-      .transform((value) =>
-        typeof value === "string" && value.trim().length ? value : undefined,
-      ),
+    after: zListCursor(metricLogCursor),
     includeTotal: zStrictBooleanQuery.optional().default(false),
   })
   .strict();

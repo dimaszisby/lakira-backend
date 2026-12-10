@@ -232,9 +232,10 @@ const cursorSortParam = (
   description = "Sort field (prefix with - for DESC)",
 ) => queryParamMetadata(name, description);
 
+// A cursor the list did not write answers 400 "Invalid cursor" (ADR-0112).
 const cursorAfterParam = queryParamMetadata(
   "after",
-  "Opaque cursor returned from the previous page",
+  "The `nextCursor` of the previous page. Any other value answers 400.",
 );
 
 const cursorIncludeTotalParam = queryParamMetadata(

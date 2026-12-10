@@ -356,3 +356,32 @@ export const zStrictBooleanQuery = z
     return value;
   })
   .pipe(z.boolean());
+
+/**
+ * A list's `after`: blank, absent or null means the first page; anything else
+ * must be a cursor the list's codec decodes, or the query answers 400 "Invalid
+ * cursor" (ADR-0112). The string passes on unchanged, for the repository to
+ * decode with the same codec. A cursor answered 500 once its id or date reached
+ * the SQL unchecked (#317 Y12, Q20).
+ */
+export const zListCursor = (codec: { decode: (raw: string) => unknown }) =>
+  z
+    .union([z.string(), z.undefined(), z.null()])
+    .optional()
+    .transform((value, ctx) => {
+      if (typeof value !== "string") return undefined;
+      const trimmed = value.trim();
+      if (!trimmed) return undefined;
+      if (codec.decode(trimmed) === null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Invalid cursor",
+        });
+        return z.NEVER;
+      }
+      return trimmed;
+    })
+    .openapi({
+      type: "string",
+      description: "The `nextCursor` of the previous page.",
+    });
