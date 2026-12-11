@@ -43,6 +43,42 @@ describe("config.cjs and DB_SSL_REJECT_UNAUTHORIZED", () => {
     expect(result.stderr).not.toContain(URL_PASSWORD);
   });
 
+  // #317 X1: the app reads the value lower-cased, so the migrations do too.
+  it.each(["FALSE", "False"])("refuses %s in production too", (value) => {
+    const result = productionWith(value);
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("DB_SSL_REJECT_UNAUTHORIZED");
+  });
+
+  it.each(["FALSE", "False", "false"])(
+    "turns verification off for %s in staging, as the app does",
+    (value) => {
+      const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "config-cjs-"));
+      try {
+        const result = spawnSync(
+          process.execPath,
+          [
+            "-e",
+            `process.stdout.write(JSON.stringify(require(${JSON.stringify(CONFIG)}).staging.dialectOptions.ssl))`,
+          ],
+          {
+            cwd,
+            encoding: "utf-8",
+            env: {
+              NODE_ENV: "staging",
+              STAGING_DATABASE_URL: "postgres://app@db.example:5432/app",
+              DB_SSL_REJECT_UNAUTHORIZED: value,
+            },
+          },
+        );
+        expect(JSON.parse(result.stdout).rejectUnauthorized).toBe(false);
+      } finally {
+        fs.rmSync(cwd, { recursive: true, force: true });
+      }
+    },
+  );
+
   it("hands the migrations the CA in DB_SSL_CA (D-04)", () => {
     const ca =
       "-----BEGIN CERTIFICATE-----\nMIIBfake\n-----END CERTIFICATE-----";

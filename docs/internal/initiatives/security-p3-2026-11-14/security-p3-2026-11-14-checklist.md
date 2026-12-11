@@ -32,10 +32,11 @@
 
 ## Phase 4 — PR 4, Sentry and config (`fix/317-sentry-and-config`)
 
-- [ ] `sentry-scrub.ts` — the segment name, `scrubText` on body, `extra` and `contexts`, a metric
+- [x] `sentry-scrub.ts` — the segment name, `scrubText` on body, `extra` and `contexts`, a metric
       hook, `server_name`
-- [ ] `src/config/config.cjs` — one lower-casing read of `DB_SSL_REJECT_UNAUTHORIZED`
-- [ ] `SECURITY.md` — the CORS spelling line removed
+- [x] `src/config/config.cjs` — one lower-casing read of `DB_SSL_REJECT_UNAUTHORIZED`
+- [x] `SECURITY.md` — the CORS spelling line removed (origins are reduced by `bareOrigin`,
+      ADR-0088)
 
 ## Discovered
 
@@ -74,7 +75,9 @@
       `credential-rules.test.ts`, `auth-credential-limits.test.ts`
 - [x] AC-Y12 — PR 2: `list-cursors.test.ts`, `list-cursor.test.ts`, the metric-settings `schema.zod.test.ts`
 - [x] AC-Y3, AC-Y4 — PR 3: `rate-limiter.envelope.test.ts`, `RotateRefreshToken.test.ts`, `client-ip.test.ts`, the four Y4 site tests, `architecture.test.ts` › "an error reaches the logger as the object"
-- [ ] AC-Y1, AC-Y2, AC-X13, AC-X1, AC-CORS — PR 4
+- [x] AC-Y1, AC-Y2, AC-X13, AC-X1, AC-CORS — PR 4: `sentry-scrub.test.ts` (the #317 Y1, Y2 and X13
+      blocks), `sentry-hooks.sdk.test.ts` ("a database span that is its own segment"),
+      `config-cjs-tls.test.ts`; AC-CORS by the line's removal
 
 ## Gates
 
