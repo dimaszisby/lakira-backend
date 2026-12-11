@@ -48,17 +48,20 @@ describe("ResendEmailSender", () => {
   it("throws on a failed send and logs no recipient or body (ADR-0049)", async () => {
     const { sut } = build({ error: { message: "rate limited" } });
 
-    await expect(sut.send(MESSAGE)).rejects.toThrow(AppError);
+    const thrown = await sut.send(MESSAGE).catch((error: unknown) => error);
+    expect(thrown).toBeInstanceOf(AppError);
+    expect((thrown as Error).message).toBe(
+      "Resend email send failed: rate limited",
+    );
 
+    // #317 Y4: the logger gets the error it throws, as the object, never the
+    // provider's message as a string (ADR-0059).
     expect(loggerErrorSpy).toHaveBeenCalledTimes(1);
     const [, meta] = loggerErrorSpy.mock.calls[0] as unknown as [
       string,
       Record<string, unknown>,
     ];
-    expect(meta).toEqual({
-      subject: "Reset your password",
-      error: "rate limited",
-    });
+    expect(meta).toEqual({ subject: "Reset your password", error: thrown });
     expect(JSON.stringify(meta)).not.toContain("someone@example.com");
     expect(JSON.stringify(meta)).not.toContain("token=");
   });

@@ -3,6 +3,7 @@ import { ZodMessages } from "@/constants/zod/zod-messages.js";
 import {
   zUsername,
   zEmail,
+  zNewPassword,
   zPassword,
   zPasswordConfirmation,
   zPublicProfile,
@@ -16,7 +17,7 @@ export const createUserBody = z
   .object({
     username: zUsername,
     email: zEmail,
-    password: zPassword,
+    password: zNewPassword,
     passwordConfirmation: zPasswordConfirmation,
     isPublicProfile: zPublicProfile,
   })
@@ -60,7 +61,7 @@ export const changePasswordBody = z
     currentPassword: z
       .string()
       .min(1, { message: ZodMessages.user.currentPasswordRequired }),
-    password: zPassword,
+    password: zNewPassword,
     passwordConfirmation: zPasswordConfirmation,
   })
   .refine((data) => data.password === data.passwordConfirmation, {
@@ -95,7 +96,7 @@ export const resetPasswordBody = z
     token: z
       .string()
       .min(1, { message: ZodMessages.passwordReset.tokenRequired }),
-    password: zPassword,
+    password: zNewPassword,
     passwordConfirmation: zPasswordConfirmation,
   })
   .refine((data) => data.password === data.passwordConfirmation, {

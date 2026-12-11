@@ -2,8 +2,10 @@ import { describe, it, expect } from "@jest/globals";
 import fs from "fs";
 import path from "path";
 import {
+  guardScrubHooks,
   scrubSentryEvent,
   scrubSentryLog,
+  scrubSentryMetric,
   scrubSentrySpan,
   scrubText,
 } from "@/utils/sentry-scrub.js";
@@ -48,8 +50,10 @@ describe("scrubSentryEvent", () => {
       },
     });
 
+    // #317 Y2: the body's strings are cleaned as text too, so the address is
+    // masked under a key the pattern does not name.
     expect(event.request!.data).toEqual({
-      email: "user@example.com",
+      email: "[email]",
       password: "***REDACTED***",
       passwordConfirmation: "***REDACTED***",
     });
@@ -931,5 +935,145 @@ describe("W5: userinfo, three more event fields and logs", () => {
     ["a key with no scheme in front (D-14)", "key sk_live_abcdefghijklmnop"],
   ])("keeps %s", (_name, input) => {
     expect(scrubText(input)).toBe(input);
+  });
+});
+
+// #317 PR 4 (kit security-p3-2026-11-14, AC-Y1, AC-Y2, AC-X13).
+describe("#317 Y1: a statement never leaves as a segment name", () => {
+  const STATEMENT =
+    'SELECT "id" FROM "tokens" WHERE "token" = \'abc123secret\'';
+
+  it("names a database span that is its own segment by its operation", () => {
+    const span = scrubSentrySpan({
+      name: STATEMENT,
+      attributes: {
+        "sentry.op": "db",
+        "db.system": "postgresql",
+        "sentry.segment.name": STATEMENT,
+      },
+    });
+    expect(span.name).toBe("SELECT");
+    expect(span.attributes!["sentry.segment.name"]).toBe("SELECT");
+    expect(JSON.stringify(span)).not.toContain("abc123secret");
+  });
+
+  it("reduces a statement segment name on any span to its keyword", () => {
+    const span = scrubSentrySpan({
+      name: "GET /api/v1/metrics",
+      attributes: {
+        "sentry.segment.name": '  update "users" set "note" = \'abc123secret\'',
+      },
+    });
+    expect(span.attributes!["sentry.segment.name"]).toBe("UPDATE");
+  });
+
+  // PR 4 review M1: a statement is not recognised by its first word.
+  it.each([
+    ['/* c */ SELECT "id" FROM "t" WHERE "x" = \'abc123secret\'', "SELECT"],
+    [
+      '(SELECT "id" FROM "t" WHERE "x" = \'abc123secret\') UNION SELECT 1',
+      "SELECT",
+    ],
+    ['EXPLAIN SELECT * FROM "t" WHERE "x" = \'abc123secret\'', "EXPLAIN"],
+    ['TRUNCATE "t"', "TRUNCATE"],
+    ["NOTIFY chan, 'abc123secret'", "NOTIFY"],
+  ])("cuts %s to its first word", (segment, expected) => {
+    const span = scrubSentrySpan({
+      name: "x",
+      attributes: { "sentry.segment.name": segment },
+    });
+    expect(span.attributes!["sentry.segment.name"]).toBe(expected);
+  });
+
+  // PR 4 review L1: a job name that begins like a keyword is kept.
+  it.each(["update-prices job", "set-cookie handler", "queue.consume emails"])(
+    "keeps the job name %s",
+    (segment) => {
+      const span = scrubSentrySpan({
+        name: "x",
+        attributes: { "sentry.segment.name": segment },
+      });
+      expect(span.attributes!["sentry.segment.name"]).toBe(segment);
+    },
+  );
+
+  // PR 4 review L2.
+  it("invents no segment name for a database span with no name", () => {
+    const span = scrubSentrySpan({ attributes: { "sentry.op": "db" } });
+    expect(span.attributes).not.toHaveProperty("sentry.segment.name");
+  });
+
+  it("keeps an HTTP segment name", () => {
+    const span = scrubSentrySpan({
+      name: "x",
+      attributes: { "sentry.segment.name": "GET /api/v1/metrics" },
+    });
+    expect(span.attributes!["sentry.segment.name"]).toBe("GET /api/v1/metrics");
+  });
+});
+
+describe("#317 Y2: body, extra and contexts are cleaned as text", () => {
+  const JWT =
+    "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U";
+
+  it("masks an email, a token and a query string under harmless keys", () => {
+    const event = scrubSentryEvent({
+      request: { data: { note: "write to alice@example.com" } },
+      extra: { detail: `token ${JWT}` },
+      contexts: { job: { input: "https://api.example/x?q=secret-search" } },
+    });
+    const sent = JSON.stringify(event);
+    expect(sent).not.toContain("alice@example.com");
+    expect(sent).not.toContain(JWT);
+    expect(sent).not.toContain("secret-search");
+  });
+});
+
+describe("#317 Y2: scrubSentryMetric", () => {
+  it("cleans the name and the attributes, and keeps the value", () => {
+    const metric = scrubSentryMetric({
+      name: "sent.to.alice@example.com",
+      value: 3,
+      type: "counter",
+      attributes: {
+        peer: "203.0.113.9",
+        token: "abc",
+        route: "/x",
+        "user.name": "Alice",
+        "user.email": "alice@example.com",
+      },
+    });
+    expect(metric.name).not.toContain("alice@example.com");
+    expect(metric.value).toBe(3);
+    expect(metric.attributes).toEqual({ token: "***REDACTED***", route: "/x" });
+  });
+
+  it("drops a metric whose scrubber throws", () => {
+    const hooks = guardScrubHooks({
+      beforeSend: (e) => e,
+      beforeSendSpan: (s) => s,
+      beforeSendLog: (l) => l,
+      beforeSendMetric: () => {
+        throw new Error("bug");
+      },
+    });
+    expect(
+      hooks.beforeSendMetric({ name: "x", value: 1, type: "counter" }),
+    ).toBeNull();
+  });
+});
+
+describe("#317 X13: server_name loses an address in any shape", () => {
+  it.each([
+    ["ip-10-0-0-5.internal", "ip-[address].internal"],
+    ["10-0-0-5", "[address]"],
+    ["host_10_0_0_5", "host_[address]"],
+    ["2001-db8-0-0-1-2-3-4.ipv6.example", "[address].ipv6.example"],
+  ])("masks %s", (name, expected) => {
+    expect(scrubSentryEvent({ server_name: name }).server_name).toBe(expected);
+  });
+
+  it.each(["api-7f9c-worker", "worker-2", "web-1-2-3"])("keeps %s", (name) => {
+    expect(scrubSentryEvent({ server_name: name }).server_name).toBe(name);
   });
 });

@@ -124,8 +124,12 @@ through both.
 Sign-in is bounded per address by the login lockout (`auth:lockout:<hashEmail>`, 5 in 15 minutes,
 ADR-0032) the same way: the edge reserves each attempt with `reserveLoginAttempt` before
 `LoginUser` judges it, and answers 429 with `Retry-After` past the limit, so parallel guesses
-cannot outrun it (#386). An unknown address is counted like a real one. `LoginUser` clears the
-count once the password is verified, before the membership check. Both counters fail open when
+cannot outrun it (#386). An unknown address is counted like a real one, and costs a bcrypt comparison against a dummy hash, so
+its answer takes as long as a wrong password's (ADR-0111). `LoginUser` clears the
+count once the password is verified, before the membership check. A counter's key is created with
+its expiry (`SET … EX NX`) before it is counted, and a key found without one is given one, so a count
+never outlives its window (#317 Y5). Forgot-password answers before it looks the address up, and does
+its work through `runInBackground`, reported to Sentry if it fails (ADR-0111). Both counters fail open when
 Redis errors, logged.
 
 An email change waits for the new address to confirm it (ADR-0099): the pending row keeps both
@@ -163,28 +167,35 @@ token that sets a credential is spent by a conditional update, as the reset toke
   a server error to `errorHandler` (`expressIntegration({ shouldHandleError: false })`): the
   integration would capture at the throw and send a domain error, a 4xx, as a 5xx
 - Everything Sentry would send passes through `src/utils/sentry-scrub.ts` first: events through
-  `scrubSentryEvent`, streamed spans and logs through their own hooks, since neither reaches
-  `beforeSend`. `Sentry.init` spreads `SENTRY_SCRUB_HOOKS`, so a new hook goes in that object; a
-  test runs it through the real SDK. The app sends no logs, and their hook is set anyway. The scrubber
+  `scrubSentryEvent`, streamed spans, logs and metrics through their own hooks, since none
+  reaches `beforeSend`. `Sentry.init` spreads `SENTRY_SCRUB_HOOKS`, so a new hook goes in that object; a
+  test runs it through the real SDK. The app sends no logs or metrics, and their hooks are set anyway. The scrubber
   masks credential headers, drops cookies, and applies the key pattern to the body, `extra`,
   `contexts`, `tags`, breadcrumb data, span and log attributes. It cuts the query string and the
   `user:password@` from the request URL and from any URL in a header, a breadcrumb or a span,
   reduces `user` to its id, and drops the client address. A network address is judged by its
   value, not its name: an attribute holding one is dropped, and in free text, in a URL's host and
   in a context it becomes `[address]`. Free text (exception messages, the transaction name,
-  `logentry`, breadcrumbs) loses email addresses, JWTs, bearer tokens, query strings and the
+  `logentry`, breadcrumbs, and every string of the body, `extra` and `contexts`, #317 Y2) loses
+  email addresses, JWTs, bearer tokens, query strings and the
   userinfo of a URL of any scheme by pattern; it does **not** lose a name or any other detail a
   message holds, so do not put one in an error message. A database span keeps its operation and
-  never its statement. Span attributes, and the root span's on an error event, pass an allowlist
+  never its statement, as its name or as the segment name of any span (#317 Y1). Span attributes, and the root span's on an error event, pass an allowlist
   by name (`SPAN_ATTRIBUTE_ALLOWED`, ADR-0091): a new attribute is dropped until it is added there.
-  `server_name` loses an address. Each hook is guarded: an event or a log whose scrubber throws
+  `server_name` loses an address in any spelling, `ip-10-0-0-5.internal` included (#317 X13).
+  Each hook is guarded: an event, a log or a metric whose scrubber throws
   is dropped, and a span, which the SDK would send raw, goes out as `[scrub failed]` with no
   attributes
 - Never log passwords, tokens, or PII
 - Redaction is by key and does not scan message text, so nothing personal is ever interpolated
   into a log message. Name a person by user id; where there is no user, name an email address by
-  `hashEmail` (`src/utils/email-hash.ts`), as the login lockout and the rate limiters do. The
-  limiter lines carry a user id, an IP, or that hash, and a test trips every limiter to prove it.
+  `hashEmail` (`src/utils/email-hash.ts`), as the login lockout and the rate limiters do. Name a
+  client only through `logClient` (`src/utils/client-ip.ts`): in a field, as the limiters key it
+  (IPv4 whole, IPv6 by its /64), and `[unparsed]` for what is not an address. Never the raw
+  address, never the user agent (#317 Y3). A limiter line has a fixed message and carries a user
+  id, that hash or the client in its metadata, and a test trips every limiter to prove it;
+  `architecture.test.ts` fails on a logger call that reads `req.ip`, a user agent or a forwarded
+  header other than through `logClient`.
   A lockout or limiter key names an address the same way: it holds `hashEmail`, never the address, and `architecture.test.ts` fails on a limiter key that does otherwise (ADR-0032)
 - A cache key is never written to a log either: a cursor key holds the user's search text. Name the
   entry with `cacheEntryName(key)` (`src/utils/cache-entry-name.ts`), which gives its namespace and
@@ -206,7 +217,9 @@ token that sets a credential is spent by a conditional update, as the reset toke
   constraint, table and column names stay in `db`. That masking needs the error itself: pass
   `{ error }`, never `error.message` as a string, which it never sees, and put an error's text into
   a message only through `loggableErrorMessage` (log-and-ci-leaks D-01). `architecture.test.ts`
-  fails on the string idiom
+  fails on `x instanceof Error ? x.message` anywhere, and on a logger call whose arguments read
+  a `.message` (#317 Y4). The masking covers a database error's quoted values; any other error's
+  message is written as it is, so an error built from input must not quote it
 - An email address in a URL's path is `[email]` in Sentry and in the access log
   (`src/utils/mask-emails.ts`): an unmatched route's path keeps what was sent
 - `EMAIL_PROVIDER=console` logs every email body, tokens included. Startup refuses it unless

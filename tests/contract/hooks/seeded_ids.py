@@ -565,6 +565,18 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
         and isinstance(case.query, dict)
     ):
         case.query.pop("after", None)
+    # The four metric lists page the same way since #317 (ADR-0112): a generated `after`
+    # answers 400 "Invalid cursor", so a positive case drops it, as above.
+    if (
+        is_positive
+        and method == "GET"
+        and any(
+            _is_path(case, path)
+            for path in ("/metrics", "/metric-logs", "/metric-categories", "/metric-settings")
+        )
+        and isinstance(case.query, dict)
+    ):
+        case.query.pop("after", None)
     if _is_path(case, "/organizations/{id}/members"):
         case.path_parameters = _update(case.path_parameters, {"id": PRIMARY_ORG_ID})
     if _is_path(case, "/memberships/{id}"):
@@ -716,6 +728,10 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
         body["username"] = f"schemathesis_{suffix}"
         body["email"] = f"schemathesis_{suffix}@example.com"
         password = body.get("password") or "newpassword123"
+        # The spec can say 72 characters, not 72 bytes: a generated password of
+        # multi-byte characters can pass the spec and break the rule (#317 Y10).
+        if not isinstance(password, str) or len(password.encode("utf-8")) > 72:
+            password = "newpassword123"
         body["password"] = password
         body["passwordConfirmation"] = password
         body["isPublicProfile"] = True

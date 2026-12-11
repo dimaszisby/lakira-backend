@@ -47,74 +47,95 @@ const BODY_EMAIL = "someone@example.com";
 // Mixed case on purpose: the limiter lower-cases the address before use.
 const USER = { id: "user-1", email: "Member@Example.com" };
 
-// Factory, the message a client gets, and the start of the warn line. Requests
-// here carry no user, so each line names the IP, or the hash of the email from
-// the body.
-const LIMITERS: [FactoryName, string, string][] = [
+// Factory, the message a client gets, the warn line's fixed message, and what
+// its metadata names. Requests here carry no user, so each line names the
+// client as the limiter keys it, or the hash of the email from the body
+// (#317 Y3, kit D-02).
+type Subject = "client" | "emailHash";
+const LIMITERS: [FactoryName, string, string, Subject][] = [
   [
     "createGlobalRateLimiter",
     "Too many requests, please try again later.",
-    "Rate limit exceeded for IP: ",
+    "[RATE LIMITER] Global limit hit",
+    "client",
   ],
   [
     "createUserRateLimiter",
     "Too many requests, please try again later.",
-    "Rate limit exceeded for IP: ",
+    "[RATE LIMITER] User limit hit",
+    "client",
   ],
   [
     "createAnalyticsRateLimiter",
     "Too many visualization requests, slow down.",
-    "Analytics rate limit exceeded for ",
+    "[RATE LIMITER] Analytics limit hit",
+    "client",
   ],
   [
     "createSwitchOrgRateLimiter",
     "Too many organization switch requests, please try again later.",
-    "Switch-org rate limit exceeded for ",
+    "[RATE LIMITER] Switch-org limit hit",
+    "client",
   ],
   [
     "createPasswordResetEmailRateLimiter",
     "Too many password reset requests, please try again later.",
-    `Password reset email rate limit hit for email hash ${hashEmail(BODY_EMAIL)}`,
+    "[RATE LIMITER] Password reset email limit hit",
+    "emailHash",
   ],
   [
     "createPasswordResetIpRateLimiter",
     "Too many password reset requests, please try again later.",
-    "Password reset IP rate limit hit for ",
+    "[RATE LIMITER] Password reset IP limit hit",
+    "client",
   ],
   [
     "createEmailVerificationEmailRateLimiter",
     "Too many verification email requests, please try again later.",
-    "Email verification email rate limit hit for ",
+    "[RATE LIMITER] Email verification email limit hit",
+    "client",
   ],
   [
     "createEmailVerificationIpRateLimiter",
     "Too many verification email requests, please try again later.",
-    "Email verification IP rate limit hit for ",
+    "[RATE LIMITER] Email verification IP limit hit",
+    "client",
   ],
   [
     "createRegisterIpRateLimiter",
     "Too many registration attempts, please try again later.",
-    "Registration IP rate limit hit for ",
+    "[RATE LIMITER] Registration IP limit hit",
+    "client",
   ],
   [
     "createLoginRateLimiter",
     "Too many login attempts, please try again later.",
-    "Login rate limit hit for ",
+    "[RATE LIMITER] Login limit hit",
+    "client",
   ],
   [
     "createAuthSessionRateLimiter",
     "Too many requests, please try again later.",
-    "Session rate limit hit for ",
+    "[RATE LIMITER] Session limit hit",
+    "client",
   ],
   [
     "createEmailChangeRateLimiter",
     "Too many email change requests, please try again later.",
-    "Email change rate limit exceeded for ",
+    "[RATE LIMITER] Email change limit hit",
+    "client",
   ],
 ];
 
+// The client, behind one trusted proxy: an IPv6 address, whose /64 is what the
+// limiter counts and what a line may name. The raw address must not appear.
+const CLIENT_IP = "2001:db8:0:0:1:2:3:4";
+const CLIENT_KEY = "2001:db8:0:0::/64";
+const USER_AGENT = "probe-agent/9.9";
+
 const buildApp = (limiter: RequestHandler, user?: typeof USER) => {
   const app = express();
+  app.set("trust proxy", 1);
   app.use(express.json());
   app.use((req, _res, next) => {
     if (user) Object.assign(req, { user });
@@ -136,11 +157,15 @@ describe("rate limiters answer through the error envelope", () => {
     expect(LIMITERS.map(([name]) => name).sort()).toEqual(exported.sort());
   });
 
-  it.each(LIMITERS)("%s", async (factory, message, logLine) => {
+  it.each(LIMITERS)("%s", async (factory, message, logMessage, subject) => {
     const limiters = await import("@/shared/middleware/rate-limiter.js");
     const app = buildApp(limiters[factory]() as RequestHandler);
     const send = () =>
-      request(app).post("/limited").send({ email: BODY_EMAIL });
+      request(app)
+        .post("/limited")
+        .set("X-Forwarded-For", CLIENT_IP)
+        .set("User-Agent", USER_AGENT)
+        .send({ email: BODY_EMAIL });
 
     expect((await send()).status).toBe(200);
     loggerMock.warn.mockClear();
@@ -156,9 +181,39 @@ describe("rate limiters answer through the error envelope", () => {
     expect(blocked.headers["retry-after"]).toMatch(/^\d+$/);
     expect(loggerMock.warn).toHaveBeenCalledTimes(1);
     expect(loggerMock.warn).toHaveBeenCalledWith(
-      expect.stringContaining(logLine),
+      logMessage,
+      subject === "client"
+        ? { client: CLIENT_KEY }
+        : { emailHash: hashEmail(BODY_EMAIL) },
     );
   });
+
+  // #317 Y3 (kit D-02): a line names the client by the limiter's key, in a
+  // field. Message text is never redacted, and the raw address and the user
+  // agent were in it.
+  it.each(LIMITERS)(
+    "%s logs neither the raw address nor the user agent",
+    async (factory) => {
+      const limiters = await import("@/shared/middleware/rate-limiter.js");
+      const app = buildApp(limiters[factory]() as RequestHandler);
+      const send = () =>
+        request(app)
+          .post("/limited")
+          .set("X-Forwarded-For", CLIENT_IP)
+          .set("User-Agent", USER_AGENT)
+          .send({});
+
+      await send();
+      loggerMock.warn.mockClear();
+      expect((await send()).status).toBe(429);
+
+      const logged = JSON.stringify(loggerMock.warn.mock.calls);
+      expect(logged).not.toContain(CLIENT_IP);
+      expect(logged).not.toContain("2001:db8::1:2:3:4");
+      expect(logged).not.toContain(USER_AGENT);
+      expect(loggerMock.warn.mock.calls[0][0]).not.toContain("2001");
+    },
+  );
 
   // Audit S8, kit log-redaction-coverage D-05. Redaction is by metadata key, so
   // an address inside a message is never masked. Each limiter is tripped with
@@ -192,7 +247,8 @@ describe("rate limiters answer through the error envelope", () => {
     expect((await send()).status).toBe(429);
 
     expect(loggerMock.warn).toHaveBeenCalledWith(
-      `Password reset email rate limit hit for email hash ${hashEmail(BODY_EMAIL)}`,
+      "[RATE LIMITER] Password reset email limit hit",
+      { emailHash: hashEmail(BODY_EMAIL) },
     );
   });
 
@@ -217,9 +273,12 @@ describe("rate limiters answer through the error envelope", () => {
       loggerMock.warn.mockClear();
       expect((await send()).status).toBe(429);
 
-      const [line] = loggerMock.warn.mock.calls[0] as [string];
-      expect(line).toMatch(/rate limit hit for [0-9a-f:.]+$/);
-      expect(line.toLowerCase()).not.toContain(USER.email.toLowerCase());
+      const [line, meta] = loggerMock.warn.mock.calls[0] as [string, object];
+      expect(line).toMatch(/^\[RATE LIMITER\] [A-Za-z -]+ limit hit$/);
+      expect(meta).toEqual({ client: expect.stringMatching(/^[0-9a-f:./]+$/) });
+      expect(JSON.stringify(meta).toLowerCase()).not.toContain(
+        USER.email.toLowerCase(),
+      );
     },
   );
 
@@ -236,7 +295,8 @@ describe("rate limiters answer through the error envelope", () => {
     expect((await send()).status).toBe(429);
 
     expect(loggerMock.warn).toHaveBeenCalledWith(
-      `Email verification email rate limit hit for user ${USER.id}`,
+      "[RATE LIMITER] Email verification email limit hit",
+      { userId: USER.id },
     );
   });
 });

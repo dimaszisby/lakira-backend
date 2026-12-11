@@ -450,6 +450,7 @@
         "properties": {
           "email": {
             "type": "string",
+            "maxLength": 254,
             "format": "email",
             "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
             "example": "user@example.com"
@@ -527,6 +528,7 @@
         "properties": {
           "email": {
             "type": "string",
+            "maxLength": 254,
             "format": "email",
             "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
             "example": "invitee@example.com"
@@ -714,6 +716,7 @@
           },
           "email": {
             "type": "string",
+            "maxLength": 254,
             "format": "email",
             "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
             "example": "newuser@example.com"
@@ -721,6 +724,8 @@
           "password": {
             "type": "string",
             "minLength": 6,
+            "maxLength": 72,
+            "description": "At least 6 characters and at most 72 bytes in UTF-8.",
             "example": "newpassword123"
           },
           "passwordConfirmation": {
@@ -768,6 +773,8 @@
           "password": {
             "type": "string",
             "minLength": 6,
+            "maxLength": 72,
+            "description": "At least 6 characters and at most 72 bytes in UTF-8.",
             "example": "BrandNewPass123!"
           },
           "passwordConfirmation": {
@@ -788,6 +795,7 @@
           },
           "email": {
             "type": "string",
+            "maxLength": 254,
             "format": "email",
             "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
             "example": "new-address@example.com"
@@ -811,6 +819,7 @@
         "properties": {
           "email": {
             "type": "string",
+            "maxLength": 254,
             "format": "email",
             "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
             "example": "user@example.com"
@@ -829,6 +838,8 @@
           "password": {
             "type": "string",
             "minLength": 6,
+            "maxLength": 72,
+            "description": "At least 6 characters and at most 72 bytes in UTF-8.",
             "example": "BrandNewPass123!"
           },
           "passwordConfirmation": {
@@ -909,12 +920,14 @@
           "color": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 255
+            "maxLength": 255,
+            "pattern": "^[^\\u0000]*$"
           },
           "icon": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 255
+            "maxLength": 255,
+            "pattern": "^[^\\u0000]*$"
           }
         },
         "required": ["name", "color", "icon"],
@@ -936,12 +949,14 @@
           "color": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 255
+            "maxLength": 255,
+            "pattern": "^[^\\u0000]*$"
           },
           "icon": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 255
+            "maxLength": 255,
+            "pattern": "^[^\\u0000]*$"
           }
         },
         "example": {
@@ -3755,7 +3770,7 @@
             "required": false,
             "name": "after",
             "in": "query",
-            "description": "Opaque cursor returned from the previous page"
+            "description": "The `nextCursor` of the previous page. Any other value answers 400."
           },
           {
             "schema": {
@@ -4139,7 +4154,7 @@
             "required": false,
             "name": "after",
             "in": "query",
-            "description": "Opaque cursor returned from the previous page"
+            "description": "The `nextCursor` of the previous page. Any other value answers 400."
           },
           {
             "schema": {
@@ -4567,7 +4582,7 @@
             "required": false,
             "name": "after",
             "in": "query",
-            "description": "Opaque cursor returned from the previous page"
+            "description": "The `nextCursor` of the previous page. Any other value answers 400."
           },
           {
             "schema": {
@@ -5270,7 +5285,7 @@
             "required": false,
             "name": "after",
             "in": "query",
-            "description": "Opaque cursor returned from the previous page"
+            "description": "The `nextCursor` of the previous page. Any other value answers 400."
           },
           {
             "schema": {

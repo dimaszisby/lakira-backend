@@ -176,6 +176,7 @@ describe("The password-reset email via RabbitMQ", () => {
 
   const forgot = async (email: string) => {
     const res = await api.post("/api/v1/auth/forgot-password").send({ email });
+    await drainBackgroundTasks();
     expect(res.status).toBe(200);
     return res;
   };

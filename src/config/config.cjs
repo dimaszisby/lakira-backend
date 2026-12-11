@@ -13,9 +13,14 @@ const sslCa = () => {
   return value && value.trim() ? value.replace(/\\n/g, "\n") : undefined;
 };
 
+// Read as the app reads it (zodEnv.ts lower-cases the value), so FALSE means the
+// same to the migrations as to the server (#317 X1).
+const sslRejectUnauthorized = () =>
+  (process.env.DB_SSL_REJECT_UNAUTHORIZED ?? "").toLowerCase() !== "false";
+
 const buildSslOptions = () => ({
   require: true,
-  rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== "false",
+  rejectUnauthorized: sslRejectUnauthorized(),
   ...(sslCa() ? { ca: sslCa() } : {}),
 });
 
@@ -81,10 +86,7 @@ if (NODE_ENV === "staging" || NODE_ENV === "production") {
 
 // Migrations connect outside the Zod schema, so they refuse an unverified
 // production connection themselves (database-tls-and-staging-refusals D-01).
-if (
-  NODE_ENV === "production" &&
-  process.env.DB_SSL_REJECT_UNAUTHORIZED === "false"
-) {
+if (NODE_ENV === "production" && !sslRejectUnauthorized()) {
   throw new Error(
     '[ERROR]: DB_SSL_REJECT_UNAUTHORIZED cannot be "false" when NODE_ENV="production": the database certificate must be verified.',
   );

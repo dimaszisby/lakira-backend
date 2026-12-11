@@ -1,5 +1,9 @@
 import { z } from "zod";
 import {
+  metricSettingsCursor,
+  METRIC_SETTINGS_LIST_SORTS,
+} from "./metric-settings-cursor.js";
+import {
   zUUID,
   zDateOptional,
   zGoalValue,
@@ -11,6 +15,7 @@ import {
   zDisplayOptions,
   zDisplayOptionsObject,
   zStrictBooleanQuery,
+  zListCursor,
 } from "@/constants/zod/zod-rules.js";
 import { ZodMessages } from "@/constants/zod/zod-messages.js";
 import {
@@ -238,21 +243,12 @@ export const deleteMetricSettingsSchema = z.object({ params: settingsParams });
 const metricSettingsCursorBase = z
   .object({
     limit: z.coerce.number().int().min(1).max(100).default(20),
-    sort: z
-      .enum([
-        "createdAt",
-        "-createdAt",
-        "updatedAt",
-        "-updatedAt",
-        "isActive",
-        "-isActive",
-      ] as const)
-      .default("-createdAt"),
+    sort: z.enum(METRIC_SETTINGS_LIST_SORTS).default("-createdAt"),
     q: z.preprocess(
       (v) => (typeof v === "string" ? v.trim() : v),
       z.string().min(1).optional(),
     ),
-    after: z.string().optional(),
+    after: zListCursor(metricSettingsCursor),
     includeTotal: zStrictBooleanQuery.optional().default(false),
   })
   .strict();

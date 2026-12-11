@@ -1,10 +1,15 @@
 import { z } from "zod";
+import {
+  metricCategoryCursor,
+  METRIC_CATEGORY_LIST_SORTS,
+} from "./metric-category-cursor.js";
 import { ZodMessages } from "@/constants/zod/zod-messages.js";
 import {
   zMetricCategoryName,
   zMetricCategoryColor,
   zMetricCategoryIcon,
   zStrictBooleanQuery,
+  zListCursor,
 } from "@/constants/zod/zod-rules.js";
 import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
 
@@ -43,27 +48,11 @@ const filterObject = z
 export const listCategoriesQuery = z
   .object({
     limit: z.coerce.number().int().min(1).max(100).default(20),
-    sort: z
-      .enum([
-        "createdAt",
-        "-createdAt",
-        "updatedAt",
-        "-updatedAt",
-        "name",
-        "-name",
-        "metricCount",
-        "-metricCount",
-      ] as const)
-      .default("-createdAt"),
+    sort: z.enum(METRIC_CATEGORY_LIST_SORTS).default("-createdAt"),
     q: normalizedSearchParam,
     ["filter[name]"]: normalizedSearchParam.optional(),
     filter: filterObject.optional(),
-    after: z
-      .union([z.string(), z.undefined(), z.null()])
-      .optional()
-      .transform((value) =>
-        typeof value === "string" && value.trim().length ? value : undefined,
-      ),
+    after: zListCursor(metricCategoryCursor),
     includeTotal: zStrictBooleanQuery.optional().default(false),
   })
   .strict()

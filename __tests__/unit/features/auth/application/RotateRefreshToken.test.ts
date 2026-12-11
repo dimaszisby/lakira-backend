@@ -218,6 +218,31 @@ describe("RotateRefreshToken use case", () => {
     warn.mockRestore();
   });
 
+  // #317 Y3 (kit D-02): the reuse line names the client as the limiters key
+  // it, IPv6 by its /64, and never logs the user agent.
+  it("names the client by its limiter key on reuse, without the user agent", async () => {
+    const { sut, refreshTokenRepo } = build();
+    const warn = jest.spyOn(logger, "warn").mockImplementation(() => logger);
+    refreshTokenRepo.findByTokenHashForUpdate.mockResolvedValue(
+      makeRefreshToken({ revokedAt: new Date(), replacedById: "rt-2" }),
+    );
+
+    await expect(
+      sut.execute({
+        rawToken: RAW_TOKEN,
+        ip: "2001:db8:0:0:1:2:3:4",
+        userAgent: "probe-agent/9.9",
+      }),
+    ).rejects.toMatchObject({ kind: "unauthorized" });
+
+    expect(warn).toHaveBeenCalledWith("auth.refresh.reuse_detected", {
+      userId: "user-1",
+      familyId: "fam-1",
+      client: "2001:db8:0:0::/64",
+    });
+    warn.mockRestore();
+  });
+
   it("answers 401 for a token revoked where it stood, without reporting reuse (ADR-0097)", async () => {
     const { sut, refreshTokenRepo } = build();
     const warn = jest.spyOn(logger, "warn").mockImplementation(() => logger);

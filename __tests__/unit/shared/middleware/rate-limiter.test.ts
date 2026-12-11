@@ -190,10 +190,12 @@ describe("rate limiter middleware", () => {
     limiter.handler(anonymousReq, res, jest.fn(), options);
 
     expect(loggerMock.warn).toHaveBeenCalledWith(
-      "Rate limit exceeded for User ID: user-7",
+      "[RATE LIMITER] User limit hit",
+      { userId: "user-7" },
     );
     expect(loggerMock.warn).toHaveBeenCalledWith(
-      "Rate limit exceeded for IP: 127.0.0.1",
+      "[RATE LIMITER] User limit hit",
+      { client: "127.0.0.1" },
     );
     expect(res.status).toHaveBeenCalledWith(429);
     expect(res.json).toHaveBeenCalledWith({
@@ -217,7 +219,8 @@ describe("rate limiter middleware", () => {
     limiter.handler(req, res, jest.fn(), options);
 
     expect(loggerMock.warn).toHaveBeenCalledWith(
-      "Analytics rate limit exceeded for abc",
+      "[RATE LIMITER] Analytics limit hit",
+      { userId: "abc" },
     );
     expect(res.status).toHaveBeenCalledWith(429);
     expect(res.json).toHaveBeenCalledWith({
@@ -283,7 +286,8 @@ describe("rate limiter middleware", () => {
     limiter.handler(authedReq, res, jest.fn(), options);
 
     expect(loggerMock.warn).toHaveBeenCalledWith(
-      "Email verification email rate limit hit for user user-1",
+      "[RATE LIMITER] Email verification email limit hit",
+      { userId: "user-1" },
     );
     expect(res.status).toHaveBeenCalledWith(429);
     expect(res.json).toHaveBeenCalledWith({
@@ -309,7 +313,8 @@ describe("rate limiter middleware", () => {
     limiter.handler(req, res, jest.fn(), options);
 
     expect(loggerMock.warn).toHaveBeenCalledWith(
-      "Email verification IP rate limit hit for 5.6.7.8",
+      "[RATE LIMITER] Email verification IP limit hit",
+      { client: "5.6.7.8" },
     );
     expect(res.status).toHaveBeenCalledWith(429);
     expect(res.json).toHaveBeenCalledWith({
@@ -341,7 +346,8 @@ describe("rate limiter middleware", () => {
     limiter.handler(req, res, jest.fn(), options);
 
     expect(loggerMock.warn).toHaveBeenCalledWith(
-      "Registration IP rate limit hit for 9.9.9.9",
+      "[RATE LIMITER] Registration IP limit hit",
+      { client: "9.9.9.9" },
     );
     expect(res.status).toHaveBeenCalledWith(429);
     expect(res.json).toHaveBeenCalledWith({

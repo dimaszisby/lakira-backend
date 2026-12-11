@@ -1,4 +1,8 @@
 import { USERNAME_RULE } from "@/shared/constants/username-rule.js";
+import {
+  EMAIL_RULE,
+  NEW_PASSWORD_RULE,
+} from "@/shared/constants/credential-rules.js";
 
 export const ZodMessages = {
   common: {
@@ -22,7 +26,9 @@ export const ZodMessages = {
     usernameMax: USERNAME_RULE.messages.max,
     usernameCharacters: USERNAME_RULE.messages.characters,
     emailInvalid: "Invalid email address",
+    emailMax: EMAIL_RULE.messages.max,
     passwordMin: "Password must be at least 6 characters",
+    passwordMaxBytes: NEW_PASSWORD_RULE.messages.maxBytes,
     passwordConfirmMin: "Password confirmation must be at least 6 characters",
     passwordMismatch: "Passwords do not match",
     currentPasswordRequired: "Current password is required",

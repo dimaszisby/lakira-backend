@@ -148,10 +148,12 @@ promoted from kit `D-NN` entries again (ADR-0043 from `registration-session`, AD
 | [ADR-0108](./adr-0108-a-job-commits-its-record-as-pending-then-sends.md)                 | A job commits its record as pending, then sends, and marks it complete                                                    | Accepted                                            | 2026-12-07 | issues #310, #378                                 |
 | [ADR-0109](./adr-0109-a-session-carries-its-password-version.md)                         | A session carries the version of the password it was opened with                                                          | Accepted                                            | 2026-12-08 | issue #387                                        |
 | [ADR-0110](./adr-0110-a-category-name-follows-one-rule-from-request-to-entity.md)        | A category's name follows one rule from the request to the entity                                                         | Accepted                                            | 2026-12-09 | issue #388                                        |
+| [ADR-0111](./adr-0111-credential-limits-and-equal-timing.md)                             | Credentials are bounded, and an unknown address takes as long as a known one                                              | Accepted                                            | 2026-12-09 | issue #317                                        |
+| [ADR-0112](./adr-0112-list-cursors-are-checked-at-the-edge.md)                           | A list cursor is checked at the edge, by the codec that wrote it                                                          | Accepted                                            | 2026-12-10 | issue #317                                        |
 
 ## Adding one
 
-Take the next free number — **ADR-0111** as of 2026-12-09 — copy the shape of an existing record, and write `Status: Accepted` in the pull request that
+Take the next free number — **ADR-0113** as of 2026-12-10 — copy the shape of an existing record, and write `Status: Accepted` in the pull request that
 makes it, once the owner has approved it; `Proposed` only while it waits for that (ADR-0085).
 Flip to `Accepted` in the same PR that implements it — a registry full of stale `Proposed` entries
 is worse than no registry, because readers cannot tell intent from fact.

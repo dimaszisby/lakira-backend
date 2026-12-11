@@ -68,7 +68,7 @@ export class RequestPasswordReset {
         return;
       } catch (error) {
         logger.warn(
-          "[RABBITMQ] Password reset email not queued; sending it in the request.",
+          "[RABBITMQ] Password reset email not queued; sending it in this process.",
           {
             userId: user.id,
             error,

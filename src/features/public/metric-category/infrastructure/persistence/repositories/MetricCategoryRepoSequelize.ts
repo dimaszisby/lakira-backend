@@ -19,6 +19,11 @@ import {
   MetricCategoryRow,
   toDomain,
 } from "../../mappers/MetricCategoryMapper.js";
+import { metricCategoryCursor } from "../../http/metric-category-cursor.js";
+
+type MetricCategoryListCursor = NonNullable<
+  ReturnType<typeof metricCategoryCursor.decode>
+>;
 
 const METRIC_COUNT_SQL =
   '(SELECT COUNT(*) FROM "metrics" m WHERE m."category_id" = "MetricCategory"."id" AND m."deleted_at" IS NULL)';
@@ -126,7 +131,7 @@ export class MetricCategoryRepoSequelize implements MetricCategoryRepository {
     // cursor window
     let windowWhere: WhereOptions = where;
     if (q.after) {
-      const c = decodeCursor(q.after);
+      const c = metricCategoryCursor.decode(q.after);
       if (c && c.sort === q.sort)
         windowWhere = {
           [Op.and]: [where, buildCursorPredicate(c, field, dir)],
@@ -148,14 +153,14 @@ export class MetricCategoryRepoSequelize implements MetricCategoryRepository {
     let nextCursor: string | undefined;
     if (hasMore && items.length) {
       const last = items[items.length - 1];
-      const payload: CursorPayload = { sort: q.sort, id: last.id };
+      const payload: MetricCategoryListCursor = { sort: q.sort, id: last.id };
       if (field === "createdAt")
         payload.createdAt = last.createdAt.toISOString();
       else if (field === "updatedAt")
         payload.updatedAt = last.updatedAt.toISOString();
       else if (field === "name") payload.nameLower = last.name.toLowerCase();
       else payload.metricCount = last.metricCount;
-      nextCursor = encodeCursor(payload);
+      nextCursor = metricCategoryCursor.encode(payload);
     }
 
     return {
@@ -172,23 +177,6 @@ export class MetricCategoryRepoSequelize implements MetricCategoryRepository {
 
 /*** helpers copied from your current code and kept private here ***/
 type Dir = "ASC" | "DESC";
-type CursorPayload = {
-  sort: SortParam;
-  id: string;
-  createdAt?: string;
-  updatedAt?: string;
-  nameLower?: string;
-  metricCount?: number;
-};
-const encodeCursor = (c: CursorPayload) =>
-  Buffer.from(JSON.stringify(c)).toString("base64url");
-const decodeCursor = (s: string): CursorPayload | null => {
-  try {
-    return JSON.parse(Buffer.from(s, "base64url").toString("utf8"));
-  } catch {
-    return null;
-  }
-};
 
 function normalizeSort(sort: SortParam): { field: SortField; dir: Dir } {
   const dir: Dir = sort.startsWith("-") ? "DESC" : "ASC";
@@ -214,7 +202,7 @@ function buildWhere(
   return { [Op.and]: and };
 }
 function buildCursorPredicate(
-  c: CursorPayload,
+  c: MetricCategoryListCursor,
   field: SortField,
   dir: Dir,
 ): WhereOptions {

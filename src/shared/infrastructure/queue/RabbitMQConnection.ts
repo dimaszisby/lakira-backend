@@ -35,11 +35,12 @@ export const connectRabbitMQ = (): AmqpConnectionManager => {
   connection = amqp.connect([buildAmqpUrl(env)]);
 
   connection.on("connect", () => logger.info("[RABBITMQ] Connected."));
+  // The error itself, so the logger masks what it quotes (ADR-0059, #317 Y4).
   connection.on("disconnect", ({ err }: { err?: Error }) =>
-    logger.warn("[RABBITMQ] Disconnected.", { reason: err?.message }),
+    logger.warn("[RABBITMQ] Disconnected.", { error: err }),
   );
   connection.on("connectFailed", ({ err }: { err?: Error }) =>
-    logger.error("[RABBITMQ] Connection failed.", { reason: err?.message }),
+    logger.error("[RABBITMQ] Connection failed.", { error: err }),
   );
 
   return connection;

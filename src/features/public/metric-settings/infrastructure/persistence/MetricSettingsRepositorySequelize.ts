@@ -11,6 +11,11 @@ import {
 } from "../../domain/repositories/MetricSettingsRepository.js";
 import { Op, OrderItem, UniqueConstraintError, WhereOptions } from "sequelize";
 import type { MetricSettingsAttributes } from "./models/metric-settings.sequelize.js";
+import { metricSettingsCursor } from "../http/metric-settings-cursor.js";
+
+type MetricSettingsListCursor = NonNullable<
+  ReturnType<typeof metricSettingsCursor.decode>
+>;
 
 const includeMetric = () => [
   {
@@ -166,7 +171,7 @@ export class MetricSettingsRepositorySequelize implements MetricSettingsReposito
 
     let where: WhereOptions = baseWhere;
     if (opts.after) {
-      const cursor = decodeCursor(opts.after);
+      const cursor = metricSettingsCursor.decode(opts.after);
       if (cursor && cursor.sort === opts.sort) {
         where = {
           [Op.and]: [baseWhere, buildCursorPredicate(cursor, field, dir)],
@@ -193,13 +198,16 @@ export class MetricSettingsRepositorySequelize implements MetricSettingsReposito
     if (hasMore && items.length > 0) {
       const last = items[items.length - 1];
       const snap = last.snapshot();
-      const payload: CursorPayload = { sort: opts.sort, id: snap.id };
+      const payload: MetricSettingsListCursor = {
+        sort: opts.sort,
+        id: snap.id,
+      };
       if (field === "createdAt")
         payload.createdAt = snap.createdAt.toISOString();
       if (field === "updatedAt")
         payload.updatedAt = snap.updatedAt.toISOString();
       if (field === "isActive") payload.isActive = snap.isActive;
-      nextCursor = encodeCursor(payload);
+      nextCursor = metricSettingsCursor.encode(payload);
     }
 
     return {
@@ -213,14 +221,6 @@ export class MetricSettingsRepositorySequelize implements MetricSettingsReposito
     };
   }
 }
-
-type CursorPayload = {
-  sort: SortParam;
-  id: string;
-  createdAt?: string;
-  updatedAt?: string;
-  isActive?: boolean;
-};
 
 const normalizeSort = (
   sort: SortParam,
@@ -243,7 +243,7 @@ const buildWhere = (filter?: {
 };
 
 const buildCursorPredicate = (
-  cursor: CursorPayload,
+  cursor: MetricSettingsListCursor,
   field: SortField,
   dir: "ASC" | "DESC",
 ): WhereOptions => {
@@ -315,14 +315,3 @@ const baseIncludeForOwnership = (userId: string, organizationId: string) => [
     where: { userId, organizationId, deletedAt: null },
   },
 ];
-
-const encodeCursor = (c: CursorPayload): string =>
-  Buffer.from(JSON.stringify(c)).toString("base64url");
-
-const decodeCursor = (s: string): CursorPayload | null => {
-  try {
-    return JSON.parse(Buffer.from(s, "base64url").toString("utf8"));
-  } catch {
-    return null;
-  }
-};

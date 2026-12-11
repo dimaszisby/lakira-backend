@@ -3,6 +3,12 @@ import logger from "@/utils/logger.js";
 
 export interface LockoutRedisClient {
   readonly isOpen: boolean;
+  /** `SET key value EX seconds NX`: creates the key with its expiry, or leaves it. */
+  set(
+    key: string,
+    value: string,
+    options: { EX: number; NX: true },
+  ): Promise<unknown>;
   incr(key: string): Promise<number>;
   expire(key: string, seconds: number): Promise<unknown>;
   /** Seconds left on the key; -1 when it has none, -2 when it does not exist. */
@@ -60,13 +66,20 @@ export const makeAttemptCounter = (
       try {
         if (!redis.isOpen) return;
         const key = options.keyOf(subject);
+        // The window exists, with its expiry, before anything is counted in it:
+        // an INCR that created the key and an EXPIRE that was lost after it left
+        // a count that never aged out (#317 Y5). NX leaves a running window alone.
+        await redis.set(key, "0", { EX: options.ttlSeconds, NX: true });
         count = await redis.incr(key);
         if (count === 1) {
+          // The window may have ended between the SET and the INCR, so the INCR
+          // made a key with no expiry; give it the window it should have.
           await redis.expire(key, options.ttlSeconds);
-        } else if (count > options.threshold && (await redis.ttl(key)) === -1) {
-          // The first attempt's EXPIRE was lost (a reset connection, a crash
-          // between the two commands): without this the key never expires, and
-          // the subject is refused until someone deletes it (#386 review L-1).
+        } else if ((await redis.ttl(key)) === -1) {
+          // A key with no expiry: the window ended between the SET and the INCR
+          // and the EXPIRE after it was lost, or the key is from before the SET.
+          // Checked at every count, not only past the threshold, so failures
+          // never add up across windows (#386 review L-1, #317 review L1).
           await redis.expire(key, options.ttlSeconds);
         }
       } catch (err) {
