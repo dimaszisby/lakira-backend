@@ -135,6 +135,31 @@ describe("SENTRY_SCRUB_HOOKS through the SDK", () => {
   });
 });
 
+// #317 Y1: the statement's value is not an email address, which scrubText would
+// mask anyway, and the span is its own segment, so its name is the segment name.
+describe("a database span that is its own segment", () => {
+  it("sends neither the statement as its name nor as its segment name", async () => {
+    const { client, scope, sent } = build();
+    const statement =
+      'SELECT "id" FROM "tokens" WHERE "token" = \'abc123secret\'';
+
+    Sentry.withScope(scope, () =>
+      Sentry.startSpan(
+        {
+          name: statement,
+          op: "db",
+          attributes: { "db.system": "postgresql" },
+        },
+        () => undefined,
+      ),
+    );
+    await client.flush(2_000);
+
+    expect(sent()).toContain('"name":"SELECT"');
+    expect(sent()).not.toContain("abc123secret");
+  });
+});
+
 // Issue #256. The SDK drops an error event or a log whose hook throws, but sends a
 // span whose hook throws unmodified, and a span hook cannot drop one. The hooks
 // are guarded, so none of the three depends on the SDK's choice.
@@ -171,6 +196,7 @@ describe("a scrub hook that throws", () => {
         beforeSend: boom,
         beforeSendSpan: boom,
         beforeSendLog: boom,
+        beforeSendMetric: boom,
       }),
     );
 
@@ -188,6 +214,7 @@ describe("a scrub hook that throws", () => {
         beforeSend: boom,
         beforeSendSpan: boom,
         beforeSendLog: boom,
+        beforeSendMetric: boom,
       }),
     );
 

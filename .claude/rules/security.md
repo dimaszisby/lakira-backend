@@ -167,21 +167,23 @@ token that sets a credential is spent by a conditional update, as the reset toke
   a server error to `errorHandler` (`expressIntegration({ shouldHandleError: false })`): the
   integration would capture at the throw and send a domain error, a 4xx, as a 5xx
 - Everything Sentry would send passes through `src/utils/sentry-scrub.ts` first: events through
-  `scrubSentryEvent`, streamed spans and logs through their own hooks, since neither reaches
-  `beforeSend`. `Sentry.init` spreads `SENTRY_SCRUB_HOOKS`, so a new hook goes in that object; a
-  test runs it through the real SDK. The app sends no logs, and their hook is set anyway. The scrubber
+  `scrubSentryEvent`, streamed spans, logs and metrics through their own hooks, since none
+  reaches `beforeSend`. `Sentry.init` spreads `SENTRY_SCRUB_HOOKS`, so a new hook goes in that object; a
+  test runs it through the real SDK. The app sends no logs or metrics, and their hooks are set anyway. The scrubber
   masks credential headers, drops cookies, and applies the key pattern to the body, `extra`,
   `contexts`, `tags`, breadcrumb data, span and log attributes. It cuts the query string and the
   `user:password@` from the request URL and from any URL in a header, a breadcrumb or a span,
   reduces `user` to its id, and drops the client address. A network address is judged by its
   value, not its name: an attribute holding one is dropped, and in free text, in a URL's host and
   in a context it becomes `[address]`. Free text (exception messages, the transaction name,
-  `logentry`, breadcrumbs) loses email addresses, JWTs, bearer tokens, query strings and the
+  `logentry`, breadcrumbs, and every string of the body, `extra` and `contexts`, #317 Y2) loses
+  email addresses, JWTs, bearer tokens, query strings and the
   userinfo of a URL of any scheme by pattern; it does **not** lose a name or any other detail a
   message holds, so do not put one in an error message. A database span keeps its operation and
-  never its statement. Span attributes, and the root span's on an error event, pass an allowlist
+  never its statement, as its name or as the segment name of any span (#317 Y1). Span attributes, and the root span's on an error event, pass an allowlist
   by name (`SPAN_ATTRIBUTE_ALLOWED`, ADR-0091): a new attribute is dropped until it is added there.
-  `server_name` loses an address. Each hook is guarded: an event or a log whose scrubber throws
+  `server_name` loses an address in any spelling, `ip-10-0-0-5.internal` included (#317 X13).
+  Each hook is guarded: an event, a log or a metric whose scrubber throws
   is dropped, and a span, which the SDK would send raw, goes out as `[scrub failed]` with no
   attributes
 - Never log passwords, tokens, or PII

@@ -49,6 +49,15 @@ export type ScrubbableSpan = {
  * A Sentry log, for `beforeSendLog`. The SDK passes a parameterized message as a
  * `String` object that also carries the template and its values.
  */
+/** A Sentry metric, for `beforeSendMetric` (#317 Y2). */
+export type ScrubbableMetric = {
+  name: string;
+  value: number;
+  type: unknown;
+  unit?: unknown;
+  attributes?: Record<string, unknown>;
+};
+
 export type ScrubbableLog = {
   message: unknown;
   attributes?: Record<string, unknown>;
@@ -120,23 +129,6 @@ const maskAddresses = (text: string): string =>
 const cleanUrl = (url: string): string =>
   maskEmails(maskAddresses(stripUserinfo(stripQuery(url))));
 
-/** The same, for every string of a context or of `extra`, at any depth. */
-const maskAddressesDeep = (value: unknown, depth = 0): unknown => {
-  if (typeof value === "string") return maskAddresses(value);
-  if (value === null || typeof value !== "object" || depth >= MAX_DEPTH) {
-    return value;
-  }
-  if (Array.isArray(value)) {
-    return value.map((item) => maskAddressesDeep(item, depth + 1));
-  }
-  return Object.fromEntries(
-    Object.entries(value).map(([key, item]) => [
-      key,
-      maskAddressesDeep(item, depth + 1),
-    ]),
-  );
-};
-
 /**
  * Cleans free text that leaves for Sentry: an exception's message, a breadcrumb, a
  * header value. In this order, so a query string takes its address with it, and
@@ -155,6 +147,44 @@ export const scrubText = (text: string): string =>
     .replace(SCHEME_TOKEN_IN_TEXT, "$1 [token]")
     .replace(EMAIL_IN_TEXT, "[email]")
     .replace(ADDRESS_CANDIDATE, maskAddressRun);
+
+/**
+ * Every string of the body, a context or `extra`, at any depth, cleaned as free
+ * text: a value under a harmless key can still hold an email, a token or a query
+ * string, which the key pattern never sees (#317 Y2).
+ */
+const scrubTextDeep = (value: unknown, depth = 0): unknown => {
+  if (typeof value === "string") return scrubText(value);
+  if (value === null || typeof value !== "object" || depth >= MAX_DEPTH) {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => scrubTextDeep(item, depth + 1));
+  }
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [
+      key,
+      scrubTextDeep(item, depth + 1),
+    ]),
+  );
+};
+
+// A host name that holds an address in another spelling: dashes or underscores
+// for the dots of IPv4 ("ip-10-0-0-5.internal"), dashes for the colons of a full
+// IPv6 (#317 X13).
+const OCTET = "(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)";
+const SPELLED_IPV4 = new RegExp(
+  `(?<![\\d])${OCTET}(?:[-_.]${OCTET}){3}(?![\\d])`,
+  "g",
+);
+const SPELLED_IPV6 =
+  /(?<![0-9a-f])[0-9a-f]{1,4}(?:-[0-9a-f]{1,4}){7}(?![0-9a-f])/gi;
+
+/** `server_name`: an address in it, written any way, becomes `[address]`. */
+const maskServerName = (name: string): string =>
+  maskAddresses(name)
+    .replace(SPELLED_IPV6, "[address]")
+    .replace(SPELLED_IPV4, "[address]");
 
 const redactRecord = (
   record: Record<string, string>,
@@ -224,17 +254,54 @@ const scrubData = (
   return out;
 };
 
-/** Span or trace attributes: the allowlisted ones, cleaned. */
+const SEGMENT_NAME = "sentry.segment.name";
+// A segment name that may leave as it is: a route ("GET /api/v1/x") or a plain
+// job name. Anything else, a statement above all, is cut to its first word, so a
+// statement's values never leave however it begins (#317 Y1, PR 4 review M1).
+const SAFE_SEGMENT_NAME =
+  /^(?:(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) \/\S*|[\w.:/-]+(?: [\w.:/-]+){0,3})$/;
+const SQL_WORDS =
+  /^(?:select|insert|update|delete|with|values|table|explain|truncate|merge|call|copy|create|alter|drop|lock|do|notify|prepare|execute|declare|fetch|set|show)$/i;
+
+const safeSegmentName = (name: string): string => {
+  const trimmed = name.trim();
+  const words = trimmed.split(/\s+/);
+  if (
+    trimmed.length <= 120 &&
+    SAFE_SEGMENT_NAME.test(trimmed) &&
+    !(words.length > 1 && SQL_WORDS.test(words[0]))
+  ) {
+    return trimmed;
+  }
+  return (
+    /[A-Za-z]+/
+      .exec(trimmed.replace(/\/\*[\s\S]*?\*\/|--[^\n]*/g, ""))?.[0]
+      ?.toUpperCase() ?? "[segment]"
+  );
+};
+
+/**
+ * Span or trace attributes: the allowlisted ones, cleaned. A segment name that is
+ * a statement is reduced to its keyword: a span whose segment is a database span
+ * carries the statement there, values inlined, and `sentry.*` passes the
+ * allowlist (#317 Y1).
+ */
 const scrubSpanAttributes = (
   attributes: Record<string, unknown>,
-): Record<string, unknown> =>
-  scrubData(
+): Record<string, unknown> => {
+  const scrubbed = scrubData(
     Object.fromEntries(
       Object.entries(attributes).filter(([key]) =>
         SPAN_ATTRIBUTE_ALLOWED.test(key),
       ),
     ),
   );
+  const segment = attributes[SEGMENT_NAME];
+  if (typeof segment === "string") {
+    scrubbed[SEGMENT_NAME] = safeSegmentName(segment);
+  }
+  return scrubbed;
+};
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -259,7 +326,7 @@ export const scrubSentryEvent = <T extends ScrubbableEvent>(event: T): T => {
   }
   // The SDK sets it to the host name, which can be an address (#256).
   if (typeof event.server_name === "string") {
-    event.server_name = maskAddresses(event.server_name);
+    event.server_name = maskServerName(event.server_name);
   }
   if (isRecord(event.tags)) event.tags = scrubData(event.tags);
   if (event.logentry) {
@@ -282,7 +349,7 @@ export const scrubSentryEvent = <T extends ScrubbableEvent>(event: T): T => {
     // Cookies are never useful in a stack trace and always carry the session.
     delete event.request.cookies;
     if (event.request.data !== undefined) {
-      event.request.data = redactObject(event.request.data, 0);
+      event.request.data = scrubTextDeep(redactObject(event.request.data, 0));
     }
   }
   if (event.user) {
@@ -309,7 +376,7 @@ export const scrubSentryEvent = <T extends ScrubbableEvent>(event: T): T => {
     }
   }
   if (event.extra) {
-    event.extra = maskAddressesDeep(redactObject(event.extra, 0)) as Record<
+    event.extra = scrubTextDeep(redactObject(event.extra, 0)) as Record<
       string,
       unknown
     >;
@@ -323,9 +390,10 @@ export const scrubSentryEvent = <T extends ScrubbableEvent>(event: T): T => {
         ? scrubSpanAttributes(trace.data)
         : null;
     // A socket error's context carries the address it failed to reach.
-    event.contexts = maskAddressesDeep(
-      redactObject(event.contexts, 0),
-    ) as Record<string, unknown>;
+    event.contexts = scrubTextDeep(redactObject(event.contexts, 0)) as Record<
+      string,
+      unknown
+    >;
     const redactedTrace = event.contexts.trace;
     if (traceData && isRecord(redactedTrace)) redactedTrace.data = traceData;
   }
@@ -360,7 +428,16 @@ const databaseOperation = (span: ScrubbableSpan): string => {
  */
 export const scrubSentrySpan = <T extends ScrubbableSpan>(span: T): T => {
   if (isDatabaseSpan(span)) {
+    const statement = span.name;
     span.name = databaseOperation(span);
+    // Its own segment: the segment name is the statement too (#317 Y1).
+    if (
+      typeof statement === "string" &&
+      span.attributes &&
+      span.attributes[SEGMENT_NAME] === statement
+    ) {
+      span.attributes[SEGMENT_NAME] = span.name;
+    }
   } else if (typeof span.name === "string") {
     span.name = scrubText(span.name);
   }
@@ -382,10 +459,28 @@ export const scrubSentryLog = <T extends ScrubbableLog>(log: T): T => {
   return log;
 };
 
+/**
+ * `beforeSendMetric`. The app sends no metrics; the hook is wired so that
+ * starting to cannot skip the scrubber, as for logs (#317 Y2). The name and the
+ * attributes are cleaned; the value, type and unit are numbers and labels.
+ */
+export const scrubSentryMetric = <T extends ScrubbableMetric>(metric: T): T => {
+  metric.name = scrubText(String(metric.name));
+  if (isRecord(metric.attributes)) {
+    // The SDK adds the user's name and email; only the id may leave, as on a span.
+    const rest = { ...metric.attributes };
+    delete rest["user.name"];
+    delete rest["user.email"];
+    metric.attributes = scrubData(rest);
+  }
+  return metric;
+};
+
 type ScrubHooks = {
   beforeSend: <T extends ScrubbableEvent>(event: T) => T;
   beforeSendSpan: <T extends ScrubbableSpan>(span: T) => T;
   beforeSendLog: <T extends ScrubbableLog>(log: T) => T;
+  beforeSendMetric: <T extends ScrubbableMetric>(metric: T) => T;
 };
 
 /** One line for a hook that threw: its name and the error's, never its message. */
@@ -395,7 +490,7 @@ const scrubFailed = (hook: string, error: unknown) =>
   });
 
 /**
- * The hooks, each guarded (#256, ADR-0091). An error event or a log whose
+ * The hooks, each guarded (#256, ADR-0091). An error event, a log or a metric whose
  * scrubber throws is dropped. A span cannot be: the SDK sends it unmodified when
  * its hook throws or returns nothing. So it goes out as its ids and times alone,
  * named "[scrub failed]", with no attributes and no links.
@@ -404,6 +499,7 @@ export const guardScrubHooks = ({
   beforeSend,
   beforeSendSpan,
   beforeSendLog,
+  beforeSendMetric,
 }: ScrubHooks) => ({
   beforeSend: <T extends ScrubbableEvent>(event: T): T | null => {
     try {
@@ -434,6 +530,14 @@ export const guardScrubHooks = ({
       return null;
     }
   },
+  beforeSendMetric: <T extends ScrubbableMetric>(metric: T): T | null => {
+    try {
+      return beforeSendMetric(metric);
+    } catch (error) {
+      scrubFailed("beforeSendMetric", error);
+      return null;
+    }
+  },
 });
 
 /** Every hook `Sentry.init` takes, as one object, so none is left out of it. */
@@ -441,6 +545,7 @@ export const SENTRY_SCRUB_HOOKS = guardScrubHooks({
   beforeSend: scrubSentryEvent,
   beforeSendSpan: scrubSentrySpan,
   beforeSendLog: scrubSentryLog,
+  beforeSendMetric: scrubSentryMetric,
 });
 
 /**
