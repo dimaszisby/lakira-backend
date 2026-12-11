@@ -19,7 +19,7 @@ cp .env.test.example .env.test
 ## Running them
 
 ```bash
-docker compose up -d db redis rabbitmq   # integration tests need these
+docker compose up -d --wait db redis rabbitmq   # integration tests need these
 npm run db:migrate:test                  # once, and after every new migration; npm test does not migrate
 npm test                                 # unit, then integration — never combine the projects
 npm run test:unit

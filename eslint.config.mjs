@@ -419,6 +419,10 @@ export default [
       "dist/**",
       "coverage/**",
       ".venv-schemathesis/**",
+      // Test fixtures: promise-rules.lint.test.ts writes cases here and lints
+      // them with --no-ignore. A run killed before its cleanup left one, and
+      // the next `npm run lint` failed on it (#318, Y24).
+      "tmp/**",
     ],
   },
   // Register the @typescript-eslint plugin so its rules can be used
