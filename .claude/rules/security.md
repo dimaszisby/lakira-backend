@@ -187,8 +187,13 @@ token that sets a credential is spent by a conditional update, as the reset toke
 - Never log passwords, tokens, or PII
 - Redaction is by key and does not scan message text, so nothing personal is ever interpolated
   into a log message. Name a person by user id; where there is no user, name an email address by
-  `hashEmail` (`src/utils/email-hash.ts`), as the login lockout and the rate limiters do. The
-  limiter lines carry a user id, an IP, or that hash, and a test trips every limiter to prove it.
+  `hashEmail` (`src/utils/email-hash.ts`), as the login lockout and the rate limiters do. Name a
+  client only through `logClient` (`src/utils/client-ip.ts`): in a field, as the limiters key it
+  (IPv4 whole, IPv6 by its /64), and `[unparsed]` for what is not an address. Never the raw
+  address, never the user agent (#317 Y3). A limiter line has a fixed message and carries a user
+  id, that hash or the client in its metadata, and a test trips every limiter to prove it;
+  `architecture.test.ts` fails on a logger call that reads `req.ip`, a user agent or a forwarded
+  header other than through `logClient`.
   A lockout or limiter key names an address the same way: it holds `hashEmail`, never the address, and `architecture.test.ts` fails on a limiter key that does otherwise (ADR-0032)
 - A cache key is never written to a log either: a cursor key holds the user's search text. Name the
   entry with `cacheEntryName(key)` (`src/utils/cache-entry-name.ts`), which gives its namespace and
@@ -210,7 +215,9 @@ token that sets a credential is spent by a conditional update, as the reset toke
   constraint, table and column names stay in `db`. That masking needs the error itself: pass
   `{ error }`, never `error.message` as a string, which it never sees, and put an error's text into
   a message only through `loggableErrorMessage` (log-and-ci-leaks D-01). `architecture.test.ts`
-  fails on the string idiom
+  fails on `x instanceof Error ? x.message` anywhere, and on a logger call whose arguments read
+  a `.message` (#317 Y4). The masking covers a database error's quoted values; any other error's
+  message is written as it is, so an error built from input must not quote it
 - An email address in a URL's path is `[email]` in Sentry and in the access log
   (`src/utils/mask-emails.ts`): an unmatched route's path keeps what was sent
 - `EMAIL_PROVIDER=console` logs every email body, tokens included. Startup refuses it unless

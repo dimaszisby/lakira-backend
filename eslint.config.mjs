@@ -187,6 +187,10 @@ const APPLICATION_IMPORTS = [
   ...DOMAIN_IMPORTS,
   "@/shared/application/",
   "@/utils/logger\\.js$",
+  // How a log line names a client, for the logger above: as the limiters key it,
+  // never raw (#317 Y3, kit security-p3-2026-11-14 D-02). Pure, but it needs
+  // node:net, which the shared kernel may not import.
+  "@/utils/client-ip\\.js$",
   "@/utils/date-io\\.js$",
   "@/shared/cache/keys\\.js$",
   "@/config/envManager\\.js$",

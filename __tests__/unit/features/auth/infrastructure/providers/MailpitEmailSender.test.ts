@@ -1,6 +1,11 @@
 import { jest } from "@jest/globals";
 import { MailpitEmailSender } from "@/features/auth/infrastructure/providers/MailpitEmailSender.js";
 import AppError from "@/utils/AppError.js";
+import logger from "@/utils/logger.js";
+
+const loggerErrorSpy = jest
+  .spyOn(logger, "error")
+  .mockImplementation(() => logger);
 
 const MESSAGE = {
   to: "user@example.com",
@@ -17,6 +22,8 @@ const build = (fetchImpl: jest.Mock<typeof fetch>) =>
   );
 
 describe("MailpitEmailSender", () => {
+  beforeEach(() => loggerErrorSpy.mockClear());
+
   it("posts the message to Mailpit's send API", async () => {
     const fetchImpl = jest
       .fn<typeof fetch>()
@@ -66,6 +73,33 @@ describe("MailpitEmailSender", () => {
 
     await expect(build(fetchImpl).send(MESSAGE)).rejects.toThrow(
       "Mailpit email send failed: fetch failed",
+    );
+  });
+
+  // #317 Y4: a failure reaches the logger as the error object, or as the
+  // status Mailpit answered, never as a message string (ADR-0059).
+  it("logs an unreachable Mailpit with the error itself", async () => {
+    const failure = new TypeError("fetch failed");
+    const fetchImpl = jest.fn<typeof fetch>().mockRejectedValue(failure);
+
+    await expect(build(fetchImpl).send(MESSAGE)).rejects.toThrow(AppError);
+
+    expect(loggerErrorSpy).toHaveBeenCalledWith(
+      "[EMAIL:MAILPIT] failed to send email",
+      { subject: MESSAGE.subject, error: failure },
+    );
+  });
+
+  it("logs a non-2xx answer by its status", async () => {
+    const fetchImpl = jest
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response("bad request", { status: 400 }));
+
+    await expect(build(fetchImpl).send(MESSAGE)).rejects.toThrow(AppError);
+
+    expect(loggerErrorSpy).toHaveBeenCalledWith(
+      "[EMAIL:MAILPIT] failed to send email",
+      { subject: MESSAGE.subject, status: 400 },
     );
   });
 });

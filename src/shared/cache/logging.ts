@@ -11,16 +11,13 @@ export const logCacheInvalidationError = (
   error: unknown,
   context?: Context,
 ) => {
-  const payload: Record<string, unknown> = {
+  // The error itself, never its message or stack as text: the logger reduces
+  // it to its allowlist and masks a database error's quoted values (ADR-0059,
+  // #317 Y4). The stack repeated the message unmasked.
+  // Context first, so a key named `scope` or `error` cannot replace these.
+  logger.error("[CACHE] invalidate failed", {
+    ...(context ?? {}),
     scope,
     error,
-    ...(context ?? {}),
-  };
-
-  if (error instanceof Error) {
-    payload.error = error.message;
-    payload.stack = error.stack;
-  }
-
-  logger.error("[CACHE] invalidate failed", payload);
+  });
 };

@@ -1,4 +1,3 @@
-import { isIPv6 } from "node:net";
 import { env } from "@/config/envManager.js";
 import rateLimit, { type Options } from "express-rate-limit";
 import RedisStore from "rate-limit-redis";
@@ -7,54 +6,12 @@ import { redisClient } from "@/utils/redis-client.js";
 import { AuthRequest } from "@/types/request.context.js";
 import logger from "@/utils/logger.js";
 import { hashEmail } from "@/utils/email-hash.js";
+import { clientIpKey, logClient } from "@/utils/client-ip.js";
 import { sendError } from "@/shared/utils/error-envelope.js";
 
-/** The eight 16-bit groups of an IPv6 address, or null when it is not one. */
-const ipv6Groups = (ip: string): number[] | null => {
-  const bare = ip.replace(/%.*$/, "");
-  if (!isIPv6(bare)) return null;
-  // A dotted IPv4 tail ("64:ff9b::192.0.2.1") is two groups.
-  const tail = /(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(bare);
-  const hex = tail
-    ? bare.slice(0, tail.index) +
-      `${((+tail[1] << 8) | +tail[2]).toString(16)}:` +
-      ((+tail[3] << 8) | +tail[4]).toString(16)
-    : bare;
-  const [head, rest] = hex.split("::");
-  const left = head ? head.split(":") : [];
-  const right = rest ? rest.split(":") : [];
-  const zeros =
-    rest === undefined ? [] : Array(8 - left.length - right.length).fill("0");
-  return [...left, ...zeros, ...right].map((group) => parseInt(group, 16));
-};
-
-/**
- * The part of a client's address a per-IP limiter counts (ADR-0063). IPv4 is
- * kept whole. An IPv6 client is keyed by its /64, which it can fill with
- * addresses at will. The server listens dual-stack, so an IPv4 client can
- * arrive as `::ffff:a.b.c.d`; that is turned back into IPv4 first, or every
- * IPv4 client would share the all-zero /64.
- */
-export const clientIpKey = (ip: string | undefined): string => {
-  if (!ip) return "anonymous";
-  const groups = ipv6Groups(ip);
-  if (!groups) return ip;
-  if (
-    groups.slice(0, 5).every((group) => group === 0) &&
-    groups[5] === 0xffff
-  ) {
-    return [
-      groups[6] >> 8,
-      groups[6] & 0xff,
-      groups[7] >> 8,
-      groups[7] & 0xff,
-    ].join(".");
-  }
-  return `${groups
-    .slice(0, 4)
-    .map((group) => group.toString(16))
-    .join(":")}::/64`;
-};
+// Moved to `@/utils/client-ip.js` so a log line elsewhere names a client the
+// same way (#317 Y3); re-exported for the limiters' callers and tests.
+export { clientIpKey };
 
 const noopRateLimiter: RequestHandler = (_req, _res, next) => next();
 let disableNoticeLogged = false;
@@ -68,20 +25,37 @@ const maybeLogDisableNotice = () => {
   }
 };
 
+/** Who a limiter counted, as a log line may name them: ids and hashes only. */
+type LimitSubject =
+  | { userId: string }
+  | { emailHash: string }
+  | { client: string };
+
+/** The client, as the limiter keyed it (#317 Y3, kit D-02). */
+const byClient = (req: AuthRequest): LimitSubject => logClient(req.ip);
+
+/** The user when there is one, else the client: what a per-user limiter counts. */
+const byUser = (req: AuthRequest): LimitSubject =>
+  req.user?.id ? { userId: req.user.id } : logClient(req.ip);
+
 /**
  * The one way a limiter answers: log who was throttled, then the shared error
  * envelope — `429 {status: "fail", message}`. express-rate-limit sets the
  * `RateLimit-*` headers before it calls a handler, so they are kept. Every
  * limiter below spreads this into its options; `architecture.test.ts` fails on
  * one that does not (ADR-0057).
+ *
+ * The log line's message is fixed, and who was throttled goes in its metadata:
+ * message text is never redacted, and it held the raw address (#317 Y3).
  */
 const limitExceeded = (
   message: string,
-  logLine: (req: AuthRequest) => string,
+  logMessage: string,
+  subject: (req: AuthRequest) => LimitSubject,
 ): Pick<Options, "message" | "handler"> => ({
   message,
   handler: (req: AuthRequest, res: Response, _next: NextFunction, options) => {
-    logger.warn(logLine(req));
+    logger.warn(logMessage, subject(req));
     sendError(res, options.statusCode, message);
   },
 });
@@ -116,7 +90,8 @@ export const createGlobalRateLimiter = () =>
         legacyHeaders: false,
         ...limitExceeded(
           "Too many requests, please try again later.",
-          (req) => `Rate limit exceeded for IP: ${req.ip}`,
+          "[RATE LIMITER] Global limit hit",
+          byClient,
         ),
       });
 
@@ -134,10 +109,10 @@ export const createUserRateLimiter = () =>
         max: env.RATE_LIMIT_USER_MAX,
         standardHeaders: true,
         legacyHeaders: false,
-        ...limitExceeded("Too many requests, please try again later.", (req) =>
-          req.user
-            ? `Rate limit exceeded for User ID: ${req.user.id}`
-            : `Rate limit exceeded for IP: ${req.ip}`,
+        ...limitExceeded(
+          "Too many requests, please try again later.",
+          "[RATE LIMITER] User limit hit",
+          byUser,
         ),
       });
 
@@ -159,8 +134,8 @@ export const createAnalyticsRateLimiter = () =>
         legacyHeaders: false,
         ...limitExceeded(
           "Too many visualization requests, slow down.",
-          (req) =>
-            `Analytics rate limit exceeded for ${req.user?.id ?? req.ip ?? "anonymous"}`,
+          "[RATE LIMITER] Analytics limit hit",
+          byUser,
         ),
       });
 
@@ -182,8 +157,8 @@ export const createSwitchOrgRateLimiter = () =>
         legacyHeaders: false,
         ...limitExceeded(
           "Too many organization switch requests, please try again later.",
-          (req) =>
-            `Switch-org rate limit exceeded for ${req.user?.id ?? req.ip ?? "anonymous"}`,
+          "[RATE LIMITER] Switch-org limit hit",
+          byUser,
         ),
       });
 
@@ -207,8 +182,8 @@ export const createEmailChangeRateLimiter = () =>
         legacyHeaders: false,
         ...limitExceeded(
           "Too many email change requests, please try again later.",
-          (req) =>
-            `Email change rate limit exceeded for ${req.user?.id ?? req.ip ?? "anonymous"}`,
+          "[RATE LIMITER] Email change limit hit",
+          byUser,
         ),
       });
 
@@ -239,14 +214,13 @@ export const createPasswordResetEmailRateLimiter = () =>
         legacyHeaders: false,
         ...limitExceeded(
           "Too many password reset requests, please try again later.",
+          "[RATE LIMITER] Password reset email limit hit",
           (req) => {
             const email = normalizeEmailKey(
               (req.body as { email?: unknown } | undefined)?.email,
             );
-            // Never the address itself: message text is not redacted.
-            return email
-              ? `Password reset email rate limit hit for email hash ${hashEmail(email)}`
-              : `Password reset email rate limit hit for ${req.ip ?? "anonymous"}`;
+            // Never the address itself: a hash, as the key holds it.
+            return email ? { emailHash: hashEmail(email) } : byClient(req);
           },
         ),
       });
@@ -267,7 +241,8 @@ export const createPasswordResetIpRateLimiter = () =>
         legacyHeaders: false,
         ...limitExceeded(
           "Too many password reset requests, please try again later.",
-          (req) => `Password reset IP rate limit hit for ${req.ip}`,
+          "[RATE LIMITER] Password reset IP limit hit",
+          byClient,
         ),
       });
 
@@ -291,10 +266,8 @@ export const createEmailVerificationEmailRateLimiter = () =>
         legacyHeaders: false,
         ...limitExceeded(
           "Too many verification email requests, please try again later.",
-          (req) =>
-            req.user?.id
-              ? `Email verification email rate limit hit for user ${req.user.id}`
-              : `Email verification email rate limit hit for ${req.ip ?? "anonymous"}`,
+          "[RATE LIMITER] Email verification email limit hit",
+          byUser,
         ),
       });
 
@@ -314,7 +287,8 @@ export const createEmailVerificationIpRateLimiter = () =>
         legacyHeaders: false,
         ...limitExceeded(
           "Too many verification email requests, please try again later.",
-          (req) => `Email verification IP rate limit hit for ${req.ip}`,
+          "[RATE LIMITER] Email verification IP limit hit",
+          byClient,
         ),
       });
 
@@ -339,7 +313,8 @@ export const createRegisterIpRateLimiter = () =>
         legacyHeaders: false,
         ...limitExceeded(
           "Too many registration attempts, please try again later.",
-          (req) => `Registration IP rate limit hit for ${req.ip}`,
+          "[RATE LIMITER] Registration IP limit hit",
+          byClient,
         ),
       });
 
@@ -364,7 +339,8 @@ export const createLoginRateLimiter = () =>
         legacyHeaders: false,
         ...limitExceeded(
           "Too many login attempts, please try again later.",
-          (req) => `Login rate limit hit for ${req.ip}`,
+          "[RATE LIMITER] Login limit hit",
+          byClient,
         ),
       });
 
@@ -387,7 +363,8 @@ export const createAuthSessionRateLimiter = () =>
         legacyHeaders: false,
         ...limitExceeded(
           "Too many requests, please try again later.",
-          (req) => `Session rate limit hit for ${req.ip}`,
+          "[RATE LIMITER] Session limit hit",
+          byClient,
         ),
       });
 
