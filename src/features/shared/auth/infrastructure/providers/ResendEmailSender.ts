@@ -29,13 +29,19 @@ export class ResendEmailSender implements EmailSender {
     });
 
     if (error) {
-      // No recipient: an email address is PII (ADR-0049). The request id on every log
-      // line ties the failure to its request.
+      // Resend answers with a plain object, so the logger gets the error this
+      // throws: an Error it reduces and masks, never a message string
+      // (ADR-0059, #317 Y4). No recipient: an email address is PII (ADR-0049).
+      // The request id on every log line ties the failure to its request.
+      const failure = new AppError(
+        `Resend email send failed: ${error.message}`,
+        500,
+      );
       logger.error("[EMAIL:RESEND] failed to send email", {
         subject: message.subject,
-        error: error.message,
+        error: failure,
       });
-      throw new AppError(`Resend email send failed: ${error.message}`, 500);
+      throw failure;
     }
   }
 }

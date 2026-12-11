@@ -1,5 +1,5 @@
 import AppError from "@/utils/AppError.js";
-import logger from "@/utils/logger.js";
+import logger, { loggableErrorMessage } from "@/utils/logger.js";
 import {
   EmailMessage,
   EmailSender,
@@ -36,23 +36,32 @@ export class MailpitEmailSender implements EmailSender {
         }),
       });
     } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      this.logFailure(message, reason);
-      throw new AppError(`Mailpit email send failed: ${reason}`, 500);
+      this.logFailure(message, { error });
+      throw new AppError(
+        `Mailpit email send failed: ${loggableErrorMessage(error)}`,
+        500,
+      );
     }
 
     if (!response.ok) {
-      const reason = `HTTP ${response.status}`;
-      this.logFailure(message, reason);
-      throw new AppError(`Mailpit email send failed: ${reason}`, 500);
+      this.logFailure(message, { status: response.status });
+      throw new AppError(
+        `Mailpit email send failed: HTTP ${response.status}`,
+        500,
+      );
     }
   }
 
-  private logFailure(message: EmailMessage, reason: string) {
-    // No recipient: an email address is PII (.claude/rules/security.md).
+  // The error itself, or the status Mailpit answered: never a message string,
+  // which the logger's masking never sees (ADR-0059, #317 Y4). No recipient:
+  // an email address is PII (.claude/rules/security.md).
+  private logFailure(
+    message: EmailMessage,
+    detail: { error: unknown } | { status: number },
+  ) {
     logger.error("[EMAIL:MAILPIT] failed to send email", {
       subject: message.subject,
-      error: reason,
+      ...detail,
     });
   }
 }

@@ -1159,6 +1159,127 @@ describe("Architecture enforcement", () => {
       ).toBe(true);
       expect(STRING_MESSAGE.test("error,")).toBe(false);
     });
+
+    // #317 Y4: the rule above needs an object key before the idiom, so four sites
+    // passed it: `const reason = e instanceof Error ? e.message : …`, and
+    // `reason: err?.message` straight into a logger call.
+    const ANY_STRING_MESSAGE =
+      /\b(\w+)\s+instanceof Error\s*\?\s*\1\.message\b/;
+
+    /**
+     * Each logger call's argument text, read to its closing parenthesis. A
+     * parenthesis inside a quoted string does not count (review M1): `"step 1)"`
+     * closed the call early. A template literal is read as code, so what it
+     * interpolates is seen.
+     */
+    const loggerCalls = (text: string): string[] => {
+      const calls: string[] = [];
+      for (const match of text.matchAll(
+        /\blogger\.(?:debug|info|http|verbose|warn|error|log)\(/g,
+      )) {
+        let depth = 1;
+        let end = match.index + match[0].length;
+        while (depth > 0 && end < text.length) {
+          const char = text[end];
+          if (char === '"' || char === "'") {
+            const close = text.indexOf(char, end + 1);
+            end = close === -1 ? text.length : close + 1;
+            continue;
+          }
+          if (char === "(") depth += 1;
+          if (char === ")") depth -= 1;
+          end += 1;
+        }
+        calls.push(text.slice(match.index, end));
+      }
+      return calls;
+    };
+    const carriesMessage = (call: string) =>
+      /\.message\b/.test(call.replaceAll("loggableErrorMessage", ""));
+
+    // A message that goes to the client, not to a log: the domain's own text for a
+    // bad log value, answered 400. MetricLog throws a plain Error (audit Y46).
+    const CLIENT_MESSAGE_SITES = new Set([
+      "features/public/metric-log/application/use-cases/UpdateMetricLog.ts",
+    ]);
+
+    it("turns no error into its message by instanceof, whatever holds it", () => {
+      const offenders = getAllSourceFiles(SRC)
+        .filter((file) =>
+          ANY_STRING_MESSAGE.test(fs.readFileSync(file, "utf-8")),
+        )
+        .map((file) => path.relative(SRC, file).split(path.sep).join("/"))
+        .filter((file) => !CLIENT_MESSAGE_SITES.has(file));
+      expect(offenders).toEqual([]);
+    });
+
+    it("hands no logger call an error's message", () => {
+      const offenders = getAllSourceFiles(SRC).flatMap((file) =>
+        loggerCalls(fs.readFileSync(file, "utf-8"))
+          .filter(carriesMessage)
+          .map(() => path.relative(SRC, file)),
+      );
+      expect(offenders).toEqual([]);
+    });
+
+    // #317 Y3 (kit D-02): a line names a client only through logClient, never by
+    // its raw address or its user agent (review M1: nothing guarded this).
+    const namesClientRaw = (call: string) =>
+      /\breq\.ip\b|\breq\.ips\b|\buserAgent\b|user-agent|x-forwarded-for|remoteAddress/i.test(
+        call.replace(/logClient\([^)]*\)/g, ""),
+      );
+
+    it("names no client in a log line but through logClient", () => {
+      const offenders = getAllSourceFiles(SRC).flatMap((file) =>
+        loggerCalls(fs.readFileSync(file, "utf-8"))
+          .filter(namesClientRaw)
+          .map(() => path.relative(SRC, file)),
+      );
+      expect(offenders).toEqual([]);
+    });
+
+    it("recognises a raw client in a log line", () => {
+      const raw = (code: string) => loggerCalls(code).filter(namesClientRaw);
+      expect(raw("logger.warn(`limit hit for ${req.ip}`);")).toHaveLength(1);
+      expect(
+        raw('logger.warn("reuse", { ip: x, userAgent: result.userAgent });'),
+      ).toHaveLength(1);
+      expect(
+        raw('logger.info("x", { ua: req.headers["user-agent"] });'),
+      ).toHaveLength(1);
+      expect(raw('logger.warn("limit hit", logClient(req.ip));')).toHaveLength(
+        0,
+      );
+      // A parenthesis in a string no longer ends the call early.
+      expect(
+        raw('logger.warn("step 1) done", { client: req.ip });'),
+      ).toHaveLength(1);
+    });
+
+    it("recognises both idioms, wrapped or not", () => {
+      expect(
+        ANY_STRING_MESSAGE.test(
+          "const reason = error instanceof Error ? error.message : String(error);",
+        ),
+      ).toBe(true);
+      expect(
+        loggerCalls(
+          'logger.warn("[RABBITMQ] Disconnected.", {\n  reason: err?.message,\n});',
+        ).filter(carriesMessage),
+      ).toHaveLength(1);
+      expect(
+        loggerCalls(
+          "logger.error(`failed: ${loggableErrorMessage(error)}`, { error });",
+        ).filter(carriesMessage),
+      ).toHaveLength(0);
+      // A variable named `message`, such as the email being sent, is not an
+      // error's message.
+      expect(
+        loggerCalls(
+          'logger.info("subject", { subject: message.subject });',
+        ).filter(carriesMessage),
+      ).toHaveLength(0);
+    });
   });
 
   // dto-and-display-options-polish (audit T6): request DTO types outlived the move to

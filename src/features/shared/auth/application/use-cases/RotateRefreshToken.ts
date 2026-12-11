@@ -1,5 +1,6 @@
 import { UnauthorizedError } from "@/shared/domain/errors/DomainError.js";
 import logger from "@/utils/logger.js";
+import { logClient } from "@/utils/client-ip.js";
 import { RefreshTokenRepository } from "../../domain/repositories/RefreshTokenRepository.js";
 import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 import { TokenProvider, TokenPayload } from "../ports/TokenProvider.js";
@@ -25,7 +26,6 @@ type RevokeAndReject = {
   /** `reuse`: rotated away, then presented again. `revoked`: a session that ended. */
   reason: "reuse" | "revoked" | "expired" | "stale_password";
   ip?: string | null;
-  userAgent?: string | null;
   userId?: string;
 };
 
@@ -66,7 +66,6 @@ export class RotateRefreshToken {
           familyId: existing.familyId,
           reason: existing.replacedById === null ? "revoked" : "reuse",
           ip: input.ip,
-          userAgent: input.userAgent,
           userId: existing.userId,
         } as RevokeAndReject;
       }
@@ -95,7 +94,6 @@ export class RotateRefreshToken {
           familyId: existing.familyId,
           reason: "stale_password",
           ip: input.ip,
-          userAgent: input.userAgent,
           userId: existing.userId,
         } as RevokeAndReject;
       }
@@ -159,11 +157,12 @@ export class RotateRefreshToken {
 
     if ("kind" in result && result.kind === "revoke") {
       if (result.reason === "reuse") {
+        // The client as the limiters key it, never the raw address or the
+        // user agent (#317 Y3, kit D-02); the token row keeps both.
         logger.warn("auth.refresh.reuse_detected", {
           userId: result.userId,
           familyId: result.familyId,
-          ip: result.ip,
-          userAgent: result.userAgent,
+          ...logClient(result.ip),
         });
       } else if (result.reason === "revoked") {
         logger.info("auth.refresh.session_ended", {

@@ -24,9 +24,11 @@
 
 ## Phase 3 — PR 3, the client and errors in logs (`fix/317-client-and-errors-in-logs`)
 
-- [ ] One helper names the client in a log line; `RotateRefreshToken` and `rate-limiter.ts` use it
-- [ ] The cache log, `RabbitMQConnection` and both mail senders pass the error
-- [ ] `architecture.test.ts` rules for both
+- [x] One helper names the client in a log line: `logClient` in `src/utils/client-ip.ts`, where
+      `clientIpKey` moved; `RotateRefreshToken` and every limiter in `rate-limiter.ts` use it
+- [x] The cache log, `RabbitMQConnection` and both mail senders pass the error
+- [x] `architecture.test.ts` rules for both: no logger call reads a raw client; no
+      `instanceof Error ? x.message`; no logger call reads a `.message`
 
 ## Phase 4 — PR 4, Sentry and config (`fix/317-sentry-and-config`)
 
@@ -36,6 +38,17 @@
 - [ ] `SECURITY.md` — the CORS spelling line removed
 
 ## Discovered
+
+- [x] Found: the application layer may not import `@/utils/client-ip.js`, and `clientIpKey` needs
+      `node:net` → in scope, Phase 3: one named entry on `APPLICATION_IMPORTS`, with its reason
+- [x] Found: `logClient` passed text that is not an address through, from a forwarded header
+      taken as sent (PR 3 review L1) → in scope, Phase 3: `[unparsed]`
+- [x] Found: the Y4 check read parentheses inside strings, and nothing guarded Y3 (PR 3 review M1)
+      → in scope, Phase 3
+- [x] Found: an error that is not a database error keeps its message as written, so one quoting
+      input reaches the log (PR 3 review L2; e.g. a `MAILPIT_URL` with credentials, operator-set
+      and refused in production) → out of scope: recorded in `.claude/rules/security.md`; the
+      dated run decides whether it needs an issue
 
 - [x] Found: the plan's "repositories take the decoded cursor" changes each list's query type and
       cache key for no gain → in scope, Phase 2: decoded twice with one codec (D-05)
@@ -60,7 +73,7 @@
       `auth-refresh.test.ts`, `LoginUser.test.ts`, `controller.test.ts`, `auth-password-reset.test.ts`,
       `credential-rules.test.ts`, `auth-credential-limits.test.ts`
 - [x] AC-Y12 — PR 2: `list-cursors.test.ts`, `list-cursor.test.ts`, the metric-settings `schema.zod.test.ts`
-- [ ] AC-Y3, AC-Y4 — PR 3
+- [x] AC-Y3, AC-Y4 — PR 3: `rate-limiter.envelope.test.ts`, `RotateRefreshToken.test.ts`, `client-ip.test.ts`, the four Y4 site tests, `architecture.test.ts` › "an error reaches the logger as the object"
 - [ ] AC-Y1, AC-Y2, AC-X13, AC-X1, AC-CORS — PR 4
 
 ## Gates
