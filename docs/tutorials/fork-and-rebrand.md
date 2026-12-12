@@ -155,8 +155,8 @@ and a login with the old password during a password change can keep its session.
 longer than 255 characters answers 500. A cancelled push can cut a deploy short, a failed deploy
 hook passes, and the production deploy gate cannot be passed by a pull-request merge. The lockout
 fails open without Redis, proxied users share one per-IP budget, and there is no metrics or
-tracing beyond Sentry. Bootstrap leaves `.github/CODEOWNERS`, `.github/labels.json` and the
-frontend link in `SECURITY.md` pointing at the upstream project; change them by hand. The script
+tracing beyond Sentry. Bootstrap leaves `.github/CODEOWNERS` and the frontend link in
+`SECURITY.md` pointing at the upstream project; change them by hand. The script
 generates `JWT_SECRET`, the database password and the broker login, not a Redis password
 (step 3). Other open findings are P3 hardening.
 
@@ -190,7 +190,7 @@ history.
 
 ```bash
 npm ci
-docker compose up -d db redis rabbitmq
+docker compose up -d --wait db redis rabbitmq
 npm run migrate:development
 npm run db:migrate:test
 npm run lint && npm run typecheck && npm run docs:openapi:check && npm test
