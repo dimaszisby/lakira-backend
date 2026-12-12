@@ -1,5 +1,5 @@
 import { createClient, RedisClientType } from "redis";
-import logger, { flushLogs } from "./logger.js";
+import logger from "./logger.js";
 import { env } from "../config/envManager.js";
 import { cacheEntryName } from "./cache-entry-name.js";
 
@@ -19,6 +19,18 @@ const MAX_RECONNECT_RETRIES = 35;
  * error handler alone cannot tell the two apart.
  */
 let reconnectExhausted = false;
+
+/** What the process does when a required Redis is gone for good (#319 Y67). */
+let givenUpHandler: (() => void) | undefined;
+
+/**
+ * Registers what to run when Redis is required and the retry budget is spent:
+ * the API hands in its shutdown. A process that registers nothing, the email
+ * worker, keeps running. The last registration wins.
+ */
+export const onRedisGivenUp = (handler: () => void): void => {
+  givenUpHandler = handler;
+};
 
 /**
  * Returning a number schedules another attempt; returning an Error stops retrying.
@@ -60,10 +72,11 @@ const redisIntegrationEnabled = env.ENABLE_REDIS_INTEGRATION;
 /**
  * Redis errors are logged but are NOT fatal on their own.
  *
- * This used to `process.exit(1)` on the first error event, which meant the reconnect
+ * This used to exit the process on the first error event, which meant the reconnect
  * strategy above could never run a single retry — node-redis emits `error` on every
- * failed attempt, including the first. A momentary blip killed the process. The exit
- * now waits for the retry budget to be exhausted.
+ * failed attempt, including the first. A momentary blip killed the process. Giving up
+ * now waits for the retry budget to be exhausted, and then runs the process's own
+ * shutdown, if it registered one (#319 Y67).
  */
 redisClient.on("error", (err: Error) => {
   logger.error("[REDIS - ERROR] Redis Connection Error:", err);
@@ -71,12 +84,19 @@ redisClient.on("error", (err: Error) => {
   if (!reconnectExhausted || isTestEnv) return;
 
   if (env.REDIS_REQUIRED) {
-    logger.error(
-      "[REDIS] Giving up: Redis is required and unreachable after the retry budget. Exiting.",
+    // The process stops through its own shutdown, which drains, flushes the logs
+    // and exits within its deadline (ADR-0076). Exiting here skipped all of that,
+    // and took down the email worker, which uses no Redis (#319 Y67).
+    if (givenUpHandler) {
+      logger.error(
+        "[REDIS] Giving up: Redis is required and unreachable after the retry budget. Shutting down.",
+      );
+      givenUpHandler();
+      return;
+    }
+    logger.warn(
+      "[REDIS] Giving up on Redis; this process registered no shutdown for it, so it keeps running.",
     );
-    // Flush first — otherwise the line above, which is the only explanation for the
-    // restart, can be lost to process.exit (ADR-0041).
-    void flushLogs().then(() => process.exit(1));
     return;
   }
 
@@ -191,7 +211,7 @@ const invalidateCacheByPattern = async (pattern: string) => {
 };
 
 // Auto-connect on import. Nothing awaits it: it catches its own failure, and
-// the client's error handler decides whether the process exits.
+// the client's error handler decides whether the process stops.
 void connectRedis();
 
 export {

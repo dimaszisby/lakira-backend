@@ -99,7 +99,7 @@ const build = ({ queueEnabled = false } = {}) => {
     findById: jest.fn(),
     findByTokenHash: jest.fn(),
     deletePendingByEmailAndOrg: jest.fn(),
-    replaceTokenHash: jest.fn(),
+    replaceTokenHash: jest.fn(async () => true),
     deleteById: jest.fn(),
     markAccepted: jest.fn(),
   };
@@ -516,6 +516,21 @@ describe("InviteUserToOrganization", () => {
       // The template is handed no organization name (#311, ADR-0101).
       expect(buildEmailMock.mock.calls[0]).toHaveLength(2);
       expect(emailSender.send.mock.calls[0][0].to).toBe("invited@example.com");
+    });
+
+    // #319 Y66: a re-invite or a revoke between the read and the update leaves
+    // no row to hold the new hash. Its link would name a token stored nowhere.
+    it("sends nothing when the invite is gone before its token is stored", async () => {
+      const { sut, inviteRepo, orgRepo, emailSender, buildEmailMock } = build();
+      inviteRepo.findById.mockResolvedValue(makePendingInvite());
+      orgRepo.findById.mockResolvedValue(makeOrg());
+      inviteRepo.replaceTokenHash.mockResolvedValue(false);
+
+      await expect(sut.prepareInTransaction(INVITE_ID, TX)).resolves.toBeNull();
+      await runJob(sut, INVITE_ID, TX);
+
+      expect(buildEmailMock).not.toHaveBeenCalled();
+      expect(emailSender.send).not.toHaveBeenCalled();
     });
 
     // D-02: the throw is what rolls the hash back and retries the job.

@@ -526,4 +526,30 @@ describe("RabbitMQConsumer job slots", () => {
     await flush();
     expect(started).toEqual(["a:m-1", "b:m-2"]);
   });
+
+  // #319 Y68: at the audited commit the ack ran inside the handler's promise
+  // chain, so an ack that threw was handled as a failed job and logged as
+  // parked, while the broker redelivered it. Pinned: it is logged as unsettled.
+  it("logs an ack that throws as unsettled, neither failed nor parked", async () => {
+    const { default: logger } = await import("@/utils/logger.js");
+    const error = jest.spyOn(logger, "error").mockImplementation(() => logger);
+    const { raw, publish, deliver } = await start(
+      new JobSlots(1),
+      async () => undefined,
+    );
+    raw.ack.mockImplementation(() => {
+      throw new Error("Channel closed");
+    });
+
+    deliver("m-1");
+    await flush();
+    await flush();
+
+    const lines = error.mock.calls.map(([line]) => line);
+    expect(lines).toContain("[RABBITMQ] Could not settle message.");
+    expect(lines).not.toContain("[RABBITMQ] Message parked.");
+    expect(raw.nack).not.toHaveBeenCalled();
+    expect(publish).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
 });

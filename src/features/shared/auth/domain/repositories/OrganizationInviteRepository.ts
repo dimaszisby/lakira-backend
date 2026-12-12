@@ -31,12 +31,16 @@ export interface OrganizationInviteRepository {
     organizationId: string,
     tx?: PersistenceTransaction,
   ): Promise<void>;
-  /** The token is minted when the email is sent (durable-invite-email D-02). */
+  /**
+   * The token is minted when the email is sent (durable-invite-email D-02). True when
+   * a pending invite now holds it; false when the invite was deleted, replaced or
+   * accepted meanwhile, so no link is sent for a token stored nowhere (#319 Y66).
+   */
   replaceTokenHash(
     id: string,
     tokenHash: string,
     tx?: PersistenceTransaction,
-  ): Promise<void>;
+  ): Promise<boolean>;
   deleteById(id: string): Promise<void>;
   markAccepted(id: string, now: Date): Promise<void>;
 }
