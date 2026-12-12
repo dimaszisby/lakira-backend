@@ -401,6 +401,19 @@ describe("Architecture enforcement", () => {
   // charts stale. Entry points take the feature from src/composition/ instead.
   describe("entry points share one wiring", () => {
     const SRC = path.resolve(__dirname, "../../src");
+
+    // #319 Y67: a required Redis gone for good stops each process through its
+    // own shutdown, never a bare exit from the Redis client.
+    it("hands Redis giving up to each entry point's shutdown", () => {
+      const source = (file: string) =>
+        fs.readFileSync(path.join(SRC, file), "utf-8");
+      for (const entry of ["server.ts", "worker.ts"]) {
+        expect(source(entry)).toMatch(
+          /onRedisGivenUp\(\(\) => \{\s*void shutdown\("redisUnavailable", 1\)/,
+        );
+      }
+      expect(source("utils/redis-client.ts")).not.toMatch(/process\.exit\(/);
+    });
     const read = (rel: string) => fs.readFileSync(path.join(SRC, rel), "utf-8");
 
     const IMPORT_SPECIFIER = /(?:from\s+|import\s*\(\s*|import\s+)"([^"]+)"/g;

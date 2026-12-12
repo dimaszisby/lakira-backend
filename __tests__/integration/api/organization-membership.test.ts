@@ -313,6 +313,40 @@ describe("Organization Membership API", () => {
         });
       });
 
+      // #319 Y66: the job sends a link only for a token it stored.
+      it("stores a new token only on a pending invite, and says whether it did", async () => {
+        const { token } = await createTestUser();
+        const orgId = decodeOrgId(token);
+        const repo = new OrganizationInviteRepositorySequelize();
+        const saved = await repo.save({
+          organizationId: orgId,
+          email: "rotate@example.com",
+          role: "member" as const,
+          tokenHash: "a".repeat(64),
+          expiresAt: new Date(Date.now() + 60_000),
+        });
+
+        await expect(
+          repo.replaceTokenHash(saved.id, "b".repeat(64)),
+        ).resolves.toBe(true);
+        expect(
+          (await models.OrganizationInvite.findByPk(saved.id))?.tokenHash,
+        ).toBe("b".repeat(64));
+
+        await models.OrganizationInvite.update(
+          { acceptedAt: new Date() },
+          { where: { id: saved.id } },
+        );
+        await expect(
+          repo.replaceTokenHash(saved.id, "c".repeat(64)),
+        ).resolves.toBe(false);
+
+        await repo.deleteById(saved.id);
+        await expect(
+          repo.replaceTokenHash(saved.id, "d".repeat(64)),
+        ).resolves.toBe(false);
+      });
+
       it("AC-2: re-inviting after expiry succeeds and removes the expired invite", async () => {
         const { token } = await createVerifiedTestUser();
         const orgId = decodeOrgId(token);

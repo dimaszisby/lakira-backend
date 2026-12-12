@@ -198,13 +198,30 @@ export class InviteUserToOrganization {
     return this.tokenFor(invite, tx);
   }
 
-  /** Replaces the invite's token with one minted here, and builds its link's email. */
+  /**
+   * Replaces the invite's token with one minted here, and builds its link's email.
+   * Null when no pending invite took the token: a re-invite or a revoke got there
+   * first, and its link would name a token stored nowhere (#319 Y66).
+   */
   private async tokenFor(
     invite: OrganizationInvite,
     tx: PersistenceTransaction,
-  ): Promise<EmailMessage> {
+  ): Promise<EmailMessage | null> {
     const { rawToken, tokenHash } = mintToken();
-    await this.inviteRepo.replaceTokenHash(invite.id, tokenHash, tx);
+    const stored = await this.inviteRepo.replaceTokenHash(
+      invite.id,
+      tokenHash,
+      tx,
+    );
+    if (!stored) {
+      logger.info(
+        "[INVITE] Invite gone before its link was minted; nothing sent.",
+        {
+          inviteId: invite.id,
+        },
+      );
+      return null;
+    }
     return this.message(invite.email, rawToken);
   }
 

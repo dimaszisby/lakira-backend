@@ -119,7 +119,9 @@ the per-environment URL is selected by `NODE_ENV`.
 `REDIS_REQUIRED=true` means "the app cannot serve correctly without Redis", **not** "exit on the
 first error". A lost connection is retried with backoff for about **30 seconds** (35 attempts,
 `min(retries * 50, 2000)` ms apart); only if that budget is exhausted does the process log the
-reason and exit `1`, so the platform restarts it. A Redis restart or a cold start reconnects
+reason and stop through its shutdown, draining and flushing its logs, and exit `1`, so the platform
+restarts it. The API and the worker each stop this way: the client never reconnects after giving
+up, and the worker's dummy-log job clears the metric cache through it (#319 Y67). A Redis restart or a cold start reconnects
 without dropping the process.
 
 With `REDIS_REQUIRED=false` the app degrades instead: it logs and continues after the same retry

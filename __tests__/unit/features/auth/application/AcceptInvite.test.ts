@@ -57,7 +57,7 @@ const build = () => {
     findById: jest.fn(),
     findByTokenHash: jest.fn(),
     deletePendingByEmailAndOrg: jest.fn(),
-    replaceTokenHash: jest.fn(),
+    replaceTokenHash: jest.fn(async () => true),
     deleteById: jest.fn(),
     markAccepted: jest.fn(),
   };
