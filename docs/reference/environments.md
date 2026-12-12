@@ -210,18 +210,27 @@ How staging is deployed (ADR-0090): only by CI. A push to `staging` runs the tes
 `npm run migrate:staging:ci`, then the deploy hook, then the smoke tests. Nothing else deploys it,
 and nothing else migrates it.
 
-Render settings on the staging web service:
+Render settings on the staging web service (Render reads none of this; `render-settings-doc.test.ts`
+holds the table to `package.json` and the workflow, #272):
 
-- **Auto-Deploy: off.** With it on, Render deploys every push before CI has tested it.
-- **Start Command:** `npm run start:staging`, which starts the server and runs no migration.
-- **`NODE_VERSION`:** `24`, or unset so Render reads `.nvmrc`.
-- **Database URL:** Render's **internal** URL for the staging Postgres.
+| Setting        | Value                                            | Why                                                                                     |
+| -------------- | ------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| Branch         | `staging`                                        | The branch `deploy_staging` runs on                                                     |
+| Auto-Deploy    | Off                                              | With it on, Render deploys every push before CI has tested it, and races CI's migration |
+| Start Command  | `npm run start:staging`                          | Starts the server and runs no migration: CI migrates first (ADR-0090)                   |
+| `NODE_VERSION` | `24`, or unset so Render reads `.nvmrc`          | The Node the image and CI run                                                           |
+| Database URL   | Render's **internal** URL for staging's Postgres | The external one is for CI's migration (`STAGING_DATABASE_URL`)                         |
+
+Nothing migrates staging or production by hand: the hand-run `migrate:staging*` and
+`migrate:production*` scripts were removed in #319. A rollback that cannot wait for a forward
+migration follows [roll back a remote migration](../how-to/ci-cd/roll-back-a-remote-migration.md).
 
 GitHub secrets for staging deploy:
 
 - `STAGING_DATABASE_URL` – the staging Postgres's **external** URL. CI migrates from GitHub's
   runners, which cannot reach the internal one.
-- `RENDER_STAGING_DEPLOY_HOOK_URL` – Render deploy hook URL.
+- `RENDER_STAGING_DEPLOY_HOOK_URL` – Render deploy hook URL, whole, with its `?key=`: CI appends
+  `&ref=<commit>` so Render deploys the commit the run tested.
 - `STAGING_BASE_URL` – e.g. `https://lakira-backend-staging.onrender.com/api/v1`
 - `STAGING_HEALTH_URL` – e.g. `https://lakira-backend-staging.onrender.com/api/v1/health`
 - `STAGING_SMOKE_EMAIL`, `STAGING_SMOKE_PASSWORD` – the staging smoke account the smoke suite
@@ -256,7 +265,13 @@ the VPS rather than Render.
 
 - **Backend URL:** `TBD` (production service URL not available yet)
 - **Database:** `lakira_prod` with stricter access controls.
-- **Secrets the `deploy_production` job reads:** `RENDER_PRODUCTION_DEPLOY_HOOK_URL`, `PRODUCTION_HEALTH_URL`, `PRODUCTION_DATABASE_URL`, `JWT_SECRET_PRODUCTION`.
+- **Secrets the `deploy_production` job reads:** `RENDER_PRODUCTION_DEPLOY_HOOK_URL`, `PRODUCTION_HEALTH_URL`, `PRODUCTION_DATABASE_URL`, `JWT_SECRET_PRODUCTION`, and staging's `STAGING_BASE_URL`, `STAGING_SMOKE_EMAIL` and `STAGING_SMOKE_PASSWORD` for its pre-deploy gate.
+- **Secrets the `smoke_production` job reads** (#319), as **repository** secrets: the job has no
+  `environment:`, so it cannot read the `production` environment's own secrets, and giving it one
+  would ask for a second approval. `PRODUCTION_BASE_URL` (the API base, ending
+  in `/api/v1`), and `PRODUCTION_SMOKE_EMAIL` and `PRODUCTION_SMOKE_PASSWORD`, a dedicated
+  production account the smoke logs in as, as staging's does (ADR-0095). Create the account and
+  all three before the first production deploy: without them the job fails after the deploy.
 - **Contract tests:** You may run **read-only** contract tests against prod, but **avoid destructive requests** (no DELETE / PUT that modify data) unless using a dedicated prod test tenant.
 - **`NODE_ENV`:** the production image defaults it to `production`
   ([ADR-0050](../explanation/decisions/adr-0050-production-image-defaults-node-env.md)), so a

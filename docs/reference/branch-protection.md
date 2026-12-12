@@ -207,4 +207,12 @@ git commit
 git push origin promote/dev-to-staging
 ```
 
-Open PR: `promote/dev-to-staging → staging`. After merging, delete the temp branch.
+Open PR: `promote/dev-to-staging → staging`. A pull request into `staging` runs no CI of its own
+(ADR-0113), so start the required checks on the branch by hand, and merge once they pass:
+
+```bash
+gh workflow run backend-ci.yml --ref promote/dev-to-staging
+```
+
+Only `backend-ci.yml` is needed: its jobs are the required checks. After merging, delete the temp
+branch.
