@@ -253,6 +253,7 @@ describe("redis reconnect + exit behaviour", () => {
     reconnectStrategy: (retries: number) => number | Error;
     errorHandler: (err: Error) => void;
     connectHandler: () => void;
+    onRedisGivenUp: (handler: () => void) => void;
   };
 
   const loadClient = (envOverrides: Record<string, unknown>): LoadedClient => {
@@ -275,7 +276,9 @@ describe("redis reconnect + exit behaviour", () => {
       redisMock.__mockClient.on.mockClear();
 
       // Importing registers the handlers and hands the config to createClient.
-      require("@/utils/redis-client.js");
+      const client = require("@/utils/redis-client.js") as {
+        onRedisGivenUp: (handler: () => void) => void;
+      };
 
       const calls = redisMock.__mockClient.on.mock.calls as [
         string,
@@ -290,6 +293,7 @@ describe("redis reconnect + exit behaviour", () => {
           redisMock.__captured.config!.socket!.reconnectStrategy!,
         errorHandler: byEvent.get("error") as (err: Error) => void,
         connectHandler: byEvent.get("connect") as () => void,
+        onRedisGivenUp: client.onRedisGivenUp,
       };
     });
 
@@ -343,16 +347,37 @@ describe("redis reconnect + exit behaviour", () => {
     expect(loggerMock.error).toHaveBeenCalled();
   });
 
-  it("exits 1 once retries are exhausted and Redis is required", async () => {
-    const { reconnectStrategy, errorHandler } = loadClient(PRODUCTION);
+  // #319 Y67: giving up goes through the process's own shutdown, which drains,
+  // flushes and exits within its deadline; this module never exits by itself.
+  it("hands an exhausted, required Redis to the process's handler", async () => {
+    const { reconnectStrategy, errorHandler, onRedisGivenUp } =
+      loadClient(PRODUCTION);
+    const givenUp = jest.fn();
+    onRedisGivenUp(givenUp);
 
     reconnectStrategy(35); // exhaust the budget
     errorHandler(new Error("ECONNREFUSED"));
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(loggerMock.flushLogs).toHaveBeenCalled();
-    expect(exitSpy).toHaveBeenCalledWith(1);
+    expect(givenUp).toHaveBeenCalledTimes(1);
+    expect(exitSpy).not.toHaveBeenCalled();
+  });
+
+  // The email worker uses no Redis and registers no handler: an outage leaves it
+  // running.
+  it("keeps a process that registered no handler running", async () => {
+    const { reconnectStrategy, errorHandler } = loadClient(PRODUCTION);
+
+    reconnectStrategy(35);
+    errorHandler(new Error("ECONNREFUSED"));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(exitSpy).not.toHaveBeenCalled();
+    expect(loggerMock.warn).toHaveBeenCalledWith(
+      expect.stringContaining("keeps running"),
+    );
   });
 
   it("continues without Redis when exhausted but Redis is not required", async () => {

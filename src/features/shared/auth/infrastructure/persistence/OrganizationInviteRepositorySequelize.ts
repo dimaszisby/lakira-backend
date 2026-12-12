@@ -104,11 +104,15 @@ export class OrganizationInviteRepositorySequelize implements OrganizationInvite
     id: string,
     tokenHash: string,
     tx?: PersistenceTransaction,
-  ): Promise<void> {
-    await models.OrganizationInvite.update(
+  ): Promise<boolean> {
+    const [affected] = await models.OrganizationInvite.update(
       { tokenHash },
-      { where: { id }, transaction: tx as Transaction | undefined },
+      {
+        where: { id, acceptedAt: { [Op.is]: null } },
+        transaction: tx as Transaction | undefined,
+      },
     );
+    return affected === 1;
   }
 
   async deleteById(id: string): Promise<void> {

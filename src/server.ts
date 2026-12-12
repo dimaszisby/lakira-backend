@@ -9,7 +9,7 @@ import { createApp } from "./app.js";
 import { buildWiredFeatures } from "./composition/features.js";
 
 // Other Setup
-import { disconnectRedis } from "./utils/redis-client.js";
+import { disconnectRedis, onRedisGivenUp } from "./utils/redis-client.js";
 import {
   connectRabbitMQ,
   disconnectRabbitMQ,
@@ -163,6 +163,12 @@ const shutdown = createShutdown({
 
 // Handle termination signals. Nothing awaits shutdown: it handles its own
 // failure and ends the process.
+// A required Redis gone for good stops the API through its shutdown, not a bare
+// exit, so it drains and flushes its logs first (#319 Y67).
+onRedisGivenUp(() => {
+  void shutdown("redisUnavailable", 1);
+});
+
 ["SIGTERM", "SIGINT"].forEach((signal) =>
   process.on(signal, () => {
     void shutdown(signal);
