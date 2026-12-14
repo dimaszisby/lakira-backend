@@ -963,4 +963,5 @@ const buildEnv = (): Env => {
  * environment, and nothing imported this module's `env` binding, so it was removed
  * rather than made lazy. Import `env` from `@/config/envManager.js`.
  */
-export { Env, buildEnv };
+export type { Env };
+export { buildEnv };
