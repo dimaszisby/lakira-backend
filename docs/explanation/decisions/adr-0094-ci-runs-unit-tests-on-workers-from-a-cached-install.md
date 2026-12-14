@@ -8,6 +8,8 @@
 - **Amended:** 2026-11-12, by the follow-up pull request for #286. The workflows this record
   describes reached `dev` there, not in #287. The estimate under Consequences was replaced with
   the measured CI timings; the decision is unchanged.
+- **Extended:** 2026-12-12, by [ADR-0113](./adr-0113-a-dev-commit-is-tested-once-on-its-push.md)
+  (#319): a commit on `dev` is no longer tested again on the promotion pull request.
 
 ---
 

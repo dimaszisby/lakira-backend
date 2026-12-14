@@ -17,11 +17,13 @@ on:
       - main
       - dev
       - staging
+  # Not into staging (#286, ADR-0113): the promotion pull request takes its required
+  # checks from the push run on dev, the same commit, and a run here tested it twice. A
+  # pull request into staging from any other branch is run by hand (workflow_dispatch).
   pull_request:
     branches:
       - main
       - dev
-      - staging
   workflow_dispatch:
 
 permissions:

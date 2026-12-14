@@ -7,6 +7,11 @@
   whose release check the staging smoke test runs; [ADR-0042](./adr-0042-vps-compose-deployment-topology.md),
   which moves deployment off Render
 - **Origin:** issue #272, planned and approved on 2026-11-07
+- **Amended:** 2026-12-12, by #319. The hand-run `migrate:staging*` and `migrate:production*`
+  scripts, which this record's title rules out, were removed; a rollback that cannot wait follows
+  `docs/how-to/ci-cd/roll-back-a-remote-migration.md`. Render's settings are a table in
+  `docs/reference/environments.md`, held to the repo by `render-settings-doc.test.ts`. The
+  decision is unchanged.
 
 ---
 

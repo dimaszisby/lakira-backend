@@ -11,11 +11,13 @@ on:
       # A working branch runs on its pull request, not on its push: both ran the same
       # commit, and in different concurrency groups, so neither cancelled the other
       # (#286, ADR-0094). workflow_dispatch runs any branch by hand.
+  # Not into staging (#286, ADR-0113): the promotion pull request takes its required
+  # checks from the push run on dev, the same commit, and a run here tested it twice. A
+  # pull request into staging from any other branch is run by hand (workflow_dispatch).
   pull_request:
     branches:
       - main
       - dev
-      - staging
   workflow_dispatch:
 
 # The GITHUB_TOKEN reads the repository and nothing more: no job writes to it or to a pull
@@ -24,9 +26,14 @@ on:
 permissions:
   contents: read
 
+# A branch that deploys queues its next run rather than cancelling one mid-migration or
+# mid-deploy; every other ref cancels the run a newer push replaces (audit 2026-11-14 Y65).
+# Each deploy names its own commit (ref= on the hook). Only one run waits per branch: a
+# newer push replaces the waiting one, whose commit the newer one contains. On main, a run
+# waiting for the production approval holds the queue until it is approved or rejected.
 concurrency:
   group: backend-ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/staging' && github.ref != 'refs/heads/main' }}
 
 defaults:
   run:
@@ -438,13 +445,17 @@ jobs:
       - name: Run DB migrations (staging)
         run: npm run migrate:staging:ci
 
+      # --fail: a hook that answers 4xx or 5xx fails the job (audit 2026-11-14 Y65). No
+      # retry, which could start a second deploy; no output, which is Render's reply.
+      # ref= deploys this run's commit, not the branch's head when the hook is called: a
+      # run queued behind this one (see concurrency) deploys and smokes its own.
       - name: Trigger staging deploy
         run: |
           if [ -z "$RENDER_STAGING_DEPLOY_HOOK_URL" ]; then
-            echo "RENDER_STAGING_DEPLOY_HOOK_URL secret is not configured."                                                                
+            echo "RENDER_STAGING_DEPLOY_HOOK_URL secret is not configured."
             exit 1
-          fi                                                                                                                               
-          curl -X POST "$RENDER_STAGING_DEPLOY_HOOK_URL"
+          fi
+          curl --fail --silent --show-error --max-time 30 -o /dev/null -X POST "${RENDER_STAGING_DEPLOY_HOOK_URL}&ref=${GITHUB_SHA}"
 
   smoke_staging:
     name: Smoke Tests (Staging Backend)
@@ -537,10 +548,47 @@ jobs:
       - name: Run DB migrations (production)
         run: npm run migrate:production:ci
 
+      # --fail and ref=, as for staging (audit 2026-11-14 Y65).
       - name: Trigger production deploy
         run: |
           if [ -z "$RENDER_PRODUCTION_DEPLOY_HOOK_URL" ]; then
             echo "RENDER_PRODUCTION_DEPLOY_HOOK_URL secret is not configured."
             exit 1
           fi
-          curl -X POST "$RENDER_PRODUCTION_DEPLOY_HOOK_URL"
+          curl --fail --silent --show-error --max-time 30 -o /dev/null -X POST "${RENDER_PRODUCTION_DEPLOY_HOOK_URL}&ref=${GITHUB_SHA}"
+
+  # Production is smoked after its deploy, as staging is (audit 2026-11-14 Y65): the same
+  # suite, waiting for production's /health to report this commit, then logging in as
+  # production's own smoke account (ADR-0095). PRODUCTION_BASE_URL,
+  # PRODUCTION_SMOKE_EMAIL and PRODUCTION_SMOKE_PASSWORD must exist before the first
+  # production deploy (docs/reference/environments.md section 6).
+  smoke_production:
+    name: Smoke Tests (Production Backend)
+    runs-on: ubuntu-latest
+    needs: deploy_production
+    if: github.ref == 'refs/heads/main'
+    timeout-minutes: 20
+    env:
+      NODE_ENV: test
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Node from .nvmrc, and node_modules from a cache keyed on the lockfile and the
+      # Node version; npm ci only on a miss (#286, ADR-0094).
+      - name: Install dependencies
+        uses: ./.github/actions/install-deps
+
+      - name: Run smoke tests (production)
+        env:
+          SMOKE_BASE_URL: ${{ secrets.PRODUCTION_BASE_URL }}
+          SMOKE_EXPECTED_RELEASE: ${{ github.sha }}
+          SMOKE_EMAIL: ${{ secrets.PRODUCTION_SMOKE_EMAIL }}
+          SMOKE_PASSWORD: ${{ secrets.PRODUCTION_SMOKE_PASSWORD }}
+        run: |
+          if [ -z "$SMOKE_BASE_URL" ]; then
+            echo "PRODUCTION_BASE_URL secret is not configured."
+            exit 1
+          fi
+          npm run test:smoke
