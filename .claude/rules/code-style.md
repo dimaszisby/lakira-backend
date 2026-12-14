@@ -12,6 +12,9 @@
 
 - Always use `.js` extension in import paths, even for TypeScript files (ESM convention)
 - Use ES module syntax (`import`/`export`), never CommonJS (`require`/`module.exports`)
+- Re-export a type with `export type { X }`. Each file compiles on its own (`isolatedModules`), so
+  a plain `export { X }` of a type is a typecheck error (TS1205): compiled alone, it would name
+  an export that does not exist at run time
 - Use the path alias `@/*` for `src/*` (`@/utils/...`, `@/config/...`). It is the only prefix:
   the build rewrites no other, so `@utils/*` and `@config/*` were removed and lint refuses them
   (ADR-0092). Under it, `tsconfig.json` maps a short `@/features/<name>` for each feature to its

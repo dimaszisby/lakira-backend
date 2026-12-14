@@ -17,6 +17,13 @@ Three separate projects in `jest.config.mjs`:
 
 Run a single test: `npx jest --runInBand --selectProjects unit -- path/to/test`
 
+`ts-jest` transpiles each file on its own, because `tsconfig.json` sets `isolatedModules`. It
+compiles with `tsconfig.jest.json`, which is `tsconfig.json` emitting CommonJS, since Jest runs
+without ESM support. A test with a type error still runs: `npm run typecheck`, which covers
+`__tests__/`, is what fails on it. Type-checking in every worker cost each about 1.4 GB, and a 6 GB
+Docker VM killed them (#372). `npm run test:unit` also sets `JEST_WORKER_IDLE_MEMORY_LIMIT=1GB`:
+a worker whose heap passes it after a test file finishes is restarted before the next.
+
 ## Coverage Thresholds
 
 `npm run test:unit:coverage` and `npm run test:integration:coverage` exit non-zero when coverage

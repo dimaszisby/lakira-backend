@@ -1,0 +1,12 @@
+{
+  // What ts-jest compiles tests with: tsconfig.json, emitting CommonJS. Jest
+  // runs without --experimental-vm-modules, so it loads CommonJS. With
+  // isolatedModules on, ts-jest transpiles each file on its own and keeps a
+  // NodeNext module as ESM, which Jest then cannot load; the language service it
+  // used before turned it into CommonJS itself (#372).
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "CommonJS",
+    "moduleResolution": "Node10"
+  }
+}
