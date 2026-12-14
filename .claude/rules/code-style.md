@@ -12,9 +12,11 @@
 
 - Always use `.js` extension in import paths, even for TypeScript files (ESM convention)
 - Use ES module syntax (`import`/`export`), never CommonJS (`require`/`module.exports`)
-- Use the path alias `@/*` for `src/*` (`@/utils/...`, `@/config/...`). It is the only one: the
-  build rewrites no other, so `@utils/*` and `@config/*` were removed and lint refuses them
-  (ADR-0092)
+- Use the path alias `@/*` for `src/*` (`@/utils/...`, `@/config/...`). It is the only prefix:
+  the build rewrites no other, so `@utils/*` and `@config/*` were removed and lint refuses them
+  (ADR-0092). Under it, `tsconfig.json` maps a short `@/features/<name>` for each feature to its
+  audience directory (`@/features/metric/...` is `@/features/public/metric/...`), and
+  `scripts/resolve-build-aliases.mjs` rewrites those from a table of its own
 
 ## Naming Conventions
 

@@ -9,6 +9,14 @@
   [`proxy-trust-and-xss-clean`](../../internal/initiatives/proxy-trust-and-xss-clean/decisions.md);
   register row B-81, finding X14 of the dated run of 2026-10-20
 
+> **Status note (2026-12-14).** Two statements are narrower than written (dated run of 2026-11-14
+> § 4.5, #320). "The pipeline rewrites no input" holds for what is stored: no middleware rewrites
+> a body. `hpp()`, last in the global pipeline, does rewrite the query string, reading a parameter sent twice
+> as its last value. "Zod decides … its length" now holds for the fields the run named (Y10): a
+> username follows `USERNAME_RULE` ([ADR-0101](./adr-0101-an-invite-carries-no-inviter-text-and-needs-a-verified-address.md)), an email is at most 254 characters,
+> and a new password at most 72 bytes, on register, change and reset (#398,
+> [ADR-0111](./adr-0111-credential-limits-and-equal-timing.md)).
+
 ---
 
 ## Context

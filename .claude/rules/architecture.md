@@ -24,9 +24,9 @@ features/{name}/
 │   ├── http/            # router.ts, controller.ts, dto.ts, schema.zod.ts
 │   ├── persistence/     # XRepositorySequelize, Sequelize models
 │   ├── providers/       # Port implementations (JwtTokenProvider, BcryptPasswordHasher)
-│   └── mappers/         # XMapper with toDomain() / toPersistence()
+│   └── mappers/         # XMapper with toDomain(); a repository writes a row's fields itself
 ├── feature.ts           # buildXFeature() — manual DI wiring
-├── index.ts             # Router factories + buildXFeature, for src/server.ts only
+├── index.ts             # Router factories, for src/app.ts only
 └── public.ts            # What other features may import
 ```
 
@@ -67,7 +67,9 @@ features/{name}/
   features, the frozen model exception names its six files
 - **One spelling per module** (ADR-0074, ADR-0078): an `@/` path with a `.` or `..` segment or a
   doubled slash, or one starting `src/`, is rejected; it hid which feature it reached. `@/` is the
-  only alias: `@utils/` and `@config/` are refused, since the build never rewrote them (ADR-0092)
+  only prefix: `@utils/` and `@config/` are refused, since the build never rewrote them (ADR-0092).
+  `tsconfig.json` maps a short `@/features/<name>` for each feature under it, which the build
+  rewrites from its own table; lint judges both spellings
 - **Static imports only under `src/`.** The rules above read `import … from` and `export … from`,
   so the forms they cannot read are refused outright: a dynamic `import()`, an `import("…")` type
   (write `import type { X } from "…"`), anything from node's `module` package
@@ -151,8 +153,11 @@ adds one.
 
 Three surfaces per feature (ADR-0045, ADR-0078):
 
-- **`index.ts` is for `src/app.ts` only.** It exports the router factories (`createXRouter`) and
-  `buildXFeature`. `createApp` calls the factories at mount time. `feature.ts` may also be
+- **`index.ts` is for `src/app.ts` only.** It exports the router factories (`createXRouter`), and
+  re-exports what of `public.ts` the app needs: all of it in most features, three names in auth,
+  which adds the organization, invite and membership routers. `buildXFeature` is reached through
+  `feature.ts`. `createApp` calls the
+  factories at mount time. `feature.ts` may also be
   imported by `src/composition/` (ADR-0056).
 - **`public.ts` is what other features' infrastructure and `src/composition/` import** — a
   deliberately narrow set (mappers, DTO helpers, `authMiddleware`, adapters). Another feature's
@@ -170,7 +175,7 @@ Three surfaces per feature (ADR-0045, ADR-0078):
   If a feature needs something from another, it declares the interface in its own
   `application/ports/` and receives the adapter, which the provider exports from its `public.ts`. `MetricAccessPort` is the worked example: one
   copy each in metric-log, metric-settings and analytics, all satisfied by `MetricAccessSequelize`,
-  which `src/composition/` passes in. `MetricTrendPort` is the same in reverse: metric declares it,
+  which `src/composition/` passes in. Metric keeps a fourth, the one its adapter implements. `MetricTrendPort` is the same in reverse: metric declares it,
   and `src/app.ts` hands it analytics' query. No two features import each other both ways;
   `architecture.test.ts` fails on a pair
 - **Importing a feature module constructs nothing.** No router, feature or middleware is built at

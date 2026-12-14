@@ -13,6 +13,14 @@
   `docs/reference/environments.md`, held to the repo by `render-settings-doc.test.ts`. The
   decision is unchanged.
 
+> **Status note (2026-12-14).** "A push to `staging` deploys only when CI passes", in the
+> Consequences, is narrower than it reads (dated run of 2026-11-14 § 4.5, #320). `deploy_staging`
+> needs `tests` and `contract_local`, and no other job. `Lint & Typecheck` is a required check of
+> the `staging` ruleset, so a promotion cannot merge unless it passed on the `dev` push of the same
+> commit ([ADR-0113](./adr-0113-a-dev-commit-is-tested-once-on-its-push.md)), but the deploy does not wait on it. `Image Smoke` runs in a
+> workflow of its own, is not among the required checks `docs/reference/branch-protection.md`
+> lists for any branch, and stops neither.
+
 ---
 
 ## Context

@@ -113,10 +113,11 @@ the notice reaches it even after a quick confirmation
 
 ## Known drift
 
-This slice's `infrastructure/persistence/` is **flat** — seven `*RepositorySequelize.ts` files at
-the top level, with only `models/` nested — while `metric` and `metric-log` use the nested
-`{models, repositories, mappers}/` layout that `.claude/rules/architecture.md` calls canonical.
+This slice's `infrastructure/persistence/` is **flat** — eight `*RepositorySequelize.ts` files at
+the top level, with only `models/` nested — while `metric` and `metric-log` nest theirs in
+`{models, repositories, mappers}/`.
 
-The diagram above shows the _intended_ grouping. [ADR-0037](../decisions/adr-0037-resolve-canonical-ddd-layout-disagreement.md)
-pins nested as canonical and would migrate this slice — status **Proposed**, so the flat layout is
-what you will find in the code today.
+The diagram above draws that layout.
+[ADR-0037](../decisions/adr-0037-resolve-canonical-ddd-layout-disagreement.md), which would have
+nested this slice, was **Rejected** on 2026-12-14 (#320): the flat layout is the one in the code,
+and no layout is asserted.

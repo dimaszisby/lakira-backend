@@ -20,6 +20,11 @@
 > feature module constructs nothing, stands. The trends crossing named under Consequences is gone
 > too.
 
+> **Status note (2026-12-14).** Decision 2's "`index.ts` exports the router factories and
+> `buildXFeature`" no longer holds: no `index.ts` exports `buildXFeature`, which
+> `src/composition/` takes from `feature.ts` (ADR-0056). An `index.ts` exports its router
+> factories and re-exports `public.ts`, or part of it, for `src/app.ts` alone (#320).
+
 ---
 
 ## Context

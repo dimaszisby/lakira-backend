@@ -10,6 +10,12 @@
   [ADR-0042](./adr-0042-vps-compose-deployment-topology.md) retires; see this record's Status.
 - **Origin:** `TF-2`, `TF-3` in the twelve-factor audit kit — [`twelve-factor`](../../internal/audits/twelve-factor/audit-2026-08-17.md)
 
+> **Status note (2026-12-14).** The Status line still holds (#320, Y48 of the dated run of
+> 2026-11-14). Part 1 is built: `APP_RELEASE` in the environment, and `release` on `/health`, in
+> Sentry and on every log line. Part 2 is not: the staging deploy hook names the run's commit
+> (`&ref=`, since #408) and Render builds that commit from source; no image is pushed to a
+> registry. It stays Proposed until Part 2 is rewritten as its own record or dropped.
+
 ---
 
 ## Context
