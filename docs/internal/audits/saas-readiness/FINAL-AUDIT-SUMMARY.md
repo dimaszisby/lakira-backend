@@ -778,7 +778,8 @@ the list still reads as the history it is.
    ADR-0044), and the ADR-009 cache-key org-scoping rule is in `architecture.test.ts`
    ("cache keys are tenant-scoped"). **The ADR-011 layout rule is not:** ADR-0037 is still
    Proposed and `shared/auth/infrastructure/persistence/` is still flat. That part stays open. It
-   does not gate the verdict.
+   does not gate the verdict. **Update 2026-12-14:** ADR-0037 is Rejected (#320, Y48), so no
+   layout is to be asserted and this item has nothing left open.
 5. ~~**Produce a new dated `audit-YYYY-MM-DD.md` per ADR-002**~~ — done 2026-09-29:
    [`audit-2026-09-29.md`](./audit-2026-09-29.md). It did **not** restate GOLD: C1 reopened at P1,
    C3 and C4 at P2. What gates the restatement is still C1–C6, per ADR-008

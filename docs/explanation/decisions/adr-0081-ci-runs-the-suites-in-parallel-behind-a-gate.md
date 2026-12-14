@@ -8,6 +8,12 @@
   [`tests-in-parallel`](../../internal/initiatives/tests-in-parallel/decisions.md); register row
   B-85
 
+> **Status note (2026-12-14).** "Each repeats its own checkout and `npm ci`", in the Consequences,
+> no longer holds for the install: every job restores `node_modules` from a cache keyed on the
+> lockfile and the Node version, through `.github/actions/install-deps`, and runs `npm ci` only on a
+> miss ([ADR-0094](./adr-0094-ci-runs-unit-tests-on-workers-from-a-cached-install.md), #286). Each still checks out on its own (dated run of 2026-11-14
+> § 4.5, #320).
+
 ---
 
 ## Context

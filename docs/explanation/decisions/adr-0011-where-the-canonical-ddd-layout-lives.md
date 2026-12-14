@@ -2,8 +2,15 @@
 
 - **Status:** Proposed
 - **Date:** 2026-05-01
-- **Related:** Revisited by [ADR-0037](./adr-0037-resolve-canonical-ddd-layout-disagreement.md) (Proposed) — that ADR would flip this one to Accepted (revised) once implemented.
+- **Related:** Revisited by [ADR-0037](./adr-0037-resolve-canonical-ddd-layout-disagreement.md), Rejected on 2026-12-14; see the note below.
 - **Origin:** `ADR-003` in the SaaS readiness audit kit — [`saas-readiness`](../../internal/audits/saas-readiness/decisions.md)
+
+> **Status note (2026-12-14).** Stays Proposed, and is not carried out (#320, Y48 of the dated run
+> of 2026-11-14). [ADR-0037](./adr-0037-resolve-canonical-ddd-layout-disagreement.md), which would have revised it, is Rejected. No layout is
+> asserted: auth keeps its repositories at the top of `persistence/`, metric-settings its one,
+> with `models/` and `mappers/` nested, analytics has no `models/`, and metric-category keeps its
+> mappers beside `persistence/`, not in it. `.claude/rules/architecture.md` § Feature Structure is
+> a guide for a new slice, not a rule lint or a test enforces.
 
 ---
 
