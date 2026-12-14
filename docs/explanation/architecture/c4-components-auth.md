@@ -10,7 +10,7 @@ graph TB
         router["router.ts<br/>organization.router.ts"]
         schema["schema.zod.ts<br/><small>validates + feeds OpenAPI</small>"]
         ctrl["controller.ts<br/>organization.controller.ts"]
-        mw["authMiddleware<br/>requireOrgRole<br/>requireVerifiedEmail<br/>loginLockout"]
+        mw["authMiddleware<br/>requireOrgRole<br/>requireVerifiedEmail"]
     end
 
     subgraph app ["application — orchestration"]
@@ -27,7 +27,7 @@ graph TB
     subgraph inf ["infrastructure — adapters"]
         repos["persistence/<br/><small>*RepositorySequelize</small>"]
         models["persistence/models/<br/><small>Sequelize models</small>"]
-        prov["providers/<br/><small>JwtTokenProvider<br/>BcryptPasswordHasher<br/>Resend/Mailpit/ConsoleEmailSender</small>"]
+        prov["providers/<br/><small>JwtTokenProvider<br/>BcryptPasswordHasher<br/>Resend/Mailpit/ConsoleEmailSender<br/>loginLockout · credentialAttempts</small>"]
         maps["mappers/<br/><small>row ⇄ entity</small>"]
     end
 

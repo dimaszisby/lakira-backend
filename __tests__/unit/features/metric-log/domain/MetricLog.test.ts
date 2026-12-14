@@ -1,3 +1,4 @@
+import { ValidationError } from "@/shared/domain/errors/DomainError.js";
 import { MetricLog } from "@/features/metric-log/domain/entities/MetricLog.js";
 
 const baseProps = {
@@ -31,5 +32,15 @@ describe("MetricLog entity", () => {
     const next = new Date("2024-02-02T00:00:00.000Z");
     log.setLoggedAt(next);
     expect(log.loggedAt.toISOString()).toBe(next.toISOString());
+  });
+
+  // #320 Y46: a plain Error was answered as a 500.
+  it("refuses a bad value or timestamp as a validation error", () => {
+    const log = MetricLog.fromProps({ ...baseProps });
+    expect(() => log.setLogValue(Number.NaN)).toThrow(ValidationError);
+    expect(() => log.setLogValue(Number.MAX_VALUE)).toThrow(ValidationError);
+    expect(() => log.setLoggedAt(new Date("not a date"))).toThrow(
+      ValidationError,
+    );
   });
 });

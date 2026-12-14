@@ -9,7 +9,14 @@ import {
   SortField,
   SortParam,
 } from "../../domain/repositories/MetricSettingsRepository.js";
-import { Op, OrderItem, UniqueConstraintError, WhereOptions } from "sequelize";
+import {
+  Op,
+  OrderItem,
+  Transaction,
+  UniqueConstraintError,
+  WhereOptions,
+} from "sequelize";
+import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 import type { MetricSettingsAttributes } from "./models/metric-settings.sequelize.js";
 import { metricSettingsCursor } from "../http/metric-settings-cursor.js";
 
@@ -17,16 +24,7 @@ type MetricSettingsListCursor = NonNullable<
   ReturnType<typeof metricSettingsCursor.decode>
 >;
 
-const includeMetric = () => [
-  {
-    model: models.Metric,
-    as: "metric",
-    attributes: ["id", "userId"],
-  },
-];
-
 type MetricSettingsRow = MetricSettingsAttributes & {
-  metric?: { userId?: string } | null;
   displayOptions?: MetricSettingsAttributes["displayOptions"] | null;
 };
 
@@ -58,13 +56,19 @@ const toEntity = (row: MetricSettingsRow): MetricSettings =>
   });
 
 export class MetricSettingsRepositorySequelize implements MetricSettingsRepository {
-  async create(data: CreateMetricSettingsDTO): Promise<MetricSettings> {
+  async create(
+    data: CreateMetricSettingsDTO,
+    tx?: PersistenceTransaction,
+  ): Promise<MetricSettings> {
+    const transaction = tx as Transaction | undefined;
     try {
-      const created = await models.MetricSettings.create({
-        ...data,
-        displayOptions: data.displayOptions,
-      });
-      await created.reload({ include: includeMetric() });
+      const created = await models.MetricSettings.create(
+        { ...data, displayOptions: data.displayOptions },
+        { transaction },
+      );
+      // Reads back what the database set. It once joined the metric too, and
+      // nothing read it (#320 N11).
+      await created.reload({ transaction });
       return toEntity(created);
     } catch (err) {
       if (
@@ -86,7 +90,6 @@ export class MetricSettingsRepositorySequelize implements MetricSettingsReposito
   ): Promise<MetricSettings | null> {
     const row = await models.MetricSettings.findOne({
       where: { metricId, organizationId },
-      include: includeMetric(),
     });
     return row ? toEntity(row) : null;
   }
@@ -141,7 +144,6 @@ export class MetricSettingsRepositorySequelize implements MetricSettingsReposito
 
     const updated = await models.MetricSettings.findOne({
       where: { id: snapshot.id, organizationId },
-      include: includeMetric(),
     });
     if (!updated) throw new AppError("Metric Settings not found", 404);
     return toEntity(updated);

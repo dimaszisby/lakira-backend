@@ -1,10 +1,7 @@
 import { NotFoundError } from "@/shared/domain/errors/DomainError.js";
 import { MetricCategoryRepository } from "../../domain/repositories/MetricCategoryRepository.js";
 import { CachePort } from "../ports/CachePort.js";
-import {
-  categoryEntryKey,
-  METRIC_CATEGORY_CURSOR_NAMESPACE_ALL,
-} from "../cache.constants.js";
+import { categoryEntryKey, categoryListPattern } from "../cache.constants.js";
 
 export class DeleteCategory {
   constructor(
@@ -26,7 +23,7 @@ export class DeleteCategory {
 
     if (this.cache.isEnabled()) {
       await this.cache.delByPattern(
-        `${METRIC_CATEGORY_CURSOR_NAMESPACE_ALL}:${userId}:*`,
+        categoryListPattern(userId, organizationId),
       );
       // The key its GET writes; this once left out the organization, so nothing
       // matched (api-tooling-residuals D-03, register row B-90).

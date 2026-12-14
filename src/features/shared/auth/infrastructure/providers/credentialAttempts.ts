@@ -17,5 +17,3 @@ export const credentialAttemptCounter = makeAttemptCounter({
   },
   meta: (userId) => ({ userId }),
 });
-
-export const CREDENTIAL_ATTEMPTS_TTL_SECONDS = LOCKOUT_TTL_SECONDS;

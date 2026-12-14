@@ -4,6 +4,13 @@
 - **Date:** 2026-05-18
 - **Origin:** `ADR-001` in the Production readiness kit — [`production-readiness`](../../internal/initiatives/production-readiness/decisions.md)
 
+> **Status note (2026-12-14).** The count is taken by `LoginUser`, not the edge: it reserves
+> through `LoginAttemptsPort` before it looks the address up, and the refusal is a
+> `TooManyAttemptsError` that the error handler answers 429 with `Retry-After` (#320 R7,
+> [ADR-0116](./adr-0116-a-refused-password-attempt-is-a-domain-error.md)). `loginLockout.ts`
+> and its test are under `infrastructure/providers/` now; the Implementation line below names
+> the path and functions of the first version.
+
 > **Status note (2026-12-07).** Decisions 3 and 4 are amended by #386 (Q1 of the dated run of
 > 2026-12-04): parallel wrong guesses all read the same count when it was checked first and recorded
 > after bcrypt, so 30 at once were all judged. Each attempt is now counted before it is judged, the

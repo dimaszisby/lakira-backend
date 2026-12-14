@@ -1,7 +1,7 @@
 import { ConflictError } from "@/shared/domain/errors/DomainError.js";
 import { MetricCategoryRepository } from "../../domain/repositories/MetricCategoryRepository.js";
 import { CachePort } from "../ports/CachePort.js";
-import { METRIC_CATEGORY_CURSOR_NAMESPACE_ALL } from "../cache.constants.js";
+import { categoryListPattern } from "../cache.constants.js";
 
 type Input = {
   userId: string;
@@ -28,7 +28,7 @@ export class CreateCategory {
     });
     if (this.cache.isEnabled()) {
       await this.cache.delByPattern(
-        `${METRIC_CATEGORY_CURSOR_NAMESPACE_ALL}:${userId}:*`,
+        categoryListPattern(userId, organizationId),
       ); // invalidate lists
     }
     return category;

@@ -9,7 +9,10 @@ import { RefreshTokenRepository } from "@/features/auth/domain/repositories/Refr
 import { TokenHasher } from "@/features/auth/application/ports/TokenHasher.js";
 import { AuthUser } from "@/features/auth/domain/entities/AuthUser.js";
 import { Membership } from "@/features/auth/domain/entities/Membership.js";
-import { UnauthorizedError } from "@/shared/domain/errors/DomainError.js";
+import {
+  TooManyAttemptsError,
+  UnauthorizedError,
+} from "@/shared/domain/errors/DomainError.js";
 import type { LoginAttemptsPort } from "@/features/auth/application/ports/LoginAttemptsPort.js";
 
 const makeUser = (passwordVersion = 0) =>
@@ -87,6 +90,7 @@ const build = () => {
     30,
   );
   const attempts: jest.Mocked<LoginAttemptsPort> = {
+    reserve: jest.fn(),
     reset: jest.fn(),
   };
   const sut = new LoginUser(
@@ -162,8 +166,38 @@ describe("LoginUser use case", () => {
     expect(refreshTokenRepo.save.mock.calls[0]![0].passwordVersion).toBe(4);
   });
 
-  // #386: the edge counts every attempt before it is judged, so a refusal here
-  // records nothing more, and only a verified password clears the count.
+  // #386: every attempt is counted before it is judged, so a refusal here records
+  // nothing more, and only a verified password clears the count.
+  // #320 R7 (ADR-0116): the count was the HTTP controller's; the use case takes it,
+  // first, under the address as it was typed (#386).
+  it("counts the attempt before it looks anything up", async () => {
+    const { sut, repo, hasher, attempts } = build();
+    repo.findByEmail.mockResolvedValue(makeUser());
+    hasher.compare.mockResolvedValue(false);
+
+    await sut
+      .execute({ email: " User@example.com ", password: "wrong" })
+      .catch(() => undefined);
+
+    expect(attempts.reserve).toHaveBeenCalledWith(" User@example.com ");
+    expect(attempts.reserve.mock.invocationCallOrder[0]).toBeLessThan(
+      repo.findByEmail.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("refuses past the limit with no lookup and no comparison", async () => {
+    const { sut, repo, hasher, attempts } = build();
+    const refusal = new TooManyAttemptsError("Too many", 900);
+    attempts.reserve.mockRejectedValue(refusal);
+
+    await expect(
+      sut.execute({ email: "user@example.com", password: "Password123!" }),
+    ).rejects.toBe(refusal);
+    expect(repo.findByEmail).not.toHaveBeenCalled();
+    expect(hasher.compare).not.toHaveBeenCalled();
+    expect(attempts.reset).not.toHaveBeenCalled();
+  });
+
   it("throws, and clears nothing, when user is not found", async () => {
     const { sut, repo, attempts } = build();
     repo.findByEmail.mockResolvedValue(null);

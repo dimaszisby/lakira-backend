@@ -12,6 +12,15 @@ export const METRIC_CATEGORY_CURSOR_NAMESPACE_ALL = cursorCacheNamespace(
   "*",
 );
 
+// Every cached list page of one user in one organization, in every version, as
+// `buildCursorCacheKey` spells it. A write invalidates this, not the user's lists in
+// every organization (#320 Y43), as metric, metric-log and metric-settings do.
+export const categoryListPattern = (
+  userId: string,
+  organizationId: string,
+): string =>
+  `${METRIC_CATEGORY_CURSOR_NAMESPACE_ALL}:${userId}:org:${organizationId}:*`;
+
 // `GET /metric-categories/:id`. Its route builds the key and every category write
 // deletes it, both from here: the writes once spelled it without the organization, so
 // nothing they deleted matched (api-tooling-residuals D-03, register row B-90).

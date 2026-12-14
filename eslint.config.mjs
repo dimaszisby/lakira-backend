@@ -8,6 +8,7 @@ import js from "@eslint/js";
 import prettierConfigPackage from "eslint-config-prettier";
 import prettierPlugin from "eslint-plugin-prettier";
 import node from "eslint-plugin-n";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -68,11 +69,32 @@ const FEATURE_BOUNDARY_MESSAGE =
 // (`@/features/metric/...`) and the full path through `@/*` (`@/features/public/metric/...`).
 // Each pattern below takes an optional audience segment so both are checked. Globs assumed one
 // segment after `features/`, which checked the short spelling only; the full one was never
-// rejected (SaaS-readiness caveat C4, audit-2026-09-29). A new audience directory must be added
-// here; __tests__/unit/feature-boundaries.lint.test.ts proves each rule in both spellings.
+// rejected (SaaS-readiness caveat C4, audit-2026-09-29).
+// __tests__/unit/feature-boundaries.lint.test.ts proves each rule in both spellings.
+// The audiences are the directories under src/features, read here (#320 Y41): written out as
+// `public|shared`, a third one would have been invisible to every rule below.
 // The name is any segment (boundary-rules-everywhere D-03): `[a-z-]+` left a name with a
 // digit or an underscore unparsed, so the deep-import rules never saw it.
-const FEATURE = "^@/features/(?:(?:public|shared)/)?[^/]+";
+const FEATURES_DIR = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "src",
+  "features",
+);
+const AUDIENCES = fs
+  .readdirSync(FEATURES_DIR, { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name)
+  .sort();
+for (const audience of AUDIENCES) {
+  // Each is spliced into a regex below.
+  if (!/^[a-z][a-z0-9-]*$/.test(audience)) {
+    throw new Error(
+      `src/features/${audience}: an audience directory is named in lowercase letters, digits and "-".`,
+    );
+  }
+}
+const AUDIENCE = `(?:${AUDIENCES.join("|")})`;
+const FEATURE = `^@/features/(?:${AUDIENCE}/)?[^/]+`;
 
 // Every file under src, whatever its extension (boundary-rules-everywhere D-01). The
 // blocks matched *.ts only, so a .js or .tsx file in a domain folder got the legacy
@@ -171,7 +193,7 @@ const DOMAIN_IMPORTS = [
   "node:crypto$",
   "crypto$",
   "@/shared/domain/",
-  "@/shared/constants/",
+  "@/shared/constants/", // held to these rules too (#320 Y42)
   "@/shared/utils/text-validation\\.js$", // pure string checks
   "@/types/domain/", // held to these rules too
   // One file, not the directory: zod-rules.ts beside it imports zod (ADR-0078, X42).
@@ -240,7 +262,7 @@ const REMOVED_ALIAS = {
 const FEATURE_DOOR_MESSAGE =
   "Outside src/features, a feature is entered by one door per purpose: src/app.ts through its index.ts, src/composition through feature.ts or public.ts, the ORM registry and db-helper.ts through one model file, src/lib/openapi through one http/schema.zod file. Every other file imports no feature: move the code into the feature, or wire it in src/composition (ADR-0058, ADR-0074).";
 const featureDoor = (tail) => ({
-  regex: `(?:^@/|/)features/(?!(?:(?:public|shared)/)?[^/]+${tail}$)`,
+  regex: `(?:^@/|/)features/(?!(?:${AUDIENCE}/)?[^/]+${tail}$)`,
   message: FEATURE_DOOR_MESSAGE,
 });
 const NO_FEATURE_IMPORT = featureDoor("(?!)"); // no door: every feature path is refused
@@ -309,20 +331,43 @@ const NO_UNCHECKED_IMPORT_FORMS = [
   },
   {
     // ADR-0074 (D-06): the Function constructor evaluates a string, which can load a
-    // module unseen by any import rule (audit-2026-10-12 W6).
+    // module unseen by any import rule (audit-2026-10-12 W6). Any use of the name as a
+    // value, not only a call: `const F = Function` reached it under another name
+    // (#320 Y40). A type (`: Function`) and an object key load nothing; `x.Function` is
+    // the rule above's.
     selector:
-      ":matches(NewExpression, CallExpression)[callee.type='Identifier'][callee.name='Function']",
+      "Identifier[name='Function']:not(MemberExpression[computed=false] > .property):not(:matches(Property, PropertyDefinition, MethodDefinition, TSPropertySignature)[computed=false] > .key):not(TSTypeReference > .typeName):not(TSTypeQuery > .exprName):not(TSQualifiedName > .right)",
     message:
       "No Function constructor under src/: it evaluates code no boundary rule can read. Write the function.",
   },
   {
+    // #320 Y40: every function's `constructor` is a Function constructor, the async and
+    // generator ones included (`(async () => {}).constructor`). Nothing under src/ reads it.
+    // These rules read names, so they are a tripwire, not a proof: a key built at run
+    // time (`x["con" + "structor"]`, `Reflect.get(x, k)`) cannot be read by a lint rule.
+    selector:
+      ":matches(MemberExpression[computed=false][property.name='constructor'], MemberExpression[property.value='constructor'], MemberExpression[property.type='TemplateLiteral'][property.expressions.length=0][property.quasis.0.value.cooked='constructor'], ObjectPattern > Property[key.name='constructor'], ObjectPattern > Property[key.value='constructor'])",
+    message:
+      "No `.constructor` read under src/: a function's constructor is the Function constructor, which evaluates code no boundary rule can read. Name the class you mean.",
+  },
+  {
+    // #320 Y40: `globalThis[name]` reaches Function, process or module under a name built
+    // at runtime, which no rule here can read.
+    selector:
+      "MemberExpression[computed=true][object.type='Identifier'][object.name=/^(globalThis|global)$/]",
+    message:
+      "No computed member of globalThis or global under src/: the name could be Function, process or module, which the boundary rules read only by name. Write the member out.",
+  },
+  {
     // ADR-0078 (X43's rest; architecture-boundaries D-06): an alias of `process` or
     // `module` reaches getBuiltinModule or require under a name no rule reads. Each is
-    // read only as `x.y`; a type position (`typeof process`) loads nothing.
+    // read only as `x.y`; a type position (`typeof process`) loads nothing. An alias of
+    // `globalThis` or `global` reaches both (`const g = globalThis; g.process`), so they
+    // are held the same way (#320 Y40).
     selector:
-      "Identifier[name=/^(process|module)$/]:not(MemberExpression > .object):not(MemberExpression[computed=false] > .property):not(:matches(Property, PropertyDefinition, MethodDefinition, TSPropertySignature)[computed=false] > .key):not(TSTypeQuery > .exprName):not(TSQualifiedName > .left)",
+      "Identifier[name=/^(process|module|globalThis|global)$/]:not(MemberExpression > .object):not(MemberExpression[computed=false] > .property):not(:matches(Property, PropertyDefinition, MethodDefinition, TSPropertySignature)[computed=false] > .key):not(TSTypeQuery > .exprName):not(TSQualifiedName > .left)",
     message:
-      "Under src/, process and module are read only as process.x and module.x: an alias would reach getBuiltinModule or require under a name no boundary rule reads. Pass the member you need.",
+      "Under src/, process, module, globalThis and global are read only as x.y: an alias would reach getBuiltinModule, require or the Function constructor under a name no boundary rule reads. Pass the member you need.",
   },
 ];
 
@@ -660,8 +705,13 @@ export default [
   },
   {
     // Its domain, and src/types/domain: feature domains import those types, so they are
-    // held to the domain's rules (ADR-0074 D-02).
-    files: [`src/shared/domain/**/*.${EXT}`, `src/types/domain/**/*.${EXT}`],
+    // held to the domain's rules (ADR-0074 D-02). So is src/shared/constants, which both
+    // inner lists take as a whole directory: listed, it was held to nothing (#320 Y42).
+    files: [
+      `src/shared/domain/**/*.${EXT}`,
+      `src/types/domain/**/*.${EXT}`,
+      `src/shared/constants/**/*.${EXT}`,
+    ],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -706,6 +756,14 @@ export default [
           property: "require",
           message:
             "No module.require under src/: it loads a module with no import statement, which the boundary rules cannot read. Use a static import.",
+        },
+        {
+          // #320 Y40: builds an instance of whatever it is handed, the Function
+          // constructor included, with no `new Function` for the rule above to read.
+          object: "Reflect",
+          property: "construct",
+          message:
+            "No Reflect.construct under src/: handed the Function constructor, it evaluates code no boundary rule can read. Use `new` with the class named.",
         },
         // ADR-0078 (architecture-boundaries D-06): the same two objects reached as a
         // property, then aliased.

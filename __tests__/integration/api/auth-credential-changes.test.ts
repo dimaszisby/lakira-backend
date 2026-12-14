@@ -5,7 +5,7 @@ import {
   EmailMessage,
   EmailSender,
 } from "@/features/auth/application/ports/EmailSender.js";
-import type { LockoutRedisClient } from "@/features/auth/infrastructure/http/attemptCounter.js";
+import type { LockoutRedisClient } from "@/features/auth/infrastructure/providers/attemptCounter.js";
 import { models } from "@/infrastructure/db/models.js";
 import { drainBackgroundTasks } from "@/utils/background-tasks.js";
 

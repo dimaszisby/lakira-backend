@@ -1,4 +1,4 @@
-import AppError from "@/utils/AppError.js";
+import { TooManyAttemptsError } from "@/shared/domain/errors/DomainError.js";
 import logger from "@/utils/logger.js";
 
 export interface LockoutRedisClient {
@@ -21,7 +21,7 @@ export type AttemptCounterOptions = {
   keyOf: (subject: string) => string;
   threshold: number;
   ttlSeconds: number;
-  /** The 429's message once the threshold is reached. */
+  /** The refusal's message once the threshold is reached. */
   message: string;
   events: { triggered: string; unavailable: string };
   /** What the `triggered` line names the subject by: an id or a hash, never an address. */
@@ -30,8 +30,8 @@ export type AttemptCounterOptions = {
 
 export type AttemptCounter = {
   /**
-   * Counts this attempt before it is judged, and refuses it with 429 once the
-   * count passes the threshold. Concurrent attempts each take a number, so at
+   * Counts this attempt before it is judged, and refuses it with a
+   * `TooManyAttemptsError` once the count passes the threshold. Concurrent attempts each take a number, so at
    * most `threshold` of them are ever judged in one window; a verified one calls
    * `reset`. Reading the count, then recording a failure after the judgment, let
    * parallel guesses all read the same count (credential-changes D-04, #386).
@@ -42,7 +42,8 @@ export type AttemptCounter = {
 
 /**
  * Counts attempts per subject in a fixed window that starts at the first, and
- * refuses with 429 past the threshold. The first `threshold` attempts are judged
+ * refuses past the threshold with a `TooManyAttemptsError`, which the edge answers
+ * as 429 with `Retry-After` set to the window (ADR-0116). The first `threshold` attempts are judged
  * as the route judges any; the next, and every one after it within the window,
  * gets the 429. Redis failing lets the request through (fail open), logged; a
  * closed client lets it through unlogged, since the client reports its own
@@ -92,7 +93,7 @@ export const makeAttemptCounter = (
         if (count === options.threshold + 1) {
           logger.warn(options.events.triggered, options.meta(subject));
         }
-        throw new AppError(options.message, 429);
+        throw new TooManyAttemptsError(options.message, options.ttlSeconds);
       }
     },
 

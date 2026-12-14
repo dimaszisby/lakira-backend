@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { ConflictError } from "@/shared/domain/errors/DomainError.js";
 
 export type RefreshTokenProps = {
   id: string;
@@ -107,7 +108,7 @@ export class RefreshToken {
 
   replaceWith(newId: string) {
     if (this.props.replacedById !== null) {
-      throw new Error("RefreshToken already replaced");
+      throw new ConflictError("RefreshToken already replaced");
     }
     this.props.replacedById = newId;
   }

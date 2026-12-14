@@ -21,6 +21,7 @@ import {
   buildMetricSettingsFeature,
   type MetricSettingsFeature,
 } from "@/features/metric-settings/feature.js";
+import { DefaultMetricSettingsSequelize } from "@/features/metric-settings/public.js";
 import { buildWiredAuthFeature } from "./auth.js";
 import { buildWiredMetricLogFeature } from "./metric-log.js";
 
@@ -55,7 +56,10 @@ export const buildWiredFeatures = ({
   return {
     auth: buildWiredAuthFeature({ messageQueue }),
     analytics: buildAnalyticsFeature({ metricAccess }),
-    metric: buildMetricFeature(),
+    // A new metric's settings row is written by metric-settings (ADR-0115).
+    metric: buildMetricFeature({
+      settings: new DefaultMetricSettingsSequelize(),
+    }),
     metricCategory: buildMetricCategoryFeature(),
     metricLog: buildWiredMetricLogFeature({ messageQueue, metricAccess }),
     // A settings write clears the metric caches too: the list carries the goal type (#314).
