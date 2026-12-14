@@ -7,8 +7,8 @@
  * dodged an import cycle; importing any feature module now constructs nothing.)
  * See ADR-0045.
  */
-export {
-  toMetricSettingsResponseDTO,
-  toDomainMetricSettings,
-} from "./infrastructure/persistence/mappers/MetricSettingsMapper.js";
+export { toDomainMetricSettings } from "./infrastructure/persistence/mappers/MetricSettingsMapper.js";
+export { toMetricSettingsResponseDTO } from "./infrastructure/http/presenter.js";
 export type { MetricSettingsResponseDTO } from "./infrastructure/http/dto.js";
+// The row a new metric gets, for src/composition/ to hand the metric feature (ADR-0115).
+export { DefaultMetricSettingsSequelize } from "./infrastructure/providers/DefaultMetricSettingsSequelize.js";

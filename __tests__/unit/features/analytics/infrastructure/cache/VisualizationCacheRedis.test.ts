@@ -3,8 +3,8 @@ import { VisualizationCacheRedis } from "@/features/analytics/infrastructure/cac
 import type {
   FillMode,
   VizResponse,
-  DashboardVizResponse,
 } from "@/features/analytics/domain/types.js";
+import type { DashboardVizResponse } from "@/features/analytics/application/ports/VisualizationReadRepository.js";
 import type {
   SingleVizCacheKey,
   DashboardVizCacheKey,

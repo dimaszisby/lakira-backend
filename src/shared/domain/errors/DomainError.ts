@@ -15,7 +15,8 @@ export type DomainErrorKind =
   | "unauthorized"
   | "forbidden"
   | "not_found"
-  | "conflict";
+  | "conflict"
+  | "too_many_attempts";
 
 export class DomainError extends Error {
   constructor(
@@ -67,5 +68,20 @@ export class NotFoundError extends DomainError {
 export class ConflictError extends DomainError {
   constructor(message: string) {
     super(message, "conflict");
+  }
+}
+
+/**
+ * Too many attempts at a password in the current window: the login lockout and the
+ * credential routes' counter (ADR-0032, ADR-0116). The use case reserves each attempt
+ * before it is judged, so the refusal is the domain's; the adapter renders it as 429
+ * with `Retry-After` set to `retryAfterSeconds`.
+ */
+export class TooManyAttemptsError extends DomainError {
+  constructor(
+    message: string,
+    readonly retryAfterSeconds: number,
+  ) {
+    super(message, "too_many_attempts");
   }
 }

@@ -5,8 +5,8 @@ import {
   LOCKOUT_THRESHOLD,
   LOCKOUT_TTL_SECONDS,
   type LockoutRedisClient,
-} from "@/features/auth/infrastructure/http/loginLockout.js";
-import AppError from "@/utils/AppError.js";
+} from "@/features/auth/infrastructure/providers/loginLockout.js";
+import { TooManyAttemptsError } from "@/shared/domain/errors/DomainError.js";
 import logger from "@/utils/logger.js";
 
 type MockRedis = jest.Mocked<LockoutRedisClient> & { isOpen: boolean };
@@ -82,12 +82,16 @@ describe("loginLockout", () => {
       expect(redis.expire).not.toHaveBeenCalled();
     });
 
-    it("throws a 429 AppError past the threshold", async () => {
+    // ADR-0116: a domain refusal, which the error handler answers 429 with Retry-After.
+    it("refuses past the threshold with a TooManyAttemptsError", async () => {
       const redis = buildRedis();
       redis.incr.mockResolvedValue(LOCKOUT_THRESHOLD + 1);
       const err = await reserveLoginAttempt(email, redis).catch((e) => e);
-      expect(err).toBeInstanceOf(AppError);
-      expect(err).toMatchObject({ statusCode: 429 });
+      expect(err).toBeInstanceOf(TooManyAttemptsError);
+      expect(err).toMatchObject({
+        kind: "too_many_attempts",
+        retryAfterSeconds: LOCKOUT_TTL_SECONDS,
+      });
     });
 
     it("fails open when redis is closed", async () => {
@@ -134,7 +138,7 @@ describe("loginLockout", () => {
       redis.ttl.mockResolvedValue(-1);
 
       await expect(reserveLoginAttempt(email, redis)).rejects.toMatchObject({
-        statusCode: 429,
+        kind: "too_many_attempts",
       });
       expect(redis.expire).toHaveBeenCalledWith(
         expect.stringMatching(/^auth:lockout:/),
@@ -148,7 +152,7 @@ describe("loginLockout", () => {
       redis.ttl.mockResolvedValue(600);
 
       await expect(reserveLoginAttempt(email, redis)).rejects.toMatchObject({
-        statusCode: 429,
+        kind: "too_many_attempts",
       });
       expect(redis.expire).not.toHaveBeenCalled();
     });
@@ -160,7 +164,7 @@ describe("loginLockout", () => {
       redis.ttl.mockRejectedValue(new Error("ECONNRESET"));
 
       await expect(reserveLoginAttempt(email, redis)).rejects.toMatchObject({
-        statusCode: 429,
+        kind: "too_many_attempts",
       });
       jest.restoreAllMocks();
     });
@@ -269,7 +273,7 @@ describe("loginLockout", () => {
       }
 
       await expect(reserveLoginAttempt(email, redis)).rejects.toMatchObject({
-        statusCode: 429,
+        kind: "too_many_attempts",
       });
 
       await resetLockout(email, redis);

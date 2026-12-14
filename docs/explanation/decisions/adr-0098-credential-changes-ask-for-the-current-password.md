@@ -10,6 +10,12 @@
   kit, with D-04 (the guess counter) and D-08 (a refusal that names its field); the owner chose it
   on 2026-11-24
 
+> **Status note (2026-12-14).** Decision 3's count is taken by `ConfirmCurrentPassword`, not the
+> edge: it reserves each attempt before it compares, and the refusal is a `TooManyAttemptsError`
+> that the error handler answers 429 with `Retry-After` (#320 R7,
+> [ADR-0116](./adr-0116-a-refused-password-attempt-is-a-domain-error.md)). The counter moved to
+> `infrastructure/providers/`. What a client sees is unchanged.
+
 > **Status note (2026-11-25).** `POST /auth/change-email` now exists, with the same proof and the
 > same count of wrong passwords; the change it asks for waits for the new address to confirm it
 > ([ADR-0099](./adr-0099-an-email-change-waits-for-the-new-address.md)). A password change also
@@ -86,5 +92,6 @@ passwordConfirmation }`.** An email change will be `POST /auth/change-email`, wi
 
 - Kit: `docs/internal/initiatives/credential-changes/` (plan, checklist, D-01, D-04, D-08)
 - `src/features/shared/auth/application/use-cases/ChangePassword.ts`, `ConfirmCurrentPassword.ts`
-- `src/features/shared/auth/infrastructure/http/attemptCounter.ts`, `credentialAttempts.ts`
+- `src/features/shared/auth/infrastructure/providers/attemptCounter.ts`, `credentialAttempts.ts`
+  (under `http/` until ADR-0116)
 - `__tests__/integration/api/auth-credential-changes.test.ts`

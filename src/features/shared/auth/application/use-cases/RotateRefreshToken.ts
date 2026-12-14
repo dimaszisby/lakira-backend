@@ -3,7 +3,7 @@ import logger from "@/utils/logger.js";
 import { logClient } from "@/utils/client-ip.js";
 import { RefreshTokenRepository } from "../../domain/repositories/RefreshTokenRepository.js";
 import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
-import { TokenProvider, TokenPayload } from "../ports/TokenProvider.js";
+import { TokenProvider } from "../ports/TokenProvider.js";
 import { TokenHasher } from "../ports/TokenHasher.js";
 import { UserRepository } from "../../domain/repositories/UserRepository.js";
 import { MembershipRepository } from "../../domain/repositories/MembershipRepository.js";
@@ -67,7 +67,7 @@ export class RotateRefreshToken {
           reason: existing.replacedById === null ? "revoked" : "reuse",
           ip: input.ip,
           userId: existing.userId,
-        } as RevokeAndReject;
+        };
       }
 
       if (existing.isExpired()) {
@@ -75,7 +75,7 @@ export class RotateRefreshToken {
           kind: "revoke",
           familyId: existing.familyId,
           reason: "expired",
-        } as RevokeAndReject;
+        };
       }
 
       // Read through the refresh's own transaction: one connection per refresh
@@ -95,7 +95,7 @@ export class RotateRefreshToken {
           reason: "stale_password",
           ip: input.ip,
           userId: existing.userId,
-        } as RevokeAndReject;
+        };
       }
 
       let organizationId: string;
@@ -145,7 +145,7 @@ export class RotateRefreshToken {
         username: user.username,
         organizationId,
         pv: existing.passwordVersion,
-      } as TokenPayload);
+      });
 
       logger.info("auth.refresh.success", {
         userId: existing.userId,
@@ -155,7 +155,8 @@ export class RotateRefreshToken {
       return { accessToken, rawRefreshToken: newRawToken };
     });
 
-    if ("kind" in result && result.kind === "revoke") {
+    // Only a refusal carries a `kind`; past this block the result is the new pair.
+    if ("kind" in result) {
       if (result.reason === "reuse") {
         // The client as the limiters key it, never the raw address or the
         // user agent (#317 Y3, kit D-02); the token row keeps both.
@@ -181,6 +182,6 @@ export class RotateRefreshToken {
       throw new UnauthorizedError("Unauthorized: Invalid refresh token");
     }
 
-    return result as RotateRefreshTokenResult;
+    return result;
   }
 }

@@ -4,6 +4,12 @@ import { categoryCacheKey } from "@/features/metric-category/infrastructure/http
 import { UpdateCategory } from "@/features/metric-category/application/use-cases/UpdateCategory.js";
 import { DeleteCategory } from "@/features/metric-category/application/use-cases/DeleteCategory.js";
 import { MetricCategory } from "@/features/metric-category/domain/entities/MetricCategory.js";
+import {
+  categoryListPattern,
+  METRIC_CATEGORY_CURSOR_FEATURE,
+  METRIC_CATEGORY_CURSOR_VERSION,
+} from "@/features/metric-category/application/cache.constants.js";
+import { buildCursorCacheKey } from "@/shared/cache/keys.js";
 
 // Kit api-tooling-residuals, D-03 (audit X11/X21, register row B-90). The route
 // cached `category:<org>:<user>:<id>` and both writes deleted
@@ -111,5 +117,43 @@ describe("a category write clears the key its GET writes", () => {
       CATEGORY,
     );
     expect(deleted.some((pattern) => matches(pattern, routeKey()))).toBe(true);
+  });
+});
+
+// #320 Y43: the writes deleted `<namespace>:<user>:*`, every list the user had in every
+// organization. They now delete that organization's only.
+describe("a category write clears its user's lists in one organization", () => {
+  const listKey = (organizationId: string) =>
+    buildCursorCacheKey({
+      feature: METRIC_CATEGORY_CURSOR_FEATURE,
+      version: METRIC_CATEGORY_CURSOR_VERSION,
+      userId: USER.id,
+      organizationId,
+      segments: [
+        ["l", 20],
+        ["s", "-createdAt"],
+      ],
+    });
+
+  it("matches the list keys of that organization, and no other's", () => {
+    const pattern = categoryListPattern(USER.id, USER.organizationId);
+    expect(matches(pattern, listKey(USER.organizationId))).toBe(true);
+    expect(matches(pattern, listKey("org-2"))).toBe(false);
+  });
+
+  it("is what an update deletes", async () => {
+    const { repo, cache, deleted } = makeDeps();
+    await new UpdateCategory(repo as never, cache as never).execute({
+      userId: USER.id,
+      organizationId: USER.organizationId,
+      categoryId: CATEGORY,
+      color: "#000000",
+    });
+    expect(deleted).toContain(
+      categoryListPattern(USER.id, USER.organizationId),
+    );
+    expect(deleted.some((pattern) => matches(pattern, listKey("org-2")))).toBe(
+      false,
+    );
   });
 });

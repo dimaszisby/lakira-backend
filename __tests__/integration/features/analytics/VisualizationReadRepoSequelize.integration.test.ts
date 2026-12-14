@@ -5,11 +5,11 @@ import type {
   DashboardVizCacheKey,
   SingleVizCacheKey,
 } from "@/features/analytics/application/ports/VisualizationCachePort.js";
+import type { VizResponse } from "@/features/analytics/domain/types.js";
 import type {
-  VizResponse,
   DashboardVizResponse,
   DashboardVizItem,
-} from "@/features/analytics/domain/types.js";
+} from "@/features/analytics/application/ports/VisualizationReadRepository.js";
 import { sequelize } from "@/infrastructure/db/models.js";
 import {
   createUserRow,

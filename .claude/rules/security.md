@@ -117,14 +117,16 @@ A credential changes only through its own route, which asks for the current pass
 `ConfirmCurrentPassword`: `POST /auth/change-password` and `POST /auth/change-email`;
 `PUT /auth/profile` refuses `password` and `email` (ADR-0098). A wrong current password is a 400 on `currentPassword`, never a 401. Wrong
 guesses are bounded per user by `credentialAttemptCounter` (`auth:credential-attempts:<userId>`, 5
-in 15 minutes, apart from the login lockout): the edge reserves each attempt before it is judged
-and answers 429 past the limit, so parallel guesses cannot outrun it. A new credential route goes
-through both.
+in 15 minutes, apart from the login lockout): `ConfirmCurrentPassword` reserves each attempt
+before it compares, and past the limit refuses with a `TooManyAttemptsError`, which the error
+handler answers 429 with `Retry-After`, so parallel guesses cannot outrun it (ADR-0116). A new
+credential route goes through both.
 
 Sign-in is bounded per address by the login lockout (`auth:lockout:<hashEmail>`, 5 in 15 minutes,
-ADR-0032) the same way: the edge reserves each attempt with `reserveLoginAttempt` before
-`LoginUser` judges it, and answers 429 with `Retry-After` past the limit, so parallel guesses
-cannot outrun it (#386). An unknown address is counted like a real one, and costs a bcrypt comparison against a dummy hash, so
+ADR-0032) the same way: `LoginUser` reserves each attempt through `LoginAttemptsPort` before it
+looks the address up, and past the limit refuses with a `TooManyAttemptsError`, answered 429 with
+`Retry-After`, so parallel guesses cannot outrun it (#386, ADR-0116). No controller counts an
+attempt: a new path that checks a password reserves through its port first. An unknown address is counted like a real one, and costs a bcrypt comparison against a dummy hash, so
 its answer takes as long as a wrong password's (ADR-0111). `LoginUser` clears the
 count once the password is verified, before the membership check. A counter's key is created with
 its expiry (`SET … EX NX`) before it is counted, and a key found without one is given one, so a count

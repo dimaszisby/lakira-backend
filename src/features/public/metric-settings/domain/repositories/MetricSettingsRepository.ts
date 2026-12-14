@@ -2,6 +2,7 @@ import {
   MetricSettings,
   type DisplayOptionsProps,
 } from "../entities/MetricSettings.js";
+import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 
 export type CreateMetricSettingsDTO = {
   metricId: string;
@@ -20,7 +21,11 @@ export type CreateMetricSettingsDTO = {
 };
 
 export interface MetricSettingsRepository {
-  create(data: CreateMetricSettingsDTO): Promise<MetricSettings>;
+  /** `tx`: a caller's transaction, for the row a new metric gets in its own (#320 Y44). */
+  create(
+    data: CreateMetricSettingsDTO,
+    tx?: PersistenceTransaction,
+  ): Promise<MetricSettings>;
   findByMetricId(
     organizationId: string,
     metricId: string,

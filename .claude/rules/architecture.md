@@ -40,8 +40,10 @@ features/{name}/
 - **Application layer** depends on domain only, uses port interfaces for external concerns
 - **Neither inner layer speaks HTTP.** Domain and application code throws a `DomainError` subclass
   from `@/shared/domain/errors/DomainError.js` (`ValidationError`, `UnauthorizedError`,
-  `ForbiddenError`, `NotFoundError`, `ConflictError`), never `AppError`, which carries a status
-  code. `src/shared/middleware/error.ts` maps the kind to a status. Lint refuses an `AppError`
+  `ForbiddenError`, `NotFoundError`, `ConflictError`, and `TooManyAttemptsError`, which carries
+  its `Retry-After`), never `AppError`, which carries a status code, and never a plain `Error`,
+  which answers 500 (`architecture.test.ts` fails on one in a `domain/`, #320 Y46).
+  `src/shared/middleware/error.ts` maps the kind to a status. Lint refuses an `AppError`
   import in `domain/` and `application/`, in features and in `src/shared` (ADR-0068). Code that
   reacts to an error reads its kind, never a status
 - Both are lint-enforced (ADR-0058, ADR-0074), in every file under `src/` whatever its
@@ -53,7 +55,7 @@ features/{name}/
   the file's own layer, the application into its feature's domain, or onto the list. An import
   with an `infrastructure` path segment is rejected too, relative ones included. A new entry on a
   list needs a reason. `src/shared/{domain,application}` and `src/types/domain`
-  take the same lists. What to use instead:
+  take the same lists, and `src/shared/constants` takes the domain's (#320 Y42). What to use instead:
   - a use case declares its own input type; it does not take a DTO type from `infrastructure/http/`
   - a queue handler takes `IncomingMessage` from `@/shared/application/ports/MessageHandlerPort.js`
   - exchange and routing-key names come from `@/shared/application/messaging/job-routes.js`
@@ -70,10 +72,14 @@ features/{name}/
   so the forms they cannot read are refused outright: a dynamic `import()`, an `import("…")` type
   (write `import type { X } from "…"`), anything from node's `module` package
   (`createRequire`), `process.getBuiltinModule`, `module.require`, `eval`, and the `Function`
-  constructor however it is reached (ADR-0074, ADR-0078). `process` and `module` are read only as
-  `process.x` and `module.x`, never assigned, destructured or passed, so no alias reaches either
-  (`architecture-boundaries` D-06). A
-  file that truly needs a lazy import gets a named exemption in `eslint.config.mjs`
+  constructor by every route lint can name: the identifier anywhere it is a value, a
+  `constructor` read (an async function's is one), `Reflect.construct`, and a computed member of
+  `globalThis` or `global` (ADR-0074, ADR-0078, #320 Y40). `process`, `module`, `globalThis` and
+  `global` are read only as `x.y`, never assigned, destructured or passed, so no alias reaches
+  them (`architecture-boundaries` D-06). These rules read names: a property name built at run
+  time (`x["con" + "structor"]`) cannot be read by a lint rule, so they are a tripwire, not a
+  proof, and review is the rest. A file that truly needs a lazy import gets a named exemption in
+  `eslint.config.mjs`
 - **Infrastructure layer** implements domain interfaces and wires to frameworks
 - **feature.ts** is the composition root — instantiates repos, providers, use cases
 
@@ -120,9 +126,9 @@ The application runs as two processes, `src/server.ts` and `src/worker.ts`. When
 an adapter that another feature provides, it is wired once in `src/composition/`
 (`buildWiredMetricLogFeature`), and both entry points call that function. The same holds for a
 feature only the server uses: a `feature.ts` imports no other feature. What composition must supply
-is the factory's first parameter, `deps` (`{ metricAccess }`), ahead of the optional overrides
-(`metric-access-wiring` D-01, D-03); `architecture.test.ts` fails on a `feature.ts` that imports
-another feature.
+is the factory's first parameter, `deps` (`{ metricAccess }`; metric's is `{ settings }`), ahead
+of the optional overrides (`metric-access-wiring` D-01, D-03); `architecture.test.ts` fails on a
+`feature.ts` that imports another feature.
 
 - An entry point never calls such a feature's `buildXFeature` itself, and `src/worker.ts` imports
   nothing from a feature's `domain/`, `application/` or `infrastructure/`.
@@ -133,6 +139,13 @@ another feature.
 
 `__tests__/unit/architecture.test.ts` › "entry points share one wiring" enforces all three. The
 worker once built its handler by hand with the no-op, and queued jobs left charts stale (audit R5).
+
+A feature writes another feature's table only through that feature's adapter, wired the same way
+(ADR-0115): metric creates a new metric's settings row through metric-settings'
+`DefaultMetricSettingsSequelize`. Every model is reachable as `models.<Name>` with no import, so
+`architecture.test.ts` reads those uses: a write to another feature's model fails, and the files
+that read one (a join, a count) are a frozen list, changed on purpose in the pull request that
+adds one.
 
 ## Export Convention
 

@@ -35,6 +35,11 @@ export class LoginUser {
   ) {}
 
   async execute(input: LoginInput): Promise<LoginResult> {
+    // Counted before it is judged, under the address as it was typed (#386); past
+    // the threshold this refuses with no lookup and no password comparison
+    // (ADR-0116).
+    await this.attempts.reserve(input.email);
+
     const normalized = input.email.trim().toLowerCase();
     const user = await this.repo.findByEmail(normalized);
     if (!user) {
@@ -52,9 +57,9 @@ export class LoginUser {
     const valid = await this.hasher.compare(input.password, user.passwordHash);
     if (!valid) return this.refuse();
 
-    // The edge counted this attempt before it was judged (#386). A verified password
-    // clears the count here, before anything else can fail: a user with no membership,
-    // or a session that fails to issue, has guessed nothing wrong.
+    // A verified password clears the count here, before anything else can fail: a
+    // user with no membership, or a session that fails to issue, has guessed nothing
+    // wrong.
     await this.attempts.reset(input.email);
 
     const membership = await this.membershipRepo.findDefaultByUser(user.id);
@@ -99,7 +104,7 @@ export class LoginUser {
 
   /**
    * A wrong email or password is refused; the attempt was already counted toward
-   * the lockout at the edge, under the address as it was typed (#386).
+   * the lockout, under the address as it was typed (#386).
    */
   private refuse(): never {
     throw new UnauthorizedError("Invalid email or password");

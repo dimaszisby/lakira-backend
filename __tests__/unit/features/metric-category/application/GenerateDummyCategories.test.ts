@@ -84,7 +84,7 @@ describe("GenerateDummyCategories use-case", () => {
       icon: "🧘",
     });
     expect(cache.delByPattern).toHaveBeenCalledWith(
-      `${METRIC_CATEGORY_CURSOR_NAMESPACE_ALL}:${userId}:*`,
+      `${METRIC_CATEGORY_CURSOR_NAMESPACE_ALL}:${userId}:org:org-1:*`,
     );
   });
 
