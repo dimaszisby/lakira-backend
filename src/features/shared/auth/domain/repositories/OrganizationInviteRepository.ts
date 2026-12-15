@@ -42,5 +42,16 @@ export interface OrganizationInviteRepository {
     tx?: PersistenceTransaction,
   ): Promise<boolean>;
   deleteById(id: string): Promise<void>;
-  markAccepted(id: string, now: Date): Promise<void>;
+  /**
+   * Accepts the invite if it is still pending, unexpired and holds this token
+   * hash, in one conditional update. True when this call accepted it: of two
+   * racing accepts one gets false, and so does an accept whose invite a
+   * re-invite deleted, or whose link the sender replaced, meanwhile (#373 Z2).
+   */
+  spend(
+    id: string,
+    tokenHash: string,
+    now: Date,
+    tx?: PersistenceTransaction,
+  ): Promise<boolean>;
 }

@@ -189,6 +189,29 @@ export const createEmailChangeRateLimiter = () =>
 
 export const emailChangeRateLimiter = createEmailChangeRateLimiter();
 
+// POST /organizations/:id/invites emails an address the caller names, so it has a
+// budget of its own, per user per hour, as an email change does (#373 Y11).
+export const createInviteRateLimiter = () =>
+  env.DISABLE_RATE_LIMITING
+    ? (maybeLogDisableNotice(), noopRateLimiter)
+    : rateLimit({
+        keyGenerator: (req: AuthRequest): string => {
+          return req.user?.id ? `invite:${req.user.id}` : clientIpKey(req.ip);
+        },
+        store: maybeCreateStore("invite"),
+        windowMs: 60 * 60 * 1000,
+        max: env.RATE_LIMIT_INVITE_USER_MAX,
+        standardHeaders: true,
+        legacyHeaders: false,
+        ...limitExceeded(
+          "Too many invitations, please try again later.",
+          "[RATE LIMITER] Invite limit hit",
+          byUser,
+        ),
+      });
+
+export const inviteRateLimiter = createInviteRateLimiter();
+
 const normalizeEmailKey = (email: unknown): string | null => {
   if (typeof email !== "string") return null;
   const trimmed = email.trim().toLowerCase();

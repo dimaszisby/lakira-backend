@@ -14,6 +14,7 @@ import {
   createEmailVerificationIpRateLimiter,
   createRegisterIpRateLimiter,
   createEmailChangeRateLimiter,
+  createInviteRateLimiter,
 } from "@/shared/middleware/rate-limiter.js";
 
 // Replace the real middleware factories with simple stubs so we can assert on the config that's passed in.
@@ -52,6 +53,7 @@ jest.mock("@/config/envManager.js", () => ({
     RATE_LIMIT_EMAIL_VERIFICATION_IP_MAX: 10,
     RATE_LIMIT_REGISTER_IP_MAX: 7,
     RATE_LIMIT_EMAIL_CHANGE_USER_MAX: 5,
+    RATE_LIMIT_INVITE_USER_MAX: 20,
     DISABLE_RATE_LIMITING: false,
   },
 }));
@@ -66,6 +68,7 @@ const { env: envMock } = jest.requireMock("@/config/envManager.js") as {
     RATE_LIMIT_EMAIL_VERIFICATION_EMAIL_MAX: number;
     RATE_LIMIT_EMAIL_VERIFICATION_IP_MAX: number;
     RATE_LIMIT_REGISTER_IP_MAX: number;
+    RATE_LIMIT_INVITE_USER_MAX: number;
     DISABLE_RATE_LIMITING: boolean;
   };
 };
@@ -161,13 +164,14 @@ describe("rate limiter middleware", () => {
       createEmailVerificationIpRateLimiter,
       createRegisterIpRateLimiter,
       createEmailChangeRateLimiter,
+      createInviteRateLimiter,
     ];
 
     const prefixes = factories.map(
       (create) => unwrapLimiter(create()).store.storeOptions.prefix,
     );
 
-    expect(prefixes).toHaveLength(10);
+    expect(prefixes).toHaveLength(11);
     for (const prefix of prefixes) {
       expect(prefix).toMatch(/^rl:[a-z-]+:$/);
     }
@@ -202,6 +206,26 @@ describe("rate limiter middleware", () => {
       status: "fail",
       message: limiter.message,
     });
+  });
+
+  // Each invite mails an address the caller names: an hourly budget per user (#373 Y11).
+  it("uses a per-user key, hourly window and configured max for the invite limiter", () => {
+    redisClient.isOpen = true;
+    const limiter = unwrapLimiter(createInviteRateLimiter());
+    const res = createResponse();
+    const req = { user: { id: "user-9" }, ip: "1.1.1.1" } as AuthRequest;
+
+    expect(limiter.keyGenerator(req)).toBe("invite:user-9");
+    expect(limiter.max).toBe(envMock.RATE_LIMIT_INVITE_USER_MAX);
+    expect(limiter.windowMs).toBe(60 * 60 * 1000);
+
+    limiter.handler(req, res, jest.fn(), { statusCode: 429 });
+
+    expect(loggerMock.warn).toHaveBeenCalledWith(
+      "[RATE LIMITER] Invite limit hit",
+      { userId: "user-9" },
+    );
+    expect(res.status).toHaveBeenCalledWith(429);
   });
 
   it("uses analytics-specific key and message", () => {
@@ -446,6 +470,7 @@ describe("every per-IP key groups an IPv6 /64 (ADR-0063)", () => {
     ],
     ["register", createRegisterIpRateLimiter, "register-ip:"],
     ["email change", createEmailChangeRateLimiter, ""],
+    ["invite", createInviteRateLimiter, ""],
   ])("the %s limiter", (_name, create, prefix) => {
     const limiter = unwrapLimiter(create());
     const keyOf = (ip: string) =>

@@ -14,11 +14,19 @@ export interface PasswordResetTokenRepository {
     tx?: PersistenceTransaction,
   ): Promise<PasswordResetToken>;
   /**
-   * Spends the token if it is still unused and unexpired, in one conditional
-   * update. True when this call spent it: of two racing resets, or a reset
-   * racing a confirmed email change, one gets false (#351, credential-changes D-11).
+   * Spends every unused link the user has, in one conditional update, and is
+   * true when this link was among them and unexpired: of two racing resets, or
+   * a reset racing a confirmed email change, one gets false (#351,
+   * credential-changes D-11). The user's other links go with it (#373 Z3). One
+   * statement, shaped as `invalidateAllForUser`, so a reset and a racing
+   * request take the user's link rows in the same order.
    */
-  spend(id: string, now: Date, tx?: PersistenceTransaction): Promise<boolean>;
+  spendVoidingOthers(
+    id: string,
+    userId: string,
+    now: Date,
+    tx?: PersistenceTransaction,
+  ): Promise<boolean>;
   invalidateAllForUser(
     userId: string,
     now?: Date,

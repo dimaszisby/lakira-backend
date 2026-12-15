@@ -119,10 +119,26 @@ export class OrganizationInviteRepositorySequelize implements OrganizationInvite
     await models.OrganizationInvite.destroy({ where: { id } });
   }
 
-  async markAccepted(id: string, now: Date): Promise<void> {
-    await models.OrganizationInvite.update(
+  async spend(
+    id: string,
+    tokenHash: string,
+    now: Date,
+    tx?: PersistenceTransaction,
+  ): Promise<boolean> {
+    // Takes the row's lock, as a re-invite's delete does: whichever is second
+    // finds the row gone, or no longer pending, and changes nothing.
+    const [affected] = await models.OrganizationInvite.update(
       { acceptedAt: now },
-      { where: { id } },
+      {
+        where: {
+          id,
+          tokenHash,
+          acceptedAt: { [Op.is]: null },
+          expiresAt: { [Op.gt]: now },
+        },
+        transaction: tx as Transaction | undefined,
+      },
     );
+    return affected === 1;
   }
 }

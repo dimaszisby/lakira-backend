@@ -2,6 +2,7 @@ import {
   NotFoundError,
   ValidationError,
 } from "@/shared/domain/errors/DomainError.js";
+import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 import crypto from "node:crypto";
 import { OrganizationInviteRepository } from "../../domain/repositories/OrganizationInviteRepository.js";
 import { MembershipRepository } from "../../domain/repositories/MembershipRepository.js";
@@ -19,6 +20,7 @@ export class AcceptInvite {
     private inviteRepo: OrganizationInviteRepository,
     private membershipRepo: MembershipRepository,
     private userRepo: UserRepository,
+    private tx: TransactionPort,
   ) {}
 
   async execute(input: AcceptInviteInput): Promise<void> {
@@ -49,22 +51,32 @@ export class AcceptInvite {
       throw new ValidationError(GENERIC_ERROR);
     }
 
-    const existingMembership = await this.membershipRepo.findByUserAndOrg(
-      user.id,
-      invite.organizationId,
-    );
-    if (existingMembership) {
-      await this.inviteRepo.markAccepted(invite.id, new Date());
-      return;
-    }
+    // Spent first, in one conditional update, and the membership created in the
+    // same transaction: a re-invite that deleted this invite meanwhile, or a
+    // racing accept, leaves nothing to spend, and nothing is created (#373 Z2).
+    await this.tx.runInTransaction(async (tx) => {
+      if (
+        !(await this.inviteRepo.spend(invite.id, tokenHash, new Date(), tx))
+      ) {
+        throw new ValidationError(GENERIC_ERROR);
+      }
 
-    await this.membershipRepo.create({
-      userId: user.id,
-      organizationId: invite.organizationId,
-      role: invite.role,
-      status: "active",
+      const existingMembership = await this.membershipRepo.findByUserAndOrg(
+        user.id,
+        invite.organizationId,
+        tx,
+      );
+      if (existingMembership) return;
+
+      await this.membershipRepo.create(
+        {
+          userId: user.id,
+          organizationId: invite.organizationId,
+          role: invite.role,
+          status: "active",
+        },
+        tx,
+      );
     });
-
-    await this.inviteRepo.markAccepted(invite.id, new Date());
   }
 }

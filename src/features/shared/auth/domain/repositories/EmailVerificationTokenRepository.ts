@@ -18,5 +18,11 @@ export interface EmailVerificationTokenRepository {
     now?: Date,
     tx?: PersistenceTransaction,
   ): Promise<void>;
-  markUsed(id: string, usedAt: Date): Promise<void>;
+  /**
+   * Spends the link if it is still unused and unexpired, in one conditional
+   * update. True when this call spent it: of two racing verifications, or a
+   * verification racing a confirmed email change that revoked it, one gets
+   * false (#373 Z2).
+   */
+  spend(id: string, now: Date, tx?: PersistenceTransaction): Promise<boolean>;
 }

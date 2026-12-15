@@ -101,7 +101,7 @@ const build = ({ queueEnabled = false } = {}) => {
     deletePendingByEmailAndOrg: jest.fn(),
     replaceTokenHash: jest.fn(async () => true),
     deleteById: jest.fn(),
-    markAccepted: jest.fn(),
+    spend: jest.fn(),
   };
   const orgRepo: jest.Mocked<OrganizationRepository> = {
     findById: jest.fn(),
