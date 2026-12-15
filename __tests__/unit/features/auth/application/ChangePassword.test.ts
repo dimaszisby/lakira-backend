@@ -53,7 +53,7 @@ const build = () => {
   const resetTokenRepo: jest.Mocked<PasswordResetTokenRepository> = {
     findByTokenHash: jest.fn(),
     create: jest.fn(),
-    spend: jest.fn(),
+    spendVoidingOthers: jest.fn(),
     invalidateAllForUser: jest.fn(),
   };
   const refreshTokenRepo: jest.Mocked<RefreshTokenRepository> = {

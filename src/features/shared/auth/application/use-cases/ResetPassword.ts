@@ -72,7 +72,11 @@ export class ResetPassword {
       // change that revoked this link, leaves nothing to spend, and the whole
       // reset rolls back (#351, credential-changes D-11). First would lock
       // reset tokens ahead of the user row, the opposite of a confirmation.
-      if (!(await this.tokenRepo.spend(token.id, now, tx))) {
+      // Every other reset link goes in the same statement, as a password change
+      // voids them: two racing requests can each leave one live (#373 Z3).
+      if (
+        !(await this.tokenRepo.spendVoidingOthers(token.id, user.id, now, tx))
+      ) {
         throw new ValidationError(INVALID_TOKEN_MESSAGE);
       }
     });

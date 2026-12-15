@@ -92,9 +92,11 @@ export class MembershipRepositorySequelize implements MembershipRepository {
   async findByUserAndOrg(
     userId: string,
     organizationId: string,
+    tx?: PersistenceTransaction,
   ): Promise<Membership | null> {
     const row = await models.Membership.findOne({
       where: { userId, organizationId, status: "active" },
+      transaction: tx as Transaction | undefined,
     });
     return row ? toDomain(row) : null;
   }

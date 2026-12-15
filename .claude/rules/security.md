@@ -50,6 +50,9 @@ Per route (`src/shared/middleware/rate-limiter.ts`):
   `RATE_LIMIT_EMAIL_CHANGE_USER_MAX`: each request mails an address the caller names. The
   confirmation, `POST /auth/confirm-email-change`, goes through the verify-email per-IP limiter,
   first in its chain (ADR-0099)
+- **Invite**: per user per hour, on `POST /organizations/:id/invites` after `authMiddleware` and
+  `userRateLimiter`, `RATE_LIMIT_INVITE_USER_MAX`: each invite mails an address the caller names.
+  It bounds a user, not an organization or a recipient (ADR-0117)
 - **Registration**: per hour, per client IP, first in the `POST /auth/register` chain,
   `RATE_LIMIT_REGISTER_IP_MAX` (ADR-0053)
 - **Login**: 50 req / 15 min per client IP, `RATE_LIMIT_LOGIN_MAX`; **refresh and logout**
@@ -60,7 +63,8 @@ Per route (`src/shared/middleware/rate-limiter.ts`):
   limiter of the route that sent the token, first in their chain
   (`RATE_LIMIT_PASSWORD_RESET_{EMAIL,IP}_MAX`, `RATE_LIMIT_EMAIL_VERIFICATION_{EMAIL,IP}_MAX`)
 
-A limiter keyed by user (`userRateLimiter`, `switchOrgRateLimiter`, `analyticsRateLimiter`) runs
+A limiter keyed by user (`userRateLimiter`, `switchOrgRateLimiter`, `analyticsRateLimiter`,
+`emailChangeRateLimiter`, `inviteRateLimiter`) runs
 **after** `authMiddleware` on any route that has it: ahead of it there is no `req.user`, and the
 request is counted by IP (`register-rate-limiter` D-06). `architecture.test.ts` fails on a router
 call that puts one first, and on one in a route no `authMiddleware` covers: login, refresh and
@@ -104,7 +108,8 @@ version. Every refresh token carries the version of the password its session was
 the access token carries it as `pv`; a refresh, and an organization switch, refuse a stale one, so
 a session saved after the revocation still ends (ADR-0109). A new path that issues a refresh token
 stamps the version it verified: `IssueRefreshToken` requires it. Access tokens already issued live
-out `ACCESS_TOKEN_TTL_SEC`.
+out `ACCESS_TOKEN_TTL_SEC`. A reset, like a change, ends every reset link the user has: it spends
+its own and voids the rest in one statement, `spendVoidingOthers` (ADR-0117).
 
 Inviting is the one route the base gates on a verified address: `POST /organizations/:id/invites`
 runs `requireVerifiedEmail` after `authMiddleware` and the per-user limiter, because it emails an
@@ -142,7 +147,10 @@ cancels a pending change first in its transaction, and tells the account's addre
 commits. `UserRepository.save` writes only the fields the entity's methods changed, so a use case
 that read the user before another request changed it never writes the old value back; a new
 token that sets a credential is spent by a conditional update, as the reset token is
-(`credential-changes` D-11).
+(`credential-changes` D-11). Invite and verification links are spent the same way, in the
+transaction that acts on them, and a false spend rolls it back (ADR-0117): an accept whose invite
+a re-invite deleted creates no membership. A link's spend names the row and requires it unspent
+and unexpired, never `UPDATE … WHERE id` alone.
 
 ## Sensitive Data Handling
 

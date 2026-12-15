@@ -190,6 +190,7 @@ worker before `npm test`, because it would consume the test's messages.
 | `RATE_LIMIT_LOGIN_MAX`                    | number  | `50`    | 15 min, per IP   |
 | `RATE_LIMIT_AUTH_SESSION_MAX`             | number  | `50`    | 15 min, per IP   |
 | `RATE_LIMIT_EMAIL_CHANGE_USER_MAX`        | number  | `5`     | 1 h, per user    |
+| `RATE_LIMIT_INVITE_USER_MAX`              | number  | `20`    | 1 h, per user    |
 | `DISABLE_RATE_LIMITING`                   | boolean | `false` |                  |
 
 > `RATE_LIMIT_LOGIN_MAX` bounds `POST /auth/login`, and `RATE_LIMIT_AUTH_SESSION_MAX` bounds
@@ -200,6 +201,10 @@ worker before `npm test`, because it would consume the test's messages.
 > mails an address the caller names; `POST /auth/confirm-email-change` shares
 > `RATE_LIMIT_EMAIL_VERIFICATION_IP_MAX` with `POST /auth/verify-email` (`credential-changes` D-06,
 > D-10).
+>
+> `RATE_LIMIT_INVITE_USER_MAX` bounds `POST /organizations/:id/invites` per user, after the
+> per-user limit, since each invite mails an address the caller names (ADR-0117). It bounds a
+> user, not an organization or a recipient.
 >
 > `RATE_LIMIT_REGISTER_IP_MAX` bounds `POST /auth/register` per client IP (ADR-0053). Every per-IP
 > limit is only as good as `req.ip`, which depends on `TRUST_PROXY` matching the real number of

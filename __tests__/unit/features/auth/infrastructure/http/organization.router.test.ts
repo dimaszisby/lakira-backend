@@ -1,0 +1,97 @@
+import { describe, it, expect, jest, beforeEach } from "@jest/globals";
+import { createOrganizationRouter } from "@/features/auth/infrastructure/http/organization.router.js";
+
+type RouterDouble = {
+  get: jest.Mock;
+  post: jest.Mock;
+  all: jest.Mock;
+};
+
+jest.mock("express", () => ({
+  Router: jest.fn(
+    (): RouterDouble => ({
+      get: jest.fn(),
+      post: jest.fn(),
+      all: jest.fn(),
+    }),
+  ),
+}));
+
+const { Router: RouterMock } = jest.requireMock("express") as {
+  Router: jest.Mock;
+};
+
+// Named sentinels so the assertion reads as the chain it checks.
+jest.mock("@/shared/middleware/rate-limiter.js", () => ({
+  userRateLimiter: "userRateLimiter",
+  inviteRateLimiter: "inviteRateLimiter",
+}));
+
+jest.mock("@/shared/middleware/require-json-object.js", () => ({
+  requireJsonObjectBody: jest.fn(() => "requireJsonObjectBody"),
+}));
+
+jest.mock("@/shared/middleware/validation.js", () => ({
+  validate: jest.fn(() => "validate"),
+}));
+
+jest.mock("@/shared/middleware/method-guard.js", () => ({
+  methodNotAllowed: jest.fn(() => "methodNotAllowed"),
+}));
+
+jest.mock("@/features/auth/infrastructure/http/authMiddleware.js", () => ({
+  authMiddleware: "authMiddleware",
+}));
+
+jest.mock(
+  "@/features/auth/infrastructure/http/requireVerifiedEmail.js",
+  () => ({
+    requireVerifiedEmail: "requireVerifiedEmail",
+  }),
+);
+
+jest.mock(
+  "@/features/auth/infrastructure/http/organization.controller.js",
+  () => {
+    const handlers = {
+      createInvite: "createInvite",
+      acceptInvite: "acceptInvite",
+      removeMembership: "removeMembership",
+      changeMemberRole: "changeMemberRole",
+      listMembers: "listMembers",
+      listMyOrganizations: "listMyOrganizations",
+    };
+    return { createOrganizationController: jest.fn(() => handlers) };
+  },
+);
+
+const routerFor = (): RouterDouble => {
+  createOrganizationRouter({} as any);
+  return RouterMock.mock.results[RouterMock.mock.results.length - 1]
+    .value as RouterDouble;
+};
+
+describe("organization router", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  // #373 Y11: each invite mails an address the caller names, so the route has an
+  // hourly per-user budget of its own, after authMiddleware sets the user and
+  // before anything reads the body.
+  it("puts the invite limiter after auth and the per-user limiter on POST /:id/invites", () => {
+    const router = routerFor();
+    const call = router.post.mock.calls.find(([p]) => p === "/:id/invites");
+
+    expect(call).toEqual([
+      "/:id/invites",
+      "authMiddleware",
+      "userRateLimiter",
+      "inviteRateLimiter",
+      "requireVerifiedEmail",
+      "requireJsonObjectBody",
+      "validate",
+      "createInvite",
+    ]);
+  });
+});

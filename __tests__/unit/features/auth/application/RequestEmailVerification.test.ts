@@ -45,7 +45,7 @@ const build = () => {
     save: jest.fn(),
     findByTokenHash: jest.fn(),
     revokeAllForUser: jest.fn(),
-    markUsed: jest.fn(),
+    spend: jest.fn(),
   };
   const emailSender: jest.Mocked<EmailSender> = {
     send: jest.fn(),

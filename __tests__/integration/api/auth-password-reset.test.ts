@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { buildUserPayload, createTestUser } from "../helpers/test-utils.js";
 import { appWith } from "../helpers/app-with.js";
 import { models } from "@/infrastructure/db/models.js";
@@ -265,6 +266,46 @@ describe("Password reset API", () => {
         api.post("/api/v1/auth/login").send({ email: payload.email, password });
       expect((await login(winner)).status).toBe(200);
       expect((await login(loser)).status).toBe(401);
+    });
+
+    // #373 Z3: two forgot-password requests racing can each void the earlier
+    // links and then insert one, leaving two live. A reset ends both.
+    it("voids every other live reset link of the user", async () => {
+      const sender = installCapturingSender();
+      const { payload } = await createTestUser({}, api);
+      await api
+        .post("/api/v1/auth/forgot-password")
+        .send({ email: payload.email });
+      await drainBackgroundTasks();
+      const rawToken = extractTokenFromLink(findResetEmail(sender).text);
+      // The second link the race leaves, seeded as it would be stored.
+      const user = await models.User.findOne({
+        where: { email: payload.email },
+      });
+      const otherRaw = crypto.randomBytes(32).toString("base64url");
+      await models.PasswordResetToken.create({
+        userId: user!.id,
+        tokenHash: crypto.createHash("sha256").update(otherRaw).digest("hex"),
+        expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+        usedAt: null,
+      });
+      const reset = (token: string, password: string) =>
+        api.post("/api/v1/auth/reset-password").send({
+          token,
+          password,
+          passwordConfirmation: password,
+        });
+
+      expect((await reset(rawToken, "FirstNewPass123!")).status).toBe(200);
+
+      const other = await reset(otherRaw, "SecondNewPass123!");
+      expect(other.status).toBe(400);
+      expect(other.body.message).toBe("Invalid or expired reset token");
+      expect(
+        await models.PasswordResetToken.count({
+          where: { userId: user!.id, usedAt: null },
+        }),
+      ).toBe(0);
     });
 
     it("rejects an expired token with the same generic 400", async () => {

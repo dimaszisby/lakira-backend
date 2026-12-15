@@ -50,8 +50,4 @@ export class OrganizationInvite {
   isAccepted(): boolean {
     return this.props.acceptedAt !== null;
   }
-
-  markAccepted(now: Date = new Date()) {
-    this.props.acceptedAt = now;
-  }
 }

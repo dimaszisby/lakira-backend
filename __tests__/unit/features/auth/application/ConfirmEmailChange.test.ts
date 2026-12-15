@@ -67,12 +67,12 @@ const build = () => {
     save: jest.fn(),
     findByTokenHash: jest.fn(),
     revokeAllForUser: jest.fn(),
-    markUsed: jest.fn(),
+    spend: jest.fn(),
   };
   const resetRepo: jest.Mocked<PasswordResetTokenRepository> = {
     findByTokenHash: jest.fn(),
     create: jest.fn(),
-    spend: jest.fn(),
+    spendVoidingOthers: jest.fn(),
     invalidateAllForUser: jest.fn(),
   };
   const tx = {

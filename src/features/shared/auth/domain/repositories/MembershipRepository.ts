@@ -31,6 +31,7 @@ export interface MembershipRepository {
   findByUserAndOrg(
     userId: string,
     organizationId: string,
+    tx?: PersistenceTransaction,
   ): Promise<Membership | null>;
   findDefaultByUser(userId: string): Promise<Membership | null>;
   findAllByUser(userId: string): Promise<Membership[]>;

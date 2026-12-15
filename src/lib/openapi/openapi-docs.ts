@@ -798,6 +798,17 @@ registry.registerPath({
     409: {
       $ref: "#/components/responses/ConflictError",
     },
+    429: {
+      description:
+        "Too many requests: the app-wide limit, the per-user limit, or too many invitations " +
+        "from this user (RATE_LIMIT_INVITE_USER_MAX per hour)",
+      headers: RETRY_AFTER_HEADER,
+      content: {
+        "application/json": {
+          schema: RateLimitErrorSchema,
+        },
+      },
+    },
     500: {
       $ref: "#/components/responses/InternalServerError",
     },

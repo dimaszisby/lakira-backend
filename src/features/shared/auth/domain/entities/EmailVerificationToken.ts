@@ -44,8 +44,4 @@ export class EmailVerificationToken {
   isUsable(now: Date = new Date()): boolean {
     return !this.isUsed() && !this.isExpired(now);
   }
-
-  markUsed(now: Date = new Date()) {
-    this.props.usedAt = now;
-  }
 }

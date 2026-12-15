@@ -365,7 +365,7 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
       requestEmailVerification,
       idempotency,
     ),
-    verifyEmail: new VerifyEmail(repo, emailVerificationTokenRepo),
+    verifyEmail: new VerifyEmail(repo, emailVerificationTokenRepo, tx),
     switchOrganization: new SwitchOrganization(
       membershipRepo,
       repo,
@@ -380,7 +380,7 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
       inviteUserToOrganization,
       idempotency,
     ),
-    acceptInvite: new AcceptInvite(inviteRepo, membershipRepo, repo),
+    acceptInvite: new AcceptInvite(inviteRepo, membershipRepo, repo, tx),
     removeMembership: new RemoveMembership(membershipRepo),
     changeMemberRole: new ChangeMemberRole(membershipRepo),
     listOrganizationMembers: new ListOrganizationMembers(membershipRepo, repo),

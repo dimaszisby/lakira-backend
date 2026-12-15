@@ -75,7 +75,7 @@ const build = ({ queueEnabled = false } = {}) => {
   const tokenRepo: jest.Mocked<PasswordResetTokenRepository> = {
     findByTokenHash: jest.fn(),
     create: jest.fn(),
-    spend: jest.fn(),
+    spendVoidingOthers: jest.fn(),
     invalidateAllForUser: jest.fn(),
   };
   const emailSender: jest.Mocked<EmailSender> = {

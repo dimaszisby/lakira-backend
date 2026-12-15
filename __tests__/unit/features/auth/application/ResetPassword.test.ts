@@ -59,7 +59,7 @@ const build = () => {
   const tokenRepo: jest.Mocked<PasswordResetTokenRepository> = {
     findByTokenHash: jest.fn(),
     create: jest.fn(),
-    spend: jest.fn(),
+    spendVoidingOthers: jest.fn(),
     invalidateAllForUser: jest.fn(),
   };
   const hasher: jest.Mocked<PasswordHasher> = {
@@ -88,7 +88,7 @@ const build = () => {
   const notices = {
     execute: jest.fn<ScheduleAccountNotice["execute"]>(),
   } as unknown as jest.Mocked<ScheduleAccountNotice>;
-  tokenRepo.spend.mockResolvedValue(true);
+  tokenRepo.spendVoidingOthers.mockResolvedValue(true);
   const sut = new ResetPassword(
     userRepo,
     tokenRepo,
@@ -136,8 +136,9 @@ describe("ResetPassword use case", () => {
     expect(hasher.hash).toHaveBeenCalledWith("NewPassword123!");
     expect(userRepo.save).toHaveBeenCalledWith(user, "fake-tx");
     expect(user.passwordHash).toBe("new-hash");
-    expect(tokenRepo.spend).toHaveBeenCalledWith(
+    expect(tokenRepo.spendVoidingOthers).toHaveBeenCalledWith(
       "token-1",
+      "user-1",
       FROZEN_NOW,
       "fake-tx",
     );
@@ -173,7 +174,7 @@ describe("ResetPassword use case", () => {
     refreshTokenRepo.revokeAllForUser.mockImplementation(async () => {
       writes.push("revokeAllForUser");
     });
-    tokenRepo.spend.mockImplementation(async () => {
+    tokenRepo.spendVoidingOthers.mockImplementation(async () => {
       writes.push("spend");
       return true;
     });
@@ -188,7 +189,8 @@ describe("ResetPassword use case", () => {
     );
     // A pending email change is cancelled first (credential-changes D-09),
     // sessions end before the user row is written, as ChangePassword orders
-    // them, and the notice goes out after the commit (AC-10).
+    // them, and the notice goes out after the commit (AC-10). The spend voids
+    // the user's other reset links in the same statement (#373 Z3).
     expect(writes).toEqual([
       "supersedeEmailChanges",
       "revokeAllForUser",
@@ -196,6 +198,12 @@ describe("ResetPassword use case", () => {
       "spend",
       "notice",
     ]);
+    expect(tokenRepo.spendVoidingOthers).toHaveBeenCalledWith(
+      "token-1",
+      "user-1",
+      FROZEN_NOW,
+      "fake-tx",
+    );
     expect(emailChangeTokenRepo.supersedeAllForUser).toHaveBeenCalledWith(
       "user-1",
       FROZEN_NOW,
@@ -234,7 +242,7 @@ describe("ResetPassword use case", () => {
 
     await expect(sut.execute(VALID_INPUT)).rejects.toThrow("db down");
     expect(userRepo.save).not.toHaveBeenCalled();
-    expect(tokenRepo.spend).not.toHaveBeenCalled();
+    expect(tokenRepo.spendVoidingOthers).not.toHaveBeenCalled();
   });
 
   // #351, credential-changes D-11: a racing reset, or a confirmed email change
@@ -244,7 +252,7 @@ describe("ResetPassword use case", () => {
     userRepo.findById.mockResolvedValue(makeUser());
     tokenRepo.findByTokenHash.mockResolvedValue(makeToken());
     hasher.hash.mockResolvedValue("new-hash");
-    tokenRepo.spend.mockResolvedValue(false);
+    tokenRepo.spendVoidingOthers.mockResolvedValue(false);
 
     await expect(sut.execute(VALID_INPUT)).rejects.toThrow(
       "Invalid or expired reset token",

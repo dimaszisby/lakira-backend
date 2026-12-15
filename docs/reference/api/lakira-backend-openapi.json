@@ -3333,7 +3333,19 @@
             "$ref": "#/components/responses/UnsupportedMediaTypeError"
           },
           "429": {
-            "$ref": "#/components/responses/TooManyRequestsError"
+            "description": "Too many requests: the app-wide limit, the per-user limit, or too many invitations from this user (RATE_LIMIT_INVITE_USER_MAX per hour)",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitError"
+                }
+              }
+            }
           },
           "500": {
             "$ref": "#/components/responses/InternalServerError"

@@ -155,10 +155,11 @@ promoted from kit `D-NN` entries again (ADR-0043 from `registration-session`, AD
 | [ADR-0114](./adr-0114-the-limiters-share-one-redis-client-with-the-caches.md)            | The rate limiters share one Redis client with the caches                                                                  | Accepted                                            | 2026-12-12 | issue #319                                        |
 | [ADR-0115](./adr-0115-a-feature-writes-another-features-table-through-its-adapter.md)    | A feature writes another feature's table only through that feature's adapter                                              | Accepted                                            | 2026-12-14 | issue #320                                        |
 | [ADR-0116](./adr-0116-a-refused-password-attempt-is-a-domain-error.md)                   | A refused password attempt is a domain error, counted by the use case                                                     | Accepted                                            | 2026-12-14 | issue #320                                        |
+| [ADR-0117](./adr-0117-conditional-link-spends-and-an-invite-budget.md)                   | Invite and verification links are spent conditionally; a reset voids all reset links; invites have an hourly budget       | Accepted                                            | 2026-12-15 | issue #373                                        |
 
 ## Adding one
 
-Take the next free number — **ADR-0117** as of 2026-12-14 — copy the shape of an existing record, and write `Status: Accepted` in the pull request that
+Take the next free number — **ADR-0118** as of 2026-12-15 — copy the shape of an existing record, and write `Status: Accepted` in the pull request that
 makes it, once the owner has approved it; `Proposed` only while it waits for that (ADR-0085).
 Flip to `Accepted` in the same PR that implements it — a registry full of stale `Proposed` entries
 is worse than no registry, because readers cannot tell intent from fact.
