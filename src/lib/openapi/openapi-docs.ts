@@ -1282,6 +1282,8 @@ registry.registerPath({
   path: "/metrics/{id}",
   tags: ["Metrics"],
   summary: "Get a single metric by ID",
+  description:
+    "`include` names the relations to load: `flat`, the default, loads none; `full` loads `category`, `settings` and `logs`; a comma list names some of them. A relation that is not loaded is null; loaded, `category` and `settings` are null when the metric has none, and `logs` is an empty array.",
   security: [{ BearerAuth: [] }],
   request: {
     params: GetByIdParamSchema,
@@ -2218,10 +2220,16 @@ const OPERATION_METHODS = [
 const SHARED_RATE_LIMIT_RESPONSE = {
   $ref: "#/components/responses/TooManyRequestsError",
 };
-const SHARED_BODY_RESPONSES = {
+// What express.json can answer on any operation behind it, whether or not the
+// operation takes a body: a body sent to a GET is still read (#374 Z20).
+const SHARED_PARSER_RESPONSES = {
+  "400": { $ref: "#/components/responses/BadRequestError" },
   "413": { $ref: "#/components/responses/PayloadTooLargeError" },
   "415": { $ref: "#/components/responses/UnsupportedMediaTypeError" },
 } as const;
+const SHARED_SERVER_ERROR_RESPONSE = {
+  $ref: "#/components/responses/InternalServerError",
+};
 
 export const getOpenApiDocumentation = () => {
   const generator = new OpenApiGeneratorV31(registry.definitions);
@@ -2264,9 +2272,12 @@ export const getOpenApiDocumentation = () => {
   // description it wrote. scripts/validate-openapi.ts fails if one has none.
   // The probes are the exception: they run ahead of the limiter.
   //
-  // express.json reads the body of every operation that has one, and answers
-  // an oversized body with 413 and an unsupported charset or encoding with 415
-  // (openapi-contract-polish D-03). Added here for the same reason as the 429.
+  // express.json reads a body sent to any operation behind it, one that
+  // declares none included, and answers an oversized body with 413, an
+  // unsupported charset or encoding with 415 and malformed JSON with 400
+  // (openapi-contract-polish D-03, #374 Z20). The probes are ahead of it.
+  // errorHandler is last, so any operation can answer 500. Added here for the
+  // same reason as the 429; an operation's own text is kept (ADR-0118).
   for (const pathItem of Object.values(document.paths ?? {})) {
     for (const method of OPERATION_METHODS) {
       const operation = pathItem[method];
@@ -2274,11 +2285,13 @@ export const getOpenApiDocumentation = () => {
       operation.responses ??= {};
       if (!operation.tags?.includes(HEALTH_TAG)) {
         operation.responses["429"] ??= SHARED_RATE_LIMIT_RESPONSE;
+        for (const [status, response] of Object.entries(
+          SHARED_PARSER_RESPONSES,
+        )) {
+          operation.responses[status] ??= response;
+        }
       }
-      if (operation.requestBody) {
-        operation.responses["413"] ??= SHARED_BODY_RESPONSES["413"];
-        operation.responses["415"] ??= SHARED_BODY_RESPONSES["415"];
-      }
+      operation.responses["500"] ??= SHARED_SERVER_ERROR_RESPONSE;
     }
   }
 

@@ -61,6 +61,26 @@ describe("Metric API", () => {
     expect(res.body.data.totalCount).toBe(1);
   });
 
+  // #374 Z23 (ADR-0118): Number() read these as 16, 10 and 5, and the list
+  // answered 200 to what the spec's `type: integer` refuses.
+  it.each(["0x10", "1e1", " 5 "])(
+    "refuses a limit of %j as not an integer",
+    async (limit) => {
+      const res = await api
+        .get("/api/v1/metrics")
+        .set("Authorization", authHeader(token))
+        .query({ limit });
+
+      expect(res.status).toBe(400);
+      expect(res.body.errors).toEqual([
+        expect.objectContaining({
+          field: "query.limit",
+          message: "Must be a whole number written in digits",
+        }),
+      ]);
+    },
+  );
+
   it("fetches metric details with related data", async () => {
     const { metric } = await createMetric(token, { categoryId });
     await createMetricLog(token, metric.id, { logValue: 42 });

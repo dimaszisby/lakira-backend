@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { zQueryInteger } from "@/constants/zod/zod-rules.js";
 import { env } from "@/config/envManager.js";
 import { resolveBucket } from "../../domain/buckets.js";
 import {
@@ -149,7 +150,7 @@ const DashboardVisualizationQueryBase = z
     bucket: BucketEnum.default("1d"),
     tz: tzSchema,
     fill: FillEnum.default("none"),
-    limit: z.coerce.number().int().positive().max(48).default(12),
+    limit: zQueryInteger({ min: 1, max: 48 }).default(12),
     start: z.string().datetime("Invalid start date format").optional(),
     end: z.string().datetime("Invalid end date format").optional(),
     last: RelativeWindow,
