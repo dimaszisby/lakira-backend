@@ -901,9 +901,11 @@ describeTemplate("bootstrap-fork.sh (SaaS-readiness C1)", () => {
         };
 
         expect(spec.info.title).toBe(`${derived.display} API`);
-        expect(spec.info.description).toBe(
-          `API documentation for the ${derived.display} application.`,
-        );
+        expect(
+          spec.info.description.startsWith(
+            `API documentation for the ${derived.display} application.\n`,
+          ),
+        ).toBe(true);
       });
 
       it("names the refresh cookie the server sets, in both places", () => {

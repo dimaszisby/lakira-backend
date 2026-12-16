@@ -10,6 +10,7 @@ import {
   zMetricCategoryIcon,
   zStrictBooleanQuery,
   zListCursor,
+  zQueryInteger,
 } from "@/constants/zod/zod-rules.js";
 import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
 
@@ -47,7 +48,7 @@ const filterObject = z
 
 export const listCategoriesQuery = z
   .object({
-    limit: z.coerce.number().int().min(1).max(100).default(20),
+    limit: zQueryInteger({ min: 1, max: 100 }).default(20),
     sort: z.enum(METRIC_CATEGORY_LIST_SORTS).default("-createdAt"),
     q: normalizedSearchParam,
     ["filter[name]"]: normalizedSearchParam.optional(),

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zUUID, zEmail } from "@/constants/zod/zod-rules.js";
+import { zUUID, zEmail, zQueryInteger } from "@/constants/zod/zod-rules.js";
 import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
 import { decodeMembershipCursor } from "./membership-cursor.js";
 
@@ -46,11 +46,7 @@ export const removeMembershipSchema = { params: membershipIdParam };
 // Both organization lists page by cursor, 100 rows unless asked for fewer
 // (api-tooling-residuals D-09, audit X27).
 export const membershipPageQuery = z.object({
-  limit: z.coerce
-    .number()
-    .int()
-    .min(1)
-    .max(100)
+  limit: zQueryInteger({ min: 1, max: 100 })
     .default(100)
     .openapi({ example: 100, description: "Rows per page, 1 to 100." }),
   after: z

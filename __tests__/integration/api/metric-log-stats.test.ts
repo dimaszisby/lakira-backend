@@ -177,6 +177,8 @@ describe("GET /metric-logs/stats", () => {
     const keyFor = (userId: string, query: Record<string, string>) =>
       metricLogStatsCacheKey({
         user: { id: userId, organizationId },
+        organizationId,
+        membership: { id: "stats-membership", role: "owner" },
         query,
         params: {},
       } as unknown as AuthRequest);

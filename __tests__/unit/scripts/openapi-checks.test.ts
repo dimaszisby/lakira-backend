@@ -24,7 +24,11 @@ const validDocument = (): Record<string, any> => ({
               },
             },
           },
+          "400": ok,
+          "413": ok,
+          "415": ok,
           "429": limited,
+          "500": ok,
         },
       },
       post: {
@@ -32,13 +36,17 @@ const validDocument = (): Record<string, any> => ({
         requestBody: { content: { "application/json": { schema: {} } } },
         responses: {
           "201": ok,
+          "400": ok,
           "413": ok,
           "415": ok,
           "429": limited,
+          "500": ok,
         },
       },
     },
-    "/health": { get: { tags: ["Health"], responses: { "200": ok } } },
+    "/health": {
+      get: { tags: ["Health"], responses: { "200": ok, "500": ok } },
+    },
   },
   components: { schemas: { Thing: { type: "object" } } },
 });
@@ -106,14 +114,43 @@ describe("validateOpenApiDocument", () => {
       (doc) => {
         delete doc.paths["/things"].post.responses["413"];
       },
-      /POST \/things takes a body and documents no 413/,
+      /POST \/things documents no 413/,
     ],
     [
       "a body with no 415",
       (doc) => {
         delete doc.paths["/things"].post.responses["415"];
       },
-      /POST \/things takes a body and documents no 415/,
+      /POST \/things documents no 415/,
+    ],
+    // #374 Z20: express.json reads a body sent to an operation that declares none.
+    [
+      "an operation with no body and no 413",
+      (doc) => {
+        delete doc.paths["/things"].get.responses["413"];
+      },
+      /GET \/things documents no 413/,
+    ],
+    [
+      "an operation with no body and no 400",
+      (doc) => {
+        delete doc.paths["/things"].get.responses["400"];
+      },
+      /GET \/things documents no 400/,
+    ],
+    [
+      "an operation with no 500",
+      (doc) => {
+        delete doc.paths["/things"].get.responses["500"];
+      },
+      /GET \/things documents no 500/,
+    ],
+    [
+      "a probe with no 500",
+      (doc) => {
+        delete doc.paths["/health"].get.responses["500"];
+      },
+      /GET \/health documents no 500/,
     ],
     [
       "an unreferenced schema",
@@ -134,10 +171,10 @@ describe("validateOpenApiDocument", () => {
     expect(problemsOf(mutate)).toContainEqual(expect.stringMatching(expected));
   });
 
-  it("exempts the Health probes from the 429, as they run ahead of the limiter", () => {
+  it("exempts the Health probes from the 429 and the parser's answers, as they run ahead of both", () => {
     expect(
       problemsOf((doc) => {
-        doc.paths["/health"].get.responses = { "200": ok };
+        doc.paths["/health"].get.responses = { "200": ok, "500": ok };
       }),
     ).toEqual([]);
   });

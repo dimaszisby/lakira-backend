@@ -11,6 +11,7 @@ import {
   zMetricOriginalId,
   zStrictBooleanQuery,
   zListCursor,
+  zQueryInteger,
 } from "@/constants/zod/zod-rules.js";
 import { ZodMessages } from "@/constants/zod/zod-messages.js";
 
@@ -78,8 +79,8 @@ export const metricBodyPartial = metricBodyUpdate
   .openapi({ minProperties: 1, additionalProperties: false });
 
 export const listMetricsQuery = z.object({
-  page: z.coerce.number().int().min(1).default(1),
-  limit: z.coerce.number().int().min(1).max(100).default(20),
+  page: zQueryInteger({ min: 1 }).default(1),
+  limit: zQueryInteger({ min: 1, max: 100 }).default(20),
   sortBy: z
     .enum([
       "createdAt",
@@ -95,7 +96,7 @@ export const listMetricsQuery = z.object({
 
 const listMetricQueryRaw = z
   .object({
-    limit: z.coerce.number().int().min(1).max(100).default(20),
+    limit: zQueryInteger({ min: 1, max: 100 }).default(20),
     sort: z.enum(METRIC_LIST_SORTS).default("-createdAt"),
     q: normalizedSearchParam,
     after: zListCursor(metricCursor),
@@ -163,7 +164,7 @@ export const metricDetailQuery = z.object({
     .union([z.enum(["flat", "full"]), csvIncludes])
     .optional()
     .default("flat"),
-  logsLimit: z.coerce.number().int().min(1).max(200).optional().default(20),
+  logsLimit: zQueryInteger({ min: 1, max: 200 }).default(20),
 });
 
 /** ===== Schema Bags ===== */
@@ -183,6 +184,7 @@ export const getAllMetricsViaCursorSchema = z.object({
 });
 
 export const generateDummyMetricsBody = z.object({
+  // A body field, so a JSON number: the query rule does not apply (#374 Z23).
   count: z.coerce.number().int().min(1).max(1000).default(50),
 });
 export const generateDummyMetricsSchema = z.object({

@@ -218,6 +218,20 @@ describe("Architecture enforcement", () => {
 
         expect(offenders).toEqual([]);
       });
+
+      // A key read after assertAuthenticated needs no `?.`; one that has it was built
+      // without the assertion, and names `undefined` for a missing tenant (#374 Z25).
+      it(`${relPath} reads the user of no cache template through ?.`, () => {
+        const content = fs
+          .readFileSync(file, "utf-8")
+          .replace(/\/\*[\s\S]*?\*\//g, "")
+          .replace(/^\s*\/\/.*$/gm, "");
+        const templates = content.match(/`[^`]*`/g) ?? [];
+
+        expect(
+          templates.filter((tpl) => /\$\{[^}]*\buser\?\./.test(tpl)),
+        ).toEqual([]);
+      });
     }
   });
 
