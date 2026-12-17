@@ -144,18 +144,18 @@ docs/explanation/product-requirements.md
 The script removed `docs/internal/`, which held the upstream SaaS-readiness audit — the honest
 assessment of this template. To read it, re-run step 2 with `--keep-internal` on a fresh copy, or
 read it in the upstream repository; its live status is
-`docs/internal/audits/saas-readiness/FINAL-AUDIT-SUMMARY.md`. As of the run of 2026-12-04 the
+`docs/internal/audits/saas-readiness/FINAL-AUDIT-SUMMARY.md`. As of the run of 2026-12-16 the
 verdict is **GOLD WITH CAVEATS**: no P0 or P1 is open, the fork-ready gate passes, and all six
-caveats hold closed. A metric or category name is unique within an organization, and CI's contract
-job fuzzes the spec as well as checking its examples. What holds back a clean GOLD is a P3: a
-worker job sends its email while holding the user's rows, so a password change for that user can
-wait up to one send, at most 10 s; the API process itself no longer holds a connection while it
-sends. Eight P2 findings are open. Parallel wrong-password logins can outrun the login lockout,
-and a login with the old password during a password change can keep its session. A category name
-longer than 255 characters answers 500. A cancelled push can cut a deploy short, a failed deploy
-hook passes, and the production deploy gate cannot be passed by a pull-request merge. The lockout
-fails open without Redis, proxied users share one per-IP budget, and there is no metrics or
-tracing beyond Sentry. Bootstrap leaves `.github/CODEOWNERS` and the frontend link in
+caveats hold closed. Parallel wrong-password logins no longer outrun the login lockout, a password
+change ends every session however the requests interleave, and a category name too long or blank
+answers 400. No job or request holds a connection or the user's rows while it waits on the mail
+provider. What holds back a clean GOLD is a P3: a worker job keeps its slot through its send, so
+slow sends, up to 10 s each, hold back the worker's other jobs. Six P2 findings are open.
+`POST /auth/switch-org` turns any current access token into a new 30-day refresh session. A Redis
+outage makes every rate-limited route answer 500, and with Redis down from boot stops the API,
+whatever `REDIS_REQUIRED` says. The production deploy gate cannot be passed by a pull-request
+merge. The lockout fails open without Redis, proxied users share one per-IP budget, and there is
+no metrics or tracing beyond Sentry. Bootstrap leaves `.github/CODEOWNERS` and the frontend link in
 `SECURITY.md` pointing at the upstream project; change them by hand. The script
 generates `JWT_SECRET`, the database password and the broker login, not a Redis password
 (step 3). Other open findings are P3 hardening.
