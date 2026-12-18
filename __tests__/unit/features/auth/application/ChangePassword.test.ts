@@ -62,7 +62,6 @@ const build = () => {
     findByTokenHashForUpdate: jest.fn(),
     revokeFamily: jest.fn(),
     revokeAllForUser: jest.fn(),
-    findActiveByUser: jest.fn(),
   };
   const hasher: jest.Mocked<PasswordHasher> = {
     hash: jest.fn(),

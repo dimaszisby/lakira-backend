@@ -110,7 +110,10 @@ Secret naming already used in docs:
 - `GET /api/v1/organizations` lists the caller's organizations, each with `organizationId`,
   `name`, `slug`, `role`, `joinedAt` and `isCurrent` (true for the one the token is scoped to).
   Any listed `organizationId` is a valid body for `POST /api/v1/auth/switch-org`, which returns a
-  new `data.token` and refresh cookie scoped to that organization.
+  new `data.token` and refresh cookie scoped to that organization. It needs the session's refresh
+  cookie as well as the access token, and answers `401` without it: it rotates that cookie, as
+  `/auth/refresh` does, and ends no other session. A cookie already rotated away ends its session,
+  so a switch and a refresh must not race with the same cookie (ADR-0120).
 
 ### CORS behavior
 

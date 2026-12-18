@@ -710,10 +710,20 @@ registry.registerPath({
   summary: "Switch active organization",
   description:
     "Switches the authenticated user's active organization context. " +
+    `Needs the bearer access token and the caller's \`${APP_SHORT_NAME}_refresh\` HttpOnly cookie: ` +
+    "without the cookie it answers 401. " +
     "Validates the user has an active membership in the target organization, " +
-    "then issues a new access token with the new `organizationId` claim and a fresh refresh token cookie.",
+    "then rotates the caller's refresh token within its family, as `/auth/refresh` does, " +
+    "and issues a new access token with the new `organizationId` claim and the new refresh cookie. " +
+    "The user's other sessions are left as they are. " +
+    "A cookie that was already rotated or revoked invalidates its entire token family (reuse detection).",
   security: [{ BearerAuth: [] }],
   request: {
+    cookies: z.object({
+      [`${APP_SHORT_NAME}_refresh`]: refreshCookie(
+        "Opaque refresh token of the session being switched",
+      ),
+    }),
     body: {
       required: true,
       content: {

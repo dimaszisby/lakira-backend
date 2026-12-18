@@ -14,7 +14,6 @@ const build = () => {
       .fn<RefreshTokenRepository["revokeFamily"]>()
       .mockResolvedValue(undefined),
     revokeAllForUser: jest.fn(),
-    findActiveByUser: jest.fn(),
   };
   const tokenHasher: jest.Mocked<TokenHasher> = {
     generate: jest.fn<TokenHasher["generate"]>().mockReturnValue("raw"),

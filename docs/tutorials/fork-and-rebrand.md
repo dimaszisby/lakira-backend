@@ -150,8 +150,10 @@ caveats hold closed. Parallel wrong-password logins no longer outrun the login l
 change ends every session however the requests interleave, and a category name too long or blank
 answers 400. No job or request holds a connection or the user's rows while it waits on the mail
 provider. What holds back a clean GOLD is a P3: a worker job keeps its slot through its send, so
-slow sends, up to 10 s each, hold back the worker's other jobs. Six P2 findings are open.
-`POST /auth/switch-org` turns any current access token into a new 30-day refresh session. A Redis
+slow sends, up to 10 s each, hold back the worker's other jobs. Six P2 findings were open at
+that run. `POST /auth/switch-org` turned any current access token into a new 30-day refresh
+session; it has since been fixed, and a switch now needs the session's refresh cookie (ADR-0120),
+which the next dated run is to confirm. A Redis
 outage makes every rate-limited route answer 500, and with Redis down from boot stops the API,
 whatever `REDIS_REQUIRED` says. The production deploy gate cannot be passed by a pull-request
 merge. The lockout fails open without Redis, proxied users share one per-IP budget, and there is

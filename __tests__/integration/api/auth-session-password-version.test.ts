@@ -199,6 +199,8 @@ describe("a session opened with the old password cannot refresh after a change",
 
   // Review H1: an access token from before the change lives out its TTL (ADR-0097),
   // but may not renew itself by switching, nor end the changed session by doing so.
+  // Sent with the changed session's own cookie, so the refusal is the token's version,
+  // not a missing cookie (ADR-0120).
   it("refuses a switch made with an access token from before the change, ending nothing", async () => {
     const { payload, accessToken, userId } = await register();
 
@@ -209,6 +211,7 @@ describe("a session opened with the old password cannot refresh after a change",
     const switched = await api
       .post("/api/v1/auth/switch-org")
       .set("Authorization", authHeader(accessToken))
+      .set("Cookie", `${REFRESH_COOKIE_NAME}=${refreshCookieOf(changed)}`)
       .send({ organizationId: membership!.organizationId });
     expect(switched.status).toBe(401);
     expect(switched.headers["set-cookie"]).toBeUndefined();

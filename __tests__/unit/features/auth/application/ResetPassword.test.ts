@@ -72,7 +72,6 @@ const build = () => {
     findByTokenHashForUpdate: jest.fn(),
     revokeFamily: jest.fn(),
     revokeAllForUser: jest.fn(),
-    findActiveByUser: jest.fn(),
   };
   const tx = {
     runInTransaction: jest.fn().mockImplementation((fn: any) => fn("fake-tx")),

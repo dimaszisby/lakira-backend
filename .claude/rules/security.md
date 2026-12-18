@@ -91,8 +91,8 @@ and limits stop being shared across instances (twelve-factor TF-12).
 ## Authentication Flow
 
 1. Client sends `Authorization: Bearer <JWT>` header (a short-lived access token; the refresh
-   token travels separately, as an httpOnly cookie scoped to `/api/v1/auth`, so `/auth/refresh`
-   and `/auth/logout` both receive it; ADR-0096)
+   token travels separately, as an httpOnly cookie scoped to `/api/v1/auth`, so `/auth/refresh`,
+   `/auth/logout` and `/auth/switch-org` all receive it; ADR-0096)
 2. `authMiddleware` validates the token via the `TokenProvider` port
 3. The token must carry an organization claim, and the user must hold an active membership in
    that organization — otherwise 401
@@ -117,6 +117,12 @@ address the caller names. The invite email names no organization, whose name is 
 username, so nothing the inviter wrote reaches that address. A username is a handle
 (`USERNAME_RULE`): registration checks it, and a profile save checks it only when the name changes
 (ADR-0101). Every other route leaves the gate to forks (ADR-0018).
+
+An organization switch needs both the access token and the session's refresh cookie: it rotates
+that cookie through `RotateRefreshToken`, in its family, into the new organization, refusing one
+that is not the caller's without revoking it, and ends no other session (ADR-0120). An access token
+alone mints no session: a new route that issues a refresh token rotates the one it is sent, or
+verifies a credential, as login does.
 
 A credential changes only through its own route, which asks for the current password through
 `ConfirmCurrentPassword`: `POST /auth/change-password` and `POST /auth/change-email`;

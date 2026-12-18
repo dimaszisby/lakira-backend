@@ -13,6 +13,17 @@ export type RotateRefreshTokenInput = {
   rawToken: string;
   userAgent?: string | null;
   ip?: string | null;
+  /**
+   * An organization switch's target: the new token is issued there, once the user's
+   * membership in it is checked. A refresh leaves it unset and keeps the token's own
+   * (ADR-0120).
+   */
+  organizationId?: string;
+  /**
+   * The user an organization switch's access token names. A token of anyone else's is
+   * refused and nothing is revoked: it is no evidence of theft from its family (ADR-0120).
+   */
+  expectedUserId?: string;
 };
 
 export type RotateRefreshTokenResult = {
@@ -54,6 +65,15 @@ export class RotateRefreshToken {
       );
 
       if (!existing) {
+        throw new UnauthorizedError("Unauthorized: Invalid refresh token");
+      }
+
+      // Before any check that revokes: a switch whose cookie is not its caller's
+      // ends no one's session (ADR-0120).
+      if (
+        input.expectedUserId !== undefined &&
+        existing.userId !== input.expectedUserId
+      ) {
         throw new UnauthorizedError("Unauthorized: Invalid refresh token");
       }
 
@@ -99,17 +119,22 @@ export class RotateRefreshToken {
       }
 
       let organizationId: string;
-      if (existing.organizationId) {
+      // A switch's target first, then the token's own (ADR-0120).
+      const named = input.organizationId ?? existing.organizationId;
+      if (named) {
+        // Through the rotation's own transaction: one connection, and the
+        // membership a switch moves into is read where the rotation commits.
         const membership = await this.membershipRepo.findByUserAndOrg(
           existing.userId,
-          existing.organizationId,
+          named,
+          transaction,
         );
         if (!membership || !membership.isActive()) {
           throw new UnauthorizedError(
             "Unauthorized: Organization membership inactive",
           );
         }
-        organizationId = existing.organizationId;
+        organizationId = named;
       } else {
         const membership = await this.membershipRepo.findDefaultByUser(
           existing.userId,
@@ -147,9 +172,12 @@ export class RotateRefreshToken {
         pv: existing.passwordVersion,
       });
 
+      // A switch rotates as a refresh does, and says so (ADR-0120): ids only.
       logger.info("auth.refresh.success", {
         userId: existing.userId,
         familyId: existing.familyId,
+        organizationId,
+        via: input.organizationId === undefined ? "refresh" : "switch",
       });
 
       return { accessToken, rawRefreshToken: newRawToken };

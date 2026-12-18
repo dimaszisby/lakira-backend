@@ -1,6 +1,7 @@
 import request from "../../helpers/request.js";
 import app from "@/server.js";
 import { models } from "@/infrastructure/db/models.js";
+import { APP_SHORT_NAME } from "@/config/app-name.js";
 
 export const api = request(app);
 
@@ -54,7 +55,24 @@ export const createTestUser = async (
     token: res.body.data.token as string,
     user: res.body.data.user,
     payload,
+    /** The session's refresh cookie as a `Cookie` header value: `name=value`. */
+    cookie: sessionCookieOf(res),
   };
+};
+
+/**
+ * The refresh cookie a response set, as a `Cookie` header value (`name=value`). A switch
+ * of organization needs it (ADR-0120).
+ */
+export const sessionCookieOf = (res: {
+  headers: Record<string, unknown>;
+}): string => {
+  const cookies = (res.headers["set-cookie"] as string[] | undefined) ?? [];
+  const cookie = cookies.find((c) =>
+    c.startsWith(`${APP_SHORT_NAME}_refresh=`),
+  );
+  if (!cookie) throw new Error("The response set no refresh cookie.");
+  return cookie.split(";")[0]!;
 };
 
 export const authHeader = (token: string) => `Bearer ${token}`;
