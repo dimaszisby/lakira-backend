@@ -836,6 +836,7 @@ describe("Organization Membership API", () => {
       const switchRes = await api
         .post("/api/v1/auth/switch-org")
         .set("Authorization", authHeader(invitee.token))
+        .set("Cookie", invitee.cookie)
         .send({ organizationId: ownerOrgId });
       expect(switchRes.status).toBe(200);
       const switchedToken = switchRes.body.data.token;

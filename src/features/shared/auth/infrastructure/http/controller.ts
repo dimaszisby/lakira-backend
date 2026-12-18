@@ -319,12 +319,20 @@ const switchOrg = (feature: AuthFeature) =>
       body: { organizationId },
     } = pickSwitchOrg(req);
 
+    // The session the switch rotates: the access token alone mints nothing
+    // (ADR-0120, K3 of the dated run of 2026-12-16).
+    const rawRefreshToken = refreshCookie(req);
+    if (!rawRefreshToken) {
+      throw new AppError("Unauthorized: No refresh token provided", 401);
+    }
+
     const result = await feature.switchOrganization.execute({
       userId: req.user.id,
       organizationId,
       // The version this access token holds, so a token from before a password
-      // change cannot mint a session that outlives it (ADR-0109).
+      // change cannot switch (ADR-0109).
       passwordVersion: req.tokenPasswordVersion ?? 0,
+      rawRefreshToken,
       userAgent: req.headers["user-agent"] ?? null,
       ip: req.ip ?? null,
     });

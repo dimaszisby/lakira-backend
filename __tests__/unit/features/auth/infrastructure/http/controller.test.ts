@@ -1,6 +1,7 @@
 import { jest } from "@jest/globals";
 import type { Response, NextFunction } from "express";
 import type { AuthRequest } from "@/types/request.context.js";
+import { APP_SHORT_NAME } from "@/config/app-name.js";
 import type { buildAuthFeature } from "@/features/auth/feature.js";
 
 type ControllerModule =
@@ -639,6 +640,7 @@ describe("Auth HTTP controller", () => {
         userId: "user-1",
       },
       body: { organizationId: targetOrgId },
+      cookies: { [`${APP_SHORT_NAME}_refresh`]: "caller-refresh" },
       headers: { "user-agent": "test" },
       ip: "127.0.0.1",
       tokenPasswordVersion: 3,
@@ -652,6 +654,8 @@ describe("Auth HTTP controller", () => {
       organizationId: targetOrgId,
       // The access token's version (ADR-0109).
       passwordVersion: 3,
+      // The session the switch rotates (ADR-0120).
+      rawRefreshToken: "caller-refresh",
       userAgent: "test",
       ip: "127.0.0.1",
     });
@@ -663,6 +667,35 @@ describe("Auth HTTP controller", () => {
         data: expect.objectContaining({ token: "new-jwt" }),
       }),
     );
+  });
+
+  // ADR-0120 (K3): the access token alone mints nothing.
+  it("answers 401 to a switch with no refresh cookie, before the use case", async () => {
+    switchOrganizationExecute.mockClear();
+    const req = {
+      user: { id: "user-1" },
+      organizationId: "org-1",
+      membership: {
+        id: "mem-1",
+        role: "owner",
+        organizationId: "org-1",
+        userId: "user-1",
+      },
+      body: { organizationId: "00000000-0000-4000-8000-000000000002" },
+      cookies: {},
+      headers: {},
+      tokenPasswordVersion: 3,
+    } as unknown as AuthRequest;
+    const response = res();
+    const errorNext = jest.fn();
+
+    await switchOrg(req, response, errorNext as unknown as NextFunction);
+
+    expect(errorNext).toHaveBeenCalledWith(
+      expect.objectContaining({ statusCode: 401 }),
+    );
+    expect(switchOrganizationExecute).not.toHaveBeenCalled();
+    expect(response.cookie).not.toHaveBeenCalled();
   });
 
   it("requires authentication for switch-org", async () => {

@@ -369,9 +369,7 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
     switchOrganization: new SwitchOrganization(
       membershipRepo,
       repo,
-      refreshTokenRepo,
-      token,
-      issueRefreshToken,
+      rotateRefreshToken,
     ),
     rotateRefreshToken,
     revokeRefreshTokenFamily,

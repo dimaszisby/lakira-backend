@@ -19,8 +19,9 @@ export interface AuthRequest extends Request {
   organizationId?: string;
   membership?: MembershipInfo;
   /**
-   * The password version the access token was signed under (ADR-0109). A session it
-   * mints, by switching organization, carries this one, not the user's current one.
+   * The password version the access token was signed under (ADR-0109). An organization
+   * switch refuses a token whose version is behind the user's; the session it rotates
+   * keeps its own refresh cookie's version (ADR-0120).
    */
   tokenPasswordVersion?: number;
 }

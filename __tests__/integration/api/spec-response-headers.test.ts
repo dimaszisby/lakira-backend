@@ -101,10 +101,13 @@ describe("the response headers the spec declares are sent", () => {
     expectDeclaredHeaders(refreshed, "post", "/auth/refresh", 200);
     expect(refreshCookie(refreshed)).toBeDefined();
 
+    // A switch rotates the session it is sent (ADR-0120): the refreshed one, since
+    // the login's cookie was rotated away by the refresh.
     const token = loggedIn.body.data.token as string;
     const switched = await api
       .post("/api/v1/auth/switch-org")
       .set("Authorization", authHeader(token))
+      .set("Cookie", (refreshCookie(refreshed) as string).split(";")[0])
       .send({ organizationId: organizationIdOf(token) });
     expectDeclaredHeaders(switched, "post", "/auth/switch-org", 200);
     expect(refreshCookie(switched)).toBeDefined();

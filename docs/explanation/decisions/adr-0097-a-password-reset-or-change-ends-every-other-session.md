@@ -22,6 +22,12 @@
 > races it lists. An access token still lives out its TTL, but can no longer renew itself by
 > switching organization.
 
+> **Status note (2026-12-18).** An organization switch no longer revokes every session:
+> [ADR-0120](./adr-0120-an-organization-switch-rotates-the-callers-session.md) (K3 of the dated run
+> of 2026-12-16) makes it rotate the caller's own refresh cookie, and end no other session. Where
+> this record names a switch among the ways a session ends, read it as before that change. A
+> password reset or change still ends every session, as decided below.
+
 ---
 
 ## Context
