@@ -130,7 +130,7 @@ describe("RabbitMQConsumer with one job slot, against a broker", () => {
   );
 
   // Two consumers share one slot, as the worker's consumers share theirs: the
-  // second holds a message waiting for it. Shutting down returns that message
+  // messages not running wait for it. Shutting down returns that message
   // to the queue unstarted, and sends nothing to a retry queue.
   it(
     "at shutdown, returns a message still waiting for a slot to the queue",
@@ -178,17 +178,18 @@ describe("RabbitMQConsumer with one job slot, against a broker", () => {
           persistent: false,
         });
       }
+      // Each consumer prefetches RABBITMQ_PREFETCH, not its slots (ADR-0119),
+      // so all three are delivered: one runs, two wait.
       await until(
-        async () => started === 1 && slots.waiting === 1,
-        "one job running and one waiting",
+        async () => started === 1 && slots.waiting === 2,
+        "one job running and two waiting",
       );
 
       const closing = Promise.all([first.close(), second.close()]);
       release();
       await closing;
 
-      // The one that ran was acked; the waiter and the one never delivered
-      // are back on the queue.
+      // The one that ran was acked; the two waiters are back on the queue.
       expect(started).toBe(1);
       expect(retries).toEqual([]);
       await until(

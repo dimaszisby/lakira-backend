@@ -4,6 +4,7 @@ import type {
   IdempotencyOutcome,
   MessageIdempotencyPort,
 } from "@/shared/application/ports/MessageIdempotencyPort.js";
+import type { MessageContext } from "@/shared/application/ports/MessageHandlerPort.js";
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 import { SendInFlightError } from "@/shared/application/errors/SendInFlightError.js";
 
@@ -16,6 +17,12 @@ export type RunOnceThenSendOptions = {
    * runs once the bound passes and finds no invite (ADR-0108).
    */
   releaseOnFailure?: boolean;
+  /**
+   * Called once the job's transaction has settled, committed or rolled back, whatever the
+   * outcome, and before the send: the worker frees the job's slot there, so a slow send
+   * holds back no other job (ADR-0119).
+   */
+  afterTransaction?: () => void;
 };
 
 /**
@@ -38,17 +45,23 @@ export async function runOnceThenSend<Message>(
   key: IdempotencyKey,
   prepare: (tx: PersistenceTransaction) => Promise<Message | null>,
   send: (message: Message) => Promise<void>,
-  { releaseOnFailure = true }: RunOnceThenSendOptions = {},
+  { releaseOnFailure = true, afterTransaction }: RunOnceThenSendOptions = {},
 ): Promise<IdempotencyOutcome> {
   // A holder, not a `let`: TypeScript does not see an assignment made inside the callback.
   const prepared: { message: Message | null } = { message: null };
-  const outcome = await idempotency.runOnce(
-    key,
-    async (tx) => {
-      prepared.message = await prepare(tx);
-    },
-    { pending: true },
-  );
+  let outcome: IdempotencyOutcome;
+  try {
+    outcome = await idempotency.runOnce(
+      key,
+      async (tx) => {
+        prepared.message = await prepare(tx);
+      },
+      { pending: true },
+    );
+  } finally {
+    // The connection is back in the pool whichever way runOnce settled.
+    afterTransaction?.();
+  }
   if (outcome !== "processed") return outcome;
 
   const { message } = prepared;
@@ -66,15 +79,21 @@ export async function runOnceThenSend<Message>(
 
 /**
  * For a worker's email handler: a copy in flight is retried by the consumer, never acked,
- * so a send that then fails is still made by a later delivery (#378, ADR-0108).
+ * so a send that then fails is still made by a later delivery (#378, ADR-0108). It takes
+ * the handler's whole context, so the job's slot is freed once its transaction settles,
+ * never held through the send (ADR-0119).
  */
 export async function runQueuedSend<Message>(
   idempotency: MessageIdempotencyPort,
-  key: IdempotencyKey,
+  messageId: unknown,
+  { queue, afterTransaction }: MessageContext,
   prepare: (tx: PersistenceTransaction) => Promise<Message | null>,
   send: (message: Message) => Promise<void>,
 ): Promise<void> {
-  const outcome = await runOnceThenSend(idempotency, key, prepare, send);
+  const key: IdempotencyKey = { messageId, queue };
+  const outcome = await runOnceThenSend(idempotency, key, prepare, send, {
+    afterTransaction,
+  });
   if (outcome === "in-flight") {
     throw new SendInFlightError(key.messageId, key.queue);
   }

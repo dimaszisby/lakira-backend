@@ -95,10 +95,10 @@ the per-environment URL is selected by `NODE_ENV`.
 > `DB_POOL_MAX` and `DB_POOL_MIN` size the pool **each process** opens: every server instance and
 > every worker holds its own (ADR-0086). Two rules size it. (1) The pools together must stay under
 > the database's connection limit: (server instances + worker instances) × `DB_POOL_MAX`, with room
-> left for migrations and an admin session. (2) A worker job holds one connection for its whole run,
-> so a worker runs at most `DB_POOL_MAX` jobs at once, across all its queues, and each queue
-> prefetches no more than that (ADR-0100): the pool sets the worker's throughput, and a slow email
-> provider makes jobs wait for a slot, never on the pool. Both must be whole numbers, `DB_POOL_MAX` 1 or more, and `DB_POOL_MIN` cannot be more than
+> left for migrations and an admin session. (2) A worker job holds one connection for its
+> transaction, so a worker runs at most `DB_POOL_MAX` job transactions at once, across all its
+> queues (ADR-0100); a job frees its slot when its transaction settles, so an email's send, which
+> holds no connection, holds no slot, and a slow provider holds back no other job (ADR-0119). Both must be whole numbers, `DB_POOL_MAX` 1 or more, and `DB_POOL_MIN` cannot be more than
 > `DB_POOL_MAX`; startup refuses otherwise. The migrations (`config.cjs`) open one connection and
 > do not read them.
 
@@ -149,6 +149,10 @@ With `RABBITMQ_URL` set, the connection uses it as given and ignores `RABBITMQ_U
 `RABBITMQ_PASSWORD`. A URL that names no user and password logs in as `guest`. In production with
 `RABBITMQ_ENABLED=true`, startup refuses a `guest` user or password in whichever of the two the
 connection will use (ADR-0036).
+
+`RABBITMQ_PREFETCH` is how many unacked messages each worker queue holds: the jobs in flight on
+that queue, sends included, and those waiting for one of the worker's `DB_POOL_MAX` slots. Lower it
+to limit how many emails a worker sends at once (ADR-0119).
 
 A failed job is retried up to `RABBITMQ_MAX_RETRIES` times, waiting `RABBITMQ_RETRY_BASE_DELAY_MS`
 before the first retry and doubling each time (capped at 5 minutes), then parked. `0` parks on the

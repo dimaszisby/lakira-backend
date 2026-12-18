@@ -74,11 +74,13 @@ const startWorker = async (): Promise<void> => {
   retryPublisher = new RabbitMQPublisher();
 
   // One set of slots for every consumer: a job holds one connection for its
-  // transaction (ADR-0077), so no more run at once than the pool holds, and a
-  // slow provider makes jobs wait here rather than on the pool (ADR-0100).
+  // transaction (ADR-0077), so no more transactions run at once than the pool
+  // holds (ADR-0100). A job frees its slot when its transaction settles, so an
+  // email's send holds none, and a slow provider holds back no other job
+  // (ADR-0119).
   const slots = new JobSlots(env.DB_POOL_MAX);
   logger.info(
-    `[WORKER] Running at most ${slots.size} jobs at once (DB_POOL_MAX).`,
+    `[WORKER] Running at most ${slots.size} job transactions at once (DB_POOL_MAX).`,
   );
 
   workers.push(
