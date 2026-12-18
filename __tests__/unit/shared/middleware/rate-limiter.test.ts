@@ -15,6 +15,9 @@ import {
   createRegisterIpRateLimiter,
   createEmailChangeRateLimiter,
   createInviteRateLimiter,
+  RedisOrMemoryStore,
+  StoreMode,
+  type LimiterRedisClient,
 } from "@/shared/middleware/rate-limiter.js";
 
 // Replace the real middleware factories with simple stubs so we can assert on the config that's passed in.
@@ -29,18 +32,6 @@ jest.mock("express-rate-limit", () => {
 const { default: rateLimitFactory } = jest.requireMock(
   "express-rate-limit",
 ) as { default: jest.Mock };
-
-jest.mock("rate-limit-redis", () => {
-  const storeFactory = jest.fn((options) => ({ storeOptions: options }));
-  return {
-    __esModule: true,
-    default: storeFactory,
-  };
-});
-
-const { default: redisStoreFactory } = jest.requireMock("rate-limit-redis") as {
-  default: jest.Mock;
-};
 
 jest.mock("@/config/envManager.js", () => ({
   env: {
@@ -86,16 +77,15 @@ const loggerMock = jest.requireMock("@/utils/logger.js") as {
 
 jest.mock("@/utils/redis-client.js", () => ({
   redisClient: {
-    isOpen: false,
-    sendCommand: jest.fn(),
+    isReady: false,
+    eval: jest.fn(),
+    decr: jest.fn(),
+    del: jest.fn(),
   },
 }));
 
 const { redisClient } = jest.requireMock("@/utils/redis-client.js") as {
-  redisClient: {
-    isOpen: boolean;
-    sendCommand: jest.Mock;
-  };
+  redisClient: { isReady: boolean; eval: jest.Mock };
 };
 
 const createResponse = (): Response => {
@@ -115,44 +105,35 @@ describe("rate limiter middleware", () => {
     envMock.NODE_ENV = "development";
     envMock.REDIS_REQUIRED = false;
     envMock.DISABLE_RATE_LIMITING = false;
-    redisClient.isOpen = false;
+    redisClient.isReady = false;
   });
 
-  it("falls back to in-memory store when Redis is unavailable and optional", () => {
-    const limiter = unwrapLimiter(createGlobalRateLimiter());
+  // #420, ADR-0121: the store is chosen per call, not once at import, so a
+  // limiter built while Redis was up still answers while it is down.
+  it("gives every limiter a store that counts in Redis or in memory", () => {
+    for (const required of [false, true]) {
+      envMock.REDIS_REQUIRED = required;
 
-    expect(rateLimitFactory).toHaveBeenCalled();
-    expect(loggerMock.warn).toHaveBeenCalledWith(
-      "[RATE LIMITER] Redis not connected; falling back to in-memory store.",
-    );
-    expect(limiter.store).toBeUndefined();
-    expect(limiter.max).toBe(envMock.RATE_LIMIT_GLOBAL_MAX);
+      const limiter = unwrapLimiter(createGlobalRateLimiter());
+
+      expect(limiter.store).toBeInstanceOf(RedisOrMemoryStore);
+      expect(limiter.max).toBe(envMock.RATE_LIMIT_GLOBAL_MAX);
+    }
+    // Building a store sends nothing: rate-limit-redis's SCRIPT LOAD did, and
+    // with Redis down from boot it rejected unhandled.
+    expect(redisClient.eval).not.toHaveBeenCalled();
   });
 
-  it("creates a Redis-backed store when client is open", () => {
-    redisClient.isOpen = true;
+  it("counts in express-rate-limit's own memory under NODE_ENV=test", () => {
+    envMock.NODE_ENV = "test";
 
-    const limiter = unwrapLimiter(createGlobalRateLimiter());
-
-    expect(redisStoreFactory).toHaveBeenCalledTimes(1);
-    expect(limiter.store).toEqual(
-      expect.objectContaining({
-        storeOptions: expect.objectContaining({
-          sendCommand: expect.any(Function),
-        }),
-      }),
-    );
-
-    const commandArgs = ["INCR", "key"];
-    limiter.store.storeOptions.sendCommand(...commandArgs);
-    expect(redisClient.sendCommand).toHaveBeenCalledWith(commandArgs);
+    expect(unwrapLimiter(createGlobalRateLimiter()).store).toBeUndefined();
   });
 
   // Kit register-rate-limiter, D-07. With the library's default prefix every
   // store wrote under "rl:", and the global limiter and the user limiter's IP
   // fallback counted the same key, rl:<ip>.
   it("gives each limiter's Redis store a prefix of its own", () => {
-    redisClient.isOpen = true;
     const factories = [
       createGlobalRateLimiter,
       createUserRateLimiter,
@@ -168,7 +149,7 @@ describe("rate limiter middleware", () => {
     ];
 
     const prefixes = factories.map(
-      (create) => unwrapLimiter(create()).store.storeOptions.prefix,
+      (create) => unwrapLimiter(create()).store.prefix,
     );
 
     expect(prefixes).toHaveLength(11);
@@ -179,7 +160,6 @@ describe("rate limiter middleware", () => {
   });
 
   it("logs offender identity for user rate limiter", () => {
-    redisClient.isOpen = true;
     const limiter = unwrapLimiter(createUserRateLimiter());
 
     const userReq = { user: { id: "user-7" } } as AuthRequest;
@@ -210,7 +190,6 @@ describe("rate limiter middleware", () => {
 
   // Each invite mails an address the caller names: an hourly budget per user (#373 Y11).
   it("uses a per-user key, hourly window and configured max for the invite limiter", () => {
-    redisClient.isOpen = true;
     const limiter = unwrapLimiter(createInviteRateLimiter());
     const res = createResponse();
     const req = { user: { id: "user-9" }, ip: "1.1.1.1" } as AuthRequest;
@@ -229,7 +208,6 @@ describe("rate limiter middleware", () => {
   });
 
   it("uses analytics-specific key and message", () => {
-    redisClient.isOpen = true;
     const limiter = unwrapLimiter(createAnalyticsRateLimiter());
     const res = createResponse();
     const req = { user: { id: "abc" }, ip: "1.1.1.1" } as AuthRequest;
@@ -254,7 +232,6 @@ describe("rate limiter middleware", () => {
   });
 
   it("falls back to IP for analytics key when user missing", () => {
-    redisClient.isOpen = true;
     const limiter = unwrapLimiter(createAnalyticsRateLimiter());
     const req = { ip: "9.9.9.9" } as AuthRequest;
 
@@ -262,7 +239,6 @@ describe("rate limiter middleware", () => {
   });
 
   it("keys the password reset email limiter on the address's hash", () => {
-    redisClient.isOpen = true;
     const limiter = unwrapLimiter(createPasswordResetEmailRateLimiter());
     const keyFor = (email: unknown) =>
       limiter.keyGenerator({ body: { email }, ip: "1.2.3.4" } as AuthRequest);
@@ -277,7 +253,6 @@ describe("rate limiter middleware", () => {
   });
 
   it("uses per-email key and configured max for email verification email limiter", () => {
-    redisClient.isOpen = true;
     const limiter = unwrapLimiter(createEmailVerificationEmailRateLimiter());
     const res = createResponse();
 
@@ -321,7 +296,6 @@ describe("rate limiter middleware", () => {
   });
 
   it("uses per-IP key and configured max for email verification IP limiter", () => {
-    redisClient.isOpen = true;
     const limiter = unwrapLimiter(createEmailVerificationIpRateLimiter());
     const res = createResponse();
 
@@ -350,7 +324,6 @@ describe("rate limiter middleware", () => {
   // Audit R1 (kit register-rate-limiter, D-01): registration emails the address
   // it is given, so it gets an hourly per-IP budget of its own.
   it("uses per-IP key, hourly window and configured max for the register limiter", () => {
-    redisClient.isOpen = true;
     const limiter = unwrapLimiter(createRegisterIpRateLimiter());
     const res = createResponse();
     const req = { ip: "9.9.9.9" } as AuthRequest;
@@ -358,9 +331,7 @@ describe("rate limiter middleware", () => {
     expect(limiter.keyGenerator(req)).toBe("register-ip:9.9.9.9");
     expect(limiter.max).toBe(envMock.RATE_LIMIT_REGISTER_IP_MAX);
     expect(limiter.windowMs).toBe(60 * 60 * 1000);
-    expect(limiter.store).toEqual(
-      expect.objectContaining({ storeOptions: expect.anything() }),
-    );
+    expect(limiter.store).toBeInstanceOf(RedisOrMemoryStore);
 
     const options = {
       statusCode: 429,
@@ -479,5 +450,140 @@ describe("every per-IP key groups an IPv6 /64 (ADR-0063)", () => {
     expect(keyOf("2001:db8:0:1::a")).toBe(`${prefix}2001:db8:0:1::/64`);
     expect(keyOf("2001:db8:0:1:ffff:1:2:3")).toBe(`${prefix}2001:db8:0:1::/64`);
     expect(keyOf("::ffff:203.0.113.9")).toBe(`${prefix}203.0.113.9`);
+  });
+});
+
+describe("RedisOrMemoryStore (#420, ADR-0121)", () => {
+  const WINDOW_MS = 60_000;
+
+  const build = (isReady: boolean) => {
+    const client = {
+      isReady,
+      eval: jest.fn<LimiterRedisClient["eval"]>(),
+      decr: jest.fn<LimiterRedisClient["decr"]>(),
+      del: jest.fn<LimiterRedisClient["del"]>(),
+    };
+    const store = new RedisOrMemoryStore("login", client, new StoreMode());
+    store.init({ windowMs: WINDOW_MS } as never);
+    return { store, client };
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    envMock.NODE_ENV = "development";
+  });
+
+  it("counts in Redis while the client is ready, under its own prefix", async () => {
+    const { store, client } = build(true);
+    client.eval.mockResolvedValue([3, 42_000]);
+    const before = Date.now();
+
+    const counted = await store.increment("203.0.113.9");
+
+    expect(client.eval).toHaveBeenCalledWith(expect.stringContaining("PTTL"), {
+      keys: ["rl:login:203.0.113.9"],
+      arguments: [String(WINDOW_MS)],
+    });
+    expect(counted.totalHits).toBe(3);
+    expect(counted.resetTime!.getTime()).toBeGreaterThanOrEqual(
+      before + 42_000,
+    );
+    expect(loggerMock.warn).not.toHaveBeenCalled();
+  });
+
+  it("counts in memory while the client is not ready, whatever REDIS_REQUIRED says", async () => {
+    for (const required of [false, true]) {
+      envMock.REDIS_REQUIRED = required;
+      const { store, client } = build(false);
+
+      // Read at once: the memory store answers with its live record.
+      const first = (await store.increment("203.0.113.9")).totalHits;
+      const second = (await store.increment("203.0.113.9")).totalHits;
+
+      expect(client.eval).not.toHaveBeenCalled();
+      expect([first, second]).toEqual([1, 2]);
+    }
+  });
+
+  it("counts a failed command in memory, without throwing", async () => {
+    const { store, client } = build(true);
+    client.eval.mockRejectedValue(new Error("Connection reset"));
+
+    await expect(store.increment("user:u-1")).resolves.toEqual(
+      expect.objectContaining({ totalHits: 1 }),
+    );
+    expect(loggerMock.warn).toHaveBeenCalledWith(
+      "[RATE LIMITER] Redis not ready; counting in memory, per instance.",
+      expect.objectContaining({ limiter: "login", op: "increment" }),
+    );
+  });
+
+  it("counts an unreadable reply in memory", async () => {
+    const { store, client } = build(true);
+    client.eval.mockResolvedValue("OK");
+
+    await expect(store.increment("user:u-1")).resolves.toEqual(
+      expect.objectContaining({ totalHits: 1 }),
+    );
+  });
+
+  it("logs the switch once each way, never once per request", async () => {
+    const { store, client } = build(false);
+
+    for (let i = 0; i < 5; i += 1) await store.increment("k");
+    client.isReady = true;
+    client.eval.mockResolvedValue([1, WINDOW_MS]);
+    for (let i = 0; i < 5; i += 1) await store.increment("k");
+
+    expect(loggerMock.warn).toHaveBeenCalledTimes(1);
+    expect(loggerMock.info).toHaveBeenCalledTimes(1);
+    expect(loggerMock.info).toHaveBeenCalledWith(
+      "[RATE LIMITER] Redis ready; counting in Redis again.",
+      { limiter: "login" },
+    );
+  });
+
+  it("counts in memory when Redis does not answer within the deadline", async () => {
+    const { store, client } = build(true);
+    client.eval.mockReturnValue(new Promise(() => undefined));
+    const start = Date.now();
+
+    const counted = await store.increment("k");
+
+    expect(counted.totalHits).toBe(1);
+    expect(Date.now() - start).toBeLessThan(2_000);
+    expect(loggerMock.warn).toHaveBeenCalledWith(
+      "[RATE LIMITER] Redis not ready; counting in memory, per instance.",
+      expect.objectContaining({ limiter: "login", op: "increment" }),
+    );
+  });
+
+  it("answers each request with its own count, not the memory's live record", async () => {
+    const { store } = build(false);
+
+    const [a, b] = await Promise.all([
+      store.increment("k"),
+      store.increment("k"),
+    ]);
+
+    expect([a.totalHits, b.totalHits].sort()).toEqual([1, 2]);
+  });
+
+  it("decrements and resets where it counts", async () => {
+    const { store, client } = build(true);
+
+    await store.decrement("k");
+    await store.resetKey("k");
+
+    expect(client.decr).toHaveBeenCalledWith("rl:login:k");
+    expect(client.del).toHaveBeenCalledWith("rl:login:k");
+
+    client.isReady = false;
+    await store.increment("k");
+    await store.increment("k");
+    await store.decrement("k");
+    expect((await store.increment("k")).totalHits).toBe(2);
+    await store.resetKey("k");
+    expect((await store.increment("k")).totalHits).toBe(1);
   });
 });

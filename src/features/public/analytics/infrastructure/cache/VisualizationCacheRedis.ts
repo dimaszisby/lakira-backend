@@ -1,4 +1,4 @@
-import { redisClient } from "@/utils/redis-client.js";
+import { redisClient, isRedisReady } from "@/utils/redis-client.js";
 import { env } from "@/config/envManager.js";
 import { readCachedJson } from "@/shared/cache/read.js";
 import crypto from "node:crypto";
@@ -16,7 +16,7 @@ export class VisualizationCacheRedis implements VisualizationCachePort {
   async getSingleVisualization(
     params: SingleVizCacheKey,
   ): Promise<VizResponse | null> {
-    if (!redisClient.isOpen) return null;
+    if (!isRedisReady()) return null;
     const key = vizKey(params);
     const json = await redisClient.get(key);
     if (!json) return null;
@@ -28,7 +28,7 @@ export class VisualizationCacheRedis implements VisualizationCachePort {
     params: SingleVizCacheKey,
     value: VizResponse,
   ): Promise<void> {
-    if (!redisClient.isOpen) return;
+    if (!isRedisReady()) return;
     const key = vizKey(params);
     await redisClient.set(key, JSON.stringify(value), { EX: TTL });
   }
@@ -36,7 +36,7 @@ export class VisualizationCacheRedis implements VisualizationCachePort {
   async getDashboardVisualization(
     params: DashboardVizCacheKey,
   ): Promise<DashboardVizResponse | null> {
-    if (!redisClient.isOpen) return null;
+    if (!isRedisReady()) return null;
     const key = vizDashKey(params);
     const json = await redisClient.get(key);
     if (!json) return null;
@@ -48,7 +48,7 @@ export class VisualizationCacheRedis implements VisualizationCachePort {
     params: DashboardVizCacheKey,
     value: DashboardVizResponse,
   ): Promise<void> {
-    if (!redisClient.isOpen) return;
+    if (!isRedisReady()) return;
     const key = vizDashKey(params);
     await redisClient.set(key, JSON.stringify(value), { EX: TTL });
   }

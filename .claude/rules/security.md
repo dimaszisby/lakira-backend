@@ -78,9 +78,14 @@ that keys on the raw `req.ip` or sets no `keyGenerator`. `req.ip` itself comes f
 a whole number of hops (default 1; blank, negative or fractional is refused at startup), and the
 server logs the value in use once it listens.
 
-Store: in-memory under `NODE_ENV=test`; everywhere else Redis. Outside tests the in-memory store is
-used only when `REDIS_REQUIRED=false` **and** Redis is not connected — it then logs a warning,
-and limits stop being shared across instances (twelve-factor TF-12).
+Store: in-memory under `NODE_ENV=test`; everywhere else `RedisOrMemoryStore`, which counts in Redis
+while the client is ready, and in the process's memory, per instance, while it is not, or a command
+fails or takes over 500 ms (`withinDeadline`), whatever `REDIS_REQUIRED` says. `REDIS_REQUIRED`
+decides only whether the process stops after the client's retry budget. The switch is logged once
+each way, never per request, and limits stop being shared across instances until Redis is back
+(twelve-factor TF-12, ADR-0121). A caller of Redis tests `isRedisReady()`, never `isOpen`, which is
+true while the client reconnects; the client queues nothing offline, so a command sent while it is
+not ready fails at once.
 
 - `DISABLE_RATE_LIMITING=true` disables all limiters (test/fuzzing only). Startup refuses it
   when `NODE_ENV` is `production` or `staging` — see ADR-0036 for the full refused set, which
@@ -142,8 +147,10 @@ its answer takes as long as a wrong password's (ADR-0111). `LoginUser` clears th
 count once the password is verified, before the membership check. A counter's key is created with
 its expiry (`SET … EX NX`) before it is counted, and a key found without one is given one, so a count
 never outlives its window (#317 Y5). Forgot-password answers before it looks the address up, and does
-its work through `runInBackground`, reported to Sentry if it fails (ADR-0111). Both counters fail open when
-Redis errors, logged.
+its work through `runInBackground`, reported to Sentry if it fails (ADR-0111). While Redis is not
+ready, errors, or takes over 500 ms, both counters count in memory, per instance, and still refuse
+past the limit; the switch is logged once. Under `DISABLE_RATE_LIMITING` they let such an attempt
+through uncounted instead, for the contract run (ADR-0121).
 
 An email change waits for the new address to confirm it (ADR-0099): the pending row keeps both
 addresses, the link's token is minted by its job and stored only as a hash, and confirming spends

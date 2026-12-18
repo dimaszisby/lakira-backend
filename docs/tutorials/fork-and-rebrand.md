@@ -154,9 +154,11 @@ slow sends, up to 10 s each, hold back the worker's other jobs. Six P2 findings 
 that run. `POST /auth/switch-org` turned any current access token into a new 30-day refresh
 session; it has since been fixed, and a switch now needs the session's refresh cookie (ADR-0120),
 which the next dated run is to confirm. A Redis
-outage makes every rate-limited route answer 500, and with Redis down from boot stops the API,
-whatever `REDIS_REQUIRED` says. The production deploy gate cannot be passed by a pull-request
-merge. The lockout fails open without Redis, proxied users share one per-IP budget, and there is
+outage made every rate-limited route answer 500, and with Redis down from boot stopped the API,
+whatever `REDIS_REQUIRED` said; it has since been fixed, and the limiters and the lockout now
+count in memory, per instance, while Redis is down (ADR-0121), which the next dated run is to
+confirm. The production deploy gate cannot be passed by a pull-request merge. Proxied users share
+one per-IP budget, and there is
 no metrics or tracing beyond Sentry. Bootstrap leaves `.github/CODEOWNERS` and the frontend link in
 `SECURITY.md` pointing at the upstream project; change them by hand. The script
 generates `JWT_SECRET`, the database password and the broker login, not a Redis password

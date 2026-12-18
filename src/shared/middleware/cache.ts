@@ -1,5 +1,5 @@
 import { Response, NextFunction } from "express";
-import { redisClient } from "@/utils/redis-client.js";
+import { isRedisReady, redisClient } from "@/utils/redis-client.js";
 import logger from "@/utils/logger.js";
 import { runInBackground } from "@/utils/background-tasks.js";
 import { cacheEntryName } from "@/utils/cache-entry-name.js";
@@ -27,6 +27,11 @@ export const cacheMiddleware =
   ): Promise<void> => {
     const disableInTest = options.disableInTest ?? true;
     if (disableInTest && env.NODE_ENV === "test") {
+      return next();
+    }
+    // Redis down or reconnecting: serve uncached, without an error line per
+    // request (ADR-0121).
+    if (!isRedisReady()) {
       return next();
     }
 

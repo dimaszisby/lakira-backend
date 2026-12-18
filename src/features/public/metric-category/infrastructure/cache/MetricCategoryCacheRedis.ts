@@ -1,5 +1,9 @@
 import { CachePort } from "../../application/ports/CachePort.js";
-import { redisClient, invalidateCacheByPattern } from "@/utils/redis-client.js";
+import {
+  redisClient,
+  invalidateCacheByPattern,
+  isRedisReady,
+} from "@/utils/redis-client.js";
 import {
   logCacheInvalidation,
   logCacheInvalidationError,
@@ -10,7 +14,7 @@ export class MetricCategoryCacheRedis implements CachePort {
   constructor(private defaultTtlSeconds = 300) {}
 
   isEnabled(): boolean {
-    return redisClient.isOpen;
+    return isRedisReady();
   }
 
   async get<T>(key: string): Promise<T | null> {

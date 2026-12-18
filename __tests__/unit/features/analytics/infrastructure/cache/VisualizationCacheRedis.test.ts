@@ -12,8 +12,15 @@ import type {
 import type { BucketAlias } from "@/features/analytics/domain/buckets.js";
 
 jest.mock("@/utils/redis-client.js", () => ({
+  // The code asks the module, not the client: this reads the fake client here.
+  isRedisReady: (): boolean =>
+    (
+      jest.requireMock("@/utils/redis-client.js") as {
+        redisClient: { isReady: boolean };
+      }
+    ).redisClient.isReady,
   redisClient: {
-    isOpen: true,
+    isReady: true,
     get: jest.fn(),
     set: jest.fn(),
   },
@@ -21,7 +28,7 @@ jest.mock("@/utils/redis-client.js", () => ({
 
 const { redisClient } = jest.requireMock("@/utils/redis-client.js") as {
   redisClient: {
-    isOpen: boolean;
+    isReady: boolean;
     get: jest.MockedFunction<(key: string) => Promise<string | null>>;
     set: jest.MockedFunction<
       (key: string, value: string, options: { EX: number }) => Promise<void>
@@ -74,13 +81,13 @@ const computeDashCacheKey = () => EXPECTED_DASH_KEY;
 describe("VisualizationCacheRedis", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    redisClient.isOpen = true;
+    redisClient.isReady = true;
     redisClient.get.mockResolvedValue(null);
   });
 
   describe("single visualization cache", () => {
     it("returns null when redis is closed", async () => {
-      redisClient.isOpen = false;
+      redisClient.isReady = false;
 
       expect(await cache.getSingleVisualization(singleKey)).toBeNull();
       await cache.setSingleVisualization(singleKey, sampleVizPayload());
@@ -112,7 +119,7 @@ describe("VisualizationCacheRedis", () => {
 
   describe("dashboard visualization cache", () => {
     it("returns null when redis is closed", async () => {
-      redisClient.isOpen = false;
+      redisClient.isReady = false;
 
       expect(await cache.getDashboardVisualization(dashKey)).toBeNull();
       await cache.setDashboardVisualization(dashKey, sampleDashboardPayload());

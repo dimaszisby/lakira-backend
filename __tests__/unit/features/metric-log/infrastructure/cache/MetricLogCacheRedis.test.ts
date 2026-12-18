@@ -18,8 +18,15 @@ const metricCache: MetricCacheInvalidationPort = {
 };
 
 jest.mock("@/utils/redis-client.js", () => ({
+  // The code asks the module, not the client: this reads the fake client here.
+  isRedisReady: (): boolean =>
+    (
+      jest.requireMock("@/utils/redis-client.js") as {
+        redisClient: { isReady: boolean };
+      }
+    ).redisClient.isReady,
   redisClient: {
-    isOpen: true,
+    isReady: true,
   },
   invalidateCache: jest.fn(),
   invalidateCacheByPattern: jest.fn(),
@@ -27,7 +34,7 @@ jest.mock("@/utils/redis-client.js", () => ({
 
 const { redisClient, invalidateCache, invalidateCacheByPattern } =
   jest.requireMock("@/utils/redis-client.js") as {
-    redisClient: { isOpen: boolean };
+    redisClient: { isReady: boolean };
     invalidateCache: jest.MockedFunction<(key: string) => Promise<void>>;
     invalidateCacheByPattern: jest.MockedFunction<
       (pattern: string) => Promise<void>
@@ -53,13 +60,13 @@ describe("MetricLogCacheRedis", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    redisClient.isOpen = true;
+    redisClient.isReady = true;
     invalidateCache.mockResolvedValue(undefined);
     invalidateCacheByPattern.mockResolvedValue(undefined);
   });
 
   it("short-circuits when redis is closed", async () => {
-    redisClient.isOpen = false;
+    redisClient.isReady = false;
 
     await cache.invalidate("user-1", "org-1", "metric-2");
 

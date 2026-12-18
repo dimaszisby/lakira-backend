@@ -21,6 +21,7 @@ import type { AuthRequest } from "@/types/request.context.js";
 // whether a key reached it. cacheMiddleware is skipped under NODE_ENV=test, so
 // no integration test reaches these lines.
 jest.mock("@/utils/redis-client.js", () => ({
+  isRedisReady: () => true,
   redisClient: {
     get: jest.fn(),
     setEx: jest.fn(),
