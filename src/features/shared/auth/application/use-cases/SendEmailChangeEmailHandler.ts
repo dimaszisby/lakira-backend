@@ -21,16 +21,18 @@ export class SendEmailChangeEmailHandler {
     private idempotency: MessageIdempotencyPort,
   ) {}
 
-  async handle(msg: IncomingMessage, { queue }: MessageContext): Promise<void> {
+  async handle(msg: IncomingMessage, context: MessageContext): Promise<void> {
     const { requestId } = parseJob(msg.content);
     const messageId = msg.properties.messageId as unknown;
 
     // The job's writes and its record commit, then the email is sent holding no
     // connection, so no row waits on the provider. A failed send releases the record and
     // the consumer retries; a copy that meets a send in flight is retried too (ADR-0108).
+    // The context frees the worker's slot at the commit, not after the send (ADR-0119).
     await runQueuedSend(
       this.idempotency,
-      { messageId, queue },
+      messageId,
+      context,
       (tx) => this.requestEmailChange.prepareInTransaction(requestId, tx),
       (message) => this.requestEmailChange.send(message),
     );

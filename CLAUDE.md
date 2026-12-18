@@ -52,7 +52,7 @@ Frequently needed:
   table maps each old `B-NN` and `O-NN` to its issue
 - `docs/reference/commands.md` — canonical npm scripts (do not keep a second copy elsewhere)
 - `docs/reference/configuration.md` — all 77 env vars
-- `docs/explanation/decisions/` — 118 ADRs, one per file; check **Status** before trusting one
+- `docs/explanation/decisions/` — 119 ADRs, one per file; check **Status** before trusting one
 - `docs/reference/api/lakira-backend-openapi.json` — generated, CI-drift-gated, never hand-edited
 
 `docs/internal/audits/saas-readiness/FINAL-AUDIT-SUMMARY.md` is the live risk status (as of the dated run of 2026-12-16, issue #418: GOLD WITH CAVEATS. ADR-001 passes on every criterion. No job or request holds a connection or the user's rows for a send, and Q1 and Z1 are confirmed closed; clean GOLD is not restated because X62 stays open at P3 on the worker's job slots, which a job keeps through its send, so slow sends hold back its other jobs (K60). Every caveat, C1 to C6, holds closed on the routes ADR-012 names; no open P0 or P1; two new P2s, K3 and K61. Next: X62's slots, then another dated run).

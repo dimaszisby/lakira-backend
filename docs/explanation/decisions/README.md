@@ -157,10 +157,11 @@ promoted from kit `D-NN` entries again (ADR-0043 from `registration-session`, AD
 | [ADR-0116](./adr-0116-a-refused-password-attempt-is-a-domain-error.md)                   | A refused password attempt is a domain error, counted by the use case                                                     | Accepted                                            | 2026-12-14 | issue #320                                        |
 | [ADR-0117](./adr-0117-conditional-link-spends-and-an-invite-budget.md)                   | Invite and verification links are spent conditionally; a reset voids all reset links; invites have an hourly budget       | Accepted                                            | 2026-12-15 | issue #373                                        |
 | [ADR-0118](./adr-0118-spec-lists-pipeline-answers-and-integer-queries-take-digits.md)    | The spec lists every answer of the shared pipeline; integer queries take digits only                                      | Accepted                                            | 2026-12-15 | issue #374                                        |
+| [ADR-0119](./adr-0119-a-job-frees-its-slot-when-its-transaction-settles.md)              | A job frees its worker slot when its transaction settles                                                                  | Accepted                                            | 2026-12-17 | issue #310                                        |
 
 ## Adding one
 
-Take the next free number — **ADR-0119** as of 2026-12-15 — copy the shape of an existing record, and write `Status: Accepted` in the pull request that
+Take the next free number — **ADR-0120** as of 2026-12-17 — copy the shape of an existing record, and write `Status: Accepted` in the pull request that
 makes it, once the owner has approved it; `Proposed` only while it waits for that (ADR-0085).
 Flip to `Accepted` in the same PR that implements it — a registry full of stale `Proposed` entries
 is worse than no registry, because readers cannot tell intent from fact.
