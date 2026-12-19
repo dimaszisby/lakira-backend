@@ -89,7 +89,6 @@
     "morgan": "^1.11.0",
     "pg": "^8.13.1",
     "pg-hstore": "^2.3.4",
-    "rate-limit-redis": "^4.2.0",
     "redis": "^4.7.0",
     "resend": "^6.12.2",
     "sequelize": "^6.37.5",

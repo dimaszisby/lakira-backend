@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, jest } from "@jest/globals";
 import {
   disconnectRedis,
+  isRedisReady,
   invalidateCache,
   invalidateCacheByPattern,
 } from "@/utils/redis-client.js";
@@ -14,6 +15,8 @@ type AsyncMock<T = void, Args extends any[] = any[]> = jest.MockedFunction<
 >;
 type MockRedisClient = {
   isOpen: boolean;
+  isReady: boolean;
+  disconnect: AsyncMock<void, []>;
   on: jest.Mock;
   connect: AsyncMock<void, []>;
   quit: AsyncMock<void, []>;
@@ -25,6 +28,8 @@ type MockRedisClient = {
 jest.mock("redis", () => {
   const mockRedisClient: MockRedisClient = {
     isOpen: false,
+    isReady: false,
+    disconnect: jest.fn() as AsyncMock<void, []>,
     on: jest.fn(),
     connect: jest.fn() as AsyncMock<void, []>,
     quit: jest.fn() as AsyncMock<void, []>,
@@ -37,17 +42,25 @@ jest.mock("redis", () => {
 
   mockRedisClient.connect.mockResolvedValue(undefined);
   mockRedisClient.quit.mockResolvedValue(undefined);
+  mockRedisClient.disconnect.mockResolvedValue(undefined);
   mockRedisClient.del.mockResolvedValue(undefined);
   mockRedisClient.scan.mockResolvedValue({
     cursor: 0,
     keys: [] as string[],
   });
 
-  const captured: { config?: { socket?: { reconnectStrategy?: unknown } } } =
-    {};
+  const captured: {
+    config?: {
+      disableOfflineQueue?: boolean;
+      socket?: { reconnectStrategy?: unknown };
+    };
+  } = {};
 
   return {
-    createClient: (config: { socket?: { reconnectStrategy?: unknown } }) => {
+    createClient: (config: {
+      disableOfflineQueue?: boolean;
+      socket?: { reconnectStrategy?: unknown };
+    }) => {
       captured.config = config;
       return mockRedisClient;
     },
@@ -106,15 +119,38 @@ describe("redis-client utils", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockRedisClient.isOpen = true;
+    mockRedisClient.isReady = true;
     mockRedisClient.scan.mockResolvedValue({
       cursor: 0,
       keys: [] as string[],
     });
   });
 
+  describe("readiness (#420, ADR-0121)", () => {
+    it("builds the client with no offline queue", () => {
+      const { __captured } = jest.requireMock("redis") as {
+        __captured: { config?: { disableOfflineQueue?: boolean } };
+      };
+
+      expect(__captured.config?.disableOfflineQueue).toBe(true);
+    });
+
+    it("is ready only when the client is, not when it is merely open", () => {
+      // Reconnecting: connect() was called, so the client is open, but a command
+      // sent now would fail or wait.
+      mockRedisClient.isOpen = true;
+      mockRedisClient.isReady = false;
+
+      expect(isRedisReady()).toBe(false);
+
+      mockRedisClient.isReady = true;
+      expect(isRedisReady()).toBe(true);
+    });
+  });
+
   describe("invalidateCache", () => {
-    it("skips deletion when redis is closed", async () => {
-      mockRedisClient.isOpen = false;
+    it("skips deletion when redis is not ready", async () => {
+      mockRedisClient.isReady = false;
 
       await invalidateCache("metrics:user-1");
 
@@ -132,8 +168,9 @@ describe("redis-client utils", () => {
   });
 
   describe("invalidateCacheByPattern", () => {
-    it("skips scanning when redis is closed", async () => {
-      mockRedisClient.isOpen = false;
+    it("skips scanning while redis reconnects", async () => {
+      // Open but not ready: the outage #420 found, where every caller waited.
+      mockRedisClient.isReady = false;
 
       await invalidateCacheByPattern("metrics:user-1:*");
 
@@ -225,6 +262,17 @@ describe("redis-client utils", () => {
       expect(loggerMock.info).toHaveBeenCalledWith(
         "[PROCESS] Redis client already closed.",
       );
+    });
+
+    // With no offline queue a reconnecting client refuses QUIT (ADR-0121).
+    it("drops a connection still reconnecting instead of quitting it", async () => {
+      mockRedisClient.isOpen = true;
+      mockRedisClient.isReady = false;
+
+      await disconnectRedis();
+
+      expect(mockRedisClient.quit).not.toHaveBeenCalled();
+      expect(mockRedisClient.disconnect).toHaveBeenCalled();
     });
 
     it("quits connection when redis is open", async () => {

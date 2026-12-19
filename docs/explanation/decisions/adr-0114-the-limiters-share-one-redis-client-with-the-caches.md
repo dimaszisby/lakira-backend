@@ -8,6 +8,12 @@
 - **Origin:** the plan of #319 PR 2, which fixed the rule before the run: split the client if a
   limiter's p99 rises by more than 5 ms during a write at 100k keys
 
+> **Status note (2026-12-18).** The limiters no longer use `rate-limit-redis`'s `RedisStore`:
+> [ADR-0121](./adr-0121-a-rate-limiter-counts-in-memory-while-redis-is-not-ready.md) (#420) gives
+> them `RedisOrMemoryStore`, which counts with one `EVAL` per hit, on the same shared client. The
+> measuring script times that store now. The measurement below was taken with `RedisStore`, and
+> the decision is unchanged.
+
 ---
 
 ## Context

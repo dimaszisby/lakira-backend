@@ -1,5 +1,6 @@
 import { env } from "@/config/envManager.js";
 import { redisClient } from "@/utils/redis-client.js";
+import { redisReady } from "../../helpers/redis-ready.js";
 import { buildWiredMetricLogFeature } from "@/composition/metric-log.js";
 import { metricEntryKey } from "@/features/metric/application/cache.constants.js";
 import {
@@ -21,7 +22,7 @@ describeRedis(
   "a log write clears its metric's cached list and entry (#251)",
   () => {
     beforeAll(async () => {
-      if (!redisClient.isOpen) await redisClient.connect();
+      await redisReady();
     });
     beforeEach(async () => {
       await redisClient.flushDb();

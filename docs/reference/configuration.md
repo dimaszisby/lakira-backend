@@ -125,9 +125,20 @@ up, and the worker's dummy-log job clears the metric cache through it (#319 Y67)
 without dropping the process.
 
 With `REDIS_REQUIRED=false` the app degrades instead: it logs and continues after the same retry
-budget, caching is skipped, and rate limiting falls back to an **in-memory, per-instance** store —
-which is weaker than it sounds in a multi-instance deployment, so treat `false` as a temporary
-measure rather than a setting.
+budget, and does not reconnect until it restarts. Treat `false` as a temporary measure rather than
+a setting.
+
+Whatever `REDIS_REQUIRED` says, while Redis is not ready (down, reconnecting, or past the budget
+with `false`) or a command takes over 500 ms, the app keeps answering without it (ADR-0121):
+
+- the rate limiters, the login lockout and the credential counter count in the process's memory,
+  **per instance**, which is weaker than it sounds in a multi-instance deployment: each limit is
+  as many times wider as there are instances. The switch is logged once each way;
+- caching is skipped, and so is a cache invalidation, which leaves an entry written before the
+  outage to expire on its TTL;
+- `/api/v1/ready` answers `503` at once.
+
+The client queues nothing while it is not ready, so nothing waits on the retry budget.
 
 ## RabbitMQ
 
@@ -217,7 +228,9 @@ worker before `npm test`, because it would consume the test's messages.
 > value in use (`register-rate-limiter` D-05).
 
 > `DISABLE_RATE_LIMITING=true` turns off **every** limiter. It exists for test and fuzzing
-> runs. Startup **refuses** it when `NODE_ENV` is `production` or `staging`, along with the other
+> runs. With Redis not ready it also lets the login lockout and the credential counter pass an
+> attempt uncounted, instead of counting it in memory (ADR-0121); with Redis ready they count as
+> always. Startup **refuses** it when `NODE_ENV` is `production` or `staging`, along with the other
 > production-unsafe switches listed in
 > [ADR-0036](../explanation/decisions/adr-0036-refuse-production-unsafe-env-switches.md):
 > `ALLOW_TEST_HTTP_SERVER=true`, `SWAGGER_REQUIRE_AUTH=false`, `SKIP_DB_LIFECYCLE=true`,

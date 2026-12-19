@@ -17,13 +17,17 @@ const { env: envMock } = jest.requireMock("@/config/envManager.js") as {
 };
 
 jest.mock("@/utils/redis-client.js", () => ({
+  isRedisReady: jest.fn(() => true),
   redisClient: {
     get: jest.fn(),
     setEx: jest.fn(),
   },
 }));
 
-const { redisClient } = jest.requireMock("@/utils/redis-client.js") as {
+const { redisClient, isRedisReady } = jest.requireMock(
+  "@/utils/redis-client.js",
+) as {
+  isRedisReady: jest.MockedFunction<() => boolean>;
   redisClient: {
     get: jest.MockedFunction<(key: string) => Promise<string | null>>;
     setEx: jest.MockedFunction<
@@ -85,6 +89,21 @@ describe("cacheMiddleware", () => {
     envMock.NODE_ENV = "production";
     redisClient.get.mockResolvedValue(null);
     redisClient.setEx.mockResolvedValue();
+  });
+
+  // #420, ADR-0121: with Redis down or reconnecting, a request is served
+  // uncached at once, with no error line, rather than failing a Redis read.
+  it("serves uncached, touching nothing, while Redis is not ready", async () => {
+    isRedisReady.mockReturnValueOnce(false);
+    const res = createResponse();
+    const next = jest.fn();
+
+    await createCachingMiddleware()(authRequest as AuthRequest, res, next);
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(redisClient.get).not.toHaveBeenCalled();
+    expect(res.json).toBe(res.originalJson);
+    expect(loggerMock.error).not.toHaveBeenCalled();
   });
 
   it("short-circuits in test environments", async () => {

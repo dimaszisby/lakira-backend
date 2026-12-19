@@ -9,7 +9,14 @@ import { VisualizationCacheRedis } from "@/features/analytics/infrastructure/cac
 // the value, a cached response, into the error handler's log line. Each
 // reader now treats it as a miss and names the entry.
 jest.mock("@/utils/redis-client.js", () => ({
-  redisClient: { isOpen: true, get: jest.fn() },
+  // The code asks the module, not the client: this reads the fake client here.
+  isRedisReady: (): boolean =>
+    (
+      jest.requireMock("@/utils/redis-client.js") as {
+        redisClient: { isReady: boolean };
+      }
+    ).redisClient.isReady,
+  redisClient: { isReady: true, get: jest.fn() },
   invalidateCacheByPattern: jest.fn(),
 }));
 

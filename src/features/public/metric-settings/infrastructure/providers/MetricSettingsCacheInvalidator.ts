@@ -1,7 +1,7 @@
 import {
   invalidateCache,
   invalidateCacheByPattern,
-  redisClient,
+  isRedisReady,
 } from "@/utils/redis-client.js";
 import { CacheInvalidationPort } from "../../application/ports/CacheInvalidationPort.js";
 import type { MetricCacheInvalidationPort } from "../../application/ports/MetricCacheInvalidationPort.js";
@@ -29,7 +29,7 @@ export class MetricSettingsCacheInvalidator implements CacheInvalidationPort {
     metricId: string,
     settingsId?: string,
   ): Promise<void> {
-    if (!redisClient.isOpen) return;
+    if (!isRedisReady()) return;
     try {
       // The metric list carries the goal type, and a metric's detail can include its
       // settings: both are the metric feature's, cleared through its port (#314). First,

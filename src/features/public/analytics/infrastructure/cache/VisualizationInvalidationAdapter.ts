@@ -1,5 +1,8 @@
 import type { VisualizationInvalidationPort } from "@/shared/application/ports/VisualizationInvalidationPort.js";
-import { invalidateCacheByPattern, redisClient } from "@/utils/redis-client.js";
+import {
+  invalidateCacheByPattern,
+  isRedisReady,
+} from "@/utils/redis-client.js";
 
 export class AnalyticsVisualizationInvalidationAdapter implements VisualizationInvalidationPort {
   async invalidateByMetric(
@@ -7,7 +10,7 @@ export class AnalyticsVisualizationInvalidationAdapter implements VisualizationI
     organizationId: string,
     metricId: string,
   ): Promise<void> {
-    if (!redisClient.isOpen) return;
+    if (!isRedisReady()) return;
 
     // The shared walk deletes a page of keys per round trip; this adapter's own
     // loop deleted one key per round trip, and ran its walks one after another

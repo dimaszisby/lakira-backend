@@ -3,8 +3,8 @@ import { MetricSettingsCacheInvalidator } from "@/features/metric-settings/infra
 import * as redis from "@/utils/redis-client.js";
 import * as cacheLogging from "@/shared/cache/logging.js";
 
-const setRedisOpen = (value: boolean) => {
-  Object.defineProperty(redis.redisClient, "isOpen", {
+const setRedisReady = (value: boolean) => {
+  Object.defineProperty(redis.redisClient, "isReady", {
     configurable: true,
     get: () => value,
   });
@@ -18,11 +18,11 @@ const metricCache = () => ({
 describe("MetricSettingsCacheInvalidator", () => {
   beforeEach(() => {
     jest.resetAllMocks();
-    setRedisOpen(true);
+    setRedisReady(true);
   });
 
-  it("returns early when redis is not open", async () => {
-    setRedisOpen(false);
+  it("returns early when redis is not ready", async () => {
+    setRedisReady(false);
     const metric = metricCache();
     const sut = new MetricSettingsCacheInvalidator(metric);
     const invalidateSpy = jest

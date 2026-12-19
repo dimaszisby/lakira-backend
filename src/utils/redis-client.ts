@@ -47,14 +47,21 @@ const reconnectStrategy = (retries: number): number | Error => {
   return Math.min(retries * 50, 2000);
 };
 
+/**
+ * A command sent while the client is not ready fails at once, rather than waiting
+ * in the offline queue until the reconnect budget gives up, about 30 s: every
+ * caller tests `isRedisReady()` first and has a path without Redis (ADR-0121).
+ */
 const redisConfig = env.REDIS_URL
   ? {
       url: env.REDIS_URL,
+      disableOfflineQueue: true,
       socket: {
         reconnectStrategy,
       },
     }
   : {
+      disableOfflineQueue: true,
       socket: {
         host: env.REDIS_HOST || "127.0.0.1",
         port: Number(env.REDIS_PORT) || 6379,
@@ -65,6 +72,14 @@ const redisConfig = env.REDIS_URL
 
 // Create Redis Client
 const redisClient: RedisClientType = createClient(redisConfig);
+
+/**
+ * Whether a command sent now can be answered: connected, and not reconnecting.
+ * `isOpen` is true from the moment `connect()` is called, through every
+ * reconnect, so it said yes during an outage and every caller waited on it
+ * (#420, ADR-0121). `disconnectRedis` alone reads `isOpen`: it closes what was opened.
+ */
+const isRedisReady = (): boolean => redisClient.isReady;
 
 const isTestEnv = env.NODE_ENV === "test";
 const redisIntegrationEnabled = env.ENABLE_REDIS_INTEGRATION;
@@ -148,6 +163,13 @@ const disconnectRedis = async () => {
       logger.info("[PROCESS] Redis client already closed.");
       return;
     }
+    // Reconnecting: QUIT would be refused with no offline queue (ADR-0121), so
+    // the connection attempt is dropped instead.
+    if (!redisClient.isReady) {
+      await redisClient.disconnect();
+      logger.info("[PROCESS] Redis client disconnected.");
+      return;
+    }
     await redisClient.quit();
     logger.info("[PROCESS] Redis client disconnected.");
   } catch (error) {
@@ -160,7 +182,7 @@ const disconnectRedis = async () => {
  * @param key - The cache key to invalidate.
  */
 const invalidateCache = async (key: string) => {
-  if (redisClient.isOpen) {
+  if (isRedisReady()) {
     await redisClient.del(key);
     logger.info(`[CACHE] invalidated ${cacheEntryName(key)}`);
   }
@@ -182,7 +204,7 @@ const SCAN_PAGE_SIZE = 1000;
  * @param pattern - The pattern to match cache keys (e.g., 'metrics:user123:*').
  */
 const invalidateCacheByPattern = async (pattern: string) => {
-  if (redisClient.isOpen) {
+  if (isRedisReady()) {
     // Named, not printed: the deleted keys hold request text.
     const name = cacheEntryName(pattern);
     let cursor = 0;
@@ -216,6 +238,7 @@ void connectRedis();
 
 export {
   redisClient,
+  isRedisReady,
   disconnectRedis,
   invalidateCache,
   invalidateCacheByPattern,

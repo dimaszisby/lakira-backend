@@ -9,11 +9,26 @@ import {
 import { TooManyAttemptsError } from "@/shared/domain/errors/DomainError.js";
 import logger from "@/utils/logger.js";
 
-type MockRedis = jest.Mocked<LockoutRedisClient> & { isOpen: boolean };
+// The memory fallback reads `env.DISABLE_RATE_LIMITING` at each attempt; each
+// test names it, whatever the run's own env file says.
+jest.mock("@/config/envManager.js", () => {
+  const actual = jest.requireActual("@/config/envManager.js") as {
+    env: object;
+  };
+  return {
+    ...actual,
+    env: { ...actual.env, DISABLE_RATE_LIMITING: false },
+  };
+});
+const { env: envMock } = jest.requireMock("@/config/envManager.js") as {
+  env: { DISABLE_RATE_LIMITING: boolean };
+};
+
+type MockRedis = jest.Mocked<LockoutRedisClient> & { isReady: boolean };
 
 const buildRedis = (overrides: Partial<MockRedis> = {}): MockRedis => {
   const client = {
-    isOpen: true,
+    isReady: true,
     set: jest.fn<LockoutRedisClient["set"]>(),
     incr: jest.fn<LockoutRedisClient["incr"]>(),
     expire: jest.fn<LockoutRedisClient["expire"]>(),
@@ -94,13 +109,98 @@ describe("loginLockout", () => {
       });
     });
 
-    it("fails open when redis is closed", async () => {
-      const redis = buildRedis({ isOpen: false });
-      await expect(reserveLoginAttempt(email, redis)).resolves.toBeUndefined();
-      expect(redis.incr).not.toHaveBeenCalled();
-    });
+    // #420, ADR-0121: while Redis is down or reconnecting the lockout holds per
+    // instance, in memory, instead of not at all, and answers at once. Each
+    // test names the switch, whatever the run's own env file says.
+    const limiting = (on: boolean, body: () => Promise<void>) => async () => {
+      envMock.DISABLE_RATE_LIMITING = !on;
+      try {
+        await body();
+      } finally {
+        envMock.DISABLE_RATE_LIMITING = false;
+      }
+    };
 
-    it("fails open, logged, when redis throws", async () => {
+    it(
+      "lets an attempt through uncounted under DISABLE_RATE_LIMITING",
+      limiting(false, async () => {
+        const redis = buildRedis({ isReady: false });
+
+        for (let i = 0; i <= LOCKOUT_THRESHOLD + 1; i += 1) {
+          await expect(
+            reserveLoginAttempt(email, redis),
+          ).resolves.toBeUndefined();
+        }
+      }),
+    );
+
+    it(
+      "counts in memory while redis is not ready, and refuses past the threshold",
+      limiting(true, async () => {
+        const warn = jest
+          .spyOn(logger, "warn")
+          .mockImplementation(() => logger);
+        const redis = buildRedis({ isReady: false });
+
+        for (let i = 0; i < LOCKOUT_THRESHOLD; i += 1) {
+          await expect(
+            reserveLoginAttempt(email, redis),
+          ).resolves.toBeUndefined();
+        }
+        await expect(reserveLoginAttempt(email, redis)).rejects.toBeInstanceOf(
+          TooManyAttemptsError,
+        );
+
+        expect(redis.incr).not.toHaveBeenCalled();
+        // The switch once, then the trigger: never a line per attempt.
+        expect(warn.mock.calls.map(([event]) => event)).toEqual([
+          "auth.lockout.redis_unavailable",
+          "auth.lockout.triggered",
+        ]);
+        warn.mockRestore();
+      }),
+    );
+
+    it(
+      "counts in memory when redis does not answer in time",
+      limiting(true, async () => {
+        const redis = buildRedis();
+        redis.set.mockReturnValue(new Promise(() => undefined));
+
+        const start = Date.now();
+        await expect(
+          reserveLoginAttempt(email, redis),
+        ).resolves.toBeUndefined();
+
+        expect(Date.now() - start).toBeLessThan(2_000);
+        // Counted: the rest of the window's budget is one fewer.
+        redis.isReady = false;
+        for (let i = 1; i < LOCKOUT_THRESHOLD; i += 1) {
+          await reserveLoginAttempt(email, redis);
+        }
+        await expect(reserveLoginAttempt(email, redis)).rejects.toBeInstanceOf(
+          TooManyAttemptsError,
+        );
+      }),
+    );
+
+    it(
+      "forgets the memory's count on a reset",
+      limiting(true, async () => {
+        const redis = buildRedis({ isReady: false });
+        for (let i = 0; i < LOCKOUT_THRESHOLD; i += 1) {
+          await reserveLoginAttempt(email, redis);
+        }
+
+        await resetLockout(email, redis);
+
+        await expect(
+          reserveLoginAttempt(email, redis),
+        ).resolves.toBeUndefined();
+      }),
+    );
+
+    it("counts in memory, logged, when redis throws", async () => {
       const warn = jest.spyOn(logger, "warn").mockImplementation(() => logger);
       const redis = buildRedis();
       redis.incr.mockRejectedValue(new Error("ECONNREFUSED"));
@@ -192,8 +292,8 @@ describe("loginLockout", () => {
       );
     });
 
-    it("does nothing when redis is closed", async () => {
-      const redis = buildRedis({ isOpen: false });
+    it("sends nothing while redis is not ready", async () => {
+      const redis = buildRedis({ isReady: false });
       await resetLockout(email, redis);
       expect(redis.del).not.toHaveBeenCalled();
     });
@@ -211,7 +311,7 @@ describe("loginLockout", () => {
       const store = new Map<string, number>();
       const expiring = new Set<string>();
       const redis = {
-        isOpen: true,
+        isReady: true,
         expiring,
         set: jest.fn(
           async (

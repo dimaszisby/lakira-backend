@@ -18,6 +18,7 @@ jest.mock("@/config/envManager.js", () => ({
 
 const store = new Map<string, string>();
 jest.mock("@/utils/redis-client.js", () => ({
+  isRedisReady: () => true,
   redisClient: {
     get: async (key: string) => store.get(key) ?? null,
     setEx: async (key: string, _ttl: number, value: string) => {

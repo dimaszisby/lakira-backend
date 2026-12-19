@@ -6,8 +6,7 @@
  * through every key whatever MATCH says, so the walk grows with all tenants'
  * keys, not the matching ones. This seeds keyspaces of several sizes, runs the
  * real `MetricLogCacheRedis.invalidate` on the real client, and times a
- * limiter's `increment` through a `RedisStore` built as `maybeCreateStore`
- * builds it, alone and while the invalidation runs. It also reports the time
+ * limiter's `increment` through the store `maybeCreateStore` builds (ADR-0121), alone and while the invalidation runs. It also reports the time
  * Redis itself spent on the walks: Redis runs commands one at a time for every
  * tenant and instance, so that time is everyone's.
  *
@@ -17,8 +16,8 @@
  *   NODE_ENV=development npx tsx scripts/measure-redis-pattern-delete.ts
  */
 import { randomUUID } from "node:crypto";
-import RedisStore from "rate-limit-redis";
 import type { Options as RateLimitOptions } from "express-rate-limit";
+import { RedisOrMemoryStore } from "@/shared/middleware/rate-limiter.js";
 import { env } from "@/config/envManager.js";
 import { redisClient, disconnectRedis } from "@/utils/redis-client.js";
 import { MetricLogCacheRedis } from "@/features/public/metric-log/infrastructure/cache/MetricLogCacheRedis.js";
@@ -133,16 +132,16 @@ const median = (values: number[]) =>
   );
 
 const createLimiterStore = () => {
-  const store = new RedisStore({
-    prefix: "rl:measure:",
-    sendCommand: (...args: string[]) => redisClient.sendCommand(args),
-  });
+  const store = new RedisOrMemoryStore("measure");
   store.init({ windowMs: 60_000 } as RateLimitOptions);
   return store;
 };
 
 /** Back-to-back limiter increments until `until` resolves; each one's latency. */
-const timeLimiter = async (store: RedisStore, until: Promise<unknown>) => {
+const timeLimiter = async (
+  store: RedisOrMemoryStore,
+  until: Promise<unknown>,
+) => {
   let done = false;
   void until.finally(() => {
     done = true;

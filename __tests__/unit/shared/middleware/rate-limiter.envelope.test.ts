@@ -34,7 +34,7 @@ jest.mock("@/utils/logger.js", () => ({
 }));
 
 jest.mock("@/utils/redis-client.js", () => ({
-  redisClient: { isOpen: false, sendCommand: jest.fn() },
+  redisClient: { isReady: false, eval: jest.fn() },
 }));
 
 const loggerMock = jest.requireMock("@/utils/logger.js") as {

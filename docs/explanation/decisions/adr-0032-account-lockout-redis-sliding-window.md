@@ -22,6 +22,12 @@
 > `recordFailedAttempt` are gone. Decision 5 holds when Redis errors; a closed client lets the
 > attempt through without a line of its own.
 
+> **Status note (2026-12-18).** Decision 5 is amended by
+> [ADR-0121](./adr-0121-a-rate-limiter-counts-in-memory-while-redis-is-not-ready.md) (#420): while
+> Redis is not ready, errors, or does not answer within 500 ms, an attempt is counted in the
+> process's memory, in the same window, and refused past the threshold. The lockout holds per
+> instance instead of not at all, and the switch is logged once, not per attempt.
+
 ---
 
 ## Context

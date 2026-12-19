@@ -10,11 +10,11 @@ import {
 } from "@/features/auth/infrastructure/providers/loginLockout.js";
 import logger from "@/utils/logger.js";
 
-type MockRedis = jest.Mocked<LockoutRedisClient> & { isOpen: boolean };
+type MockRedis = jest.Mocked<LockoutRedisClient> & { isReady: boolean };
 
 const buildRedis = (overrides: Partial<MockRedis> = {}): MockRedis =>
   ({
-    isOpen: true,
+    isReady: true,
     set: jest.fn<LockoutRedisClient["set"]>(),
     incr: jest.fn<LockoutRedisClient["incr"]>(),
     expire: jest.fn<LockoutRedisClient["expire"]>(),
@@ -79,7 +79,7 @@ describe("credentialAttemptCounter (credential-changes D-04)", () => {
     );
   });
 
-  it("fails open, logged under its own name, when Redis is down", async () => {
+  it("counts in memory, logged under its own name, when Redis is down", async () => {
     const warn = jest.spyOn(logger, "warn").mockImplementation(() => logger);
     const redis = buildRedis();
     redis.incr.mockRejectedValue(new Error("ECONNREFUSED"));
@@ -93,8 +93,8 @@ describe("credentialAttemptCounter (credential-changes D-04)", () => {
     );
   });
 
-  it("passes without touching a closed client", async () => {
-    const redis = buildRedis({ isOpen: false });
+  it("counts in memory, touching nothing, while the client is not ready (ADR-0121)", async () => {
+    const redis = buildRedis({ isReady: false });
 
     await credentialAttemptCounter.reserve(USER_ID, redis);
     await credentialAttemptCounter.reset(USER_ID, redis);
