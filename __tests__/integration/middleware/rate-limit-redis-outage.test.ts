@@ -29,6 +29,26 @@ const untilReady = async (client: Client) => {
   }
 };
 
+/**
+ * Closes a client that may be reconnecting. node-redis 4's `disconnect()`
+ * destroys only the socket the client holds: a connect still in flight
+ * completes afterwards and leaves an open socket on a closed client, which
+ * keeps Jest from exiting. So a client to a live Redis is let finish first.
+ */
+const closeAfterReconnect = async (client: Client) => {
+  if (client.isOpen && !client.isReady) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      untilReady(client),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, 5_000);
+      }),
+    ]);
+    clearTimeout(timer);
+  }
+  await client.disconnect().catch(() => undefined);
+};
+
 /** A store over `client`, with a mode of its own so logs do not cross tests. */
 const storeOver = (client: Client | typeof redisClient, name: string) => {
   const store = new RedisOrMemoryStore(name, client, new StoreMode());
@@ -137,7 +157,8 @@ describeRedis("a rate limiter while Redis is down (#420, ADR-0121)", () => {
   });
 
   it("counts in memory at once when its connection is lost mid-run", async () => {
-    // Slow to reconnect, so the outage outlasts the test's next call.
+    // The first reconnect attempt starts at once; the client is not ready
+    // until it completes, which is the window the next call lands in.
     const client = clientToTestRedis(3_000);
     client.on("error", () => undefined);
     await client.connect();
@@ -165,7 +186,7 @@ describeRedis("a rate limiter while Redis is down (#420, ADR-0121)", () => {
       // Nothing reached Redis while the client was down.
       expect(await redisClient.get("rl:outage-lost:user:u-1")).toBe("1");
     } finally {
-      await client.disconnect().catch(() => undefined);
+      await closeAfterReconnect(client);
     }
   });
 });
