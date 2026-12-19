@@ -7,8 +7,6 @@ import AppError from "@/utils/AppError.js";
 import logger from "@/utils/logger.js";
 import { runInBackground } from "@/utils/background-tasks.js";
 import { reportError } from "@/utils/error-report.js";
-import { LOCKOUT_TTL_SECONDS } from "./loginLockout.js";
-import { CREDENTIAL_ATTEMPTS_TTL_SECONDS } from "./credentialAttempts.js";
 import { toUserResponseDTO } from "../../infrastructure/mappers/UserMapper.js";
 import type { AuthFeature } from "../../feature.js";
 import { AuthRequest } from "@/types/request.context.js";
@@ -117,13 +115,6 @@ const login = (feature: AuthFeature) =>
       body: { email, password },
     } = pickLoginUser(req);
 
-    // Counted before it is judged (#386); a verified password clears the count.
-    await reserveAttempt(
-      () => feature.loginLockout.reserve(email),
-      LOCKOUT_TTL_SECONDS,
-      res,
-    );
-
     const result = await feature.loginUser.execute({
       email,
       password,
@@ -165,47 +156,12 @@ const updateProfile = (feature: AuthFeature) =>
     );
   });
 
-/**
- * Each attempt at a password is counted before it is judged; past the limit it
- * gets a 429 with `Retry-After` and no password comparison. The login lockout
- * (ADR-0032, #386) and the credential routes (credential-changes D-04) answer
- * the same way through this one helper.
- */
-const reserveAttempt = async (
-  reserve: () => Promise<void>,
-  retryAfterSeconds: number,
-  res: Response,
-): Promise<void> => {
-  try {
-    await reserve();
-  } catch (err) {
-    if (err instanceof AppError && err.statusCode === 429) {
-      res.setHeader("Retry-After", String(retryAfterSeconds));
-    }
-    throw err;
-  }
-};
-
-/** Both credential routes share one count per user. */
-const reserveCredentialAttempt = (
-  feature: AuthFeature,
-  userId: string,
-  res: Response,
-): Promise<void> =>
-  reserveAttempt(
-    () => feature.credentialAttempts.reserve(userId),
-    CREDENTIAL_ATTEMPTS_TTL_SECONDS,
-    res,
-  );
-
 const changePassword = (feature: AuthFeature) =>
   catchAsync(async (req: AuthRequest, res: Response) => {
     assertAuthenticated(req);
     const {
       body: { currentPassword, password },
     } = pickChangePassword(req);
-
-    await reserveCredentialAttempt(feature, req.user.id, res);
 
     const result = await feature.changePassword.execute({
       userId: req.user.id,
@@ -232,8 +188,6 @@ const changeEmail = (feature: AuthFeature) =>
     const {
       body: { currentPassword, email },
     } = pickChangeEmail(req);
-
-    await reserveCredentialAttempt(feature, req.user.id, res);
 
     await feature.requestEmailChange.execute({
       userId: req.user.id,
@@ -365,12 +319,20 @@ const switchOrg = (feature: AuthFeature) =>
       body: { organizationId },
     } = pickSwitchOrg(req);
 
+    // The session the switch rotates: the access token alone mints nothing
+    // (ADR-0120, K3 of the dated run of 2026-12-16).
+    const rawRefreshToken = refreshCookie(req);
+    if (!rawRefreshToken) {
+      throw new AppError("Unauthorized: No refresh token provided", 401);
+    }
+
     const result = await feature.switchOrganization.execute({
       userId: req.user.id,
       organizationId,
       // The version this access token holds, so a token from before a password
-      // change cannot mint a session that outlives it (ADR-0109).
+      // change cannot switch (ADR-0109).
       passwordVersion: req.tokenPasswordVersion ?? 0,
+      rawRefreshToken,
       userAgent: req.headers["user-agent"] ?? null,
       ip: req.ip ?? null,
     });

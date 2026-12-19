@@ -18,6 +18,14 @@ export interface IncomingMessage {
 export interface MessageContext {
   /** The queue this consumer reads; handlers need it to record processed messages. */
   queue: string;
+  /**
+   * Called by the handler once its job's transaction has settled, committed or
+   * rolled back, before anything it does holding no connection, such as a send.
+   * The consumer frees the job's slot there, so a slow send holds back no other
+   * job (ADR-0119). Safe to call more than once, and it must not throw; a
+   * handler that never calls it keeps its slot until it settles.
+   */
+  afterTransaction?: () => void;
 }
 
 export type MessageHandler = (

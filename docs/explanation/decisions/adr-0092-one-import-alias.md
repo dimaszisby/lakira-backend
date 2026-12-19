@@ -9,6 +9,14 @@
   one spelling per module
 - **Origin:** issue #259, planned and approved on 2026-11-10
 
+> **Status note (2026-12-14).** Two statements are narrower than written (dated run of 2026-11-14
+> § 4.5, #320). "`@/` is the only alias" holds as a prefix: under it, `tsconfig.json` maps a short
+> `@/features/<name>` for each of the six features, twelve entries with their `/*` forms, and
+> `scripts/resolve-build-aliases.mjs` rewrites those from a table of its own before the generic
+> `@/`. Lint judges both spellings. And the cases of the Decision's third bullet are in
+> `__tests__/unit/feature-boundaries.relative-paths.lint.test.ts` ("rejects every @utils and @config
+> path", "maps neither @utils nor @config"), not `feature-boundaries.lint.test.ts`.
+
 ---
 
 ## Context

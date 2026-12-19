@@ -115,3 +115,29 @@ describe("promise rules in ESLint (ADR-0076)", () => {
     expectCases("js");
   }, 60_000);
 });
+
+// #318 Y24: a run killed before its cleanup leaves a fixture under tmp/, and a
+// later `npm run lint` failed on it. `eslint .` ignores tmp/; the cases above
+// still lint their fixtures, through --no-ignore.
+describe("a fixture left under tmp/", () => {
+  it("is ignored by the lint gate", () => {
+    const leftover = path.join(ROOT, "tmp", `leftover-${process.pid}`);
+    fs.mkdirSync(leftover, { recursive: true });
+    const file = path.join(leftover, "fixture-ts.ts");
+    fs.writeFileSync(file, "const work = async () => undefined;\nwork();\n");
+    try {
+      const output = execFileSync(
+        process.execPath,
+        [ESLINT_BIN, "--format", "json", file],
+        { cwd: ROOT, encoding: "utf-8" },
+      );
+      const [result] = JSON.parse(output) as [
+        { errorCount: number; messages: { message: string }[] },
+      ];
+      expect(result.errorCount).toBe(0);
+      expect(result.messages[0]?.message).toMatch(/ignore/i);
+    } finally {
+      fs.rmSync(leftover, { recursive: true, force: true });
+    }
+  });
+});

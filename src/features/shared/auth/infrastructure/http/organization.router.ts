@@ -3,7 +3,10 @@ import { createOrganizationController } from "./organization.controller.js";
 import type { AuthFeature } from "../../feature.js";
 import { authMiddleware } from "./authMiddleware.js";
 import { requireVerifiedEmail } from "./requireVerifiedEmail.js";
-import { userRateLimiter } from "@/shared/middleware/rate-limiter.js";
+import {
+  inviteRateLimiter,
+  userRateLimiter,
+} from "@/shared/middleware/rate-limiter.js";
 import { validate } from "@/shared/middleware/validation.js";
 import {
   createInviteSchema,
@@ -32,6 +35,8 @@ export const createOrganizationRouter = (feature: AuthFeature) => {
     "/:id/invites",
     authMiddleware,
     userRateLimiter,
+    // Its own hourly budget: each invite mails an address the caller names (#373 Y11).
+    inviteRateLimiter,
     // An invite emails an address the caller names: only from a verified address
     // (#311, ADR-0101, amending ADR-0018 for this route).
     requireVerifiedEmail,

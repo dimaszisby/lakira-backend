@@ -2,7 +2,7 @@ import {
   ConflictError,
   ValidationError,
 } from "@/shared/domain/errors/DomainError.js";
-import { parseIsoToDate } from "@/utils/date-io.js";
+import { parseIsoDate } from "@/utils/date-io.js";
 import { MetricLogRepository } from "../../domain/repositories/MetricLogRepository.js";
 import { MetricLog } from "../../domain/entities/MetricLog.js";
 import type { MetricAccessPort } from "../ports/MetricAccessPort.js";
@@ -38,7 +38,7 @@ export class CreateMetricLog {
       input.loggedAt instanceof Date
         ? input.loggedAt
         : input.loggedAt
-          ? (parseIsoToDate(input.loggedAt) as Date)
+          ? parseIsoDate(input.loggedAt)
           : new Date();
 
     if (Number.isNaN(timestamp.getTime())) {

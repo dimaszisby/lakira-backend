@@ -1,5 +1,5 @@
 import { createClient, RedisClientType } from "redis";
-import logger, { flushLogs } from "./logger.js";
+import logger from "./logger.js";
 import { env } from "../config/envManager.js";
 import { cacheEntryName } from "./cache-entry-name.js";
 
@@ -20,6 +20,18 @@ const MAX_RECONNECT_RETRIES = 35;
  */
 let reconnectExhausted = false;
 
+/** What the process does when a required Redis is gone for good (#319 Y67). */
+let givenUpHandler: (() => void) | undefined;
+
+/**
+ * Registers what to run when Redis is required and the retry budget is spent:
+ * the API hands in its shutdown. A process that registers nothing, the email
+ * worker, keeps running. The last registration wins.
+ */
+export const onRedisGivenUp = (handler: () => void): void => {
+  givenUpHandler = handler;
+};
+
 /**
  * Returning a number schedules another attempt; returning an Error stops retrying.
  * That is node-redis v4's documented mechanism, and using it is what lets the retry
@@ -35,14 +47,21 @@ const reconnectStrategy = (retries: number): number | Error => {
   return Math.min(retries * 50, 2000);
 };
 
+/**
+ * A command sent while the client is not ready fails at once, rather than waiting
+ * in the offline queue until the reconnect budget gives up, about 30 s: every
+ * caller tests `isRedisReady()` first and has a path without Redis (ADR-0121).
+ */
 const redisConfig = env.REDIS_URL
   ? {
       url: env.REDIS_URL,
+      disableOfflineQueue: true,
       socket: {
         reconnectStrategy,
       },
     }
   : {
+      disableOfflineQueue: true,
       socket: {
         host: env.REDIS_HOST || "127.0.0.1",
         port: Number(env.REDIS_PORT) || 6379,
@@ -54,16 +73,25 @@ const redisConfig = env.REDIS_URL
 // Create Redis Client
 const redisClient: RedisClientType = createClient(redisConfig);
 
+/**
+ * Whether a command sent now can be answered: connected, and not reconnecting.
+ * `isOpen` is true from the moment `connect()` is called, through every
+ * reconnect, so it said yes during an outage and every caller waited on it
+ * (#420, ADR-0121). `disconnectRedis` alone reads `isOpen`: it closes what was opened.
+ */
+const isRedisReady = (): boolean => redisClient.isReady;
+
 const isTestEnv = env.NODE_ENV === "test";
 const redisIntegrationEnabled = env.ENABLE_REDIS_INTEGRATION;
 
 /**
  * Redis errors are logged but are NOT fatal on their own.
  *
- * This used to `process.exit(1)` on the first error event, which meant the reconnect
+ * This used to exit the process on the first error event, which meant the reconnect
  * strategy above could never run a single retry — node-redis emits `error` on every
- * failed attempt, including the first. A momentary blip killed the process. The exit
- * now waits for the retry budget to be exhausted.
+ * failed attempt, including the first. A momentary blip killed the process. Giving up
+ * now waits for the retry budget to be exhausted, and then runs the process's own
+ * shutdown, if it registered one (#319 Y67).
  */
 redisClient.on("error", (err: Error) => {
   logger.error("[REDIS - ERROR] Redis Connection Error:", err);
@@ -71,12 +99,19 @@ redisClient.on("error", (err: Error) => {
   if (!reconnectExhausted || isTestEnv) return;
 
   if (env.REDIS_REQUIRED) {
-    logger.error(
-      "[REDIS] Giving up: Redis is required and unreachable after the retry budget. Exiting.",
+    // The process stops through its own shutdown, which drains, flushes the logs
+    // and exits within its deadline (ADR-0076). Exiting here skipped all of that,
+    // and took down the email worker, which uses no Redis (#319 Y67).
+    if (givenUpHandler) {
+      logger.error(
+        "[REDIS] Giving up: Redis is required and unreachable after the retry budget. Shutting down.",
+      );
+      givenUpHandler();
+      return;
+    }
+    logger.warn(
+      "[REDIS] Giving up on Redis; this process registered no shutdown for it, so it keeps running.",
     );
-    // Flush first — otherwise the line above, which is the only explanation for the
-    // restart, can be lost to process.exit (ADR-0041).
-    void flushLogs().then(() => process.exit(1));
     return;
   }
 
@@ -128,6 +163,13 @@ const disconnectRedis = async () => {
       logger.info("[PROCESS] Redis client already closed.");
       return;
     }
+    // Reconnecting: QUIT would be refused with no offline queue (ADR-0121), so
+    // the connection attempt is dropped instead.
+    if (!redisClient.isReady) {
+      await redisClient.disconnect();
+      logger.info("[PROCESS] Redis client disconnected.");
+      return;
+    }
     await redisClient.quit();
     logger.info("[PROCESS] Redis client disconnected.");
   } catch (error) {
@@ -140,7 +182,7 @@ const disconnectRedis = async () => {
  * @param key - The cache key to invalidate.
  */
 const invalidateCache = async (key: string) => {
-  if (redisClient.isOpen) {
+  if (isRedisReady()) {
     await redisClient.del(key);
     logger.info(`[CACHE] invalidated ${cacheEntryName(key)}`);
   }
@@ -162,7 +204,7 @@ const SCAN_PAGE_SIZE = 1000;
  * @param pattern - The pattern to match cache keys (e.g., 'metrics:user123:*').
  */
 const invalidateCacheByPattern = async (pattern: string) => {
-  if (redisClient.isOpen) {
+  if (isRedisReady()) {
     // Named, not printed: the deleted keys hold request text.
     const name = cacheEntryName(pattern);
     let cursor = 0;
@@ -191,11 +233,12 @@ const invalidateCacheByPattern = async (pattern: string) => {
 };
 
 // Auto-connect on import. Nothing awaits it: it catches its own failure, and
-// the client's error handler decides whether the process exits.
+// the client's error handler decides whether the process stops.
 void connectRedis();
 
 export {
   redisClient,
+  isRedisReady,
   disconnectRedis,
   invalidateCache,
   invalidateCacheByPattern,

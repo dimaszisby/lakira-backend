@@ -34,7 +34,8 @@ const projectBase = {
       "ts-jest",
       {
         useESM: true,
-        tsconfig: "<rootDir>/tsconfig.json",
+        // tsconfig.json emitting CommonJS: see tsconfig.jest.json (#372).
+        tsconfig: "<rootDir>/tsconfig.jest.json",
       },
     ],
   },
@@ -82,6 +83,13 @@ const coverageThreshold = (project) => {
 };
 
 export default {
+  // A worker whose heap passes this after a test file finishes is restarted before the next.
+  // Workers once held about 1.4 GB each, while ts-jest type-checked in every one, and a 6 GB
+  // Docker VM killed them; transpiled, the largest heap measured was 556 MB (#372). This is the
+  // backstop for a test that leaks, not the fix. Only test:unit and test:unit:coverage set it:
+  // with any limit set, Jest no longer runs a handful of fast tests in its own process, so a
+  // single-file run would start a worker.
+  workerIdleMemoryLimit: process.env.JEST_WORKER_IDLE_MEMORY_LIMIT,
   coverageThreshold: coverageThreshold(process.env.JEST_COVERAGE_PROJECT),
   collectCoverageFrom: [
     "<rootDir>/src/**/*.{ts,tsx}",

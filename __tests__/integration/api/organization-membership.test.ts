@@ -1,3 +1,5 @@
+import crypto from "node:crypto";
+import { QueryTypes } from "sequelize";
 import {
   buildUserPayload,
   createTestUser,
@@ -313,6 +315,40 @@ describe("Organization Membership API", () => {
         });
       });
 
+      // #319 Y66: the job sends a link only for a token it stored.
+      it("stores a new token only on a pending invite, and says whether it did", async () => {
+        const { token } = await createTestUser();
+        const orgId = decodeOrgId(token);
+        const repo = new OrganizationInviteRepositorySequelize();
+        const saved = await repo.save({
+          organizationId: orgId,
+          email: "rotate@example.com",
+          role: "member" as const,
+          tokenHash: "a".repeat(64),
+          expiresAt: new Date(Date.now() + 60_000),
+        });
+
+        await expect(
+          repo.replaceTokenHash(saved.id, "b".repeat(64)),
+        ).resolves.toBe(true);
+        expect(
+          (await models.OrganizationInvite.findByPk(saved.id))?.tokenHash,
+        ).toBe("b".repeat(64));
+
+        await models.OrganizationInvite.update(
+          { acceptedAt: new Date() },
+          { where: { id: saved.id } },
+        );
+        await expect(
+          repo.replaceTokenHash(saved.id, "c".repeat(64)),
+        ).resolves.toBe(false);
+
+        await repo.deleteById(saved.id);
+        await expect(
+          repo.replaceTokenHash(saved.id, "d".repeat(64)),
+        ).resolves.toBe(false);
+      });
+
       it("AC-2: re-inviting after expiry succeeds and removes the expired invite", async () => {
         const { token } = await createVerifiedTestUser();
         const orgId = decodeOrgId(token);
@@ -408,6 +444,133 @@ describe("Organization Membership API", () => {
       );
       expect(inviteeMember).toBeDefined();
       expect(inviteeMember.role).toBe("member");
+    });
+
+    // #373 Z2: the invite is spent by one conditional update, in the
+    // transaction that creates the membership.
+    describe("an accept racing a re-invite or another accept", () => {
+      const invitedUser = async (role: string) => {
+        const owner = await createVerifiedTestUser();
+        const orgId = decodeOrgId(owner.token);
+        const payload = buildUserPayload();
+        const invited = await api
+          .post(`/api/v1/organizations/${orgId}/invites`)
+          .set("Authorization", authHeader(owner.token))
+          .send({ email: payload.email, role });
+        expect(invited.status).toBe(201);
+        const rawToken = emailCapture.lastToken();
+        const user = await createTestUser({
+          email: payload.email,
+          username: payload.username,
+        });
+        const row = await models.User.findOne({
+          where: { email: payload.email },
+        });
+        const accept = (token: string) =>
+          api
+            .post("/api/v1/invites/accept")
+            .set("Authorization", authHeader(user.token))
+            .send({ token });
+        const memberships = () =>
+          models.Membership.findAll({
+            where: { organizationId: orgId, userId: row!.id },
+          });
+        return { orgId, email: payload.email, rawToken, accept, memberships };
+      };
+
+      // Waits until some statement waits on a row lock: the accept's spend,
+      // blocked behind the open transaction. There is no event to await.
+      const untilALockWait = async () => {
+        for (let attempt = 0; attempt < 400; attempt += 1) {
+          const [{ waiting }] = await sequelize.query<{ waiting: number }>(
+            "SELECT count(*)::int AS waiting FROM pg_stat_activity " +
+              "WHERE datname = current_database() AND wait_event_type = 'Lock'",
+            { type: QueryTypes.SELECT },
+          );
+          if (waiting > 0) return;
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        }
+        throw new Error("the accept never waited on the invite's lock");
+      };
+
+      it("refuses an accept whose invite a re-invite deleted while it ran", async () => {
+        const { orgId, email, rawToken, accept, memberships } =
+          await invitedUser("admin");
+        const repo = new OrganizationInviteRepositorySequelize();
+        const replacementRaw = crypto.randomBytes(32).toString("base64url");
+
+        // The re-invite, held open: the earlier invite deleted, a lower role saved.
+        const reinvite = await sequelize.transaction();
+        let accepted: Promise<{ status: number }>;
+        try {
+          await repo.deletePendingByEmailAndOrg(email, orgId, reinvite);
+          await repo.save(
+            {
+              organizationId: orgId,
+              email,
+              role: "member",
+              tokenHash: crypto
+                .createHash("sha256")
+                .update(replacementRaw)
+                .digest("hex"),
+              expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+            },
+            reinvite,
+          );
+          accepted = accept(rawToken).then((res) => res);
+          await untilALockWait();
+          await reinvite.commit();
+        } catch (error) {
+          await reinvite.rollback();
+          throw error;
+        }
+
+        expect((await accepted).status).toBe(400);
+        expect(await memberships()).toHaveLength(0);
+
+        expect((await accept(replacementRaw)).status).toBe(200);
+        expect((await memberships()).map((m) => m.role)).toEqual(["member"]);
+      });
+
+      it("spend accepts a pending invite once, and never an expired one", async () => {
+        const { orgId } = await invitedUser("member");
+        const repo = new OrganizationInviteRepositorySequelize();
+        const invite = await models.OrganizationInvite.findOne({
+          where: { organizationId: orgId },
+        });
+        const now = new Date();
+
+        await models.OrganizationInvite.update(
+          { expiresAt: new Date(now.getTime() - 1000) },
+          { where: { id: invite!.id } },
+        );
+        await expect(
+          repo.spend(invite!.id, invite!.tokenHash, now),
+        ).resolves.toBe(false);
+
+        await models.OrganizationInvite.update(
+          { expiresAt: new Date(now.getTime() + 60 * 1000) },
+          { where: { id: invite!.id } },
+        );
+        await expect(
+          repo.spend(invite!.id, invite!.tokenHash, now),
+        ).resolves.toBe(true);
+        await expect(
+          repo.spend(invite!.id, invite!.tokenHash, now),
+        ).resolves.toBe(false);
+      });
+
+      it("creates one membership when two accepts race with one invite", async () => {
+        const { rawToken, accept, memberships } = await invitedUser("member");
+
+        const [first, second] = await Promise.all([
+          accept(rawToken),
+          accept(rawToken),
+        ]);
+
+        expect([first.status, second.status].sort()).toEqual([200, 400]);
+        expect(await memberships()).toHaveLength(1);
+      });
     });
 
     it("returns 400 for invalid token (anti-enumeration)", async () => {
@@ -673,6 +836,7 @@ describe("Organization Membership API", () => {
       const switchRes = await api
         .post("/api/v1/auth/switch-org")
         .set("Authorization", authHeader(invitee.token))
+        .set("Cookie", invitee.cookie)
         .send({ organizationId: ownerOrgId });
       expect(switchRes.status).toBe(200);
       const switchedToken = switchRes.body.data.token;

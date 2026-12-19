@@ -18,7 +18,10 @@ Sequelize v6 with PostgreSQL. Connection configured in `src/config/db.ts`.
 - Location: `src/migrations/`
 - Format: **CommonJS** (`.cjs`) — Sequelize CLI requires it
 - Naming: `YYYYMMDDHHMMSS-description.cjs`
-- Always wrap in transactions
+- Wrap in a transaction, except a `CREATE INDEX CONCURRENTLY` migration, which Postgres refuses
+  inside one. Four do so, the `20251217170000` to `20251217170030` index migrations; each runs its
+  statements one by one, with `IF NOT EXISTS` and `IF EXISTS`, so a rerun after a failure finishes
+  the job. A new index on a large table takes the same shape
 - Always include both `up` and `down` methods
 - Use `console.log("[DB PROCESS] ...")` / `console.error("[DB ERROR] ...")` for migration logging
 
@@ -58,11 +61,12 @@ module.exports = {
 ```
 Domain:          XRepository (interface in domain/repositories/)
 Infrastructure:  XRepositorySequelize implements XRepository
-Mapper:          XMapper.toDomain(sequelizeModel) / XMapper.toPersistence(domainEntity)
+Mapper:          XMapper.toDomain(row)
 ```
 
 - Repositories return domain entities, never Sequelize models
-- Mappers handle the `snake_case` ↔ `camelCase` translation
+- A mapper reads a row into the domain; no mapper has a `toPersistence`. A repository writes a
+  row's fields itself, and the model's `underscored: true` maps them to `snake_case` columns
 - Repository methods: `create()`, `findById()`, `save()`, `findByX()`, `existsX()`
 
 ## Query ordering

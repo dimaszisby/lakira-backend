@@ -22,6 +22,13 @@
 > then it sends holding no connection. Sending inside held the user's rows for the send. A job
 > still holds one connection while its transaction runs, and every read inside passes `tx`.
 
+> **Status note (2026-12-14).** The note of 2026-11-26 above answers the first half of the run of
+> 2026-11-14's reading (§ 4.5, #320). It also read that nothing checks a job's port
+> methods take the transaction. That still holds for a new job: each queued job's
+> unit tests assert that its repository calls receive `tx` (`RequestPasswordReset.test.ts` and the
+> handler tests beside it), and `architecture.test.ts` limits which files call `runOnce`, but no
+> check fails a new job that reads through the pool.
+
 ---
 
 ## Context

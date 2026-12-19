@@ -1,9 +1,11 @@
 /**
- * How many queued jobs one worker runs at once, across every consumer it holds
- * (ADR-0100). Each job takes one database connection for its transaction
+ * How many job transactions one worker runs at once, across every consumer it
+ * holds (ADR-0100). Each job takes one database connection for its transaction
  * (ADR-0077), so the worker sizes this from `DB_POOL_MAX`: a delivered message
  * waits here, holding nothing, instead of waiting on the pool, where the
- * acquire timeout would fail it into retry (audit 2026-11-14, X62).
+ * acquire timeout would fail it into retry (audit 2026-11-14, X62). A job frees
+ * its slot once its transaction settles, so an email job's send, which holds no
+ * connection, holds no slot either (ADR-0119, audit 2026-12-16, K60).
  */
 export class JobSlots {
   private inUse = 0;

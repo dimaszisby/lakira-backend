@@ -362,6 +362,40 @@ export const zStrictBooleanQuery = z
   })
   .pipe(z.boolean());
 
+const QUERY_DIGITS = /^[0-9]+$/;
+
+/**
+ * A query-string integer: digits only, then held to `min` and `max`. `z.coerce.number()` is
+ * `Number(value)`, which reads `"0x10"` as 16, `"1e1"` as 10 and `" 5 "` as 5, none of them
+ * an integer to the spec's `type: integer` (#374 Z23, ADR-0118). Anything but digits keeps
+ * its type and is refused; the spec still reads `type: integer` with the bounds. Chain
+ * `.default(n)` or `.optional()`: the default is the parsed number, so it needs no prefault.
+ * Every integer query parameter uses this one. It is for the query string only: a JSON body
+ * carries a number, and a non-integer one would be told about digits.
+ */
+export const zQueryInteger = ({ min, max }: { min: number; max?: number }) => {
+  const integer = z
+    .number({
+      error: (issue) =>
+        issue.code === "invalid_type"
+          ? ZodMessages.common.queryInteger
+          : undefined,
+    })
+    .int()
+    .min(min);
+  return z.preprocess(
+    // A digit string past 2^53 stays a string, so it gets this message once
+    // rather than two bounds messages for one field.
+    (value) =>
+      typeof value === "string" &&
+      QUERY_DIGITS.test(value) &&
+      Number.isSafeInteger(Number(value))
+        ? Number(value)
+        : value,
+    max === undefined ? integer : integer.max(max),
+  );
+};
+
 /**
  * A list's `after`: blank, absent or null means the first page; anything else
  * must be a cursor the list's codec decodes, or the query answers 400 "Invalid

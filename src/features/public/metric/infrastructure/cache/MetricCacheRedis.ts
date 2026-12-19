@@ -1,4 +1,7 @@
-import { invalidateCacheByPattern, redisClient } from "@/utils/redis-client.js";
+import {
+  invalidateCacheByPattern,
+  isRedisReady,
+} from "@/utils/redis-client.js";
 import { CachePort } from "../../application/ports/CachePort.js";
 import { cursorCacheNamespace } from "@/shared/cache/keys.js";
 import {
@@ -17,7 +20,7 @@ const METRIC_CURSOR_NAMESPACE_ALL = cursorCacheNamespace(
 
 export class MetricCacheRedis implements CachePort {
   isEnabled(): boolean {
-    return redisClient.isOpen;
+    return isRedisReady();
   }
 
   async invalidateMetrics(

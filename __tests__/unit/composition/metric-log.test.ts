@@ -17,7 +17,14 @@ const globToRegExp = (pattern: string) =>
   );
 
 jest.mock("@/utils/redis-client.js", () => ({
-  redisClient: { isOpen: true },
+  // The code asks the module, not the client: this reads the fake client here.
+  isRedisReady: (): boolean =>
+    (
+      jest.requireMock("@/utils/redis-client.js") as {
+        redisClient: { isReady: boolean };
+      }
+    ).redisClient.isReady,
+  redisClient: { isReady: true },
   invalidateCache: jest.fn(async () => undefined),
   invalidateCacheByPattern: async (pattern: string) => {
     const matcher = globToRegExp(pattern);

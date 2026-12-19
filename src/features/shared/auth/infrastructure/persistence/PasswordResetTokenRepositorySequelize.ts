@@ -34,23 +34,22 @@ export class PasswordResetTokenRepositorySequelize implements PasswordResetToken
     return toDomainPasswordResetToken(created);
   }
 
-  async spend(
+  async spendVoidingOthers(
     id: string,
+    userId: string,
     now: Date,
     tx?: PersistenceTransaction,
   ): Promise<boolean> {
-    const [affectedCount] = await models.PasswordResetToken.update(
+    const [, spent] = await models.PasswordResetToken.update(
       { usedAt: now },
       {
-        where: {
-          id,
-          usedAt: { [Op.is]: null },
-          expiresAt: { [Op.gt]: now },
-        },
+        where: { userId, usedAt: { [Op.is]: null } },
+        returning: true,
         transaction: tx as Transaction | undefined,
       },
     );
-    return affectedCount === 1;
+    const own = spent.find((row) => row.id === id);
+    return own !== undefined && own.expiresAt.getTime() > now.getTime();
   }
 
   async invalidateAllForUser(

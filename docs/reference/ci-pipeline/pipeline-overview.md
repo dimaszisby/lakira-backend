@@ -52,8 +52,18 @@ The main backend workflow is triggered on:
 - `pull_request` targeting (a working branch runs here, not on its push; ADR-0094):
   - `main`
   - `dev`
-  - `staging`
 - manual trigger via `workflow_dispatch`
+
+Not a pull request into `staging` (ADR-0113). The promotion pull request, `dev` into `staging`,
+takes its required checks from the `dev` push run on the same commit, so a `dev` commit is tested
+once. Image Smoke, Fork Smoke and PRD Drift trigger the same way. A pull request into `staging` from
+any other branch gets no run, and cannot merge until one is started by hand on its branch.
+
+Runs are grouped per ref. A newer push cancels the running one everywhere except `staging` and
+`main`, where it queues behind it, so a migration or a deploy is never cut off half-way (audit
+2026-11-14 Y65). Only one run waits per branch: a newer push replaces the waiting one, whose commit
+the newer one contains. On `main`, a run waiting for the `production` approval holds the queue, so
+the next push to `main` runs nothing until that run is approved or rejected.
 
 ### 3.2 Stages (Jobs)
 
@@ -82,6 +92,13 @@ The workflow (`name: Lakira Backend CI`) has these jobs:
 9. **deploy_production** (needs `tests` and `contract_local`) – Deploy to production (`main` branch
    only, behind the `production` environment's approval gate; no production service is provisioned
    yet)
+10. **smoke_production** (needs `deploy_production`) – The smoke suite against production, with a
+    login round trip as production's own smoke account (`main` branch only; #319). It needs the
+    `PRODUCTION_BASE_URL`, `PRODUCTION_SMOKE_EMAIL` and `PRODUCTION_SMOKE_PASSWORD` secrets
+
+Both deploy jobs post their hook with `curl --fail`, so a hook that answers an error fails the job,
+and append `&ref=${GITHUB_SHA}`, so Render deploys the run's own commit rather than the branch's
+head. The three `smoke_production` secrets are repository secrets: the job has no `environment:`.
 
 `checks`, `security_delta`, then `unit`, `integration` and `contract_local` together: about four
 minutes on a pull request, from 12m25s before the split (run 39613579195; ADR-0081). Each suite runs
@@ -107,8 +124,10 @@ Later, you may add:
     `scripts/image-smoke.sh`, which builds the production `Dockerfile` and checks the image by
     running it: non-root user, runtime dependencies only, `NODE_ENV` defaulting to `production`,
     `/health` and `/ready` served in production mode against its own TLS Postgres and Redis, and a
-    clean stop on SIGTERM (ADR-0055). It is the only place CI builds the image; the image is not
-    pushed or deployed.
+    clean stop on SIGTERM (ADR-0055). It then starts the worker, `node dist/worker.js`, from the
+    same image against its own RabbitMQ, waits until every work queue has a consumer, and stops it
+    cleanly (#319 Y63). It is the only place CI builds the image; the image is not pushed or
+    deployed.
 
 - **Supporting scripts (recommended):**
   - `tests/contract/schemathesis/scripts/run-local.js`
@@ -159,6 +178,8 @@ Detailed mapping (URLs, env vars, secrets) is maintained in:
 - `npm run db:migrate:test` currently runs test migrations (`sequelize-cli db:migrate`) after ensuring build artifacts exist.
 - Seeding for deterministic contract fixtures is handled separately by `npm run seed:contract-tests`, an explicit step in `contract_local` — Schemathesis reads both its token and its seeded IDs from `tmp/contract-seed.json`.
 - `npm run start:test` should assume those migrations have already run.
+- Staging and production are migrated only by `migrate:staging:ci` and `migrate:production:ci`, in
+  their deploy jobs (ADR-0090). There are no hand-run scripts for them (#319).
 - If migrations require extra flags (e.g. skipping data seeds), document them in `package.json` scripts before updating workflows.
 
 > Special Note for Codex: Do not modify migration commands inside workflows without updating this subsection and the corresponding scripts.

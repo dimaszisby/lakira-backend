@@ -1,8 +1,13 @@
 import { env } from "@/config/envManager.js";
-import rateLimit, { type Options } from "express-rate-limit";
-import RedisStore from "rate-limit-redis";
+import rateLimit, {
+  type IncrementResponse,
+  type Options,
+  type Store,
+} from "express-rate-limit";
 import { Response, NextFunction, type RequestHandler } from "express";
 import { redisClient } from "@/utils/redis-client.js";
+import { withinDeadline } from "@/utils/redis-deadline.js";
+import { FixedWindowCounts } from "@/utils/fixed-window-counts.js";
 import { AuthRequest } from "@/types/request.context.js";
 import logger from "@/utils/logger.js";
 import { hashEmail } from "@/utils/email-hash.js";
@@ -60,23 +65,170 @@ const limitExceeded = (
   },
 });
 
-// Each limiter counts under its own prefix. With the library default, "rl:", the
-// global limiter and an IP fallback wrote the same key (register-rate-limiter D-07).
-const maybeCreateStore = (name: string) => {
-  if (env.NODE_ENV === "test") return undefined;
+/** What a limiter's store sends to Redis; `redisClient` is one. */
+export type LimiterRedisClient = {
+  /** Connected and not reconnecting: a command sent now is answered. */
+  readonly isReady: boolean;
+  eval(
+    script: string,
+    options: { keys: string[]; arguments: string[] },
+  ): Promise<unknown>;
+  decr(key: string): Promise<unknown>;
+  del(key: string): Promise<unknown>;
+};
 
-  if (!env.REDIS_REQUIRED && !redisClient.isOpen) {
+/**
+ * A fixed window that starts at the first hit, under the keys `rate-limit-redis`
+ * 4.3.1 wrote and with its reply, so the counts already in Redis carry across. A
+ * key left with no expiry starts a new window rather than counting on forever. Sent with `EVAL` on every hit: nothing is loaded ahead, so
+ * building a store sends nothing, and nothing can reject unawaited (ADR-0121).
+ */
+const INCREMENT_SCRIPT = `
+local windowMs = tonumber(ARGV[1])
+local timeToExpire = redis.call("PTTL", KEYS[1])
+if timeToExpire <= 0 then
+  redis.call("SET", KEYS[1], 1, "PX", windowMs)
+  return { 1, windowMs }
+end
+local totalHits = redis.call("INCR", KEYS[1])
+return { totalHits, timeToExpire }
+`.trim();
+
+const toInt = (value: unknown): number =>
+  typeof value === "number" ? value : Number.parseInt(String(value), 10);
+
+/** The script's `{ hits, ms left }`, as express-rate-limit takes it. */
+const parseIncrement = (reply: unknown): IncrementResponse => {
+  if (!Array.isArray(reply) || reply.length !== 2) {
+    throw new TypeError("Unexpected reply from the rate-limit script");
+  }
+  const [hits, msLeft] = reply.map(toInt);
+  if (!Number.isFinite(hits) || !Number.isFinite(msLeft)) {
+    throw new TypeError("Unexpected reply from the rate-limit script");
+  }
+  return { totalHits: hits!, resetTime: new Date(Date.now() + msLeft!) };
+};
+
+/**
+ * Where the limiters of a process count. Shared, so a switch is one log line for
+ * the process, not one per limiter, and never one per request (ADR-0121).
+ */
+export class StoreMode {
+  private inMemory = false;
+
+  /** Called on every call that counted in memory; logs only the switch. */
+  toMemory(meta: Record<string, unknown>): void {
+    if (this.inMemory) return;
+    this.inMemory = true;
     logger.warn(
-      "[RATE LIMITER] Redis not connected; falling back to in-memory store.",
+      "[RATE LIMITER] Redis not ready; counting in memory, per instance.",
+      meta,
     );
-    return undefined;
   }
 
-  return new RedisStore({
-    prefix: `rl:${name}:`,
-    sendCommand: (...args: string[]) => redisClient.sendCommand(args),
-  });
-};
+  /** Called on every call that counted in Redis; logs only the switch back. */
+  toRedis(meta: Record<string, unknown>): void {
+    if (!this.inMemory) return;
+    this.inMemory = false;
+    logger.info("[RATE LIMITER] Redis ready; counting in Redis again.", meta);
+  }
+}
+
+const processStoreMode = new StoreMode();
+
+/**
+ * A limiter's store: counts in Redis while the client is ready, and in memory,
+ * per instance, while it is not or a command fails, whatever `REDIS_REQUIRED`
+ * says. `REDIS_REQUIRED` decides only whether the process stops after the
+ * client's retry budget (ADR-0121). Each limiter counts under its own prefix:
+ * with the library default, "rl:", the global limiter and an IP fallback wrote
+ * the same key (register-rate-limiter D-07).
+ */
+export class RedisOrMemoryStore implements Store {
+  readonly prefix: string;
+  /** Counts in Redis are shared between instances; express-rate-limit reads it. */
+  readonly localKeys = false;
+  private windowMs = 60 * 1000;
+  private readonly memory = new FixedWindowCounts(this.windowMs);
+
+  constructor(
+    private readonly name: string,
+    private readonly client: LimiterRedisClient = redisClient,
+    private readonly mode: StoreMode = processStoreMode,
+  ) {
+    this.prefix = `rl:${name}:`;
+  }
+
+  init(options: Options): void {
+    this.windowMs = options.windowMs;
+    this.memory.setWindow(options.windowMs);
+  }
+
+  async increment(key: string): Promise<IncrementResponse> {
+    const reply = await this.inRedis((client) =>
+      client.eval(INCREMENT_SCRIPT, {
+        keys: [this.prefix + key],
+        arguments: [String(this.windowMs)],
+      }),
+    );
+    if (reply.counted) {
+      try {
+        const counted = parseIncrement(reply.value);
+        this.mode.toRedis({ limiter: this.name });
+        return counted;
+      } catch (err) {
+        this.mode.toMemory({ limiter: this.name, op: "increment", err });
+      }
+    } else {
+      this.mode.toMemory({
+        limiter: this.name,
+        op: "increment",
+        ...(reply.err !== undefined && { err: reply.err }),
+      });
+    }
+    const { count, resetAt } = this.memory.hit(key);
+    return { totalHits: count, resetTime: resetAt };
+  }
+
+  // Neither of these decides where the limiter counts: only increment does, so
+  // the switch is logged by the call that counts.
+  async decrement(key: string): Promise<void> {
+    const reply = await this.inRedis((client) =>
+      client.decr(this.prefix + key),
+    );
+    if (!reply.counted) this.memory.undo(key);
+  }
+
+  async resetKey(key: string): Promise<void> {
+    // Both: a count left in memory from an outage is this key's too.
+    this.memory.forget(key);
+    await this.inRedis((client) => client.del(this.prefix + key));
+  }
+
+  /**
+   * Runs a command when the client is ready, within `REDIS_COMMAND_DEADLINE_MS`;
+   * never throws. A socket that stopped answering stays "ready" until it dies.
+   */
+  private async inRedis(
+    command: (client: LimiterRedisClient) => Promise<unknown>,
+  ): Promise<
+    { counted: true; value: unknown } | { counted: false; err?: unknown }
+  > {
+    if (!this.client.isReady) return { counted: false };
+    try {
+      return {
+        counted: true,
+        value: await withinDeadline(command(this.client)),
+      };
+    } catch (err) {
+      return { counted: false, err };
+    }
+  }
+}
+
+/** Under NODE_ENV=test the limiters count in express-rate-limit's own memory. */
+const maybeCreateStore = (name: string) =>
+  env.NODE_ENV === "test" ? undefined : new RedisOrMemoryStore(name);
 
 export const createGlobalRateLimiter = () =>
   env.DISABLE_RATE_LIMITING
@@ -188,6 +340,29 @@ export const createEmailChangeRateLimiter = () =>
       });
 
 export const emailChangeRateLimiter = createEmailChangeRateLimiter();
+
+// POST /organizations/:id/invites emails an address the caller names, so it has a
+// budget of its own, per user per hour, as an email change does (#373 Y11).
+export const createInviteRateLimiter = () =>
+  env.DISABLE_RATE_LIMITING
+    ? (maybeLogDisableNotice(), noopRateLimiter)
+    : rateLimit({
+        keyGenerator: (req: AuthRequest): string => {
+          return req.user?.id ? `invite:${req.user.id}` : clientIpKey(req.ip);
+        },
+        store: maybeCreateStore("invite"),
+        windowMs: 60 * 60 * 1000,
+        max: env.RATE_LIMIT_INVITE_USER_MAX,
+        standardHeaders: true,
+        legacyHeaders: false,
+        ...limitExceeded(
+          "Too many invitations, please try again later.",
+          "[RATE LIMITER] Invite limit hit",
+          byUser,
+        ),
+      });
+
+export const inviteRateLimiter = createInviteRateLimiter();
 
 const normalizeEmailKey = (email: unknown): string | null => {
   if (typeof email !== "string") return null;

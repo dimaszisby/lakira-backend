@@ -10,6 +10,7 @@ export const ZodMessages = {
     invalidDate: "Invalid date format",
     positiveNumber: "Must be a positive number",
     searchQueryMin: "Search query must be at least 1 character",
+    queryInteger: "Must be a whole number written in digits",
   },
   api: {
     minLength: (field: string, min: number) =>

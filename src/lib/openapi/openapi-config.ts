@@ -25,7 +25,15 @@ export const openApiDocument = {
   info: {
     title: `${APP_DISPLAY_NAME} API`,
     version: "1.0.0",
-    description: `API documentation for the ${APP_DISPLAY_NAME} application.`,
+    // The answers no one operation lists (#374 Z20, ADR-0118). The per-operation
+    // ones, 400, 413, 415, 429 and 500, are added by getOpenApiDocumentation.
+    description: [
+      `API documentation for the ${APP_DISPLAY_NAME} application.`,
+      "",
+      "In production, a request over plain HTTP is refused with `403` and the message `HTTPS is required`, on every operation except the `Health` probes. It is not listed on each operation: a client that uses HTTPS never receives it.",
+      "",
+      "Every operation except the `Health` probes reads a JSON body if one is sent, including operations that declare none, so each can answer `400` for malformed JSON, `413` for a body over the limit and `415` for an unsupported charset or encoding.",
+    ].join("\n"),
   },
   servers: [
     {

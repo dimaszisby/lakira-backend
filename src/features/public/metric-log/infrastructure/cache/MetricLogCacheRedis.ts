@@ -1,4 +1,7 @@
-import { invalidateCacheByPattern, redisClient } from "@/utils/redis-client.js";
+import {
+  invalidateCacheByPattern,
+  isRedisReady,
+} from "@/utils/redis-client.js";
 import { CachePort } from "../../application/ports/CachePort.js";
 import type { VisualizationInvalidationPort } from "@/shared/application/ports/VisualizationInvalidationPort.js";
 import type { MetricCacheInvalidationPort } from "../../application/ports/MetricCacheInvalidationPort.js";
@@ -20,7 +23,7 @@ export class MetricLogCacheRedis implements CachePort {
   ) {}
 
   isEnabled(): boolean {
-    return redisClient.isOpen;
+    return isRedisReady();
   }
 
   async invalidate(

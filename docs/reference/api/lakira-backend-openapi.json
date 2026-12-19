@@ -3,7 +3,7 @@
   "info": {
     "title": "Lakira API",
     "version": "1.0.0",
-    "description": "API documentation for the Lakira application."
+    "description": "API documentation for the Lakira application.\n\nIn production, a request over plain HTTP is refused with `403` and the message `HTTPS is required`, on every operation except the `Health` probes. It is not listed on each operation: a client that uses HTTPS never receives it.\n\nEvery operation except the `Health` probes reads a JSON body if one is sent, including operations that declare none, so each can answer `400` for malformed JSON, `413` for a body over the limit and `415` for an unsupported charset or encoding."
   },
   "servers": [
     {
@@ -2103,7 +2103,7 @@
                   },
                   {
                     "type": "null",
-                    "description": "Null when the metric does not belong to a category",
+                    "description": "Null when `include` does not name this relation (`flat`, the default, names none), or when the metric belongs to no category",
                     "example": null
                   },
                   {
@@ -2118,7 +2118,7 @@
                   },
                   {
                     "type": "null",
-                    "description": "Null when metric settings have not been configured",
+                    "description": "Null when `include` does not name this relation (`flat`, the default, names none), or when the metric has no settings",
                     "example": null
                   },
                   {
@@ -2136,7 +2136,7 @@
                   },
                   {
                     "type": "null",
-                    "description": "Null when no recent logs are available",
+                    "description": "Null when `include` does not name this relation (`flat`, the default, names none). Loaded, it is an array, empty when the metric has no recent logs",
                     "example": null
                   },
                   {
@@ -2633,11 +2633,20 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/BadRequestError"
+          },
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
           "409": {
             "$ref": "#/components/responses/ConflictError"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLargeError"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaTypeError"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequestsError"
@@ -2934,6 +2943,12 @@
           "400": {
             "$ref": "#/components/responses/BadRequestError"
           },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLargeError"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaTypeError"
+          },
           "429": {
             "$ref": "#/components/responses/TooManyRequestsError"
           },
@@ -2983,6 +2998,12 @@
           },
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLargeError"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaTypeError"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequestsError"
@@ -3188,6 +3209,12 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLargeError"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaTypeError"
+          },
           "429": {
             "description": "Rate limit exceeded for resend verification requests",
             "headers": {
@@ -3213,10 +3240,24 @@
       "post": {
         "tags": ["Auth"],
         "summary": "Switch active organization",
-        "description": "Switches the authenticated user's active organization context. Validates the user has an active membership in the target organization, then issues a new access token with the new `organizationId` claim and a fresh refresh token cookie.",
+        "description": "Switches the authenticated user's active organization context. Needs the bearer access token and the caller's `lakira_refresh` HttpOnly cookie: without the cookie it answers 401. Validates the user has an active membership in the target organization, then rotates the caller's refresh token within its family, as `/auth/refresh` does, and issues a new access token with the new `organizationId` claim and the new refresh cookie. The user's other sessions are left as they are. A cookie that was already rotated or revoked invalidates its entire token family (reuse detection).",
         "security": [
           {
             "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{86}$",
+              "description": "Opaque refresh token of the session being switched; 86 base64url characters",
+              "example": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "required": true,
+            "description": "Opaque refresh token of the session being switched; 86 base64url characters",
+            "name": "lakira_refresh",
+            "in": "cookie"
           }
         ],
         "requestBody": {
@@ -3333,7 +3374,19 @@
             "$ref": "#/components/responses/UnsupportedMediaTypeError"
           },
           "429": {
-            "$ref": "#/components/responses/TooManyRequestsError"
+            "description": "Too many requests: the app-wide limit, the per-user limit, or too many invitations from this user (RATE_LIMIT_INVITE_USER_MAX per hour)",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitError"
+                }
+              }
+            }
           },
           "500": {
             "$ref": "#/components/responses/InternalServerError"
@@ -3391,6 +3444,12 @@
           },
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLargeError"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaTypeError"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequestsError"
@@ -3466,6 +3525,12 @@
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenError"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLargeError"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaTypeError"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequestsError"
@@ -3638,6 +3703,12 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLargeError"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaTypeError"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequestsError"
@@ -3829,6 +3900,12 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLargeError"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaTypeError"
+          },
           "429": {
             "$ref": "#/components/responses/TooManyRequestsError"
           },
@@ -3892,6 +3969,12 @@
           },
           "409": {
             "$ref": "#/components/responses/ConflictError"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLargeError"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaTypeError"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequestsError"
@@ -4019,6 +4102,12 @@
           },
           "409": {
             "$ref": "#/components/responses/ConflictError"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLargeError"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaTypeError"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequestsError"
@@ -4216,6 +4305,12 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLargeError"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaTypeError"
+          },
           "429": {
             "$ref": "#/components/responses/TooManyRequestsError"
           },
@@ -4229,6 +4324,7 @@
       "get": {
         "tags": ["Metrics"],
         "summary": "Get a single metric by ID",
+        "description": "`include` names the relations to load: `flat`, the default, loads none; `full` loads `category`, `settings` and `logs`; a comma list names some of them. A relation that is not loaded is null; loaded, `category` and `settings` are null when the metric has none, and `logs` is an empty array.",
         "security": [
           {
             "BearerAuth": []
@@ -4309,6 +4405,12 @@
           },
           "409": {
             "$ref": "#/components/responses/ConflictError"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLargeError"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaTypeError"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequestsError"
@@ -4448,6 +4550,12 @@
           },
           "409": {
             "$ref": "#/components/responses/ConflictError"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLargeError"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaTypeError"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequestsError"
@@ -4643,6 +4751,12 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLargeError"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaTypeError"
+          },
           "429": {
             "$ref": "#/components/responses/TooManyRequestsError"
           },
@@ -4730,6 +4844,12 @@
           "409": {
             "$ref": "#/components/responses/ConflictError"
           },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLargeError"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaTypeError"
+          },
           "429": {
             "$ref": "#/components/responses/TooManyRequestsError"
           },
@@ -4802,6 +4922,12 @@
           },
           "409": {
             "$ref": "#/components/responses/ConflictError"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLargeError"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaTypeError"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequestsError"
@@ -4941,6 +5067,12 @@
           },
           "409": {
             "$ref": "#/components/responses/ConflictError"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLargeError"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaTypeError"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequestsError"
@@ -5345,6 +5477,12 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLargeError"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaTypeError"
+          },
           "429": {
             "$ref": "#/components/responses/TooManyRequestsError"
           },
@@ -5408,6 +5546,12 @@
           },
           "409": {
             "$ref": "#/components/responses/ConflictError"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLargeError"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaTypeError"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequestsError"
@@ -5530,6 +5674,12 @@
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLargeError"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaTypeError"
+          },
           "429": {
             "$ref": "#/components/responses/TooManyRequestsError"
           },
@@ -5590,6 +5740,12 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLargeError"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaTypeError"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequestsError"
@@ -5756,6 +5912,12 @@
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLargeError"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaTypeError"
+          },
           "429": {
             "$ref": "#/components/responses/TooManyRequestsError"
           },
@@ -5790,13 +5952,12 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "pattern": "^([A-Za-z_]+(?:\\/[A-Za-z0-9_+-]+)+|UTC)$",
-              "default": "Asia/Jakarta"
+              "pattern": "^([A-Za-z_]+(?:\\/[A-Za-z0-9_+-]+)+|UTC)$"
             },
             "required": false,
             "name": "tz",
             "in": "query",
-            "description": "An IANA time zone the server knows (defaults to Asia/Jakarta when omitted). A name that fits the pattern but is not a zone is refused with 400. Leave the parameter out rather than sending an empty string."
+            "description": "An IANA time zone the server knows. When omitted, the server's `DEFAULT_TZ`: Asia/Jakarta unless the deployment sets another, so the spec names no fixed default. A name that fits the pattern but is not a zone is refused with 400. Leave the parameter out rather than sending an empty string."
           },
           {
             "schema": {
@@ -5912,6 +6073,12 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLargeError"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaTypeError"
+          },
           "429": {
             "$ref": "#/components/responses/TooManyRequestsError"
           },
@@ -5955,13 +6122,12 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "pattern": "^([A-Za-z_]+(?:\\/[A-Za-z0-9_+-]+)+|UTC)$",
-              "default": "Asia/Jakarta"
+              "pattern": "^([A-Za-z_]+(?:\\/[A-Za-z0-9_+-]+)+|UTC)$"
             },
             "required": false,
             "name": "tz",
             "in": "query",
-            "description": "An IANA time zone the server knows (defaults to Asia/Jakarta when omitted). A name that fits the pattern but is not a zone is refused with 400. Leave the parameter out rather than sending an empty string."
+            "description": "An IANA time zone the server knows. When omitted, the server's `DEFAULT_TZ`: Asia/Jakarta unless the deployment sets another, so the spec names no fixed default. A name that fits the pattern but is not a zone is refused with 400. Leave the parameter out rather than sending an empty string."
           },
           {
             "schema": {
@@ -6069,6 +6235,12 @@
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLargeError"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaTypeError"
+          },
           "429": {
             "$ref": "#/components/responses/TooManyRequestsError"
           },
@@ -6110,14 +6282,26 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/BadRequestError"
+          },
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenError"
           },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLargeError"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaTypeError"
+          },
           "429": {
             "$ref": "#/components/responses/TooManyRequestsError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
           }
         }
       }
@@ -6157,6 +6341,9 @@
                 }
               }
             }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
           }
         }
       }

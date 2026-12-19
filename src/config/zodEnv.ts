@@ -307,6 +307,20 @@ const buildEnvSchema = (nodeEnv: NodeEnv) =>
         })
         .prefault("5"),
 
+      // POST /organizations/:id/invites, per user per hour (#373 Y11).
+      RATE_LIMIT_INVITE_USER_MAX: z
+        .string()
+        .transform((val) => {
+          const parsed = parseInt(val, 10);
+          if (isNaN(parsed) || parsed <= 0) {
+            throw new Error(
+              "RATE_LIMIT_INVITE_USER_MAX must be a positive number",
+            );
+          }
+          return parsed;
+        })
+        .prefault("20"),
+
       DISABLE_RATE_LIMITING: z
         .string()
         .transform((val) => val === "true")
@@ -963,4 +977,5 @@ const buildEnv = (): Env => {
  * environment, and nothing imported this module's `env` binding, so it was removed
  * rather than made lazy. Import `env` from `@/config/envManager.js`.
  */
-export { Env, buildEnv };
+export type { Env };
+export { buildEnv };

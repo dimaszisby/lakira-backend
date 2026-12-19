@@ -51,7 +51,22 @@ export class EmailVerificationTokenRepositorySequelize implements EmailVerificat
     );
   }
 
-  async markUsed(id: string, usedAt: Date): Promise<void> {
-    await models.EmailVerificationToken.update({ usedAt }, { where: { id } });
+  async spend(
+    id: string,
+    now: Date,
+    tx?: PersistenceTransaction,
+  ): Promise<boolean> {
+    const [affectedCount] = await models.EmailVerificationToken.update(
+      { usedAt: now },
+      {
+        where: {
+          id,
+          usedAt: { [Op.is]: null },
+          expiresAt: { [Op.gt]: now },
+        },
+        transaction: tx as Transaction | undefined,
+      },
+    );
+    return affectedCount === 1;
   }
 }

@@ -2,8 +2,15 @@ import { describe, beforeEach, it, expect, jest } from "@jest/globals";
 import { MetricCacheRedis } from "@/features/metric/infrastructure/cache/MetricCacheRedis.js";
 
 jest.mock("@/utils/redis-client.js", () => ({
+  // The code asks the module, not the client: this reads the fake client here.
+  isRedisReady: (): boolean =>
+    (
+      jest.requireMock("@/utils/redis-client.js") as {
+        redisClient: { isReady: boolean };
+      }
+    ).redisClient.isReady,
   redisClient: {
-    isOpen: true,
+    isReady: true,
   },
   invalidateCacheByPattern: jest.fn(),
 }));
@@ -11,7 +18,7 @@ jest.mock("@/utils/redis-client.js", () => ({
 const { redisClient, invalidateCacheByPattern } = jest.requireMock(
   "@/utils/redis-client.js",
 ) as {
-  redisClient: { isOpen: boolean };
+  redisClient: { isReady: boolean };
   invalidateCacheByPattern: jest.MockedFunction<(key: string) => Promise<void>>;
 };
 
@@ -32,20 +39,20 @@ describe("MetricCacheRedis", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    redisClient.isOpen = true;
+    redisClient.isReady = true;
     invalidateCacheByPattern.mockResolvedValue(undefined);
   });
 
   it("reflects redis availability via isEnabled", () => {
-    redisClient.isOpen = true;
+    redisClient.isReady = true;
     expect(cache.isEnabled()).toBe(true);
 
-    redisClient.isOpen = false;
+    redisClient.isReady = false;
     expect(cache.isEnabled()).toBe(false);
   });
 
   it("skips invalidation when redis is disabled", async () => {
-    redisClient.isOpen = false;
+    redisClient.isReady = false;
 
     await cache.invalidateMetrics("user-1", "org-1", "metric-2");
 

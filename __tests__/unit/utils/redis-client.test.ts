@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, jest } from "@jest/globals";
 import {
   disconnectRedis,
+  isRedisReady,
   invalidateCache,
   invalidateCacheByPattern,
 } from "@/utils/redis-client.js";
@@ -14,6 +15,8 @@ type AsyncMock<T = void, Args extends any[] = any[]> = jest.MockedFunction<
 >;
 type MockRedisClient = {
   isOpen: boolean;
+  isReady: boolean;
+  disconnect: AsyncMock<void, []>;
   on: jest.Mock;
   connect: AsyncMock<void, []>;
   quit: AsyncMock<void, []>;
@@ -25,6 +28,8 @@ type MockRedisClient = {
 jest.mock("redis", () => {
   const mockRedisClient: MockRedisClient = {
     isOpen: false,
+    isReady: false,
+    disconnect: jest.fn() as AsyncMock<void, []>,
     on: jest.fn(),
     connect: jest.fn() as AsyncMock<void, []>,
     quit: jest.fn() as AsyncMock<void, []>,
@@ -37,17 +42,25 @@ jest.mock("redis", () => {
 
   mockRedisClient.connect.mockResolvedValue(undefined);
   mockRedisClient.quit.mockResolvedValue(undefined);
+  mockRedisClient.disconnect.mockResolvedValue(undefined);
   mockRedisClient.del.mockResolvedValue(undefined);
   mockRedisClient.scan.mockResolvedValue({
     cursor: 0,
     keys: [] as string[],
   });
 
-  const captured: { config?: { socket?: { reconnectStrategy?: unknown } } } =
-    {};
+  const captured: {
+    config?: {
+      disableOfflineQueue?: boolean;
+      socket?: { reconnectStrategy?: unknown };
+    };
+  } = {};
 
   return {
-    createClient: (config: { socket?: { reconnectStrategy?: unknown } }) => {
+    createClient: (config: {
+      disableOfflineQueue?: boolean;
+      socket?: { reconnectStrategy?: unknown };
+    }) => {
       captured.config = config;
       return mockRedisClient;
     },
@@ -106,15 +119,38 @@ describe("redis-client utils", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockRedisClient.isOpen = true;
+    mockRedisClient.isReady = true;
     mockRedisClient.scan.mockResolvedValue({
       cursor: 0,
       keys: [] as string[],
     });
   });
 
+  describe("readiness (#420, ADR-0121)", () => {
+    it("builds the client with no offline queue", () => {
+      const { __captured } = jest.requireMock("redis") as {
+        __captured: { config?: { disableOfflineQueue?: boolean } };
+      };
+
+      expect(__captured.config?.disableOfflineQueue).toBe(true);
+    });
+
+    it("is ready only when the client is, not when it is merely open", () => {
+      // Reconnecting: connect() was called, so the client is open, but a command
+      // sent now would fail or wait.
+      mockRedisClient.isOpen = true;
+      mockRedisClient.isReady = false;
+
+      expect(isRedisReady()).toBe(false);
+
+      mockRedisClient.isReady = true;
+      expect(isRedisReady()).toBe(true);
+    });
+  });
+
   describe("invalidateCache", () => {
-    it("skips deletion when redis is closed", async () => {
-      mockRedisClient.isOpen = false;
+    it("skips deletion when redis is not ready", async () => {
+      mockRedisClient.isReady = false;
 
       await invalidateCache("metrics:user-1");
 
@@ -132,8 +168,9 @@ describe("redis-client utils", () => {
   });
 
   describe("invalidateCacheByPattern", () => {
-    it("skips scanning when redis is closed", async () => {
-      mockRedisClient.isOpen = false;
+    it("skips scanning while redis reconnects", async () => {
+      // Open but not ready: the outage #420 found, where every caller waited.
+      mockRedisClient.isReady = false;
 
       await invalidateCacheByPattern("metrics:user-1:*");
 
@@ -227,6 +264,17 @@ describe("redis-client utils", () => {
       );
     });
 
+    // With no offline queue a reconnecting client refuses QUIT (ADR-0121).
+    it("drops a connection still reconnecting instead of quitting it", async () => {
+      mockRedisClient.isOpen = true;
+      mockRedisClient.isReady = false;
+
+      await disconnectRedis();
+
+      expect(mockRedisClient.quit).not.toHaveBeenCalled();
+      expect(mockRedisClient.disconnect).toHaveBeenCalled();
+    });
+
     it("quits connection when redis is open", async () => {
       mockRedisClient.isOpen = true;
 
@@ -253,6 +301,7 @@ describe("redis reconnect + exit behaviour", () => {
     reconnectStrategy: (retries: number) => number | Error;
     errorHandler: (err: Error) => void;
     connectHandler: () => void;
+    onRedisGivenUp: (handler: () => void) => void;
   };
 
   const loadClient = (envOverrides: Record<string, unknown>): LoadedClient => {
@@ -275,7 +324,9 @@ describe("redis reconnect + exit behaviour", () => {
       redisMock.__mockClient.on.mockClear();
 
       // Importing registers the handlers and hands the config to createClient.
-      require("@/utils/redis-client.js");
+      const client = require("@/utils/redis-client.js") as {
+        onRedisGivenUp: (handler: () => void) => void;
+      };
 
       const calls = redisMock.__mockClient.on.mock.calls as [
         string,
@@ -290,6 +341,7 @@ describe("redis reconnect + exit behaviour", () => {
           redisMock.__captured.config!.socket!.reconnectStrategy!,
         errorHandler: byEvent.get("error") as (err: Error) => void,
         connectHandler: byEvent.get("connect") as () => void,
+        onRedisGivenUp: client.onRedisGivenUp,
       };
     });
 
@@ -343,16 +395,37 @@ describe("redis reconnect + exit behaviour", () => {
     expect(loggerMock.error).toHaveBeenCalled();
   });
 
-  it("exits 1 once retries are exhausted and Redis is required", async () => {
-    const { reconnectStrategy, errorHandler } = loadClient(PRODUCTION);
+  // #319 Y67: giving up goes through the process's own shutdown, which drains,
+  // flushes and exits within its deadline; this module never exits by itself.
+  it("hands an exhausted, required Redis to the process's handler", async () => {
+    const { reconnectStrategy, errorHandler, onRedisGivenUp } =
+      loadClient(PRODUCTION);
+    const givenUp = jest.fn();
+    onRedisGivenUp(givenUp);
 
     reconnectStrategy(35); // exhaust the budget
     errorHandler(new Error("ECONNREFUSED"));
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(loggerMock.flushLogs).toHaveBeenCalled();
-    expect(exitSpy).toHaveBeenCalledWith(1);
+    expect(givenUp).toHaveBeenCalledTimes(1);
+    expect(exitSpy).not.toHaveBeenCalled();
+  });
+
+  // The email worker uses no Redis and registers no handler: an outage leaves it
+  // running.
+  it("keeps a process that registered no handler running", async () => {
+    const { reconnectStrategy, errorHandler } = loadClient(PRODUCTION);
+
+    reconnectStrategy(35);
+    errorHandler(new Error("ECONNREFUSED"));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(exitSpy).not.toHaveBeenCalled();
+    expect(loggerMock.warn).toHaveBeenCalledWith(
+      expect.stringContaining("keeps running"),
+    );
   });
 
   it("continues without Redis when exhausted but Redis is not required", async () => {

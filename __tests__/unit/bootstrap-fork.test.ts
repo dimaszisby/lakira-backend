@@ -22,6 +22,7 @@ const FIXTURE_FILES = [
   "scripts/unlink-internal-docs.js",
   ".github/ISSUE_TEMPLATE/config.yml",
   "SECURITY.md",
+  ".github/labels.json",
 ];
 
 const run = (dir: string, name: string): string =>
@@ -900,17 +901,20 @@ describeTemplate("bootstrap-fork.sh (SaaS-readiness C1)", () => {
         };
 
         expect(spec.info.title).toBe(`${derived.display} API`);
-        expect(spec.info.description).toBe(
-          `API documentation for the ${derived.display} application.`,
-        );
+        expect(
+          spec.info.description.startsWith(
+            `API documentation for the ${derived.display} application.\n`,
+          ),
+        ).toBe(true);
       });
 
       it("names the refresh cookie the server sets, in both places", () => {
-        // In the refresh and logout routes' descriptions and in each of the two
-        // cookie header components; and as the cookie parameter of both routes
-        // (logout declares it since ADR-0096).
-        expect(raw.split(`\`${derived.short}_refresh\``)).toHaveLength(5);
-        expect(raw.split(`"name": "${derived.short}_refresh"`)).toHaveLength(3);
+        // In the refresh, logout and switch-org routes' descriptions and in each
+        // of the two cookie header components; and as the cookie parameter of
+        // those three routes (logout declares it since ADR-0096, switch-org
+        // since ADR-0120).
+        expect(raw.split(`\`${derived.short}_refresh\``)).toHaveLength(6);
+        expect(raw.split(`"name": "${derived.short}_refresh"`)).toHaveLength(4);
       });
 
       it("keeps nothing of the upstream's name", () => {
@@ -1087,4 +1091,82 @@ describeTemplate("bootstrap-fork.sh: the security reporting links", () => {
       expect(read(dir, file)).not.toContain("lakira-backend");
     },
   );
+});
+
+// #318 (audit 2026-11-14 § 6: Y23, B-52 rest, the frontend label).
+describeTemplate("bootstrap-fork.sh, the fork P3s of 2026-11-14 (#318)", () => {
+  const dirs: string[] = [];
+  afterAll(() => {
+    for (const dir of dirs) fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const read = (dir: string, file: string) =>
+    fs.readFileSync(path.join(dir, file), "utf-8");
+
+  it("prints step 2 with --wait, as Fork Smoke runs it (Y23)", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bootstrap-fork-"));
+    dirs.push(dir);
+    for (const file of FIXTURE_FILES) {
+      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      fs.copyFileSync(path.join(ROOT, file), path.join(dir, file));
+    }
+    expect(run(dir, "my-app")).toContain(
+      "docker compose up -d --wait db redis rabbitmq",
+    );
+  });
+
+  it("runs again on a fork whose package took a scoped name (B-52)", () => {
+    const dir = bootstrap("my-app");
+    dirs.push(dir);
+    const pkg = JSON.parse(read(dir, "package.json"));
+    pkg.name = "@acme/my-app";
+    fs.writeFileSync(
+      path.join(dir, "package.json"),
+      `${JSON.stringify(pkg, null, 2)}\n`,
+    );
+
+    expect(() => run(dir, "my-app")).not.toThrow();
+    expect(JSON.parse(read(dir, "package.json")).name).toBe("@acme/my-app");
+    expect(
+      fs.existsSync(path.join(dir, "docs/reference/api/my-app-openapi.json")),
+    ).toBe(true);
+    expect(fs.existsSync(path.join(dir, "docs/reference/api/@acme"))).toBe(
+      false,
+    );
+  });
+
+  it("refuses a scoped name whose own name breaks the name rule", () => {
+    const dir = bootstrap("my-app");
+    dirs.push(dir);
+    const pkg = JSON.parse(read(dir, "package.json"));
+    pkg.name = "@acme/my|app";
+    fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify(pkg));
+
+    expect(() => run(dir, "my-app")).toThrow(/package name/);
+  });
+
+  // Review M1: a fork named by hand outside --name's rule still gets its env
+  // files on a fresh checkout.
+  it("still finishes a fork whose own name is outside the --name rule", () => {
+    const dir = bootstrap("my-app");
+    dirs.push(dir);
+    const pkg = JSON.parse(read(dir, "package.json"));
+    pkg.name = "my_app";
+    fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify(pkg));
+    fs.rmSync(path.join(dir, ".env"), { force: true });
+
+    expect(() => run(dir, "my-app")).not.toThrow();
+    expect(fs.existsSync(path.join(dir, ".env"))).toBe(true);
+  });
+
+  it("names the fork's frontend in the waiting label", () => {
+    const dir = bootstrap("my-app");
+    dirs.push(dir);
+    expect(read(dir, ".github/labels.json")).not.toContain("lakira-frontend");
+    expect(read(dir, ".github/labels.json")).toContain(
+      "Waiting on my-app-frontend",
+    );
+    const once = read(dir, ".github/labels.json");
+    run(dir, "my-app");
+    expect(read(dir, ".github/labels.json")).toBe(once);
+  });
 });

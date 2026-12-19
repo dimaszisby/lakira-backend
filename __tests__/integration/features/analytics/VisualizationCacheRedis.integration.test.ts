@@ -10,6 +10,7 @@ import type { DashboardVizResponse } from "@/features/analytics/application/port
 import { AnalyticsVisualizationInvalidationAdapter } from "@/features/analytics/infrastructure/cache/VisualizationInvalidationAdapter.js";
 import { VisualizationCacheRedis } from "@/features/analytics/infrastructure/cache/VisualizationCacheRedis.js";
 import { redisClient } from "@/utils/redis-client.js";
+import { redisReady } from "../../helpers/redis-ready.js";
 import { env } from "@/config/envManager.js";
 
 const TEST_ORG_ID = "org-test-id";
@@ -40,11 +41,7 @@ describeRedis("VisualizationCacheRedis (integration with Redis)", () => {
   const cache = new VisualizationCacheRedis();
   const invalidator = new AnalyticsVisualizationInvalidationAdapter();
 
-  beforeAll(async () => {
-    if (!redisClient.isOpen) {
-      await redisClient.connect();
-    }
-  });
+  beforeAll(redisReady);
 
   afterAll(async () => {
     if (redisClient.isOpen) {

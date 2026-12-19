@@ -19,5 +19,4 @@ export interface RefreshTokenRepository {
     now?: Date,
     tx?: PersistenceTransaction,
   ): Promise<void>;
-  findActiveByUser(userId: string): Promise<RefreshToken[]>;
 }

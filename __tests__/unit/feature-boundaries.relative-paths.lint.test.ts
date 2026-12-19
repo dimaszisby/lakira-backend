@@ -215,6 +215,42 @@ describe("feature boundaries in ESLint (ADR-0044)", () => {
       }
     }, 60_000);
 
+    // #320 Y40: the Function constructor reached by an alias, through Reflect.construct, as
+    // any function's `constructor` (the AsyncFunction one included) or by a computed name,
+    // and process through an alias of globalThis.
+    it("rejects every other way to the Function constructor, and an alias of globalThis", () => {
+      const source =
+        "const F = Function;\n" +
+        'export const a = Reflect.construct(F, ["return 1"]);\n' +
+        "export const b = (async () => {}).constructor;\n" +
+        'export const c = Object.getPrototypeOf(async function () {})["constructor"];\n' +
+        'export const d = globalThis["Func" + "tion"];\n' +
+        "const g = globalThis;\n" +
+        "export const e = g.process;\n" +
+        "const { constructor: k } = () => 1;\n" +
+        "export const h = (() => 1)[`constructor`];\n" +
+        // None of these reaches it.
+        "export type T = Function;\n" +
+        "export const ok1 = { Function: 1 };\n" +
+        "export const ok2 = globalThis.setTimeout;\n" +
+        "export class X { constructor() {} }\n" +
+        "export const ok3 = (x: typeof globalThis) => x;\n" +
+        "export { k };\n" +
+        "export const ok4 = (() => 1)[`name`];\n";
+      for (const file of [
+        DOMAIN_FILE,
+        "src/server.ts",
+        "src/utils/logger.ts",
+      ]) {
+        expect(
+          [...reportedLines(file, source, "no-restricted-syntax")].sort(),
+        ).toEqual([1, 3, 4, 5, 6, 8, 9]);
+        expect([
+          ...reportedLines(file, source, "no-restricted-properties"),
+        ]).toEqual([2]);
+      }
+    }, 60_000);
+
     // X45 held the other two aliases to one spelling. Issue #259 (ADR-0092) removed
     // them: the build never rewrote them, so every spelling of either is refused.
     it("rejects every @utils and @config path, anywhere under src", () => {

@@ -7,9 +7,9 @@ import {
 
 /**
  * How long a send may take. A job sends after its transaction commits, holding no
- * connection (ADR-0105, ADR-0108), but its slot stays taken for the send: the worker
- * runs no more jobs than its pool holds, so a slow send makes the next job wait for a
- * slot, not on the pool (ADR-0100).
+ * connection (ADR-0105, ADR-0108), and its worker slot is freed at that commit, so a slow
+ * send holds back no other job (ADR-0119). It still bounds how long a worker's drain
+ * waits on a send at shutdown.
  */
 export const EMAIL_SEND_TIMEOUT_MS = 10_000;
 

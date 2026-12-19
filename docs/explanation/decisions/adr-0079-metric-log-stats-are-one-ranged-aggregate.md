@@ -15,6 +15,11 @@
 > before `startDate` is an empty range and answers zeros, no longer 400. The spec could not state
 > the rule, so the contract run failed on it.
 
+> **Status note (2026-12-14).** "The other two raw-query cache keys of X11/X21 remain", in the
+> Consequences, no longer holds: both were rebuilt from validated values in #218 (`9534687`,
+> `api-tooling-residuals` D-03), and no cache key under `src/` is built from `req.query` or
+> `req.params` (dated run of 2026-11-14 § 4.5, #320).
+
 ---
 
 ## Context

@@ -76,9 +76,13 @@ lost survives a crash. Today it consumes six queues:
 
 With the queue on and no worker running, nobody receives any of the auth emails.
 
-Each job holds one database connection while it runs, so the worker runs at most `DB_POOL_MAX`
-jobs at once across all six queues, and the rest wait for a free slot holding nothing
-([ADR-0100](../decisions/adr-0100-the-worker-runs-no-more-jobs-than-its-pool-holds.md)).
+Each job holds one database connection for its transaction, so the worker runs at most
+`DB_POOL_MAX` job transactions at once across all six queues, and the rest wait for a free slot
+holding nothing
+([ADR-0100](../decisions/adr-0100-the-worker-runs-no-more-jobs-than-its-pool-holds.md)). A job
+frees its slot when its transaction settles, so an email's send, which holds no connection, holds
+back no other job
+([ADR-0119](../decisions/adr-0119-a-job-frees-its-slot-when-its-transaction-settles.md)).
 
 ## Request path through the API server
 

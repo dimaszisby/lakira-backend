@@ -18,6 +18,7 @@ jest.mock("@/config/envManager.js", () => ({
 
 const store = new Map<string, string>();
 jest.mock("@/utils/redis-client.js", () => ({
+  isRedisReady: () => true,
   redisClient: {
     get: async (key: string) => store.get(key) ?? null,
     setEx: async (key: string, _ttl: number, value: string) => {
@@ -39,11 +40,12 @@ const OTHER_METRIC = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const LOG = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 
 const app = express();
+// What authMiddleware sets; the key asserts all three (#374 Z25).
 app.use((req, _res, next) => {
-  (req as AuthRequest).user = {
-    id: "user-1",
-    organizationId: "org-1",
-  } as never;
+  const auth = req as AuthRequest;
+  auth.user = { id: "user-1", organizationId: "org-1" } as never;
+  auth.organizationId = "org-1";
+  auth.membership = { id: "membership-1", role: "owner" } as never;
   next();
 });
 const handler = jest.fn((req: express.Request, res: express.Response) => {

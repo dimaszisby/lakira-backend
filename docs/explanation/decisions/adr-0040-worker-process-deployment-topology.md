@@ -17,6 +17,14 @@
 > are deleted, and `ts-node`, which only they used, left `devDependencies`
 > (`api-tooling-residuals` D-05, audit X25). The worker runs as `npm run worker`, from `dist/`.
 
+> **Status note (2026-12-14).** Stays Proposed: decisions 1, 2, 4 and 5 are carried out, and 3
+> is not (#320, Y48 of the dated run of 2026-11-14). One image, two commands: since #408 the image
+> smoke starts `dist/worker.js` from the production image and waits until every work queue has a
+> consumer (`scripts/image-smoke.sh`). The Compose `worker` service is opt-in, behind the `worker`
+> profile. RabbitMQ is a service of CI's `integration` job. No deployed environment runs a worker:
+> staging runs the server alone, and production is not provisioned, so for a deployed environment
+> the worker is still in the third state this record forbids.
+
 ---
 
 ## Context

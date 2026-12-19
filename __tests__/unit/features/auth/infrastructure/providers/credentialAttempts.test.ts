@@ -1,20 +1,20 @@
 import { jest } from "@jest/globals";
-import { credentialAttemptCounter } from "@/features/auth/infrastructure/http/credentialAttempts.js";
+import { credentialAttemptCounter } from "@/features/auth/infrastructure/providers/credentialAttempts.js";
 import {
   makeAttemptCounter,
   type LockoutRedisClient,
-} from "@/features/auth/infrastructure/http/attemptCounter.js";
+} from "@/features/auth/infrastructure/providers/attemptCounter.js";
 import {
   LOCKOUT_THRESHOLD,
   LOCKOUT_TTL_SECONDS,
-} from "@/features/auth/infrastructure/http/loginLockout.js";
+} from "@/features/auth/infrastructure/providers/loginLockout.js";
 import logger from "@/utils/logger.js";
 
-type MockRedis = jest.Mocked<LockoutRedisClient> & { isOpen: boolean };
+type MockRedis = jest.Mocked<LockoutRedisClient> & { isReady: boolean };
 
 const buildRedis = (overrides: Partial<MockRedis> = {}): MockRedis =>
   ({
-    isOpen: true,
+    isReady: true,
     set: jest.fn<LockoutRedisClient["set"]>(),
     incr: jest.fn<LockoutRedisClient["incr"]>(),
     expire: jest.fn<LockoutRedisClient["expire"]>(),
@@ -55,7 +55,7 @@ describe("credentialAttemptCounter (credential-changes D-04)", () => {
     await expect(
       credentialAttemptCounter.reserve(USER_ID, redis),
     ).rejects.toMatchObject({
-      statusCode: 429,
+      kind: "too_many_attempts",
       message: "Too many incorrect passwords. Please try again later.",
     });
   });
@@ -79,7 +79,7 @@ describe("credentialAttemptCounter (credential-changes D-04)", () => {
     );
   });
 
-  it("fails open, logged under its own name, when Redis is down", async () => {
+  it("counts in memory, logged under its own name, when Redis is down", async () => {
     const warn = jest.spyOn(logger, "warn").mockImplementation(() => logger);
     const redis = buildRedis();
     redis.incr.mockRejectedValue(new Error("ECONNREFUSED"));
@@ -93,8 +93,8 @@ describe("credentialAttemptCounter (credential-changes D-04)", () => {
     );
   });
 
-  it("passes without touching a closed client", async () => {
-    const redis = buildRedis({ isOpen: false });
+  it("counts in memory, touching nothing, while the client is not ready (ADR-0121)", async () => {
+    const redis = buildRedis({ isReady: false });
 
     await credentialAttemptCounter.reserve(USER_ID, redis);
     await credentialAttemptCounter.reset(USER_ID, redis);
@@ -119,7 +119,7 @@ describe("credentialAttemptCounter (credential-changes D-04)", () => {
     }
     await expect(
       credentialAttemptCounter.reserve(USER_ID, redis),
-    ).rejects.toMatchObject({ statusCode: 429 });
+    ).rejects.toMatchObject({ kind: "too_many_attempts" });
     expect(redis.expire).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith("auth.credentials.attempts_exceeded", {
       userId: USER_ID,
@@ -162,14 +162,14 @@ describe("makeAttemptCounter", () => {
     expect(warn).not.toHaveBeenCalled();
 
     await expect(counter.reserve("a", redis)).rejects.toMatchObject({
-      statusCode: 429,
+      kind: "too_many_attempts",
       message: "slow down",
     });
     expect(warn).toHaveBeenCalledWith("test.triggered", { subject: "a" });
 
     // The trigger is logged once per window, not on every refusal after it.
     await expect(counter.reserve("a", redis)).rejects.toMatchObject({
-      statusCode: 429,
+      kind: "too_many_attempts",
     });
     expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();

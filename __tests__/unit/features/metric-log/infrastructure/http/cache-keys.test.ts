@@ -123,3 +123,22 @@ describe("metricLogStatsCacheKey", () => {
     expect(statsKey(query)).not.toBe(statsKey({}));
   });
 });
+
+// #374 Z25: both keys were built from `req.user?.` with no assertion, so a request without a
+// tenant would have named `undefined`. Each now throws, and cacheMiddleware skips the cache.
+describe("a key without a tenant", () => {
+  const unauthenticated = (query: Record<string, unknown>) =>
+    ({ query, params: { id: LOG } }) as unknown as AuthRequest;
+
+  it("throws for the single log", () => {
+    expect(() =>
+      metricLogCacheKey(unauthenticated({ metricId: METRIC_A })),
+    ).toThrow("User not authenticated");
+  });
+
+  it("throws for the stats", () => {
+    expect(() => metricLogStatsCacheKey(unauthenticated({}))).toThrow(
+      "User not authenticated",
+    );
+  });
+});

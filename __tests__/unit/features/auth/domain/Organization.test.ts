@@ -1,3 +1,4 @@
+import { ValidationError } from "@/shared/domain/errors/DomainError.js";
 import { Organization } from "@/features/auth/domain/entities/Organization.js";
 
 const makeOrg = (
@@ -93,5 +94,14 @@ describe("Organization entity", () => {
         new Date("2024-01-01T00:00:00Z").getTime(),
       );
     });
+  });
+
+  // #320 Y46: a plain Error was answered as a 500.
+  it("refuses a bad name or slug as a validation error", () => {
+    const org = makeOrg();
+    expect(() => org.changeName("  ")).toThrow(ValidationError);
+    expect(() => org.changeName("x".repeat(101))).toThrow(ValidationError);
+    expect(() => org.changeSlug("  ")).toThrow(ValidationError);
+    expect(() => org.changeSlug("x".repeat(101))).toThrow(ValidationError);
   });
 });

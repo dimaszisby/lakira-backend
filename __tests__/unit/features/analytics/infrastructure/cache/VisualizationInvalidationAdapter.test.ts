@@ -2,14 +2,21 @@ import { describe, it, expect, beforeEach, jest } from "@jest/globals";
 import { AnalyticsVisualizationInvalidationAdapter } from "@/features/analytics/infrastructure/cache/VisualizationInvalidationAdapter.js";
 
 jest.mock("@/utils/redis-client.js", () => ({
-  redisClient: { isOpen: true },
+  // The code asks the module, not the client: this reads the fake client here.
+  isRedisReady: (): boolean =>
+    (
+      jest.requireMock("@/utils/redis-client.js") as {
+        redisClient: { isReady: boolean };
+      }
+    ).redisClient.isReady,
+  redisClient: { isReady: true },
   invalidateCacheByPattern: jest.fn(async () => undefined),
 }));
 
 const { redisClient, invalidateCacheByPattern } = jest.requireMock(
   "@/utils/redis-client.js",
 ) as {
-  redisClient: { isOpen: boolean };
+  redisClient: { isReady: boolean };
   invalidateCacheByPattern: jest.MockedFunction<
     (pattern: string) => Promise<void>
   >;
@@ -20,12 +27,12 @@ const adapter = new AnalyticsVisualizationInvalidationAdapter();
 describe("AnalyticsVisualizationInvalidationAdapter", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    redisClient.isOpen = true;
+    redisClient.isReady = true;
     invalidateCacheByPattern.mockResolvedValue(undefined);
   });
 
   it("skips invalidation when redis is not open", async () => {
-    redisClient.isOpen = false;
+    redisClient.isReady = false;
 
     await adapter.invalidateByMetric("user-1", "org-1", "metric-9");
 

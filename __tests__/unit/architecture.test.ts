@@ -4,11 +4,19 @@ import path from "path";
 
 const SRC_FEATURES = path.resolve(__dirname, "../../src/features");
 
+// The audience directories under src/features, read as eslint.config.mjs reads them
+// (#320 Y41). Written out as ["public", "shared"], a third one was invisible here.
+const AUDIENCES = fs
+  .readdirSync(SRC_FEATURES, { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name)
+  .sort();
+const AUDIENCE = `(?:${AUDIENCES.join("|")})`;
+
 function getFeatureDirs(): string[] {
   const dirs: string[] = [];
-  const scopes = ["public", "shared"];
 
-  for (const scope of scopes) {
+  for (const scope of AUDIENCES) {
     const scopeDir = path.join(SRC_FEATURES, scope);
     if (!fs.existsSync(scopeDir)) continue;
     const entries = fs.readdirSync(scopeDir, { withFileTypes: true });
@@ -49,6 +57,35 @@ function owningFeature(file: string): string | null {
 
 const RELATIVE_SPECIFIER =
   /(?:from\s+|import\s*\(\s*|import\s+)"(\.{1,2}\/[^"]+)"/g;
+
+// Every feature a file imports, with the path inside it (`/public.js`): aliased, in either
+// spelling, or relative. The pair checks read only the alias, so a relative import into
+// another feature's public.ts made no edge (#320 Y47).
+const ALIASED_FEATURE_IMPORT = new RegExp(
+  String.raw`from\s+["']@\/features\/(?:${AUDIENCE}\/)?([^/"']+)([^"']*)["']`,
+  "g",
+);
+const RELATIVE_FROM = /from\s+["'](\.{1,2}\/[^"']+)["']/g;
+
+function importedFeatures(
+  file: string,
+  content: string,
+): { target: string; rest: string }[] {
+  const found: { target: string; rest: string }[] = [];
+  for (const [, target, rest] of content.matchAll(ALIASED_FEATURE_IMPORT)) {
+    found.push({ target, rest });
+  }
+  for (const [, specifier] of content.matchAll(RELATIVE_FROM)) {
+    const resolved = path.resolve(path.dirname(file), specifier);
+    const feature = owningFeature(resolved);
+    if (!feature) continue;
+    found.push({
+      target: path.basename(feature),
+      rest: `/${path.relative(feature, resolved).split(path.sep).join("/")}`,
+    });
+  }
+  return found;
+}
 
 // ADR-0044 / feature-boundary-audience-paths D-04: a relative import that lands in another
 // feature must go through its public.ts, or its contract.ts (ADR-0078). ESLint's own rules
@@ -152,7 +189,9 @@ describe("Architecture enforcement", () => {
       content.includes("cacheMiddleware") ||
       content.includes("buildCursorCacheKey") ||
       content.includes("cursorCacheNamespace") ||
-      content.includes("invalidateCache");
+      content.includes("invalidateCache") ||
+      // The metric-category writes, which went unread (#320 Y43).
+      content.includes("delByPattern");
 
     const cacheFiles = getAllSourceFiles(SRC_ROOT).filter((file) =>
       isCacheKeyFile(file, fs.readFileSync(file, "utf-8")),
@@ -178,6 +217,20 @@ describe("Architecture enforcement", () => {
         );
 
         expect(offenders).toEqual([]);
+      });
+
+      // A key read after assertAuthenticated needs no `?.`; one that has it was built
+      // without the assertion, and names `undefined` for a missing tenant (#374 Z25).
+      it(`${relPath} reads the user of no cache template through ?.`, () => {
+        const content = fs
+          .readFileSync(file, "utf-8")
+          .replace(/\/\*[\s\S]*?\*\//g, "")
+          .replace(/^\s*\/\/.*$/gm, "");
+        const templates = content.match(/`[^`]*`/g) ?? [];
+
+        expect(
+          templates.filter((tpl) => /\$\{[^}]*\buser\?\./.test(tpl)),
+        ).toEqual([]);
       });
     }
   });
@@ -230,10 +283,13 @@ describe("Architecture enforcement", () => {
     // Both spellings: the short alias (@/features/metric/...) and the full path
     // (@/features/public/metric/...). Matching only the first let the count undercount.
     // Any feature name and either quote, as the lint's FEATURE reads them (X52).
-    const MODEL_IMPORT =
-      /from\s+["']@\/features\/(?:(?:public|shared)\/)?[^/"']+\/infrastructure\/persistence\/models\//g;
-    const MODEL_IMPORT_TARGET =
-      /@\/features\/(?:(?:public|shared)\/)?([^/"']+)\//;
+    const MODEL_IMPORT = new RegExp(
+      String.raw`from\s+["']@\/features\/(?:${AUDIENCE}\/)?[^/"']+\/infrastructure\/persistence\/models\/`,
+      "g",
+    );
+    const MODEL_IMPORT_TARGET = new RegExp(
+      String.raw`@\/features\/(?:${AUDIENCE}\/)?([^/"']+)\/`,
+    );
 
     it("counts a model import in either spelling", () => {
       const sample = [
@@ -281,12 +337,156 @@ describe("Architecture enforcement", () => {
     });
   });
 
+  // ADR-0115 (#320 Y45): the frozen imports above are associations. A repository reaches
+  // another feature's table without importing anything, through the model registry
+  // (`models.Metric`), and that went uncounted. A write there goes through the owning
+  // feature's adapter instead (metric's settings row, Y44), so none is allowed; a read,
+  // a join, a count, is frozen by the file that makes it, so a new one is a decision.
+  // The check reads `models.<Name>` as it is written. It is a tripwire, not a proof: raw
+  // SQL (`sequelize.query`) and a write through a row already held (`row.update`) are
+  // not read, so the registry's other spellings are refused instead (#320 review).
+  describe("cross-feature use of the model registry", () => {
+    const MODEL_NAME = /modelName:\s*["'](\w+)["']/g;
+    const REGISTRY_USE = /\bmodels\.([A-Z]\w*)(?:\.(\w+))?/g;
+    const WRITES = new Set([
+      "create",
+      "bulkCreate",
+      "update",
+      "upsert",
+      "destroy",
+      "restore",
+      "increment",
+      "decrement",
+      "truncate",
+    ]);
+
+    const FROZEN_REGISTRY_READS = [
+      "analytics/infrastructure/persistence/TrendRepoSequelize.ts -> MetricLog",
+      "analytics/infrastructure/persistence/VisualizationReadRepoSequelize.ts -> Metric",
+      "metric-log/infrastructure/persistence/repositories/MetricLogQueryRepoSequelize.ts -> Metric",
+      "metric-log/infrastructure/persistence/repositories/MetricLogRepoSequelize.ts -> Metric",
+      "metric-log/infrastructure/persistence/repositories/MetricLogStatsRepoSequelize.ts -> Metric",
+      "metric-settings/infrastructure/persistence/MetricSettingsRepositorySequelize.ts -> Metric",
+      "metric/infrastructure/persistence/repositories/MetricReadRepoSequelize.ts -> MetricCategory",
+      "metric/infrastructure/persistence/repositories/MetricReadRepoSequelize.ts -> MetricLog",
+      "metric/infrastructure/persistence/repositories/MetricReadRepoSequelize.ts -> MetricSettings",
+      "metric/infrastructure/persistence/repositories/MetricRepoSequelize.ts -> MetricCategory",
+    ];
+
+    const isModelFile = (file: string) =>
+      file.includes(`${path.sep}persistence${path.sep}models${path.sep}`);
+
+    // Which feature registers each model, read from its models directory.
+    const ownerOf = new Map<string, string>();
+    for (const featureDir of featureDirs) {
+      for (const file of getAllSourceFiles(featureDir).filter(isModelFile)) {
+        for (const [, name] of fs
+          .readFileSync(file, "utf-8")
+          .matchAll(MODEL_NAME)) {
+          ownerOf.set(name, path.basename(featureDir));
+        }
+      }
+    }
+
+    // Each use, outside the model files, of a model another feature owns. Associations
+    // are the frozen imports above; a model no feature owns (ProcessedMessage) is shared.
+    const crossFeatureUses = () => {
+      const uses: { file: string; model: string; method?: string }[] = [];
+      for (const featureDir of featureDirs) {
+        const owner = path.basename(featureDir);
+        for (const file of getAllSourceFiles(featureDir)) {
+          if (isModelFile(file)) continue;
+          const content = fs.readFileSync(file, "utf-8");
+          for (const [, model, method] of content.matchAll(REGISTRY_USE)) {
+            const modelOwner = ownerOf.get(model);
+            if (!modelOwner || modelOwner === owner) continue;
+            uses.push({
+              file: path
+                .relative(path.dirname(featureDir), file)
+                .split(path.sep)
+                .join("/"),
+              model,
+              method,
+            });
+          }
+        }
+      }
+      return uses;
+    };
+
+    it("reaches the registry only as models.<Name>", () => {
+      const OTHER_SPELLING =
+        /\bmodels\s*\[|\bsequelize\.models\b|=\s*models\s*[;,)]|\}\s*=\s*models\b/;
+      const offenders = featureDirs
+        .flatMap((dir) => getAllSourceFiles(dir))
+        .filter((file) => !isModelFile(file))
+        .filter((file) => OTHER_SPELLING.test(fs.readFileSync(file, "utf-8")))
+        .map((file) => path.relative(SRC_FEATURES, file));
+      expect(offenders).toEqual([]);
+    });
+
+    it("knows which feature owns each model", () => {
+      expect(ownerOf.get("Metric")).toBe("metric");
+      expect(ownerOf.get("MetricSettings")).toBe("metric-settings");
+      expect(ownerOf.get("User")).toBe("auth");
+    });
+
+    it("writes no other feature's table", () => {
+      const writes = crossFeatureUses()
+        .filter((use) => use.method && WRITES.has(use.method))
+        .map((use) => `${use.file} -> ${use.model}.${use.method}`);
+      if (writes.length > 0) {
+        throw new Error(
+          "A feature writes another feature's table through the model registry.\n" +
+            "Declare a port in the writing feature and have the owner provide the adapter, " +
+            "wired in src/composition/ (ADR-0115).\n" +
+            `Found:\n  ${writes.join("\n  ")}`,
+        );
+      }
+      expect(writes).toEqual([]);
+    });
+
+    it(`reads another feature's table from the ${FROZEN_REGISTRY_READS.length} recorded files only`, () => {
+      const actual = [
+        ...new Set(crossFeatureUses().map((u) => `${u.file} -> ${u.model}`)),
+      ].sort();
+      if (JSON.stringify(actual) !== JSON.stringify(FROZEN_REGISTRY_READS)) {
+        throw new Error(
+          "Cross-feature reads through the model registry moved (ADR-0115).\n" +
+            "If a new one is deliberate, add it to FROZEN_REGISTRY_READS and say why in the " +
+            "pull request; if one went away, remove it.\n" +
+            `Found:\n  ${actual.join("\n  ")}`,
+        );
+      }
+      expect(actual).toEqual(FROZEN_REGISTRY_READS);
+    });
+  });
+
   // architecture-boundaries D-01 (X48): two features that import each other can only be
   // built and tested together. A feature that needs another's work declares a port for it
   // (ADR-0023). Model imports are frozen above, so they do not count here.
   describe("no two features depend on each other both ways", () => {
-    const FEATURE_IMPORT =
-      /from\s+["']@\/features\/(?:(?:public|shared)\/)?([^/"']+)([^"']*)["']/g;
+    it("reads a relative import into another feature's public.ts as an edge", () => {
+      const from = path.join(
+        SRC_FEATURES,
+        "public/metric-log/infrastructure/http/controller.ts",
+      );
+      const content = [
+        'import { A } from "../../../metric/public.js";',
+        "import { B } from '@/features/metric-settings/public.js';",
+        'import { C } from "@/features/public/analytics/public.js";',
+        'import { D } from "../../application/ports/MetricAccessPort.js";',
+      ].join("\n");
+      expect(importedFeatures(from, content)).toEqual([
+        { target: "metric-settings", rest: "/public.js" },
+        { target: "analytics", rest: "/public.js" },
+        { target: "metric", rest: "/public.js" },
+        {
+          target: "metric-log",
+          rest: "/application/ports/MetricAccessPort.js",
+        },
+      ]);
+    });
 
     it("finds no pair", () => {
       const edges = new Set<string>();
@@ -294,7 +494,7 @@ describe("Architecture enforcement", () => {
         const owner = path.basename(featureDir);
         for (const file of getAllSourceFiles(featureDir)) {
           const content = fs.readFileSync(file, "utf-8");
-          for (const [, target, rest] of content.matchAll(FEATURE_IMPORT)) {
+          for (const { target, rest } of importedFeatures(file, content)) {
             if (target === owner) continue;
             if (rest.startsWith("/infrastructure/persistence/models/"))
               continue;
@@ -323,7 +523,7 @@ describe("Architecture enforcement", () => {
         const file = path.join(featureDir, "feature.ts");
         if (!fs.existsSync(file)) continue;
         const content = fs.readFileSync(file, "utf-8");
-        for (const [, target] of content.matchAll(FEATURE_IMPORT)) {
+        for (const { target } of importedFeatures(file, content)) {
           if (target !== owner) {
             offenders.push(`${path.relative(SRC_FEATURES, file)} -> ${target}`);
           }
@@ -365,6 +565,31 @@ describe("Architecture enforcement", () => {
     });
   });
 
+  // #320 Y46: six domain files threw a plain Error, which the error handler answers as a
+  // 500. A domain refuses with a DomainError kind (ADR-0068); the edge picks the status.
+  describe("domain code throws a DomainError", () => {
+    const SRC = path.resolve(__dirname, "../../src");
+    const PLAIN_ERROR = /\bnew\s+Error\s*\(/;
+    const domainFiles = [
+      ...featureDirs.flatMap((dir) =>
+        getAllSourceFiles(path.join(dir, "domain")),
+      ),
+      ...getAllSourceFiles(path.join(SRC, "shared/domain")),
+      ...getAllSourceFiles(path.join(SRC, "types/domain")),
+    ];
+
+    it("finds domain files to check", () => {
+      expect(domainFiles.length).toBeGreaterThan(20);
+    });
+
+    it("constructs no plain Error", () => {
+      const offenders = domainFiles
+        .filter((file) => PLAIN_ERROR.test(fs.readFileSync(file, "utf-8")))
+        .map((file) => path.relative(SRC, file).split(path.sep).join("/"));
+      expect(offenders).toEqual([]);
+    });
+  });
+
   // boundary-rule-residuals D-09 (audit R11): the alias was declared four times, and
   // the domain repositories took it from an application port.
   describe("the transaction type is declared once", () => {
@@ -379,6 +604,31 @@ describe("Architecture enforcement", () => {
         .map((file) => path.relative(src, file));
 
       expect(declaring).toEqual(["shared/domain/PersistenceTransaction.ts"]);
+    });
+  });
+
+  // #320 Y49: metric-settings' persistence mapper built the HTTP response bodies too, so
+  // the database side exported HTTP's shapes. A response is built under http/.
+  describe("persistence mappers know nothing of HTTP", () => {
+    const mapperFiles = featureDirs.flatMap((dir) =>
+      getAllSourceFiles(path.join(dir, "infrastructure/persistence/mappers")),
+    );
+
+    it("finds persistence mappers to check", () => {
+      expect(mapperFiles.length).toBeGreaterThan(0);
+    });
+
+    it("import nothing from http/ and build no response DTO", () => {
+      const offenders = mapperFiles
+        .filter((file) => {
+          const content = fs.readFileSync(file, "utf-8");
+          return (
+            /from\s+["'][^"']*\/http\//.test(content) ||
+            /\bResponseDTO\b/.test(content)
+          );
+        })
+        .map((file) => path.relative(SRC_FEATURES, file));
+      expect(offenders).toEqual([]);
     });
   });
 
@@ -401,6 +651,19 @@ describe("Architecture enforcement", () => {
   // charts stale. Entry points take the feature from src/composition/ instead.
   describe("entry points share one wiring", () => {
     const SRC = path.resolve(__dirname, "../../src");
+
+    // #319 Y67: a required Redis gone for good stops each process through its
+    // own shutdown, never a bare exit from the Redis client.
+    it("hands Redis giving up to each entry point's shutdown", () => {
+      const source = (file: string) =>
+        fs.readFileSync(path.join(SRC, file), "utf-8");
+      for (const entry of ["server.ts", "worker.ts"]) {
+        expect(source(entry)).toMatch(
+          /onRedisGivenUp\(\(\) => \{\s*void shutdown\("redisUnavailable", 1\)/,
+        );
+      }
+      expect(source("utils/redis-client.ts")).not.toMatch(/process\.exit\(/);
+    });
     const read = (rel: string) => fs.readFileSync(path.join(SRC, rel), "utf-8");
 
     const IMPORT_SPECIFIER = /(?:from\s+|import\s*\(\s*|import\s+)"([^"]+)"/g;
@@ -798,9 +1061,9 @@ describe("Architecture enforcement", () => {
       expect(offenders).toEqual([]);
       expect(
         limiterCalls(fs.readFileSync(path.join(SRC, LIMITER_FILE), "utf-8")),
-        // 12: login and auth-session (api-tooling-residuals D-08), and
-        // change-email (credential-changes D-06).
-      ).toHaveLength(12);
+        // 13: login and auth-session (api-tooling-residuals D-08),
+        // change-email (credential-changes D-06), and invite (#373 Y11).
+      ).toHaveLength(13);
     });
 
     it("only rate-limiter.ts imports express-rate-limit", () => {
@@ -919,7 +1182,7 @@ describe("Architecture enforcement", () => {
   // every request by IP. Reads source text, one entry per router call.
   describe("a limiter keyed by user runs after auth", () => {
     const USER_KEYED_LIMITER =
-      /\b(?:userRateLimiter|switchOrgRateLimiter|analyticsRateLimiter|emailChangeRateLimiter)\b/;
+      /\b(?:userRateLimiter|switchOrgRateLimiter|analyticsRateLimiter|emailChangeRateLimiter|inviteRateLimiter)\b/;
 
     const routerCalls = (content: string): string[] =>
       content

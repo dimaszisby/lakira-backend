@@ -7,7 +7,7 @@ import { assertAuthenticated } from "@/utils/auth-guards.js";
 import {
   toDisplayOptionsResponseDTO,
   toMetricSettingsResponseDTO,
-} from "../persistence/mappers/MetricSettingsMapper.js";
+} from "./presenter.js";
 import {
   createMetricSettingsSchema,
   deleteMetricSettingsSchema,

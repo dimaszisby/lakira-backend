@@ -1,3 +1,5 @@
+import { ValidationError } from "@/shared/domain/errors/DomainError.js";
+
 export type AuthUserProps = {
   id: string;
   email: string;
@@ -78,14 +80,14 @@ export class AuthUser {
 
   changeEmail(next: string) {
     const trimmed = next.trim().toLowerCase();
-    if (!trimmed) throw new Error("Email cannot be empty");
+    if (!trimmed) throw new ValidationError("Email cannot be empty");
     this.props.email = trimmed;
     this.touch("email");
   }
 
   changeUsername(next: string) {
     const trimmed = next.trim();
-    if (!trimmed) throw new Error("Username cannot be empty");
+    if (!trimmed) throw new ValidationError("Username cannot be empty");
     this.props.username = trimmed;
     this.touch("username");
   }

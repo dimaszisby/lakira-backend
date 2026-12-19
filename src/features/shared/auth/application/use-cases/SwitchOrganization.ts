@@ -4,19 +4,18 @@ import {
 } from "@/shared/domain/errors/DomainError.js";
 import { UserRepository } from "../../domain/repositories/UserRepository.js";
 import { MembershipRepository } from "../../domain/repositories/MembershipRepository.js";
-import { RefreshTokenRepository } from "../../domain/repositories/RefreshTokenRepository.js";
-import { TokenProvider } from "../ports/TokenProvider.js";
-import { IssueRefreshToken } from "./IssueRefreshToken.js";
+import { RotateRefreshToken } from "./RotateRefreshToken.js";
 
 export type SwitchOrganizationInput = {
   userId: string;
   organizationId: string;
   /**
-   * The password version of the access token making the switch (ADR-0109), never the
-   * user's current one: a token from before a password change mints a session that
-   * cannot refresh.
+   * The password version of the access token making the switch (ADR-0109): a token
+   * from before a password change may not switch.
    */
   passwordVersion: number;
+  /** The caller's refresh cookie: the session the switch rotates (ADR-0120). */
+  rawRefreshToken: string;
   userAgent?: string | null;
   ip?: string | null;
 };
@@ -26,13 +25,17 @@ export type SwitchOrganizationResult = {
   rawRefreshToken: string;
 };
 
+/**
+ * Moves the caller's own session into another organization (ADR-0120). The access
+ * token alone used to mint a new 30-day session and end every other one (K3 of the
+ * dated run of 2026-12-16); a switch now rotates the refresh cookie it is sent,
+ * within its family, as a refresh does, and ends no other session.
+ */
 export class SwitchOrganization {
   constructor(
     private membershipRepo: MembershipRepository,
     private userRepo: UserRepository,
-    private refreshTokenRepo: RefreshTokenRepository,
-    private tokenProvider: TokenProvider,
-    private issueRefreshToken: IssueRefreshToken,
+    private rotateRefreshToken: RotateRefreshToken,
   ) {}
 
   async execute(
@@ -52,38 +55,21 @@ export class SwitchOrganization {
     if (!user) throw new UnauthorizedError("Unauthorized: User not found");
 
     // An access token signed before a password change may live out its TTL
-    // (ADR-0097), but it may not renew itself: each switch signs a fresh one, so
-    // without this a token from the old password could switch, and end the user's
-    // other sessions, forever (ADR-0109, #387 review H1). Refused before anything
-    // is revoked.
+    // (ADR-0097), but it may not switch (ADR-0109, #387 review H1). Refused before
+    // the rotation, so the session it names is left as it was.
     if (input.passwordVersion !== user.passwordVersion) {
       throw new UnauthorizedError("Unauthorized: Session ended");
     }
 
-    const activeTokens = await this.refreshTokenRepo.findActiveByUser(
-      input.userId,
-    );
-    const familyIds = [...new Set(activeTokens.map((t) => t.familyId))];
-    await Promise.all(
-      familyIds.map((id) => this.refreshTokenRepo.revokeFamily(id)),
-    );
-
-    const accessToken = this.tokenProvider.sign({
-      id: user.id,
-      email: user.email,
-      username: user.username,
+    // The rotation locks the cookie's row, refuses one that is not this user's,
+    // spent, expired or from an old password, and checks the membership again in
+    // its own transaction.
+    return this.rotateRefreshToken.execute({
+      rawToken: input.rawRefreshToken,
       organizationId: input.organizationId,
-      pv: input.passwordVersion,
-    });
-
-    const { rawToken } = await this.issueRefreshToken.execute({
-      userId: user.id,
-      passwordVersion: input.passwordVersion,
-      organizationId: input.organizationId,
+      expectedUserId: input.userId,
       userAgent: input.userAgent,
       ip: input.ip,
     });
-
-    return { accessToken, rawRefreshToken: rawToken };
   }
 }

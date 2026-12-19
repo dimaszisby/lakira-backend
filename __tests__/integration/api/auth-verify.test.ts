@@ -181,6 +181,23 @@ describe("Email verification API", () => {
       );
     });
 
+    // #373 Z2: the link is spent by one conditional update, so of two
+    // verifications racing with it, one succeeds.
+    it("spends the link once when two verifications race with it", async () => {
+      const sender = installCapturingSender();
+      const payload = buildUserPayload();
+
+      await api.post("/api/v1/auth/register").send(payload);
+      const email = await waitForEmail(sender);
+      const rawToken = extractTokenFromLink(email.text);
+      const verify = () =>
+        api.post("/api/v1/auth/verify-email").send({ token: rawToken });
+
+      const [first, second] = await Promise.all([verify(), verify()]);
+
+      expect([first.status, second.status].sort()).toEqual([200, 400]);
+    });
+
     it("returns 400 for an unknown token", async () => {
       installCapturingSender();
       const res = await api

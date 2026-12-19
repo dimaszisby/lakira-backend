@@ -78,15 +78,4 @@ export class RefreshTokenRepositorySequelize implements RefreshTokenRepository {
       },
     );
   }
-
-  async findActiveByUser(userId: string): Promise<RefreshToken[]> {
-    const rows = await models.RefreshToken.findAll({
-      where: {
-        userId,
-        revokedAt: { [Op.is]: null },
-        expiresAt: { [Op.gt]: new Date() },
-      },
-    });
-    return rows.map(toDomainRefreshToken);
-  }
 }

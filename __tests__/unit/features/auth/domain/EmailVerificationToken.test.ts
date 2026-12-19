@@ -80,14 +80,4 @@ describe("EmailVerificationToken entity", () => {
       expect(token.isUsable(FROZEN_NOW)).toBe(false);
     });
   });
-
-  describe("markUsed()", () => {
-    it("sets usedAt and makes isUsed() return true", () => {
-      const token = makeToken({ usedAt: null });
-      expect(token.isUsed()).toBe(false);
-      token.markUsed(FROZEN_NOW);
-      expect(token.isUsed()).toBe(true);
-      expect(token.usedAt).toEqual(FROZEN_NOW);
-    });
-  });
 });

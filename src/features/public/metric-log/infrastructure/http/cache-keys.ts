@@ -50,8 +50,10 @@ export const metricLogsCursorCacheKey = (req: AuthRequest) => {
  * `MetricLogCacheRedis` deletes `log:<org>:<user>:<id>:*`, every metric's entry at once.
  */
 export const metricLogCacheKey = (req: AuthRequest) => {
+  // Throws without a tenant, as the list key does (#374 Z25).
+  assertAuthenticated(req);
   const { params, query } = pickValidated(getMetricLogByIdSchema)(req);
-  return `log:${req.user?.organizationId}:${req.user?.id}:${params.id}:m:${query.metricId}`;
+  return `log:${req.user.organizationId}:${req.user.id}:${params.id}:m:${query.metricId}`;
 };
 
 /**
@@ -62,7 +64,8 @@ export const metricLogCacheKey = (req: AuthRequest) => {
  * `MetricLogCacheRedis` deletes `logStats:<org>:<user>:m:<metricId>:*` and `...:m:all:*`.
  */
 export const metricLogStatsCacheKey = (req: AuthRequest) => {
+  assertAuthenticated(req);
   const { query } = pickValidated(getAggregatedStatsSchema)(req);
   const ms = (value?: string) => (value ? Date.parse(value) : "_");
-  return `logStats:${req.user?.organizationId}:${req.user?.id}:m:${query.metricId ?? "all"}:s:${ms(query.startDate)}:e:${ms(query.endDate)}`;
+  return `logStats:${req.user.organizationId}:${req.user.id}:m:${query.metricId ?? "all"}:s:${ms(query.startDate)}:e:${ms(query.endDate)}`;
 };

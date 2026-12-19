@@ -2,6 +2,7 @@ import { Response, NextFunction } from "express";
 import AppError from "@/utils/AppError.js";
 import {
   DomainError,
+  TooManyAttemptsError,
   ValidationError,
   type DomainErrorKind,
 } from "@/shared/domain/errors/DomainError.js";
@@ -39,6 +40,7 @@ const DOMAIN_ERROR_STATUS: Record<DomainErrorKind, number> = {
   forbidden: 403,
   not_found: 404,
   conflict: 409,
+  too_many_attempts: 429,
 };
 
 const isBodyParseError = (
@@ -167,6 +169,12 @@ export const createErrorHandler =
       Sentry.captureException(err, {
         tags: { requestId: getRequestId() },
       });
+    }
+
+    // When the client may try again: the window a refused password attempt waits out
+    // (ADR-0116). The rate limiters set their own, through express-rate-limit.
+    if (err instanceof TooManyAttemptsError) {
+      res.setHeader("Retry-After", String(err.retryAfterSeconds));
     }
 
     // Masking is a 5xx concern: a server fault may carry a database string or an

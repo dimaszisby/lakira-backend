@@ -710,10 +710,20 @@ registry.registerPath({
   summary: "Switch active organization",
   description:
     "Switches the authenticated user's active organization context. " +
+    `Needs the bearer access token and the caller's \`${APP_SHORT_NAME}_refresh\` HttpOnly cookie: ` +
+    "without the cookie it answers 401. " +
     "Validates the user has an active membership in the target organization, " +
-    "then issues a new access token with the new `organizationId` claim and a fresh refresh token cookie.",
+    "then rotates the caller's refresh token within its family, as `/auth/refresh` does, " +
+    "and issues a new access token with the new `organizationId` claim and the new refresh cookie. " +
+    "The user's other sessions are left as they are. " +
+    "A cookie that was already rotated or revoked invalidates its entire token family (reuse detection).",
   security: [{ BearerAuth: [] }],
   request: {
+    cookies: z.object({
+      [`${APP_SHORT_NAME}_refresh`]: refreshCookie(
+        "Opaque refresh token of the session being switched",
+      ),
+    }),
     body: {
       required: true,
       content: {
@@ -797,6 +807,17 @@ registry.registerPath({
     },
     409: {
       $ref: "#/components/responses/ConflictError",
+    },
+    429: {
+      description:
+        "Too many requests: the app-wide limit, the per-user limit, or too many invitations " +
+        "from this user (RATE_LIMIT_INVITE_USER_MAX per hour)",
+      headers: RETRY_AFTER_HEADER,
+      content: {
+        "application/json": {
+          schema: RateLimitErrorSchema,
+        },
+      },
     },
     500: {
       $ref: "#/components/responses/InternalServerError",
@@ -1271,6 +1292,8 @@ registry.registerPath({
   path: "/metrics/{id}",
   tags: ["Metrics"],
   summary: "Get a single metric by ID",
+  description:
+    "`include` names the relations to load: `flat`, the default, loads none; `full` loads `category`, `settings` and `logs`; a comma list names some of them. A relation that is not loaded is null; loaded, `category` and `settings` are null when the metric has none, and `logs` is an empty array.",
   security: [{ BearerAuth: [] }],
   request: {
     params: GetByIdParamSchema,
@@ -2207,10 +2230,16 @@ const OPERATION_METHODS = [
 const SHARED_RATE_LIMIT_RESPONSE = {
   $ref: "#/components/responses/TooManyRequestsError",
 };
-const SHARED_BODY_RESPONSES = {
+// What express.json can answer on any operation behind it, whether or not the
+// operation takes a body: a body sent to a GET is still read (#374 Z20).
+const SHARED_PARSER_RESPONSES = {
+  "400": { $ref: "#/components/responses/BadRequestError" },
   "413": { $ref: "#/components/responses/PayloadTooLargeError" },
   "415": { $ref: "#/components/responses/UnsupportedMediaTypeError" },
 } as const;
+const SHARED_SERVER_ERROR_RESPONSE = {
+  $ref: "#/components/responses/InternalServerError",
+};
 
 export const getOpenApiDocumentation = () => {
   const generator = new OpenApiGeneratorV31(registry.definitions);
@@ -2253,9 +2282,12 @@ export const getOpenApiDocumentation = () => {
   // description it wrote. scripts/validate-openapi.ts fails if one has none.
   // The probes are the exception: they run ahead of the limiter.
   //
-  // express.json reads the body of every operation that has one, and answers
-  // an oversized body with 413 and an unsupported charset or encoding with 415
-  // (openapi-contract-polish D-03). Added here for the same reason as the 429.
+  // express.json reads a body sent to any operation behind it, one that
+  // declares none included, and answers an oversized body with 413, an
+  // unsupported charset or encoding with 415 and malformed JSON with 400
+  // (openapi-contract-polish D-03, #374 Z20). The probes are ahead of it.
+  // errorHandler is last, so any operation can answer 500. Added here for the
+  // same reason as the 429; an operation's own text is kept (ADR-0118).
   for (const pathItem of Object.values(document.paths ?? {})) {
     for (const method of OPERATION_METHODS) {
       const operation = pathItem[method];
@@ -2263,11 +2295,13 @@ export const getOpenApiDocumentation = () => {
       operation.responses ??= {};
       if (!operation.tags?.includes(HEALTH_TAG)) {
         operation.responses["429"] ??= SHARED_RATE_LIMIT_RESPONSE;
+        for (const [status, response] of Object.entries(
+          SHARED_PARSER_RESPONSES,
+        )) {
+          operation.responses[status] ??= response;
+        }
       }
-      if (operation.requestBody) {
-        operation.responses["413"] ??= SHARED_BODY_RESPONSES["413"];
-        operation.responses["415"] ??= SHARED_BODY_RESPONSES["415"];
-      }
+      operation.responses["500"] ??= SHARED_SERVER_ERROR_RESPONSE;
     }
   }
 

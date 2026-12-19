@@ -6,6 +6,7 @@ import {
   createTestUser,
 } from "../helpers/test-utils.js";
 import { redisClient } from "@/utils/redis-client.js";
+import { redisReady } from "../helpers/redis-ready.js";
 import { env } from "@/config/envManager.js";
 
 describe("Analytics API", () => {
@@ -87,11 +88,7 @@ describeRedis("Analytics API – Redis cache coverage", () => {
     fill: "zero",
   };
 
-  beforeAll(async () => {
-    if (!redisClient.isOpen) {
-      await redisClient.connect();
-    }
-  });
+  beforeAll(redisReady);
 
   beforeEach(async () => {
     if (redisClient.isOpen) {

@@ -9,6 +9,7 @@ import {
   ConflictError,
   ForbiddenError,
   NotFoundError,
+  TooManyAttemptsError,
   UnauthorizedError,
   ValidationError,
 } from "@/shared/domain/errors/DomainError.js";
@@ -208,5 +209,29 @@ describe("domain throws produce a stable error envelope", () => {
         { field: "currentPassword", message: "Current password is incorrect" },
       ],
     });
+  });
+
+  // ADR-0116 (#320 R7): the lockout's refusal is the domain's, and the edge renders
+  // it as the 429 with Retry-After the controller used to set by hand.
+  it("TooManyAttemptsError → 429 with Retry-After from the error", () => {
+    const res = {
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn(),
+      setHeader: jest.fn(),
+    } as unknown as Response;
+    const message = "Too many failed login attempts. Please try again later.";
+
+    handler(
+      new TooManyAttemptsError(message, 900),
+      {} as AuthRequest,
+      res,
+      jest.fn() as NextFunction,
+    );
+
+    expect(res.setHeader).toHaveBeenCalledWith("Retry-After", "900");
+    expect(res.status).toHaveBeenCalledWith(429);
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "fail", message }),
+    );
   });
 });

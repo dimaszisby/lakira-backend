@@ -104,17 +104,24 @@ export const validateOpenApiDocument = (
         );
       }
 
-      // 6. express.json reads the body of every operation that has one, and can
-      //    answer 413 and 415. The generator adds both (openapi-contract-polish
-      //    D-03).
-      if (responses && op.requestBody) {
-        for (const status of ["413", "415"]) {
+      // 6. express.json reads a body sent to any operation behind it, one that
+      //    declares none included, and can answer 400, 413 and 415; the probes
+      //    are ahead of it. errorHandler can answer 500 on any operation. The
+      //    generator adds all four (openapi-contract-polish D-03, #374 Z20,
+      //    ADR-0118).
+      if (responses && !tags.includes("Health")) {
+        for (const status of ["400", "413", "415"]) {
           if (!responses[status]) {
             problems.push(
-              `${method.toUpperCase()} ${route} takes a body and documents no ${status} — the body parser can answer it`,
+              `${method.toUpperCase()} ${route} documents no ${status} — the body parser can answer it on any operation`,
             );
           }
         }
+      }
+      if (responses && !responses["500"]) {
+        problems.push(
+          `${method.toUpperCase()} ${route} documents no 500 — the error handler can answer it on any operation`,
+        );
       }
 
       const id = op.operationId;

@@ -50,6 +50,9 @@ Per route (`src/shared/middleware/rate-limiter.ts`):
   `RATE_LIMIT_EMAIL_CHANGE_USER_MAX`: each request mails an address the caller names. The
   confirmation, `POST /auth/confirm-email-change`, goes through the verify-email per-IP limiter,
   first in its chain (ADR-0099)
+- **Invite**: per user per hour, on `POST /organizations/:id/invites` after `authMiddleware` and
+  `userRateLimiter`, `RATE_LIMIT_INVITE_USER_MAX`: each invite mails an address the caller names.
+  It bounds a user, not an organization or a recipient (ADR-0117)
 - **Registration**: per hour, per client IP, first in the `POST /auth/register` chain,
   `RATE_LIMIT_REGISTER_IP_MAX` (ADR-0053)
 - **Login**: 50 req / 15 min per client IP, `RATE_LIMIT_LOGIN_MAX`; **refresh and logout**
@@ -60,7 +63,8 @@ Per route (`src/shared/middleware/rate-limiter.ts`):
   limiter of the route that sent the token, first in their chain
   (`RATE_LIMIT_PASSWORD_RESET_{EMAIL,IP}_MAX`, `RATE_LIMIT_EMAIL_VERIFICATION_{EMAIL,IP}_MAX`)
 
-A limiter keyed by user (`userRateLimiter`, `switchOrgRateLimiter`, `analyticsRateLimiter`) runs
+A limiter keyed by user (`userRateLimiter`, `switchOrgRateLimiter`, `analyticsRateLimiter`,
+`emailChangeRateLimiter`, `inviteRateLimiter`) runs
 **after** `authMiddleware` on any route that has it: ahead of it there is no `req.user`, and the
 request is counted by IP (`register-rate-limiter` D-06). `architecture.test.ts` fails on a router
 call that puts one first, and on one in a route no `authMiddleware` covers: login, refresh and
@@ -74,9 +78,14 @@ that keys on the raw `req.ip` or sets no `keyGenerator`. `req.ip` itself comes f
 a whole number of hops (default 1; blank, negative or fractional is refused at startup), and the
 server logs the value in use once it listens.
 
-Store: in-memory under `NODE_ENV=test`; everywhere else Redis. Outside tests the in-memory store is
-used only when `REDIS_REQUIRED=false` **and** Redis is not connected — it then logs a warning,
-and limits stop being shared across instances (twelve-factor TF-12).
+Store: in-memory under `NODE_ENV=test`; everywhere else `RedisOrMemoryStore`, which counts in Redis
+while the client is ready, and in the process's memory, per instance, while it is not, or a command
+fails or takes over 500 ms (`withinDeadline`), whatever `REDIS_REQUIRED` says. `REDIS_REQUIRED`
+decides only whether the process stops after the client's retry budget. The switch is logged once
+each way, never per request, and limits stop being shared across instances until Redis is back
+(twelve-factor TF-12, ADR-0121). A caller of Redis tests `isRedisReady()`, never `isOpen`, which is
+true while the client reconnects; the client queues nothing offline, so a command sent while it is
+not ready fails at once.
 
 - `DISABLE_RATE_LIMITING=true` disables all limiters (test/fuzzing only). Startup refuses it
   when `NODE_ENV` is `production` or `staging` — see ADR-0036 for the full refused set, which
@@ -87,8 +96,8 @@ and limits stop being shared across instances (twelve-factor TF-12).
 ## Authentication Flow
 
 1. Client sends `Authorization: Bearer <JWT>` header (a short-lived access token; the refresh
-   token travels separately, as an httpOnly cookie scoped to `/api/v1/auth`, so `/auth/refresh`
-   and `/auth/logout` both receive it; ADR-0096)
+   token travels separately, as an httpOnly cookie scoped to `/api/v1/auth`, so `/auth/refresh`,
+   `/auth/logout` and `/auth/switch-org` all receive it; ADR-0096)
 2. `authMiddleware` validates the token via the `TokenProvider` port
 3. The token must carry an organization claim, and the user must hold an active membership in
    that organization — otherwise 401
@@ -104,7 +113,8 @@ version. Every refresh token carries the version of the password its session was
 the access token carries it as `pv`; a refresh, and an organization switch, refuse a stale one, so
 a session saved after the revocation still ends (ADR-0109). A new path that issues a refresh token
 stamps the version it verified: `IssueRefreshToken` requires it. Access tokens already issued live
-out `ACCESS_TOKEN_TTL_SEC`.
+out `ACCESS_TOKEN_TTL_SEC`. A reset, like a change, ends every reset link the user has: it spends
+its own and voids the rest in one statement, `spendVoidingOthers` (ADR-0117).
 
 Inviting is the one route the base gates on a verified address: `POST /organizations/:id/invites`
 runs `requireVerifiedEmail` after `authMiddleware` and the per-user limiter, because it emails an
@@ -113,24 +123,34 @@ username, so nothing the inviter wrote reaches that address. A username is a han
 (`USERNAME_RULE`): registration checks it, and a profile save checks it only when the name changes
 (ADR-0101). Every other route leaves the gate to forks (ADR-0018).
 
+An organization switch needs both the access token and the session's refresh cookie: it rotates
+that cookie through `RotateRefreshToken`, in its family, into the new organization, refusing one
+that is not the caller's without revoking it, and ends no other session (ADR-0120). An access token
+alone mints no session: a new route that issues a refresh token rotates the one it is sent, or
+verifies a credential, as login does.
+
 A credential changes only through its own route, which asks for the current password through
 `ConfirmCurrentPassword`: `POST /auth/change-password` and `POST /auth/change-email`;
 `PUT /auth/profile` refuses `password` and `email` (ADR-0098). A wrong current password is a 400 on `currentPassword`, never a 401. Wrong
 guesses are bounded per user by `credentialAttemptCounter` (`auth:credential-attempts:<userId>`, 5
-in 15 minutes, apart from the login lockout): the edge reserves each attempt before it is judged
-and answers 429 past the limit, so parallel guesses cannot outrun it. A new credential route goes
-through both.
+in 15 minutes, apart from the login lockout): `ConfirmCurrentPassword` reserves each attempt
+before it compares, and past the limit refuses with a `TooManyAttemptsError`, which the error
+handler answers 429 with `Retry-After`, so parallel guesses cannot outrun it (ADR-0116). A new
+credential route goes through both.
 
 Sign-in is bounded per address by the login lockout (`auth:lockout:<hashEmail>`, 5 in 15 minutes,
-ADR-0032) the same way: the edge reserves each attempt with `reserveLoginAttempt` before
-`LoginUser` judges it, and answers 429 with `Retry-After` past the limit, so parallel guesses
-cannot outrun it (#386). An unknown address is counted like a real one, and costs a bcrypt comparison against a dummy hash, so
+ADR-0032) the same way: `LoginUser` reserves each attempt through `LoginAttemptsPort` before it
+looks the address up, and past the limit refuses with a `TooManyAttemptsError`, answered 429 with
+`Retry-After`, so parallel guesses cannot outrun it (#386, ADR-0116). No controller counts an
+attempt: a new path that checks a password reserves through its port first. An unknown address is counted like a real one, and costs a bcrypt comparison against a dummy hash, so
 its answer takes as long as a wrong password's (ADR-0111). `LoginUser` clears the
 count once the password is verified, before the membership check. A counter's key is created with
 its expiry (`SET … EX NX`) before it is counted, and a key found without one is given one, so a count
 never outlives its window (#317 Y5). Forgot-password answers before it looks the address up, and does
-its work through `runInBackground`, reported to Sentry if it fails (ADR-0111). Both counters fail open when
-Redis errors, logged.
+its work through `runInBackground`, reported to Sentry if it fails (ADR-0111). While Redis is not
+ready, errors, or takes over 500 ms, both counters count in memory, per instance, and still refuse
+past the limit; the switch is logged once. Under `DISABLE_RATE_LIMITING` they let such an attempt
+through uncounted instead, for the contract run (ADR-0121).
 
 An email change waits for the new address to confirm it (ADR-0099): the pending row keeps both
 addresses, the link's token is minted by its job and stored only as a hash, and confirming spends
@@ -140,7 +160,10 @@ cancels a pending change first in its transaction, and tells the account's addre
 commits. `UserRepository.save` writes only the fields the entity's methods changed, so a use case
 that read the user before another request changed it never writes the old value back; a new
 token that sets a credential is spent by a conditional update, as the reset token is
-(`credential-changes` D-11).
+(`credential-changes` D-11). Invite and verification links are spent the same way, in the
+transaction that acts on them, and a false spend rolls it back (ADR-0117): an accept whose invite
+a re-invite deleted creates no membership. A link's spend names the row and requires it unspent
+and unexpired, never `UPDATE … WHERE id` alone.
 
 ## Sensitive Data Handling
 

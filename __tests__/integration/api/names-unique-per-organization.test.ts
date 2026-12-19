@@ -17,18 +17,20 @@ const decodeOrgId = (token: string): string =>
     .organizationId;
 
 /** Adds the user to a new organization and returns a token for it. */
-const tokenInSecondOrg = async (user: { id: string }, token: string) => {
+/** A registered user's access token and refresh cookie: a switch needs both (ADR-0120). */
+type Session = { user: { id: string }; token: string; cookie: string };
+
+const tokenInSecondOrg = async (session: Session) => {
   const org = await models.Organization.create({
     name: "Second",
     slug: uniqueName("second").toLowerCase(),
   });
-  return tokenFor(user, token, org.id);
+  return tokenFor(session, org.id);
 };
 
 /** Makes the user an active member of the organization and switches to it. */
 const tokenFor = async (
-  user: { id: string },
-  token: string,
+  { user, token, cookie }: Session,
   organizationId: string,
 ) => {
   await models.Membership.create({
@@ -41,6 +43,7 @@ const tokenFor = async (
   const res = await api
     .post("/api/v1/auth/switch-org")
     .set("Authorization", authHeader(token))
+    .set("Cookie", cookie)
     .send({ organizationId });
   expect(res.status).toBe(200);
   return res.body.data.token as string;
@@ -67,8 +70,9 @@ const create = (token: string, path: string, body: object) =>
 describe("Names are unique per user within an organization (ADR-0106)", () => {
   describe.each(RESOURCES)("$kind", ({ path, payload, duplicate }) => {
     it("lets a member of two organizations use one name in each", async () => {
-      const { token, user } = await createTestUser();
-      const secondToken = await tokenInSecondOrg(user, token);
+      const created = await createTestUser();
+      const { token } = created;
+      const secondToken = await tokenInSecondOrg(created);
       const name = uniqueName("Shared name");
 
       const first = await create(token, path, payload(name));
@@ -81,11 +85,7 @@ describe("Names are unique per user within an organization (ADR-0106)", () => {
     it("lets two members of one organization each use one name", async () => {
       const owner = await createTestUser();
       const member = await createTestUser();
-      const memberToken = await tokenFor(
-        member.user,
-        member.token,
-        decodeOrgId(owner.token),
-      );
+      const memberToken = await tokenFor(member, decodeOrgId(owner.token));
       const name = uniqueName("Steps");
 
       const first = await create(owner.token, path, payload(name));

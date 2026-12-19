@@ -15,8 +15,10 @@
 #      TLS, as production connects) and Redis, and refuses plain HTTP.
 #   6. It stops cleanly on SIGTERM.
 #   7. With no APP_NAME it is named after its own package (ADR-0060).
+#   8. The worker, dist/worker.js, starts in production mode, consumes every work
+#      queue of a real broker, and stops cleanly on SIGTERM (audit 2026-11-14 Y63).
 #
-# It needs only Docker and curl. Postgres and Redis are throwaway containers on
+# It needs only Docker and curl. Postgres, Redis and RabbitMQ are throwaway containers on
 # a private network; nothing is published except the app, on a random localhost
 # port. Everything it creates is removed on exit, pass or fail. It does not use
 # the Compose stack or any .env file.
@@ -29,7 +31,9 @@ PREFIX="image-smoke-$$"
 NETWORK="${PREFIX}-net"
 PG="${PREFIX}-pg"
 REDIS="${PREFIX}-redis"
+MQ="${PREFIX}-mq"
 APP="${PREFIX}-app"
+WORKER="${PREFIX}-worker"
 
 IMAGE="${SMOKE_IMAGE:-}"
 RELEASE="${APP_RELEASE:-smoke-$$}"
@@ -38,6 +42,11 @@ WAIT_SECONDS="${SMOKE_WAIT_SECONDS:-60}"
 # Keep in step with docker-compose.yml and backend-ci.yml.
 POSTGRES_IMAGE="postgres:18"
 REDIS_IMAGE="redis:7-alpine"
+RABBITMQ_IMAGE="rabbitmq:3.13-management-alpine"
+
+# Production refuses RabbitMQ's default guest login, so the broker gets its own.
+MQ_USER="smoke"
+MQ_PASSWORD="smoke-only-not-a-secret"
 
 DB_USER="smoke"
 DB_PASSWORD="smoke-only-not-a-secret"
@@ -63,7 +72,7 @@ APP_ENV=(
 )
 
 cleanup() {
-  docker rm -fv "$APP" "$PG" "$REDIS" >/dev/null 2>&1 || true
+  docker rm -fv "$APP" "$WORKER" "$PG" "$REDIS" "$MQ" >/dev/null 2>&1 || true
   docker network rm "$NETWORK" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -80,6 +89,10 @@ fail() {
   if docker inspect "$APP" >/dev/null 2>&1; then
     echo "[image-smoke] ---- app container log (last 60 lines) ----" >&2
     docker logs --tail 60 "$APP" >&2 2>&1 || true
+  fi
+  if docker inspect "$WORKER" >/dev/null 2>&1; then
+    echo "[image-smoke] ---- worker container log (last 60 lines) ----" >&2
+    docker logs --tail 60 "$WORKER" >&2 2>&1 || true
   fi
   exit 1
 }
@@ -176,6 +189,11 @@ docker run -d --name "$PG" --network "$NETWORK" \
       -c ssl_cert_file="$TLS_DIR/server.pem" -c ssl_key_file="$TLS_DIR/server.key"
   ' >/dev/null
 docker run -d --name "$REDIS" --network "$NETWORK" "$REDIS_IMAGE" >/dev/null
+# Started now for check 8, so the broker boots while the server is checked.
+docker run -d --name "$MQ" --network "$NETWORK" \
+  -e "RABBITMQ_DEFAULT_USER=${MQ_USER}" \
+  -e "RABBITMQ_DEFAULT_PASS=${MQ_PASSWORD}" \
+  "$RABBITMQ_IMAGE" >/dev/null
 
 # Over TCP on purpose: the init-time server listens on the socket only, so this
 # cannot pass before the real server is up.
@@ -267,5 +285,55 @@ app_log="$(docker logs "$APP" 2>&1)"
 grep -qF "\"service\":\"${package_name}\"" <<<"$app_log" ||
   fail "7. named after its own package" "no log line carries \"service\":\"${package_name}\""
 pass "7. named after its own package with no APP_NAME (service ${package_name})"
+
+# ---------------------------------------------------------------------------
+# 8. The worker starts, consumes, and stops cleanly (audit 2026-11-14 Y63)
+# ---------------------------------------------------------------------------
+# Nothing else starts dist/worker.js from the image. "Ready" is logged once its
+# consumers are set up, which can be before the broker connection settles, so the
+# proof that it consumes is on the broker's side: every work queue has a consumer.
+# Retry and parking queues are consumed by nobody, by design.
+deadline=$((SECONDS + WAIT_SECONDS))
+until docker exec "$MQ" rabbitmq-diagnostics -q check_port_connectivity >/dev/null 2>&1; do
+  [[ "$(docker inspect -f '{{.State.Running}}' "$MQ")" == "true" ]] ||
+    fail "8. the worker consumes" "RabbitMQ exited:
+$(docker logs --tail 20 "$MQ" 2>&1)"
+  ((SECONDS < deadline)) || fail "8. the worker consumes" \
+    "RabbitMQ was not ready within ${WAIT_SECONDS}s"
+  sleep 1
+done
+
+docker run -d --name "$WORKER" --network "$NETWORK" "${APP_ENV[@]}" \
+  -e "RABBITMQ_ENABLED=true" \
+  -e "RABBITMQ_URL=amqp://${MQ_USER}:${MQ_PASSWORD}@${MQ}:5672" \
+  "$IMAGE" node dist/worker.js >/dev/null
+
+deadline=$((SECONDS + WAIT_SECONDS))
+work_queues=""
+idle_queues="none"
+until [[ -n "$work_queues" && -z "$idle_queues" ]]; do
+  [[ "$(docker inspect -f '{{.State.Running}}' "$WORKER")" == "true" ]] ||
+    fail "8. the worker consumes" "the worker exited during startup"
+  ((SECONDS < deadline)) || fail "8. the worker consumes" \
+    "not every work queue had a consumer after ${WAIT_SECONDS}s; without one: ${idle_queues:-none declared}
+---- RabbitMQ log (last 20 lines) ----
+$(docker logs --tail 20 "$MQ" 2>&1)"
+  sleep 1
+  queues="$(docker exec "$MQ" rabbitmqctl -q list_queues name consumers 2>/dev/null |
+    grep -vE '\.retry\.|\.parking\.' || true)"
+  work_queues="$(awk 'NF == 2 && $2 ~ /^[0-9]+$/ { print $1 }' <<<"$queues")"
+  idle_queues="$(awk 'NF == 2 && $2 == "0" { print $1 }' <<<"$queues" | tr '\n' ' ')"
+done
+# Read whole first: grep -q stops early, and under pipefail the writer's SIGPIPE
+# would fail the check.
+worker_log="$(docker logs "$WORKER" 2>&1)"
+grep -qF "[WORKER] Ready. Waiting for messages." <<<"$worker_log" ||
+  fail "8. the worker consumes" "the worker never logged that it was ready"
+
+docker stop -t 20 "$WORKER" >/dev/null
+worker_exit="$(docker inspect -f '{{.State.ExitCode}}' "$WORKER")"
+[[ "$worker_exit" == "0" ]] ||
+  fail "8. the worker consumes" "the worker stopped with exit code ${worker_exit}"
+pass "8. the worker consumes $(wc -w <<<"$work_queues" | tr -d ' ') work queues and stops cleanly (exit 0)"
 
 echo "[image-smoke] all checks passed for ${IMAGE}"

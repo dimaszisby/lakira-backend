@@ -110,8 +110,10 @@ Each service (BE/FE) has its own implementation details, described in:
     branches. Promotion is `<type>/* → dev → staging → main`.
 
 - **Triggers:**
-  - On push to `main`, `dev`, `staging`, and any work-branch prefix above.
-  - On pull requests targeting `main`, `dev` or `staging`.
+  - On push to `main`, `dev` and `staging`. A work branch runs on its pull request, not its push
+    (ADR-0094).
+  - On pull requests targeting `main` or `dev`. Not `staging`: the promotion pull request takes its
+    required checks from the `dev` push run on the same commit (ADR-0113).
 
 - **Required checks for PR merge:**
   - GitHub Actions backend CI workflow:

@@ -15,6 +15,13 @@
 > of 2026-11-29 found that one connection per request, held for a send, could take the whole pool.
 > The API now sends after its transaction commits. The worker's decision below is unchanged.
 
+> **Status note (2026-12-17).** Amended by
+> [ADR-0119](./adr-0119-a-job-frees-its-slot-when-its-transaction-settles.md) (#310, K60 of the
+> dated run of 2026-12-16): since ADR-0108 a job's send holds no connection, so a job now frees its
+> slot when its transaction settles, not when its handler does (decision 2), and each consumer
+> prefetches `RABBITMQ_PREFETCH`, no longer capped at `DB_POOL_MAX` (decision 3). Decisions 1, 4
+> and 5 stand.
+
 ---
 
 ## Context

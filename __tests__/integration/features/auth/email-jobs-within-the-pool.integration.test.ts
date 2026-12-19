@@ -12,11 +12,13 @@ import sequelize from "@/config/db.js";
 import { createUserRow } from "../../helpers/db-fixtures.js";
 
 /**
- * #310 (audit 2026-11-14, X62; ADR-0100). Each job holds one connection while
- * it sends, so with more jobs running than the pool holds, the rest wait on the
- * pool, and past its 60 s acquire timeout they fail into retry. The worker
- * gates its jobs to `DB_POOL_MAX`; gated the same way, no job waits on the pool
- * however slow the sender, and the ungated control shows the test can tell.
+ * #310 (audit 2026-11-14, X62; ADR-0100, ADR-0119). With more job transactions
+ * running than the pool holds, the rest wait on the pool, and past its 60 s
+ * acquire timeout they fail into retry. The worker gates its jobs to
+ * `DB_POOL_MAX` slots, and a job frees its slot once its transaction settles
+ * (ADR-0119), so the sends, which hold no connection (ADR-0108), run past the
+ * slots while each job still sends once. The ungated control shows the test can
+ * tell that jobs can outnumber the pool.
  */
 const JOBS = 12;
 const SEND_MS = 300;
@@ -73,19 +75,21 @@ const run = async (gate: JobSlots | null) => {
   const users = [];
   for (let i = 0; i < JOBS; i++) users.push(await createUserRow());
 
-  const handle = (userId: string) =>
+  const handle = (userId: string, afterTransaction?: () => void) =>
     sendVerificationEmailHandler.handle(job(userId), {
       queue: QUEUES.AUTH_SEND_VERIFICATION_EMAIL,
+      afterTransaction,
     });
 
   const watch = watchPool();
   await Promise.all(
     users.map(async (user) => {
       if (!gate) return handle(user.id);
-      // As RabbitMQConsumer does: a slot first, then the job, then the release.
+      // As RabbitMQConsumer does: a slot first, then the job, which frees it
+      // once its transaction settles, and a release again as the backstop.
       const release = await gate.acquire();
       try {
-        await handle(user.id);
+        await handle(user.id, release);
       } finally {
         release();
       }
@@ -95,16 +99,15 @@ const run = async (gate: JobSlots | null) => {
 };
 
 describe("email jobs, more at once than the pool holds, with a slow provider", () => {
-  it("gated to the pool, never wait on it, and each sends once", async () => {
+  it("gated to the pool, send past the slots, and each sends once", async () => {
     expect(JOBS).toBeGreaterThan(env.DB_POOL_MAX);
 
-    const { sender, mostAsked, maxSize } = await run(
-      new JobSlots(env.DB_POOL_MAX),
-    );
+    const { sender, maxSize } = await run(new JobSlots(env.DB_POOL_MAX));
 
     expect(maxSize).toBe(env.DB_POOL_MAX);
-    expect(mostAsked).toBeLessThanOrEqual(maxSize);
-    expect(sender.mostInFlight).toBeLessThanOrEqual(env.DB_POOL_MAX);
+    // The slots bound the transactions, not the sends (ADR-0119): before it, a
+    // job held its slot through its send, and no more than the pool sent at once.
+    expect(sender.mostInFlight).toBeGreaterThan(env.DB_POOL_MAX);
     expect(sender.sent).toHaveLength(JOBS);
     expect(new Set(sender.sent.map((m) => m.to)).size).toBe(JOBS);
   }, 30_000);

@@ -12,6 +12,7 @@ import {
 import { createUserRow } from "../helpers/db-fixtures.js";
 import { env } from "@/config/envManager.js";
 import { redisClient } from "@/utils/redis-client.js";
+import { redisReady } from "../helpers/redis-ready.js";
 import type { AuthRequest } from "@/types/request.context.js";
 import { metricLogStatsCacheKey } from "@/features/metric-log/infrastructure/http/cache-keys.js";
 import { MetricLogCacheRedis } from "@/features/metric-log/infrastructure/cache/MetricLogCacheRedis.js";
@@ -177,12 +178,14 @@ describe("GET /metric-logs/stats", () => {
     const keyFor = (userId: string, query: Record<string, string>) =>
       metricLogStatsCacheKey({
         user: { id: userId, organizationId },
+        organizationId,
+        membership: { id: "stats-membership", role: "owner" },
         query,
         params: {},
       } as unknown as AuthRequest);
 
     beforeAll(async () => {
-      if (!redisClient.isOpen) await redisClient.connect();
+      await redisReady();
     });
     beforeEach(async () => {
       await redisClient.flushDb();

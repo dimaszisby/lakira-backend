@@ -18,12 +18,15 @@ export class ConfirmCurrentPassword {
   ) {}
 
   async execute(user: AuthUser, currentPassword: string): Promise<void> {
+    // Counted before it is judged, so parallel guesses cannot outrun the count;
+    // past the limit this refuses with no comparison (ADR-0116). A miss then
+    // needs no write, and a hit clears the count.
+    await this.attempts.reserve(user.id);
+
     const matches = await this.hasher.compare(
       currentPassword,
       user.passwordHash,
     );
-    // The attempt was counted before it reached here (the edge reserves it),
-    // so a miss needs no write and a hit clears the count.
     if (!matches) {
       throw new ValidationError(CURRENT_PASSWORD_INCORRECT, {
         field: "currentPassword",

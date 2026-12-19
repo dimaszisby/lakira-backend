@@ -28,6 +28,9 @@ Atomic field validators use `z` prefix:
 - `zGoalEnabled`, `zGoalType`, `zGoalValue` — metric settings
 - `zPositiveFloat`, `zLogType` — metric log fields
 - `zDateOptional`, `zISODateTime`, `zISODate`, `zISOTime` — date/time
+- `zQueryInteger({ min, max })` — an integer query parameter: digits only, then the bounds.
+  Never `z.coerce.number()` for a query value, which reads `"0x10"` as 16; a JSON body field
+  carries a number and keeps its own rule (ADR-0118)
 
 Composite request schemas use descriptive names (no `z` prefix):
 

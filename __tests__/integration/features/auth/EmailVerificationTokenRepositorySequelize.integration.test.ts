@@ -84,19 +84,45 @@ describe("EmailVerificationTokenRepositorySequelize", () => {
     });
   });
 
-  describe("markUsed()", () => {
-    it("sets usedAt on the token row", async () => {
-      const user = await createUserRow("markused@example.com");
-      const token = await repo.save({
-        userId: user.id,
-        tokenHash: "g".repeat(64),
-        expiresAt: new Date(FROZEN_NOW.getTime() + 86400 * 1000),
-      });
+  // #373 Z2: one conditional update, so of two racing spends one gets false.
+  describe("spend()", () => {
+    const saveToken = async (email: string, hash: string, expiresAt: Date) => {
+      const user = await createUserRow(email);
+      return repo.save({ userId: user.id, tokenHash: hash, expiresAt });
+    };
+    const LATER = new Date(FROZEN_NOW.getTime() + 86400 * 1000);
 
-      await repo.markUsed(token.id, FROZEN_NOW);
+    it("spends an unused, unexpired token once", async () => {
+      const token = await saveToken("spend@example.com", "g".repeat(64), LATER);
+
+      await expect(repo.spend(token.id, FROZEN_NOW)).resolves.toBe(true);
+      await expect(repo.spend(token.id, FROZEN_NOW)).resolves.toBe(false);
 
       const row = await models.EmailVerificationToken.findByPk(token.id);
       expect(row?.usedAt).not.toBeNull();
+    });
+
+    it("spends nothing for an expired token", async () => {
+      const token = await saveToken(
+        "spend-expired@example.com",
+        "h".repeat(64),
+        new Date(FROZEN_NOW.getTime() - 1000),
+      );
+
+      await expect(repo.spend(token.id, FROZEN_NOW)).resolves.toBe(false);
+      const row = await models.EmailVerificationToken.findByPk(token.id);
+      expect(row?.usedAt).toBeNull();
+    });
+
+    it("spends nothing for a revoked token", async () => {
+      const token = await saveToken(
+        "spend-revoked@example.com",
+        "i".repeat(64),
+        LATER,
+      );
+      await repo.revokeAllForUser(token.userId, FROZEN_NOW);
+
+      await expect(repo.spend(token.id, FROZEN_NOW)).resolves.toBe(false);
     });
   });
 });

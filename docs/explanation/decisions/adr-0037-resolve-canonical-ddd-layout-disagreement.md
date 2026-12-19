@@ -1,9 +1,18 @@
 # ADR-0037 — Resolve the canonical-DDD-layout disagreement
 
-- **Status:** Proposed
+- **Status:** Rejected (2026-12-14, #320)
 - **Date:** 2026-06-05
 - **Related:** Revises [ADR-0011](./adr-0011-where-the-canonical-ddd-layout-lives.md). Referenced by [ADR-0044](./adr-0044-feature-boundaries-and-their-frozen-exceptions.md).
 - **Origin:** `ADR-011` in the SaaS readiness audit kit — [`saas-readiness`](../../internal/audits/saas-readiness/decisions.md)
+
+> **Status note (2026-12-14).** Rejected by the owner (#320, Y48 of the dated run of 2026-11-14).
+> The migration below was never carried out: auth keeps its eight repositories at the top of a flat
+> `persistence/`, metric-settings keeps its one there with `models/` and `mappers/` nested,
+> analytics has no `models/`, and
+> metric-category keeps its mappers beside `persistence/`. Nothing asserts a layout. The
+> boundaries a layout was meant to protect are enforced by lint and `architecture.test.ts` instead
+> (ADR-0044, ADR-0058, ADR-0074). [ADR-0011](./adr-0011-where-the-canonical-ddd-layout-lives.md) stays Proposed, and
+> `.claude/rules/architecture.md` § Feature Structure is a guide, not an enforced rule.
 
 ---
 

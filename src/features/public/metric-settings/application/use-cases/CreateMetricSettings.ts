@@ -4,6 +4,10 @@ import {
 } from "@/shared/domain/errors/DomainError.js";
 import { MetricSettings } from "../../domain/entities/MetricSettings.js";
 import {
+  DEFAULT_ALERT_THRESHOLD,
+  defaultMetricSettings,
+} from "../../domain/default-settings.js";
+import {
   CreateMetricSettingsDTO,
   MetricSettingsRepository,
 } from "../../domain/repositories/MetricSettingsRepository.js";
@@ -38,25 +42,31 @@ export class CreateMetricSettings {
       throw new ConflictError("Metric settings already exist for this metric");
     }
 
+    const defaults = defaultMetricSettings(metricId, organizationId);
     const created = await this.repo.create({
       metricId,
-      organizationId: input.organizationId,
-      isActive: input.isActive ?? true,
-      goalEnabled: input.goalEnabled ?? false,
-      goalType: input.goalType ?? null,
-      goalValue: input.goalValue ?? null,
-      timeFrameEnabled: input.timeFrameEnabled ?? false,
-      startDate: input.startDate ?? null,
-      deadlineDate: input.deadlineDate ?? null,
-      alertEnabled: input.alertEnabled ?? false,
+      organizationId,
+      isActive: input.isActive ?? defaults.isActive,
+      goalEnabled: input.goalEnabled ?? defaults.goalEnabled,
+      goalType: input.goalType ?? defaults.goalType,
+      goalValue: input.goalValue ?? defaults.goalValue,
+      timeFrameEnabled: input.timeFrameEnabled ?? defaults.timeFrameEnabled,
+      startDate: input.startDate ?? defaults.startDate,
+      deadlineDate: input.deadlineDate ?? defaults.deadlineDate,
+      alertEnabled: input.alertEnabled ?? defaults.alertEnabled,
       alertThresholds:
-        input.alertThresholds ?? (input.alertEnabled ? 80 : null),
+        input.alertThresholds ??
+        (input.alertEnabled ? DEFAULT_ALERT_THRESHOLD : null),
       isAchieved: false,
       displayOptions: {
-        showOnDashboard: input.displayOptions?.showOnDashboard ?? true,
-        priority: input.displayOptions?.priority ?? 1,
-        chartType: input.displayOptions?.chartType ?? "line",
-        color: input.displayOptions?.color ?? "#E897A3",
+        showOnDashboard:
+          input.displayOptions?.showOnDashboard ??
+          defaults.displayOptions.showOnDashboard,
+        priority:
+          input.displayOptions?.priority ?? defaults.displayOptions.priority,
+        chartType:
+          input.displayOptions?.chartType ?? defaults.displayOptions.chartType,
+        color: input.displayOptions?.color ?? defaults.displayOptions.color,
       },
     });
 

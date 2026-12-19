@@ -9,6 +9,13 @@
 - **Origin:** the owner chose a password version over locks on the user row, in the plan for #387
   on 2026-12-08.
 
+> **Status note (2026-12-18).** Amended by
+> [ADR-0120](./adr-0120-an-organization-switch-rotates-the-callers-session.md) (K3 of the dated run
+> of 2026-12-16): a switch now needs the caller's refresh cookie and rotates it, so its new token
+> carries that cookie's version, not the access token's (decision 2's switch bullet), and it ends
+> no other session. Decision 4 stands: a switch still refuses an access token whose `pv` is behind
+> the user's, before anything else.
+
 ---
 
 ## Context
