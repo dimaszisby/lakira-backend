@@ -55,7 +55,7 @@ Frequently needed:
 - `docs/explanation/decisions/` — 121 ADRs, one per file; check **Status** before trusting one
 - `docs/reference/api/lakira-backend-openapi.json` — generated, CI-drift-gated, never hand-edited
 
-`docs/internal/audits/saas-readiness/FINAL-AUDIT-SUMMARY.md` is the live risk status (as of the dated run of 2026-12-16, issue #418: GOLD WITH CAVEATS. ADR-001 passes on every criterion. No job or request holds a connection or the user's rows for a send, and Q1 and Z1 are confirmed closed; clean GOLD is not restated because X62 stays open at P3 on the worker's job slots, which a job keeps through its send, so slow sends hold back its other jobs (K60). Every caveat, C1 to C6, holds closed on the routes ADR-012 names; no open P0 or P1; two new P2s, K3 and K61. Next: X62's slots, then another dated run).
+`docs/internal/audits/saas-readiness/FINAL-AUDIT-SUMMARY.md` is the live risk status (as of the dated run of 2026-12-19, issue #431: GOLD. ADR-001 passes on every criterion, and every condition for GOLD is closed: C1 to C6 on the routes ADR-012 names, S1, S2 and X62, whose jobs now free their worker slot before they send. K3 and K61 are confirmed closed. No open P0 or P1. GOLD does not mean nothing is open: the new P2s are J60, J61 and J62 (a Redis that hangs or refuses writes) and J2 (details in a private advisory), beside #430 and Y64. Next: those P2s, then a dated run when a fix needs confirming)
 
 ## Task Defaults
 
