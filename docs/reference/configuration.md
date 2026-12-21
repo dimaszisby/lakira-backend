@@ -125,8 +125,9 @@ up, and the worker's dummy-log job clears the metric cache through it (#319 Y67)
 without dropping the process.
 
 With `REDIS_REQUIRED=false` the app degrades instead: it logs and continues after the same retry
-budget, and does not reconnect until it restarts. Treat `false` as a temporary measure rather than
-a setting.
+budget, and keeps trying Redis every **5 seconds** for as long as it is gone, so it uses Redis again
+within about 5 s of its return, without a restart (ADR-0122). Past the budget it logs the outage
+once, not each attempt. Treat `false` as a temporary measure rather than a setting.
 
 Whatever `REDIS_REQUIRED` says, while Redis is not ready (down, reconnecting, or past the budget
 with `false`) or a command takes over 500 ms, the app keeps answering without it (ADR-0121):

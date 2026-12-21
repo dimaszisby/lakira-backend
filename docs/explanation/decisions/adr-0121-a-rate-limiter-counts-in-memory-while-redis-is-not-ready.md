@@ -78,6 +78,9 @@ route whatever `REDIS_REQUIRED` said. It had three causes:
   Redis stops the process.
 - **After the retry budget with `REDIS_REQUIRED=false`, the client does not reconnect,** as before
   this record, so the limiters count in memory until the process restarts. Not changed here.
+  _Superseded by [ADR-0122](./adr-0122-a-redis-that-is-not-required-is-retried-for-good.md)
+  (#430, 2026-12-20): past the budget such a client is retried every 5 s, and the process uses
+  Redis again within about 5 s of its return._
 - **We own a short Lua script.** One dependency goes.
 - **A cache invalidation is skipped while Redis is not ready.** Before, it waited in the offline
   queue and ran on reconnect. An entry written before the outage then lives out its TTL. Logging

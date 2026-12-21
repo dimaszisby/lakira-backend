@@ -14,11 +14,23 @@ import { cacheEntryName } from "./cache-entry-name.js";
 const MAX_RECONNECT_RETRIES = 35;
 
 /**
- * Set once the strategy below gives up. This is what separates "Redis hiccuped"
- * from "Redis is gone": node-redis emits `error` on *every* failed attempt, so the
- * error handler alone cannot tell the two apart.
+ * Past the budget, how often a Redis that is not required is tried again. It is
+ * tried for as long as it is gone, so the process recovers without a restart
+ * (#430, ADR-0122); a required one stops the process instead.
+ */
+const RECONNECT_AFTER_BUDGET_MS = 5_000;
+
+/**
+ * Set once the retry budget is spent: the strategy below gives up on a required
+ * Redis, and slows to `RECONNECT_AFTER_BUDGET_MS` for one that is not. This is
+ * what separates "Redis hiccuped" from "Redis is gone": node-redis emits `error`
+ * on *every* failed attempt, so the error handler alone cannot tell the two apart.
+ * Cleared on `ready`, never on `connect` (see the handler below).
  */
 let reconnectExhausted = false;
+
+/** The "continuing without Redis" warning is logged once per outage (ADR-0122). */
+let continuingWithoutRedisLogged = false;
 
 /** What the process does when a required Redis is gone for good (#319 Y67). */
 let givenUpHandler: (() => void) | undefined;
@@ -35,11 +47,13 @@ export const onRedisGivenUp = (handler: () => void): void => {
 /**
  * Returning a number schedules another attempt; returning an Error stops retrying.
  * That is node-redis v4's documented mechanism, and using it is what lets the retry
- * budget above exist at all.
+ * budget above exist at all. Only a required Redis is given up on; one that is
+ * not required is tried every `RECONNECT_AFTER_BUDGET_MS` from then on (ADR-0122).
  */
 const reconnectStrategy = (retries: number): number | Error => {
   if (retries >= MAX_RECONNECT_RETRIES) {
     reconnectExhausted = true;
+    if (!env.REDIS_REQUIRED) return RECONNECT_AFTER_BUDGET_MS;
     return new Error(
       `Redis unreachable after ${MAX_RECONNECT_RETRIES} attempts (~30s)`,
     );
@@ -94,40 +108,54 @@ const redisIntegrationEnabled = env.ENABLE_REDIS_INTEGRATION;
  * shutdown, if it registered one (#319 Y67).
  */
 redisClient.on("error", (err: Error) => {
-  logger.error("[REDIS - ERROR] Redis Connection Error:", err);
-
-  if (!reconnectExhausted || isTestEnv) return;
-
-  if (env.REDIS_REQUIRED) {
-    // The process stops through its own shutdown, which drains, flushes the logs
-    // and exits within its deadline (ADR-0076). Exiting here skipped all of that,
-    // and took down the email worker, which uses no Redis (#319 Y67).
-    if (givenUpHandler) {
-      logger.error(
-        "[REDIS] Giving up: Redis is required and unreachable after the retry budget. Shutting down.",
-      );
-      givenUpHandler();
-      return;
-    }
+  // Past the budget, a Redis that is not required is retried for good: one
+  // line for the outage, not one per attempt (ADR-0122).
+  if (reconnectExhausted && !env.REDIS_REQUIRED && !isTestEnv) {
+    if (continuingWithoutRedisLogged) return;
+    continuingWithoutRedisLogged = true;
     logger.warn(
-      "[REDIS] Giving up on Redis; this process registered no shutdown for it, so it keeps running.",
+      `[REDIS] Redis unreachable after the retry budget; continuing without Redis and retrying every ${RECONNECT_AFTER_BUDGET_MS / 1000} s (REDIS_REQUIRED=false).`,
+      { err },
     );
     return;
   }
 
+  logger.error("[REDIS - ERROR] Redis Connection Error:", err);
+
+  if (!reconnectExhausted || isTestEnv) return;
+
+  // Exhausted, and required: the client has given up. The process stops through
+  // its own shutdown, which drains, flushes the logs and exits within its
+  // deadline (ADR-0076). Exiting here skipped all of that, and took down the
+  // email worker, which uses no Redis (#319 Y67).
+  if (givenUpHandler) {
+    logger.error(
+      "[REDIS] Giving up: Redis is required and unreachable after the retry budget. Shutting down.",
+    );
+    givenUpHandler();
+    return;
+  }
   logger.warn(
-    "[REDIS] Redis unreachable after the retry budget; continuing without Redis (REDIS_REQUIRED=false).",
+    "[REDIS] Giving up on Redis; this process registered no shutdown for it, so it keeps running.",
   );
 });
 
 redisClient.on("connect", () => {
-  // A successful connect earns a fresh retry budget for any future outage.
-  reconnectExhausted = false;
   logger.info("[REDIS] Connected to Redis");
 });
-redisClient.on("reconnecting", () =>
-  logger.warn("[REDIS] Reconnecting to Redis..."),
-);
+// A client that is ready again earns a fresh retry budget for a later outage.
+// Not on `connect`: that fires when the socket opens, before authentication, so
+// a wrong password reset the budget on every attempt, a required Redis was never
+// given up on, and the outage warning repeated each cycle (#430 review).
+redisClient.on("ready", () => {
+  reconnectExhausted = false;
+  continuingWithoutRedisLogged = false;
+});
+redisClient.on("reconnecting", () => {
+  // Past the budget the one outage warning stands for every attempt (ADR-0122).
+  if (continuingWithoutRedisLogged) return;
+  logger.warn("[REDIS] Reconnecting to Redis...");
+});
 redisClient.on("end", () => logger.warn("[REDIS] Redis connection closed."));
 
 // Ensure connection before exporting

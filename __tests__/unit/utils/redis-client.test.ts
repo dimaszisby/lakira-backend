@@ -301,6 +301,8 @@ describe("redis reconnect + exit behaviour", () => {
     reconnectStrategy: (retries: number) => number | Error;
     errorHandler: (err: Error) => void;
     connectHandler: () => void;
+    readyHandler: () => void;
+    reconnectingHandler: () => void;
     onRedisGivenUp: (handler: () => void) => void;
   };
 
@@ -341,6 +343,8 @@ describe("redis reconnect + exit behaviour", () => {
           redisMock.__captured.config!.socket!.reconnectStrategy!,
         errorHandler: byEvent.get("error") as (err: Error) => void,
         connectHandler: byEvent.get("connect") as () => void,
+        readyHandler: byEvent.get("ready") as () => void,
+        reconnectingHandler: byEvent.get("reconnecting") as () => void,
         onRedisGivenUp: client.onRedisGivenUp,
       };
     });
@@ -428,20 +432,132 @@ describe("redis reconnect + exit behaviour", () => {
     );
   });
 
-  it("continues without Redis when exhausted but Redis is not required", async () => {
-    const { reconnectStrategy, errorHandler } = loadClient({
-      NODE_ENV: "production",
-      REDIS_REQUIRED: false,
-    });
+  // #430, ADR-0122: a Redis that is not required is never given up on, so the
+  // process recovers on its own once Redis is back, without a restart.
+  const NOT_REQUIRED = { NODE_ENV: "production", REDIS_REQUIRED: false };
+
+  it("keeps retrying a Redis that is not required, every 5 s past the budget", () => {
+    const { reconnectStrategy } = loadClient(NOT_REQUIRED);
+
+    expect(reconnectStrategy(34)).toBe(1700);
+    expect(reconnectStrategy(35)).toBe(5000);
+    expect(reconnectStrategy(500)).toBe(5000);
+  });
+
+  it("logs the outage once past the budget, and no error line per attempt", async () => {
+    const { reconnectStrategy, errorHandler } = loadClient(NOT_REQUIRED);
 
     reconnectStrategy(35);
-    errorHandler(new Error("ECONNREFUSED"));
+    for (let i = 0; i < 20; i += 1) {
+      errorHandler(new Error("ECONNREFUSED"));
+    }
     await Promise.resolve();
 
     expect(exitSpy).not.toHaveBeenCalled();
+    expect(loggerMock.error).not.toHaveBeenCalled();
+    expect(loggerMock.warn).toHaveBeenCalledTimes(1);
     expect(loggerMock.warn).toHaveBeenCalledWith(
-      expect.stringContaining("continuing without Redis"),
+      expect.stringContaining(
+        "continuing without Redis and retrying every 5 s",
+      ),
+      expect.objectContaining({ err: expect.any(Error) }),
     );
+  });
+
+  it("logs no reconnect attempt past the budget, and each one within it", () => {
+    const { reconnectStrategy, errorHandler, reconnectingHandler } =
+      loadClient(NOT_REQUIRED);
+
+    reconnectingHandler();
+    expect(loggerMock.warn).toHaveBeenCalledTimes(1);
+
+    reconnectStrategy(35);
+    errorHandler(new Error("ECONNREFUSED"));
+    loggerMock.warn.mockClear();
+    for (let i = 0; i < 10; i += 1) reconnectingHandler();
+
+    expect(loggerMock.warn).not.toHaveBeenCalled();
+  });
+
+  it("logs each attempt's error within the budget, as before", () => {
+    const { errorHandler } = loadClient(NOT_REQUIRED);
+
+    errorHandler(new Error("ECONNREFUSED"));
+    errorHandler(new Error("ECONNREFUSED"));
+
+    expect(loggerMock.error).toHaveBeenCalledTimes(2);
+    expect(loggerMock.warn).not.toHaveBeenCalled();
+  });
+
+  it("logs the next outage once again after a reconnect", () => {
+    const { reconnectStrategy, errorHandler, readyHandler } =
+      loadClient(NOT_REQUIRED);
+
+    reconnectStrategy(35);
+    errorHandler(new Error("ECONNREFUSED"));
+    readyHandler();
+    reconnectStrategy(35);
+    errorHandler(new Error("ECONNREFUSED"));
+    errorHandler(new Error("ECONNREFUSED"));
+
+    const outages = loggerMock.warn.mock.calls.filter(([message]) =>
+      String(message).includes("continuing without Redis"),
+    );
+    expect(outages).toHaveLength(2);
+  });
+
+  it("keeps the outage quiet when a connect fails before the client is ready", () => {
+    const { reconnectStrategy, errorHandler, connectHandler } =
+      loadClient(NOT_REQUIRED);
+
+    reconnectStrategy(35);
+    errorHandler(new Error("ECONNREFUSED"));
+    // A wrong password: the socket opens, then authentication fails.
+    for (let i = 0; i < 5; i += 1) {
+      connectHandler();
+      reconnectStrategy(36 + i);
+      errorHandler(new Error("WRONGPASS"));
+    }
+
+    const outages = loggerMock.warn.mock.calls.filter(([message]) =>
+      String(message).includes("continuing without Redis"),
+    );
+    expect(outages).toHaveLength(1);
+    expect(loggerMock.error).not.toHaveBeenCalled();
+  });
+
+  it("gives up on a required Redis that connects but never becomes ready", async () => {
+    const { reconnectStrategy, errorHandler, connectHandler, onRedisGivenUp } =
+      loadClient(PRODUCTION);
+    const givenUp = jest.fn();
+    onRedisGivenUp(givenUp);
+
+    connectHandler();
+    expect(reconnectStrategy(35)).toBeInstanceOf(Error);
+    errorHandler(new Error("WRONGPASS"));
+    await Promise.resolve();
+
+    expect(givenUp).toHaveBeenCalledTimes(1);
+  });
+
+  it("logs every reconnect attempt and error of a required Redis", () => {
+    const { reconnectStrategy, errorHandler, reconnectingHandler } =
+      loadClient(PRODUCTION);
+
+    reconnectStrategy(35);
+    errorHandler(new Error("ECONNREFUSED"));
+    reconnectingHandler();
+    reconnectingHandler();
+
+    expect(loggerMock.error).toHaveBeenCalledWith(
+      "[REDIS - ERROR] Redis Connection Error:",
+      expect.any(Error),
+    );
+    expect(
+      loggerMock.warn.mock.calls.filter(([message]) =>
+        String(message).includes("Reconnecting"),
+      ),
+    ).toHaveLength(2);
   });
 
   it("never exits in the test environment, whatever the flags", async () => {
@@ -457,11 +573,17 @@ describe("redis reconnect + exit behaviour", () => {
     expect(exitSpy).not.toHaveBeenCalled();
   });
 
-  it("a successful connect restores the retry budget for a later outage", () => {
-    const { reconnectStrategy, connectHandler } = loadClient(PRODUCTION);
+  // A connect is only the socket opening; the budget resets once the client is
+  // ready, past authentication (#430 review).
+  it("a client that is ready again gets a fresh budget for a later outage", () => {
+    const { reconnectStrategy, readyHandler, errorHandler } =
+      loadClient(PRODUCTION);
 
     expect(reconnectStrategy(35)).toBeInstanceOf(Error);
-    connectHandler();
+    readyHandler();
+    errorHandler(new Error("ECONNREFUSED"));
+    expect(loggerMock.warn).not.toHaveBeenCalled();
+    expect(loggerMock.error).toHaveBeenCalledTimes(1);
     // budget reset — a fresh outage gets the full window again
     expect(reconnectStrategy(5)).toBe(250);
   });
