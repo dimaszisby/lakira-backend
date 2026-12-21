@@ -151,7 +151,8 @@ and the rate limiters and the login lockout count in memory, per instance, while
 does not mean nothing is open. Eight P2 findings were at that run. A Redis that hangs, connected but
 silent, stalls cached reads and most writes, and metric creates then take the connection pool. A Redis
 that refuses writes turns some good requests into 500s. With `REDIS_REQUIRED=false` the Redis client
-does not reconnect after about 30 s of outage, until the process restarts. Another, in session
+did not reconnect after about 30 s of outage, until the process restarted; it has since been fixed,
+and such a client is retried every 5 s (ADR-0122), which the next dated run is to confirm. Another, in session
 handling, is reported privately. The production deploy gate cannot be passed by a pull-request merge. Proxied users share
 one per-IP budget, and there is
 no metrics or tracing beyond Sentry. Bootstrap leaves `.github/CODEOWNERS` and the frontend link in
