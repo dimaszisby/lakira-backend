@@ -1,6 +1,7 @@
 import { jest } from "@jest/globals";
 import { MetricSettingsCacheInvalidator } from "@/features/metric-settings/infrastructure/providers/MetricSettingsCacheInvalidator.js";
 import * as redis from "@/utils/redis-client.js";
+import * as redisCache from "@/shared/cache/redis-cache.js";
 import * as cacheLogging from "@/shared/cache/logging.js";
 
 const setRedisReady = (value: boolean) => {
@@ -26,8 +27,8 @@ describe("MetricSettingsCacheInvalidator", () => {
     const metric = metricCache();
     const sut = new MetricSettingsCacheInvalidator(metric);
     const invalidateSpy = jest
-      .spyOn(redis, "invalidateCache")
-      .mockResolvedValue();
+      .spyOn(redisCache, "deleteCacheKey")
+      .mockResolvedValue(true);
 
     await sut.invalidate("user-1", "org-1", "metric-1", "settings-1");
     expect(invalidateSpy).not.toHaveBeenCalled();
@@ -37,10 +38,12 @@ describe("MetricSettingsCacheInvalidator", () => {
   it("invalidates all relevant keys and logs result", async () => {
     const metric = metricCache();
     const sut = new MetricSettingsCacheInvalidator(metric);
-    const keySpy = jest.spyOn(redis, "invalidateCache").mockResolvedValue();
+    const keySpy = jest
+      .spyOn(redisCache, "deleteCacheKey")
+      .mockResolvedValue(true);
     const patternSpy = jest
-      .spyOn(redis, "invalidateCacheByPattern")
-      .mockResolvedValue();
+      .spyOn(redisCache, "deleteCacheByPattern")
+      .mockResolvedValue(true);
     const logSpy = jest
       .spyOn(cacheLogging, "logCacheInvalidation")
       .mockImplementation(() => undefined);
@@ -74,5 +77,68 @@ describe("MetricSettingsCacheInvalidator", () => {
       "org-1",
       "metric-1",
     );
+  });
+
+  // #434 J62: the write this follows has committed; a failed clear is logged
+  // and never turned into a 500.
+  it("logs and does not rethrow when a clear throws", async () => {
+    const metric = metricCache();
+    const err = new Error("boom");
+    metric.invalidateMetrics.mockRejectedValueOnce(err);
+    const sut = new MetricSettingsCacheInvalidator(metric);
+    const logErrorSpy = jest
+      .spyOn(cacheLogging, "logCacheInvalidationError")
+      .mockImplementation(() => undefined);
+
+    await expect(
+      sut.invalidate("user-1", "org-1", "metric-1"),
+    ).resolves.toBeUndefined();
+    expect(logErrorSpy).toHaveBeenCalledWith(
+      "metric-settings-cache",
+      err,
+      expect.objectContaining({ metricId: "metric-1" }),
+    );
+  });
+
+  it("logs no invalidation when a clear does not finish", async () => {
+    const metric = metricCache();
+    const sut = new MetricSettingsCacheInvalidator(metric);
+    jest.spyOn(redisCache, "deleteCacheKey").mockResolvedValue(true);
+    jest.spyOn(redisCache, "deleteCacheByPattern").mockResolvedValue(false);
+    const logSpy = jest
+      .spyOn(cacheLogging, "logCacheInvalidation")
+      .mockImplementation(() => undefined);
+
+    await sut.invalidate("user-1", "org-1", "metric-1", "settings-1");
+
+    expect(logSpy).not.toHaveBeenCalled();
+  });
+
+  // #433 review: awaited one after another, a Redis that hangs cost a
+  // settings write three deadlines.
+  it("starts every clear before any finishes", async () => {
+    let finish: () => void = () => {};
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const metric = {
+      invalidateMetrics: jest.fn((..._args: unknown[]) => pending),
+    };
+    const sut = new MetricSettingsCacheInvalidator(metric);
+    const keySpy = jest
+      .spyOn(redisCache, "deleteCacheKey")
+      .mockResolvedValue(true);
+    const patternSpy = jest
+      .spyOn(redisCache, "deleteCacheByPattern")
+      .mockResolvedValue(true);
+
+    const done = sut.invalidate("user-1", "org-1", "metric-1", "settings-1");
+    await Promise.resolve();
+
+    expect(metric.invalidateMetrics).toHaveBeenCalled();
+    expect(patternSpy).toHaveBeenCalled();
+    expect(keySpy).toHaveBeenCalled();
+    finish();
+    await done;
   });
 });

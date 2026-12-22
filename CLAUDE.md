@@ -52,7 +52,7 @@ Frequently needed:
   table maps each old `B-NN` and `O-NN` to its issue
 - `docs/reference/commands.md` — canonical npm scripts (do not keep a second copy elsewhere)
 - `docs/reference/configuration.md` — all 77 env vars
-- `docs/explanation/decisions/` — 122 ADRs, one per file; check **Status** before trusting one
+- `docs/explanation/decisions/` — 123 ADRs, one per file; check **Status** before trusting one
 - `docs/reference/api/lakira-backend-openapi.json` — generated, CI-drift-gated, never hand-edited
 
 `docs/internal/audits/saas-readiness/FINAL-AUDIT-SUMMARY.md` is the live risk status (as of the dated run of 2026-12-19, issue #431: GOLD. ADR-001 passes on every criterion, and every condition for GOLD is closed: C1 to C6 on the routes ADR-012 names, S1, S2 and X62, whose jobs now free their worker slot before they send. K3 and K61 are confirmed closed. No open P0 or P1. GOLD does not mean nothing is open: the new P2s are J60, J61 and J62 (a Redis that hangs or refuses writes) and J2 (details in a private advisory), beside #430 and Y64. Next: those P2s, then a dated run when a fix needs confirming)

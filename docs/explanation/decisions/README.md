@@ -161,10 +161,11 @@ promoted from kit `D-NN` entries again (ADR-0043 from `registration-session`, AD
 | [ADR-0120](./adr-0120-an-organization-switch-rotates-the-callers-session.md)             | An organization switch rotates the caller's own session                                                                   | Accepted                                            | 2026-12-18 | GHSA-c85h-hc5g-2hcg (K3)                          |
 | [ADR-0121](./adr-0121-a-rate-limiter-counts-in-memory-while-redis-is-not-ready.md)       | A rate limiter counts in memory while Redis is not ready                                                                  | Accepted                                            | 2026-12-18 | #420 (K61)                                        |
 | [ADR-0122](./adr-0122-a-redis-that-is-not-required-is-retried-for-good.md)               | A Redis that is not required is retried for good                                                                          | Accepted                                            | 2026-12-20 | #430                                              |
+| [ADR-0123](./adr-0123-every-cache-call-to-redis-is-bounded-and-never-fails-a-request.md) | Every cache call to Redis is bounded and never fails a request                                                            | Accepted                                            | 2026-12-21 | #433, #434                                        |
 
 ## Adding one
 
-Take the next free number — **ADR-0123** as of 2026-12-20 — copy the shape of an existing record, and write `Status: Accepted` in the pull request that
+Take the next free number — **ADR-0124** as of 2026-12-21 — copy the shape of an existing record, and write `Status: Accepted` in the pull request that
 makes it, once the owner has approved it; `Proposed` only while it waits for that (ADR-0085).
 Flip to `Accepted` in the same PR that implements it — a registry full of stale `Proposed` entries
 is worse than no registry, because readers cannot tell intent from fact.

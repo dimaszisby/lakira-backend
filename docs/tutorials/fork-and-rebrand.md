@@ -148,9 +148,10 @@ read it in the upstream repository; its live status is
 verdict is **GOLD**: no P0 or P1 is open, the fork-ready gate passes, and all six caveats hold closed.
 A worker job frees its slot before it sends, an organization switch needs the session's refresh cookie,
 and the rate limiters and the login lockout count in memory, per instance, while Redis is down. GOLD
-does not mean nothing is open. Eight P2 findings were at that run. A Redis that hangs, connected but
-silent, stalls cached reads and most writes, and metric creates then take the connection pool. A Redis
-that refuses writes turns some good requests into 500s. With `REDIS_REQUIRED=false` the Redis client
+does not mean nothing is open. Eight P2 findings were at that run. A Redis that hung, connected but
+silent, stalled cached reads and most writes, metric creates then took the connection pool, and a
+Redis that refused writes turned some good requests into 500s; each cache call now gives up after
+500 ms and never fails a request (ADR-0123), which the next dated run is to confirm. With `REDIS_REQUIRED=false` the Redis client
 did not reconnect after about 30 s of outage, until the process restarted; it has since been fixed,
 and such a client is retried every 5 s (ADR-0122), which the next dated run is to confirm. Another, in session
 handling, is reported privately. The production deploy gate cannot be passed by a pull-request merge. Proxied users share

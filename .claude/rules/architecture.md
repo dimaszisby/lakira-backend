@@ -245,3 +245,6 @@ failure, or marked `void` with a comment saying why nothing awaits it. Shutdown 
   closes, or whose consumer it cancels, is reopened with backoff through `ReopeningChannel`, which
   every publisher and consumer channel is built on (ADR-0102). A new job's fallback
   follows the same rule.
+
+No cache call runs inside a database transaction or a job's slot: a use case clears after its
+transaction commits, and a queue handler calls `afterTransaction` before it clears (ADR-0123).

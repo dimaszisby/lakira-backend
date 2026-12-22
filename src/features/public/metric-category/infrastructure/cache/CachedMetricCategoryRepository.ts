@@ -3,6 +3,8 @@ import type { ListQuery, ListResult } from "../../domain/types.js";
 import { MetricCategory } from "../../domain/entities/MetricCategory.js";
 import type { CachePort } from "../../application/ports/CachePort.js";
 import { buildCursorCacheKey } from "@/shared/cache/keys.js";
+import { runInBackground } from "@/utils/background-tasks.js";
+import { cacheEntryName } from "@/utils/cache-entry-name.js";
 import {
   METRIC_CATEGORY_CURSOR_FEATURE,
   METRIC_CATEGORY_CURSOR_VERSION,
@@ -88,7 +90,15 @@ export class CachedMetricCategoryRepository implements MetricCategoryRepository 
     }
     const page = await this.inner.list(q);
     if (this.cache.isEnabled()) {
-      await this.cache.set(key, toCache(page), LIST_TTL_SECONDS);
+      // Stored after the answer, never ahead of it (#434 J62, ADR-0123). The
+      // command is sent before this returns, so it is ordered ahead of any
+      // later clear.
+      const snapshot = toCache(page);
+      runInBackground(
+        "cache-write",
+        () => this.cache.set(key, snapshot, LIST_TTL_SECONDS),
+        { cache: cacheEntryName(key) },
+      );
     }
     return page;
   }

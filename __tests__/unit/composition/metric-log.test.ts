@@ -25,12 +25,16 @@ jest.mock("@/utils/redis-client.js", () => ({
       }
     ).redisClient.isReady,
   redisClient: { isReady: true },
-  invalidateCache: jest.fn(async () => undefined),
-  invalidateCacheByPattern: async (pattern: string) => {
+}));
+
+jest.mock("@/shared/cache/redis-cache.js", () => ({
+  deleteCacheKey: jest.fn(async () => true),
+  deleteCacheByPattern: async (pattern: string) => {
     const matcher = globToRegExp(pattern);
     for (const key of [...store]) {
       if (matcher.test(key)) store.delete(key);
     }
+    return true;
   },
 }));
 

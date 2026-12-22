@@ -85,7 +85,10 @@ decides only whether the process stops after the client's retry budget. The swit
 each way, never per request, and limits stop being shared across instances until Redis is back
 (twelve-factor TF-12, ADR-0121). A caller of Redis tests `isRedisReady()`, never `isOpen`, which is
 true while the client reconnects; the client queues nothing offline, so a command sent while it is
-not ready fails at once.
+not ready fails at once. A ready client can still hang or refuse writes, so every command has a
+deadline: the limiters' and counters' through `withinDeadline`, and a cache call through
+`src/shared/cache/redis-cache.ts`, which never throws (ADR-0123). Only the files
+`architecture.test.ts` lists import `redisClient`.
 
 - `DISABLE_RATE_LIMITING=true` disables all limiters (test/fuzzing only). Startup refuses it
   when `NODE_ENV` is `production` or `staging` — see ADR-0036 for the full refused set, which
