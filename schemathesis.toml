@@ -29,8 +29,9 @@ expected-statuses = ["2xx", "400", "401", "403", "404"]
 # A current password the generator cannot know. A wrong one is a 400 on `currentPassword`, by
 # design (ADR-0098). The contract hook does not inject the real one: a change-password would
 # then change the contract user's password, and a change-email start a pending change, under
-# every later case (#364). It holds while the contract server runs with Redis off: the
-# credential-attempt counter then fails open. With Redis on, the sixth wrong guess answers 429,
+# every later case (#364). It holds while the contract server runs with Redis off and
+# DISABLE_RATE_LIMITING=true: the credential-attempt counter then lets each attempt through
+# uncounted (ADR-0121). With Redis on, the sixth wrong guess answers 429,
 # which this block must not excuse, since it would hide a real limiter bug: turning Redis on for
 # the contract run means revisiting this block.
 [[operations]]

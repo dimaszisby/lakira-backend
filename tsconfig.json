@@ -36,7 +36,13 @@
     "forceConsistentCasingInFileNames": true,
     "strict": true,
     "skipLibCheck": true,
-    "sourceMap": true
+    "sourceMap": true,
+    // Each file must compile on its own: ts-jest then transpiles test files one
+    // by one instead of type-checking the program in every Jest worker, which
+    // cost a worker about 1.4 GB (#372). Types are checked by `npm run
+    // typecheck`, which covers __tests__ too, and a type is re-exported with
+    // `export type`.
+    "isolatedModules": true
   },
   "include": [
     "*.ts",

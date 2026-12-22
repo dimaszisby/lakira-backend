@@ -1,48 +1,46 @@
 import { CachePort } from "../../application/ports/CachePort.js";
-import { redisClient, invalidateCacheByPattern } from "@/utils/redis-client.js";
+import { isRedisReady } from "@/utils/redis-client.js";
 import {
-  logCacheInvalidation,
-  logCacheInvalidationError,
-} from "@/shared/cache/logging.js";
+  deleteCacheByPattern,
+  deleteCacheKey,
+  readCache,
+  writeCache,
+} from "@/shared/cache/redis-cache.js";
+import { logCacheInvalidation } from "@/shared/cache/logging.js";
 import { readCachedJson } from "@/shared/cache/read.js";
 
 export class MetricCategoryCacheRedis implements CachePort {
   constructor(private defaultTtlSeconds = 300) {}
 
   isEnabled(): boolean {
-    return redisClient.isOpen;
+    return isRedisReady();
   }
 
   async get<T>(key: string): Promise<T | null> {
-    if (!this.isEnabled()) return null;
-    const value = await redisClient.get(key);
+    const value = await readCache(key);
     if (!value) return null;
     const cached = readCachedJson(value, key);
     return cached.ok ? (cached.value as T) : null;
   }
 
   async set<T>(key: string, value: T, ttlSec?: number): Promise<void> {
-    if (!this.isEnabled()) return;
-    await redisClient.setEx(
+    await writeCache(
       key,
-      ttlSec ?? this.defaultTtlSeconds,
       JSON.stringify(value),
+      ttlSec ?? this.defaultTtlSeconds,
     );
   }
 
   async delete(key: string): Promise<void> {
-    if (!this.isEnabled()) return;
-    await redisClient.del(key);
+    await deleteCacheKey(key);
   }
 
+  // Never throws: the write it follows has committed, and a 500 would invite a
+  // retry that writes again (#434 J62, J44). A failed clear is logged by the
+  // cache module, and leaves entries until their TTL (ADR-0123).
   async delByPattern(pattern: string): Promise<void> {
-    if (!this.isEnabled()) return;
-    try {
-      await invalidateCacheByPattern(pattern);
+    if (await deleteCacheByPattern(pattern)) {
       logCacheInvalidation("metric-category-cache", { pattern });
-    } catch (error) {
-      logCacheInvalidationError("metric-category-cache", error, { pattern });
-      throw error;
     }
   }
 }

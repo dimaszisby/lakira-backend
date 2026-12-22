@@ -95,10 +95,10 @@ the per-environment URL is selected by `NODE_ENV`.
 > `DB_POOL_MAX` and `DB_POOL_MIN` size the pool **each process** opens: every server instance and
 > every worker holds its own (ADR-0086). Two rules size it. (1) The pools together must stay under
 > the database's connection limit: (server instances + worker instances) × `DB_POOL_MAX`, with room
-> left for migrations and an admin session. (2) A worker job holds one connection for its whole run,
-> so a worker runs at most `DB_POOL_MAX` jobs at once, across all its queues, and each queue
-> prefetches no more than that (ADR-0100): the pool sets the worker's throughput, and a slow email
-> provider makes jobs wait for a slot, never on the pool. Both must be whole numbers, `DB_POOL_MAX` 1 or more, and `DB_POOL_MIN` cannot be more than
+> left for migrations and an admin session. (2) A worker job holds one connection for its
+> transaction, so a worker runs at most `DB_POOL_MAX` job transactions at once, across all its
+> queues (ADR-0100); a job frees its slot when its transaction settles, so an email's send, which
+> holds no connection, holds no slot, and a slow provider holds back no other job (ADR-0119). Both must be whole numbers, `DB_POOL_MAX` 1 or more, and `DB_POOL_MIN` cannot be more than
 > `DB_POOL_MAX`; startup refuses otherwise. The migrations (`config.cjs`) open one connection and
 > do not read them.
 
@@ -119,13 +119,27 @@ the per-environment URL is selected by `NODE_ENV`.
 `REDIS_REQUIRED=true` means "the app cannot serve correctly without Redis", **not** "exit on the
 first error". A lost connection is retried with backoff for about **30 seconds** (35 attempts,
 `min(retries * 50, 2000)` ms apart); only if that budget is exhausted does the process log the
-reason and exit `1`, so the platform restarts it. A Redis restart or a cold start reconnects
+reason and stop through its shutdown, draining and flushing its logs, and exit `1`, so the platform
+restarts it. The API and the worker each stop this way: the client never reconnects after giving
+up, and the worker's dummy-log job clears the metric cache through it (#319 Y67). A Redis restart or a cold start reconnects
 without dropping the process.
 
 With `REDIS_REQUIRED=false` the app degrades instead: it logs and continues after the same retry
-budget, caching is skipped, and rate limiting falls back to an **in-memory, per-instance** store —
-which is weaker than it sounds in a multi-instance deployment, so treat `false` as a temporary
-measure rather than a setting.
+budget, and keeps trying Redis every **5 seconds** for as long as it is gone, so it uses Redis again
+within about 5 s of its return, without a restart (ADR-0122). Past the budget it logs the outage
+once, not each attempt. Treat `false` as a temporary measure rather than a setting.
+
+Whatever `REDIS_REQUIRED` says, while Redis is not ready (down, reconnecting, or past the budget
+with `false`) or a command takes over 500 ms, the app keeps answering without it (ADR-0121):
+
+- the rate limiters, the login lockout and the credential counter count in the process's memory,
+  **per instance**, which is weaker than it sounds in a multi-instance deployment: each limit is
+  as many times wider as there are instances. The switch is logged once each way;
+- caching is skipped, and so is a cache invalidation, which leaves an entry written before the
+  outage to expire on its TTL;
+- `/api/v1/ready` answers `503` at once.
+
+The client queues nothing while it is not ready, so nothing waits on the retry budget.
 
 ## RabbitMQ
 
@@ -147,6 +161,10 @@ With `RABBITMQ_URL` set, the connection uses it as given and ignores `RABBITMQ_U
 `RABBITMQ_PASSWORD`. A URL that names no user and password logs in as `guest`. In production with
 `RABBITMQ_ENABLED=true`, startup refuses a `guest` user or password in whichever of the two the
 connection will use (ADR-0036).
+
+`RABBITMQ_PREFETCH` is how many unacked messages each worker queue holds: the jobs in flight on
+that queue, sends included, and those waiting for one of the worker's `DB_POOL_MAX` slots. Lower it
+to limit how many emails a worker sends at once (ADR-0119).
 
 A failed job is retried up to `RABBITMQ_MAX_RETRIES` times, waiting `RABBITMQ_RETRY_BASE_DELAY_MS`
 before the first retry and doubling each time (capped at 5 minutes), then parked. `0` parks on the
@@ -188,6 +206,7 @@ worker before `npm test`, because it would consume the test's messages.
 | `RATE_LIMIT_LOGIN_MAX`                    | number  | `50`    | 15 min, per IP   |
 | `RATE_LIMIT_AUTH_SESSION_MAX`             | number  | `50`    | 15 min, per IP   |
 | `RATE_LIMIT_EMAIL_CHANGE_USER_MAX`        | number  | `5`     | 1 h, per user    |
+| `RATE_LIMIT_INVITE_USER_MAX`              | number  | `20`    | 1 h, per user    |
 | `DISABLE_RATE_LIMITING`                   | boolean | `false` |                  |
 
 > `RATE_LIMIT_LOGIN_MAX` bounds `POST /auth/login`, and `RATE_LIMIT_AUTH_SESSION_MAX` bounds
@@ -199,6 +218,10 @@ worker before `npm test`, because it would consume the test's messages.
 > `RATE_LIMIT_EMAIL_VERIFICATION_IP_MAX` with `POST /auth/verify-email` (`credential-changes` D-06,
 > D-10).
 >
+> `RATE_LIMIT_INVITE_USER_MAX` bounds `POST /organizations/:id/invites` per user, after the
+> per-user limit, since each invite mails an address the caller names (ADR-0117). It bounds a
+> user, not an organization or a recipient.
+>
 > `RATE_LIMIT_REGISTER_IP_MAX` bounds `POST /auth/register` per client IP (ADR-0053). Every per-IP
 > limit is only as good as `req.ip`, which depends on `TRUST_PROXY` matching the real number of
 > proxies in front of the app; see the ADR's consequences. Startup refuses a blank, negative or
@@ -206,7 +229,9 @@ worker before `npm test`, because it would consume the test's messages.
 > value in use (`register-rate-limiter` D-05).
 
 > `DISABLE_RATE_LIMITING=true` turns off **every** limiter. It exists for test and fuzzing
-> runs. Startup **refuses** it when `NODE_ENV` is `production` or `staging`, along with the other
+> runs. With Redis not ready it also lets the login lockout and the credential counter pass an
+> attempt uncounted, instead of counting it in memory (ADR-0121); with Redis ready they count as
+> always. Startup **refuses** it when `NODE_ENV` is `production` or `staging`, along with the other
 > production-unsafe switches listed in
 > [ADR-0036](../explanation/decisions/adr-0036-refuse-production-unsafe-env-switches.md):
 > `ALLOW_TEST_HTTP_SERVER=true`, `SWAGGER_REQUIRE_AUTH=false`, `SKIP_DB_LIFECYCLE=true`,

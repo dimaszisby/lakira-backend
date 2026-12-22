@@ -1,7 +1,9 @@
+import { LinkTokenCrypto } from "@/features/shared/auth/infrastructure/providers/LinkTokenCrypto.js";
 import crypto from "node:crypto";
 import { ValidationError } from "@/shared/domain/errors/DomainError.js";
 import { jest } from "@jest/globals";
 import { VerifyEmail } from "@/features/auth/application/use-cases/VerifyEmail.js";
+import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 import { UserRepository } from "@/features/auth/domain/repositories/UserRepository.js";
 import { EmailVerificationTokenRepository } from "@/features/auth/domain/repositories/EmailVerificationTokenRepository.js";
 import { AuthUser } from "@/features/auth/domain/entities/AuthUser.js";
@@ -52,31 +54,63 @@ const build = () => {
     save: jest.fn(),
     findByTokenHash: jest.fn(),
     revokeAllForUser: jest.fn(),
-    markUsed: jest.fn(),
+    spend: jest.fn(),
   };
-  const sut = new VerifyEmail(userRepo, tokenRepo, { now: () => FROZEN_NOW });
-  return { sut, userRepo, tokenRepo };
+  const tx = {
+    runInTransaction: jest.fn().mockImplementation((fn: any) => fn("fake-tx")),
+  } as unknown as jest.Mocked<TransactionPort>;
+  const sut = new VerifyEmail(userRepo, tokenRepo, tx, linkTokens, {
+    now: () => FROZEN_NOW,
+  });
+  return { sut, userRepo, tokenRepo, tx };
 };
+
+const linkTokens = new LinkTokenCrypto();
 
 describe("VerifyEmail use case", () => {
   beforeEach(() => {
     jest.resetAllMocks();
   });
 
-  it("sets emailVerifiedAt, saves user, and marks token used on happy path", async () => {
-    const { sut, userRepo, tokenRepo } = build();
+  it("saves the verified user, then spends the link, in one transaction", async () => {
+    const { sut, userRepo, tokenRepo, tx } = build();
     const user = makeUser();
     tokenRepo.findByTokenHash.mockResolvedValue(makeToken());
     userRepo.findById.mockResolvedValue(user);
     userRepo.save.mockResolvedValue(user);
+    tokenRepo.spend.mockResolvedValue(true);
 
     await sut.execute({ token: RAW_TOKEN });
 
     expect(tokenRepo.findByTokenHash).toHaveBeenCalledWith(TOKEN_HASH);
     expect(userRepo.findById).toHaveBeenCalledWith("user-1");
     expect(user.emailVerifiedAt).toEqual(FROZEN_NOW);
-    expect(userRepo.save).toHaveBeenCalledWith(user);
-    expect(tokenRepo.markUsed).toHaveBeenCalledWith("token-1", FROZEN_NOW);
+    expect(tx.runInTransaction).toHaveBeenCalledTimes(1);
+    expect(userRepo.save).toHaveBeenCalledWith(user, "fake-tx");
+    expect(tokenRepo.spend).toHaveBeenCalledWith(
+      "token-1",
+      FROZEN_NOW,
+      "fake-tx",
+    );
+    expect(userRepo.save.mock.invocationCallOrder[0]).toBeLessThan(
+      tokenRepo.spend.mock.invocationCallOrder[0],
+    );
+  });
+
+  // #373 Z2: a racing verification spent the link, or a confirmed email change
+  // revoked it, after the lookup. The throw rolls the save back.
+  it("throws generic 400 when the spend finds nothing", async () => {
+    const { sut, userRepo, tokenRepo } = build();
+    const user = makeUser();
+    tokenRepo.findByTokenHash.mockResolvedValue(makeToken());
+    userRepo.findById.mockResolvedValue(user);
+    userRepo.save.mockResolvedValue(user);
+    tokenRepo.spend.mockResolvedValue(false);
+
+    await expect(sut.execute({ token: RAW_TOKEN })).rejects.toMatchObject({
+      message: "Verification link is invalid or has expired.",
+      kind: "validation",
+    });
   });
 
   it.each([

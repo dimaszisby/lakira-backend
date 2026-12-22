@@ -6,6 +6,7 @@ import {
   zISODateTime,
   zStrictBooleanQuery,
   zListCursor,
+  zQueryInteger,
 } from "@/constants/zod/zod-rules.js";
 import { z } from "zod";
 import { metricLogCursor, METRIC_LOG_LIST_SORTS } from "./metric-log-cursor.js";
@@ -79,20 +80,20 @@ export const listMetricLogsQuery = z.object({
   endDate: zISODateTime.optional(),
   sortBy: z.string().optional(),
   order: z.enum(["asc", "desc"]).optional(),
-  page: z.coerce.number().int().min(1).default(1),
-  limit: z.coerce.number().int().min(1).max(100).default(10),
+  page: zQueryInteger({ min: 1 }).default(1),
+  limit: zQueryInteger({ min: 1, max: 100 }).default(10),
 });
 
 export const listMetricsQuery = z.object({
-  page: z.coerce.number().int().min(1).default(1),
-  limit: z.coerce.number().int().min(1).max(100).default(20),
+  page: zQueryInteger({ min: 1 }).default(1),
+  limit: zQueryInteger({ min: 1, max: 100 }).default(20),
   sortBy: z.enum(["createdAt", "updatedAt", "logValue"]).default("createdAt"),
   sortOrder: z.enum(["ASC", "DESC"]).default("DESC"),
 });
 
 const listMetricCursorBase = z
   .object({
-    limit: z.coerce.number().int().min(1).max(100).default(20),
+    limit: zQueryInteger({ min: 1, max: 100 }).default(20),
     sort: z.enum(METRIC_LOG_LIST_SORTS).default("-createdAt"),
     q: normalizedSearchParam,
     after: zListCursor(metricLogCursor),
@@ -155,6 +156,7 @@ export const getAggregatedStatsSchema = z.object({
 });
 
 export const generateDummyMetricLogsBody = z.object({
+  // A body field, so a JSON number: the query rule does not apply (#374 Z23).
   count: z.coerce.number().int().min(1).max(MAX_DUMMY_METRIC_LOGS).default(50),
 });
 

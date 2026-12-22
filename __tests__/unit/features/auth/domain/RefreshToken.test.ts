@@ -1,3 +1,4 @@
+import { ConflictError } from "@/shared/domain/errors/DomainError.js";
 import { RefreshToken } from "@/features/auth/domain/entities/RefreshToken.js";
 
 describe("RefreshToken entity", () => {
@@ -89,5 +90,11 @@ describe("RefreshToken entity", () => {
   it("replaceWith() throws when already replaced", () => {
     const rt = makeToken({ replacedById: "rt-2" });
     expect(() => rt.replaceWith("rt-3")).toThrow("already replaced");
+  });
+
+  // #320 Y46: a plain Error was answered as a 500.
+  it("refuses a second replacement as a conflict", () => {
+    const rt = makeToken({ replacedById: "rt-2" });
+    expect(() => rt.replaceWith("rt-3")).toThrow(ConflictError);
   });
 });

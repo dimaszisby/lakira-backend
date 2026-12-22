@@ -3,7 +3,7 @@ import {
   NotFoundError,
   ValidationError,
 } from "@/shared/domain/errors/DomainError.js";
-import { parseIsoToDate } from "@/utils/date-io.js";
+import { parseIsoDate } from "@/utils/date-io.js";
 import { MetricLogRepository } from "../../domain/repositories/MetricLogRepository.js";
 import { MetricLog } from "../../domain/entities/MetricLog.js";
 import { CachePort } from "../ports/CachePort.js";
@@ -50,7 +50,7 @@ export class UpdateMetricLog {
       const timestamp =
         updates.loggedAt instanceof Date
           ? updates.loggedAt
-          : (parseIsoToDate(updates.loggedAt) as Date);
+          : parseIsoDate(updates.loggedAt);
       if (Number.isNaN(timestamp.getTime())) {
         throw new ValidationError("loggedAt is invalid");
       }

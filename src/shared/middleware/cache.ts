@@ -1,5 +1,6 @@
 import { Response, NextFunction } from "express";
-import { redisClient } from "@/utils/redis-client.js";
+import { isRedisReady } from "@/utils/redis-client.js";
+import { readCache, writeCache } from "@/shared/cache/redis-cache.js";
 import logger from "@/utils/logger.js";
 import { runInBackground } from "@/utils/background-tasks.js";
 import { cacheEntryName } from "@/utils/cache-entry-name.js";
@@ -29,13 +30,20 @@ export const cacheMiddleware =
     if (disableInTest && env.NODE_ENV === "test") {
       return next();
     }
+    // Redis down or reconnecting: serve uncached, without an error line per
+    // request (ADR-0121).
+    if (!isRedisReady()) {
+      return next();
+    }
 
     try {
       const key = keyGenerator(req);
       // The key holds request text (a cursor key carries the search), so log
       // lines name the entry and never print the key.
       const entry = cacheEntryName(key);
-      const cachedData = await redisClient.get(key);
+      // A miss on a timeout or an error too: a Redis that hangs or refuses
+      // costs at most the deadline, never the request (ADR-0123).
+      const cachedData = await readCache(key);
 
       if (cachedData) {
         // An entry that does not parse is a miss, logged by name: the next
@@ -58,8 +66,7 @@ export const cacheMiddleware =
           runInBackground(
             "cache-write",
             async () => {
-              await redisClient.setEx(key, duration, JSON.stringify(data));
-              logger.info(`[CACHE] stored ${entry} (TTL: ${duration}s)`);
+              await writeCache(key, JSON.stringify(data), duration);
             },
             { cache: entry },
           );

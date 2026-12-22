@@ -1,7 +1,8 @@
+import { MetricCategoryName } from "../../domain/value-objects/MetricCategoryName.js";
 import { ConflictError } from "@/shared/domain/errors/DomainError.js";
 import { MetricCategoryRepository } from "../../domain/repositories/MetricCategoryRepository.js";
 import { CachePort } from "../ports/CachePort.js";
-import { METRIC_CATEGORY_CURSOR_NAMESPACE_ALL } from "../cache.constants.js";
+import { categoryListPattern } from "../cache.constants.js";
 
 type Input = {
   userId: string;
@@ -17,7 +18,10 @@ export class CreateCategory {
     private cache: CachePort,
   ) {}
 
-  async execute({ userId, organizationId, name, color, icon }: Input) {
+  async execute({ userId, organizationId, name: raw, color, icon }: Input) {
+    // The domain's rule, not the request schema's alone: trimmed, 1 to 64 code
+    // points. The duplicate check and the write see the name as stored (#388).
+    const name = MetricCategoryName.create(raw).toString();
     if (await this.repo.existsByName(userId, organizationId, name)) {
       throw new ConflictError("Category already exists");
     }
@@ -28,7 +32,7 @@ export class CreateCategory {
     });
     if (this.cache.isEnabled()) {
       await this.cache.delByPattern(
-        `${METRIC_CATEGORY_CURSOR_NAMESPACE_ALL}:${userId}:*`,
+        categoryListPattern(userId, organizationId),
       ); // invalidate lists
     }
     return category;

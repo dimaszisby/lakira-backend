@@ -144,21 +144,23 @@ docs/explanation/product-requirements.md
 The script removed `docs/internal/`, which held the upstream SaaS-readiness audit — the honest
 assessment of this template. To read it, re-run step 2 with `--keep-internal` on a fresh copy, or
 read it in the upstream repository; its live status is
-`docs/internal/audits/saas-readiness/FINAL-AUDIT-SUMMARY.md`. As of the run of 2026-12-04 the
-verdict is **GOLD WITH CAVEATS**: no P0 or P1 is open, the fork-ready gate passes, and all six
-caveats hold closed. A metric or category name is unique within an organization, and CI's contract
-job fuzzes the spec as well as checking its examples. What holds back a clean GOLD is a P3: a
-worker job sends its email while holding the user's rows, so a password change for that user can
-wait up to one send, at most 10 s; the API process itself no longer holds a connection while it
-sends. Eight P2 findings are open. Parallel wrong-password logins can outrun the login lockout,
-and a login with the old password during a password change can keep its session. A category name
-longer than 255 characters answers 500. A cancelled push can cut a deploy short, a failed deploy
-hook passes, and the production deploy gate cannot be passed by a pull-request merge. The lockout
-fails open without Redis, proxied users share one per-IP budget, and there is no metrics or
-tracing beyond Sentry. Bootstrap leaves `.github/CODEOWNERS`, `.github/labels.json` and the
-frontend link in `SECURITY.md` pointing at the upstream project; change them by hand. The script
+`docs/internal/audits/saas-readiness/FINAL-AUDIT-SUMMARY.md`. As of the run of 2026-12-19 the
+verdict is **GOLD**: no P0 or P1 is open, the fork-ready gate passes, and all six caveats hold closed.
+A worker job frees its slot before it sends, an organization switch needs the session's refresh cookie,
+and the rate limiters and the login lockout count in memory, per instance, while Redis is down. GOLD
+does not mean nothing is open. Eight P2 findings were at that run. A Redis that hung, connected but
+silent, stalled cached reads and most writes, metric creates then took the connection pool, and a
+Redis that refused writes turned some good requests into 500s; each cache call now gives up after
+500 ms and never fails a request (ADR-0123), which the next dated run is to confirm. With `REDIS_REQUIRED=false` the Redis client
+did not reconnect after about 30 s of outage, until the process restarted; it has since been fixed,
+and such a client is retried every 5 s (ADR-0122), which the next dated run is to confirm. Another, in session
+handling, is reported privately. The production deploy gate cannot be passed by a pull-request merge. Proxied users share
+one per-IP budget, and there is
+no metrics or tracing beyond Sentry. Bootstrap leaves `.github/CODEOWNERS` and the frontend link in
+`SECURITY.md` pointing at the upstream project; change them by hand. The script
 generates `JWT_SECRET`, the database password and the broker login, not a Redis password
-(step 3). Other open findings are P3 hardening.
+(step 3). Bootstrap also leaves a few Markdown files that `npm run format:check` refuses: run
+`npx prettier --write` on the files it names. Other open findings are P3 hardening.
 
 The two findings that used to sit here are **closed**:
 
@@ -190,7 +192,7 @@ history.
 
 ```bash
 npm ci
-docker compose up -d db redis rabbitmq
+docker compose up -d --wait db redis rabbitmq
 npm run migrate:development
 npm run db:migrate:test
 npm run lint && npm run typecheck && npm run docs:openapi:check && npm test

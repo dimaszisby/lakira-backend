@@ -29,6 +29,33 @@ describe("Metric Settings API", () => {
     baseSettingsId = firstItem.id;
   });
 
+  // #320 Y44: metric wrote this row itself, with alertThresholds 80 and alerts off,
+  // which the settings entity never produces. Metric-settings writes it now.
+  it("gives a new metric the default settings, alerts off with no threshold", async () => {
+    const res = await api
+      .get(`/api/v1/metric-settings/${baseSettingsId}`)
+      .set("Authorization", authHeader(token));
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({
+      metricId,
+      isActive: true,
+      goalEnabled: false,
+      goalType: null,
+      goalValue: null,
+      timeFrameEnabled: false,
+      alertEnabled: false,
+      alertThresholds: null,
+      isAchieved: false,
+      displayOptions: {
+        showOnDashboard: true,
+        priority: 1,
+        chartType: "line",
+        color: "#E897A3",
+      },
+    });
+  });
+
   it("creates metric settings for a metric", async () => {
     const deleteRes = await api
       .delete(`/api/v1/metric-settings/${baseSettingsId}`)

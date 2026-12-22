@@ -74,7 +74,10 @@ export class GenerateDummyMetricLogsHandler {
     private repo: MetricLogRepository,
   ) {}
 
-  async handle(msg: IncomingMessage, { queue }: MessageContext): Promise<void> {
+  async handle(
+    msg: IncomingMessage,
+    { queue, afterTransaction }: MessageContext,
+  ): Promise<void> {
     const { userId, organizationId, metricId, count } = parseJob(msg.content);
     const messageId = msg.properties.messageId as unknown;
 
@@ -111,6 +114,11 @@ export class GenerateDummyMetricLogsHandler {
         }
       },
     );
+
+    // The job's transaction has settled: the clears below hold no connection, so
+    // its slot goes back now and a slow Redis holds back no other job (#433 J63,
+    // ADR-0119).
+    afterTransaction?.();
 
     if (outcome === "duplicate") {
       logger.info("[RABBITMQ] Duplicate message skipped.", {

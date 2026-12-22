@@ -127,8 +127,6 @@ const deepObjectParamMetadata = (
   },
 });
 
-const DEFAULT_TZ = "Asia/Jakarta";
-
 const validateAbsoluteRange = (
   start: string | undefined,
   end: string | undefined,
@@ -1013,20 +1011,6 @@ export const MetricSettingsSchema = registerSchema(
   }),
 );
 
-const MetricCategoryOrNullSchema = MetricCategorySchema.or(
-  z.null().openapi({
-    description: "Null when the metric does not belong to a category",
-    example: null,
-  }),
-);
-
-const MetricSettingsOrNullSchema = MetricSettingsSchema.or(
-  z.null().openapi({
-    description: "Null when metric settings have not been configured",
-    example: null,
-  }),
-);
-
 // The settings bodies' rules between fields, which the generator cannot read from a
 // refine, stated as JSON Schema so a client and the contract run see them (ADR-0107,
 // #371). That `deadlineDate` follows `startDate` compares two values, which a schema
@@ -1170,14 +1154,27 @@ export const MetricSettingsCursorResponseSchema = registerSchema(
   }),
 );
 
+// A detail relation is null when `include` did not load it, as well as when the metric
+// has none: `flat`, the default, loads none (#374 Z21).
+const unloadedRelation = (missing: string) =>
+  z.null().openapi({
+    description: `Null when \`include\` does not name this relation (\`flat\`, the default, names none), or when ${missing}`,
+    example: null,
+  });
+
 export const MetricDetailResponseSchema = registerSchema(
   "MetricDetailResponse",
   MetricSchema.extend({
-    category: MetricCategoryOrNullSchema,
-    settings: MetricSettingsOrNullSchema,
+    category: MetricCategorySchema.or(
+      unloadedRelation("the metric belongs to no category"),
+    ),
+    settings: MetricSettingsSchema.or(
+      unloadedRelation("the metric has no settings"),
+    ),
     logs: z.array(MetricLogSchema).or(
       z.null().openapi({
-        description: "Null when no recent logs are available",
+        description:
+          "Null when `include` does not name this relation (`flat`, the default, names none). Loaded, it is an array, empty when the metric has no recent logs",
         example: null,
       }),
     ),
@@ -1347,8 +1344,8 @@ const VisualizationQueryRawSchema = z
       .string()
       .min(1)
       .regex(TZ_REGEX, { message: "Invalid IANA time zone" })
-      .default(DEFAULT_TZ)
-      .refine((value) => isIanaTimeZone(value), {
+      .optional()
+      .refine((value) => value === undefined || isIanaTimeZone(value), {
         message: "Invalid IANA time zone",
       })
       .openapi({
@@ -1357,7 +1354,7 @@ const VisualizationQueryRawSchema = z
           in: "query",
           required: false,
           description:
-            "An IANA time zone the server knows (defaults to Asia/Jakarta when omitted). A name that fits the pattern but is not a zone is refused with 400. Leave the parameter out rather than sending an empty string.",
+            "An IANA time zone the server knows. When omitted, the server's `DEFAULT_TZ`: Asia/Jakarta unless the deployment sets another, so the spec names no fixed default. A name that fits the pattern but is not a zone is refused with 400. Leave the parameter out rather than sending an empty string.",
         },
       }),
     fill: FillEnumSchema.default("none").openapi({

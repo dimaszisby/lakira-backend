@@ -1,3 +1,4 @@
+import { LinkTokenCrypto } from "@/features/shared/auth/infrastructure/providers/LinkTokenCrypto.js";
 import crypto from "node:crypto";
 import { jest } from "@jest/globals";
 import {
@@ -140,6 +141,7 @@ const build = ({ queueEnabled = true } = {}) => {
     confirm,
     notices,
     tx,
+    linkTokens,
     {
       frontendEmailChangeUrl: "https://app.example.com/confirm-email-change",
       buildEmail,
@@ -163,6 +165,8 @@ const build = ({ queueEnabled = true } = {}) => {
     open,
   };
 };
+
+const linkTokens = new LinkTokenCrypto();
 
 describe("RequestEmailChange (credential-changes D-02, D-05)", () => {
   beforeEach(() => jest.clearAllMocks());

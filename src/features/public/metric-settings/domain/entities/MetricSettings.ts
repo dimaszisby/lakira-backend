@@ -65,7 +65,7 @@ export class MetricSettings {
     return this.props.isAchieved;
   }
 
-  touch() {
+  private touch() {
     this.props.updatedAt = new Date();
   }
 

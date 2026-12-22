@@ -21,6 +21,7 @@ import type { AuthRequest } from "@/types/request.context.js";
 // whether a key reached it. cacheMiddleware is skipped under NODE_ENV=test, so
 // no integration test reaches these lines.
 jest.mock("@/utils/redis-client.js", () => ({
+  isRedisReady: () => true,
   redisClient: {
     get: jest.fn(),
     setEx: jest.fn(),
@@ -139,7 +140,21 @@ describe("cacheMiddleware: what its log lines carry", () => {
     res.json({ data: "fresh" });
     await drainBackgroundTasks();
 
-    expect(lines.some((line) => line.includes("cache-write"))).toBe(true);
+    // The cache module's one warning for the episode (ADR-0123).
+    expect(
+      lines.some((line) =>
+        line.includes("Redis not answering or refusing stores"),
+      ),
+    ).toBe(true);
+    expectNoRequestText();
+
+    // Redis stores again, so the next test starts with no episode open.
+    const again = await run();
+    again.json({ data: "fresh" });
+    await drainBackgroundTasks();
+    expect(lines.some((line) => line.includes("Redis storing again"))).toBe(
+      true,
+    );
     expectNoRequestText();
   });
 

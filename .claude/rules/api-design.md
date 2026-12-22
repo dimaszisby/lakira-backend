@@ -117,31 +117,44 @@ wired in (C3, `docs/internal/todos/2026-09-01-todo-error-envelope.md`).
   `JSON.parse` of a cursor put a hand-made id or date into the SQL and answered 500 (ADR-0112)
 - A list's `includeTotal` is `zStrictBooleanQuery` from `src/constants/zod/zod-rules.ts`: only
   `true` or `false`. `z.coerce.boolean()` reads `"false"` as true; never use it for a query value
+- An integer query parameter (`limit`, `page`) is `zQueryInteger({ min, max })`: digits only.
+  `z.coerce.number()` reads `"0x10"` as 16 and `"1e1"` as 10; never use it for a query value
+  (ADR-0118)
 - `cacheMiddleware` stores a response only when its status is 200, because a hit is always
   replayed as a 200. Errors are never cached (audit S1: a 404 was stored and came back as a 200).
   Do not put it on a route whose success status is anything else
 - One cache layer per route: do not wrap a route in `cacheMiddleware` when its repository already
   caches (metric-category's list, through `CachedMetricCategoryRepository`). Writes invalidate the
   list namespace as `cursor:<feature>:v*:<user>:org:<org>:*`
+- A cache never changes an answer (ADR-0123). Every cache call goes through
+  `src/shared/cache/redis-cache.ts`, which gives each command 500 ms and never throws: a failure is
+  a miss, or nothing stored or deleted. A computed answer is stored after it is returned, through
+  `runInBackground`. A write clears after its transaction commits, never inside it, and an
+  invalidator never rethrows: the write has succeeded, and a 500 would invite a retry that writes
+  again
 
 ## HTTP Status Codes
 
 - **200**: Successful GET/PUT/DELETE
 - **201**: Resource created (POST)
-- **400**: Validation error, malformed JSON
+- **400**: Validation error, malformed JSON. The spec generator adds it to every operation but
+  the `Health` probes, since `express.json` reads a body sent to any of them (ADR-0118)
 - **401**: Missing or invalid JWT
 - **404**: Resource not found
 - **405**: Method not allowed
 - **409**: Conflict (duplicate unique constraint)
 - **413**: Request body larger than `REQUEST_BODY_LIMIT`
 - **415**: Unsupported request charset or content encoding. The spec generator adds 413 and 415
-  to every operation with a request body, so a `registerPath` call never writes them
-  (`openapi-contract-polish` D-03)
+  to every operation but the `Health` probes, a body or not: `express.json` reads a body sent to
+  an operation that declares none (`openapi-contract-polish` D-03, ADR-0118). A `registerPath`
+  call never writes them
 - **429**: Rate limit exceeded. The spec generator adds this response to every operation
   (`getOpenApiDocumentation`), so a `registerPath` call writes a 429 only when the route has a
   limiter of its own and the text should name it. The `Health` probes are the exception: they run
   ahead of the limiter (D-01)
-- **500**: Internal server error
+- **500**: Internal server error. The spec generator adds it to every operation, the probes
+  included. The production HTTPS 403 is stated once, in the document's description, not per
+  operation (ADR-0118)
 
 A response header a client depends on is declared in the spec from the shared components in
 `src/lib/openapi/openapi-config.ts` (`components.headers`): a route that sets or clears the

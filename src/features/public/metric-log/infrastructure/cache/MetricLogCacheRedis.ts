@@ -1,4 +1,5 @@
-import { invalidateCacheByPattern, redisClient } from "@/utils/redis-client.js";
+import { isRedisReady } from "@/utils/redis-client.js";
+import { deleteCacheByPattern } from "@/shared/cache/redis-cache.js";
 import { CachePort } from "../../application/ports/CachePort.js";
 import type { VisualizationInvalidationPort } from "@/shared/application/ports/VisualizationInvalidationPort.js";
 import type { MetricCacheInvalidationPort } from "../../application/ports/MetricCacheInvalidationPort.js";
@@ -20,7 +21,7 @@ export class MetricLogCacheRedis implements CachePort {
   ) {}
 
   isEnabled(): boolean {
-    return redisClient.isOpen;
+    return isRedisReady();
   }
 
   async invalidate(
@@ -47,8 +48,8 @@ export class MetricLogCacheRedis implements CachePort {
 
       // Each walk steps through the whole keyspace, so they start together
       // rather than one after another (#240, ADR-0087).
-      await Promise.all([
-        ...patterns.map((pattern) => invalidateCacheByPattern(pattern)),
+      const [walks] = await Promise.all([
+        Promise.all(patterns.map((pattern) => deleteCacheByPattern(pattern))),
         this.visualizationInvalidation.invalidateByMetric(
           userId,
           organizationId,
@@ -58,6 +59,8 @@ export class MetricLogCacheRedis implements CachePort {
         // count (#251).
         this.metricCache.invalidateMetrics(userId, organizationId, metricId),
       ]);
+      // A walk that did not finish was logged by the cache module (ADR-0123).
+      if (!walks.every(Boolean)) return;
 
       logCacheInvalidation("metric-log-cache", {
         userId,
@@ -66,13 +69,16 @@ export class MetricLogCacheRedis implements CachePort {
         logId: logId ?? "-",
       });
     } catch (error) {
+      // Only a port that breaks its never-throws contract lands here; kept as
+      // the net under a committed write.
       logCacheInvalidationError("metric-log-cache", error, {
         userId,
         organizationId,
         metricId,
         logId: logId ?? "-",
       });
-      throw error;
+      // Not rethrown: the write this follows has committed, and a 500 would
+      // invite a retry that writes a second row (#434 J62, ADR-0123).
     }
   }
 }

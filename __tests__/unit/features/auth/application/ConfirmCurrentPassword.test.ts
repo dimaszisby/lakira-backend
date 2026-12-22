@@ -1,5 +1,8 @@
 import { jest } from "@jest/globals";
-import { ValidationError } from "@/shared/domain/errors/DomainError.js";
+import {
+  TooManyAttemptsError,
+  ValidationError,
+} from "@/shared/domain/errors/DomainError.js";
 import { ConfirmCurrentPassword } from "@/features/auth/application/use-cases/ConfirmCurrentPassword.js";
 import { PasswordHasher } from "@/features/auth/application/ports/PasswordHasher.js";
 import { CredentialAttemptsPort } from "@/features/auth/application/ports/CredentialAttemptsPort.js";
@@ -23,6 +26,7 @@ const build = () => {
     compare: jest.fn(),
   };
   const attempts: jest.Mocked<CredentialAttemptsPort> = {
+    reserve: jest.fn(),
     reset: jest.fn(),
   };
   return {
@@ -45,7 +49,7 @@ describe("ConfirmCurrentPassword (credential-changes D-01, D-04)", () => {
     expect(attempts.reset).toHaveBeenCalledWith("user-1");
   });
 
-  // The edge reserved the attempt before it got here, so a miss stays counted.
+  // The attempt was reserved before it was judged, so a miss stays counted.
   it("refuses a miss as a 400 on the field, never a 401, and leaves the count", async () => {
     const { sut, hasher, attempts } = build();
     hasher.compare.mockResolvedValue(false);
@@ -58,6 +62,29 @@ describe("ConfirmCurrentPassword (credential-changes D-01, D-04)", () => {
       field: "currentPassword",
       message: "Current password is incorrect",
     });
+    expect(attempts.reset).not.toHaveBeenCalled();
+  });
+
+  // #320 R7 (ADR-0116): the count was the HTTP controller's; the use case takes it.
+  it("counts the attempt before it compares", async () => {
+    const { sut, hasher, attempts } = build();
+    hasher.compare.mockResolvedValue(true);
+
+    await sut.execute(makeUser(), "right");
+
+    expect(attempts.reserve).toHaveBeenCalledWith("user-1");
+    expect(attempts.reserve.mock.invocationCallOrder[0]).toBeLessThan(
+      hasher.compare.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("refuses past the limit with no comparison", async () => {
+    const { sut, hasher, attempts } = build();
+    const refusal = new TooManyAttemptsError("Too many", 900);
+    attempts.reserve.mockRejectedValue(refusal);
+
+    await expect(sut.execute(makeUser(), "right")).rejects.toBe(refusal);
+    expect(hasher.compare).not.toHaveBeenCalled();
     expect(attempts.reset).not.toHaveBeenCalled();
   });
 });

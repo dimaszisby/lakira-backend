@@ -10,7 +10,7 @@ graph TB
         router["router.ts<br/>organization.router.ts"]
         schema["schema.zod.ts<br/><small>validates + feeds OpenAPI</small>"]
         ctrl["controller.ts<br/>organization.controller.ts"]
-        mw["authMiddleware<br/>requireOrgRole<br/>requireVerifiedEmail<br/>loginLockout"]
+        mw["authMiddleware<br/>requireOrgRole<br/>requireVerifiedEmail"]
     end
 
     subgraph app ["application — orchestration"]
@@ -27,7 +27,7 @@ graph TB
     subgraph inf ["infrastructure — adapters"]
         repos["persistence/<br/><small>*RepositorySequelize</small>"]
         models["persistence/models/<br/><small>Sequelize models</small>"]
-        prov["providers/<br/><small>JwtTokenProvider<br/>BcryptPasswordHasher<br/>Resend/Mailpit/ConsoleEmailSender</small>"]
+        prov["providers/<br/><small>JwtTokenProvider<br/>BcryptPasswordHasher<br/>Resend/Mailpit/ConsoleEmailSender<br/>loginLockout · credentialAttempts</small>"]
         maps["mappers/<br/><small>row ⇄ entity</small>"]
     end
 
@@ -101,8 +101,10 @@ compromise yields no usable tokens
 Refresh tokens add rotation with reuse detection. Each token belongs to a `family_id`; rotating
 marks the old row `replaced_by_id`. Presenting an already-replaced token means it leaked, so the
 whole family is revoked ([ADR-0019](../decisions/adr-0019-refresh-token-storage-and-rotation.md)).
-A token revoked without being replaced is a session that ended (logout, an organization switch,
-a password reset or change) and is refused without that alarm. A password reset or change revokes
+A token revoked without being replaced is a session that ended (logout, a password reset or
+change) and is refused without that alarm. An organization switch rotates the caller's token, in
+its family, into the new organization, and ends no other session
+([ADR-0120](../decisions/adr-0120-an-organization-switch-rotates-the-callers-session.md)). A password reset or change revokes
 every token the user has, and a change issues the session making it a new one
 ([ADR-0097](../decisions/adr-0097-a-password-reset-or-change-ends-every-other-session.md)).
 
@@ -113,10 +115,11 @@ the notice reaches it even after a quick confirmation
 
 ## Known drift
 
-This slice's `infrastructure/persistence/` is **flat** — seven `*RepositorySequelize.ts` files at
-the top level, with only `models/` nested — while `metric` and `metric-log` use the nested
-`{models, repositories, mappers}/` layout that `.claude/rules/architecture.md` calls canonical.
+This slice's `infrastructure/persistence/` is **flat** — eight `*RepositorySequelize.ts` files at
+the top level, with only `models/` nested — while `metric` and `metric-log` nest theirs in
+`{models, repositories, mappers}/`.
 
-The diagram above shows the _intended_ grouping. [ADR-0037](../decisions/adr-0037-resolve-canonical-ddd-layout-disagreement.md)
-pins nested as canonical and would migrate this slice — status **Proposed**, so the flat layout is
-what you will find in the code today.
+The diagram above draws that layout.
+[ADR-0037](../decisions/adr-0037-resolve-canonical-ddd-layout-disagreement.md), which would have
+nested this slice, was **Rejected** on 2026-12-14 (#320): the flat layout is the one in the code,
+and no layout is asserted.

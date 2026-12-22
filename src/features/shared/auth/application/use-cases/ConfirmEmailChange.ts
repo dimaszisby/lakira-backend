@@ -1,4 +1,3 @@
-import crypto from "node:crypto";
 import logger from "@/utils/logger.js";
 import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 import {
@@ -10,6 +9,7 @@ import { EmailChangeTokenRepository } from "../../domain/repositories/EmailChang
 import { EmailVerificationTokenRepository } from "../../domain/repositories/EmailVerificationTokenRepository.js";
 import { PasswordResetTokenRepository } from "../../domain/repositories/PasswordResetTokenRepository.js";
 import { EMAIL_IN_USE } from "./RequestEmailChange.js";
+import type { TokenHasher } from "../ports/TokenHasher.js";
 
 /** One answer for unknown, spent, superseded and expired: it names no account. */
 export const INVALID_EMAIL_CHANGE_TOKEN =
@@ -30,14 +30,12 @@ export class ConfirmEmailChange {
     private verificationTokenRepo: EmailVerificationTokenRepository,
     private resetTokenRepo: PasswordResetTokenRepository,
     private tx: TransactionPort,
+    private linkTokens: TokenHasher,
     private deps: ConfirmEmailChangeDeps = {},
   ) {}
 
   async execute(input: ConfirmEmailChangeInput): Promise<void> {
-    const tokenHash = crypto
-      .createHash("sha256")
-      .update(input.token)
-      .digest("hex");
+    const tokenHash = this.linkTokens.hash(input.token);
     const request = await this.emailChangeTokenRepo.findByTokenHash(tokenHash);
     if (!request) throw new ValidationError(INVALID_EMAIL_CHANGE_TOKEN);
 

@@ -11,6 +11,7 @@
 #      forms' security link, and renames the
 #      generated OpenAPI spec to <new-name>-openapi.json to match: the spec's
 #      path comes from the package name (scripts/openapi-spec-path.js).
+#      "lakira-frontend" in .github/labels.json becomes <short-name>-frontend.
 #   2. Replaces "lakira" with the short name (the name less a trailing
 #      "-backend", as src/config/app-name.ts derives it) in DB names and CI DB
 #      refs. The running app's queue names come from src/config/app-name.ts, not
@@ -174,9 +175,20 @@ set_env_values() {
 # change APP_NAME and the JWT secret and nothing else.
 # ---------------------------------------------------------------------------
 TEMPLATE_NAME="lakira-backend"
-CURRENT_NAME=$(node -e "process.stdout.write(require(process.argv[1]).name ?? '')" "$REPO_ROOT/package.json" 2>/dev/null || echo "")
+# The name without its "@scope/", as src/config/app-name.ts and
+# scripts/openapi-spec-path.js take it: a fork that later scoped its package
+# ("@acme/my-app") is still "my-app" here, and package.json keeps the scope
+# (#318, B-52). A raw scoped name put a "/" into every rename and path below.
+CURRENT_NAME=$(node -e "process.stdout.write((require(process.argv[1]).name ?? '').replace(/^@[^/]+\//, '').trim())" "$REPO_ROOT/package.json" 2>/dev/null || echo "")
 if [[ -z "$CURRENT_NAME" ]]; then
   echo "Error: could not read the package name from $REPO_ROOT/package.json (is node installed?)." >&2
+  exit 1
+fi
+# A fork may name its package outside --name's rule ("my_app"); only what would
+# break a sed expression or a path is refused, wherever the name came from.
+if [[ "$CURRENT_NAME" =~ [/\|\&[:space:]\\] ]]; then
+  echo "Error: the package name in package.json, less any @scope/, holds a character the script cannot use in a path or a rename (/, |, &, a backslash or a space)." >&2
+  echo "Got: '$CURRENT_NAME'" >&2
   exit 1
 fi
 
@@ -259,6 +271,10 @@ FILES_FULL=(
 for f in "${FILES_FULL[@]}"; do
   do_sed "s/lakira-backend/$NEW_NAME/g" "$f"
 done
+
+# The tracker's label for work waiting on the frontend names the template's
+# frontend; a fork's is named after its own short name (#318).
+do_sed "s/lakira-frontend/${SHORT_NAME}-frontend/g" "$REPO_ROOT/.github/labels.json"
 
 # ---------------------------------------------------------------------------
 # 1b. Rename the generated OpenAPI spec to match
@@ -724,7 +740,9 @@ fi # ALREADY_RENAMED
 echo ""
 echo "Done! Next steps:"
 echo "  1. Run: npm install"
-echo "  2. Start services: docker compose up -d db redis rabbitmq"
+# --wait, as Fork Smoke runs it: step 3 typed at once raced Postgres's first
+# start (#318, Y23).
+echo "  2. Start services: docker compose up -d --wait db redis rabbitmq"
 echo "  3. Run: npm run migrate:development"
 echo "  4. Run: npm run db:migrate:test"
 echo "  5. Run: npm test"

@@ -7,7 +7,7 @@ import {
   reserveLoginAttempt,
   resetLockout,
   type LockoutRedisClient,
-} from "./infrastructure/http/loginLockout.js";
+} from "./infrastructure/providers/loginLockout.js";
 import { UserRepositorySequelize } from "./infrastructure/persistence/UserRepositorySequelize.js";
 import { PasswordResetTokenRepositorySequelize } from "./infrastructure/persistence/PasswordResetTokenRepositorySequelize.js";
 import { RefreshTokenRepositorySequelize } from "./infrastructure/persistence/RefreshTokenRepositorySequelize.js";
@@ -35,7 +35,7 @@ import { UpdateProfile } from "./application/use-cases/UpdateProfile.js";
 import { ChangePassword } from "./application/use-cases/ChangePassword.js";
 import { ConfirmCurrentPassword } from "./application/use-cases/ConfirmCurrentPassword.js";
 import type { CredentialAttemptsPort } from "./application/ports/CredentialAttemptsPort.js";
-import { credentialAttemptCounter } from "./infrastructure/http/credentialAttempts.js";
+import { credentialAttemptCounter } from "./infrastructure/providers/credentialAttempts.js";
 import { RequestPasswordReset } from "./application/use-cases/RequestPasswordReset.js";
 import { ResetPassword } from "./application/use-cases/ResetPassword.js";
 import { RequestEmailVerification } from "./application/use-cases/RequestEmailVerification.js";
@@ -52,6 +52,7 @@ import { ListOrganizationMembers } from "./application/queries/ListOrganizationM
 import { ListUserOrganizations } from "./application/queries/ListUserOrganizations.js";
 import { OrganizationInviteRepositorySequelize } from "./infrastructure/persistence/OrganizationInviteRepositorySequelize.js";
 import { RefreshTokenCrypto } from "./infrastructure/providers/RefreshTokenCrypto.js";
+import { LinkTokenCrypto } from "./infrastructure/providers/LinkTokenCrypto.js";
 import { buildPasswordResetEmail } from "./infrastructure/email/templates/password-reset.js";
 import { buildEmailVerificationEmail } from "./infrastructure/email/templates/email-verification.js";
 import { buildOrganizationInviteEmail } from "./infrastructure/email/templates/organization-invite.js";
@@ -105,21 +106,16 @@ export type AuthFeatureOverrides = {
 export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
   const lockoutRedis: LockoutRedisClient =
     overrides.lockoutRedis ?? redisClient;
-  // The edge reserves each sign-in attempt before it is judged and answers 429
-  // past the limit; LoginUser clears the count on a verified password (#386).
-  const loginLockout = {
-    reserve: (email: string) => reserveLoginAttempt(email, lockoutRedis),
-  };
+  // LoginUser reserves each sign-in attempt before it judges it, and clears the
+  // count on a verified password (#386, ADR-0116).
   const loginAttempts: LoginAttemptsPort = {
+    reserve: (email) => reserveLoginAttempt(email, lockoutRedis),
     reset: (email) => resetLockout(email, lockoutRedis),
   };
   // Wrong current passwords at the credential routes, per user, on the same
-  // store (credential-changes D-04). Reserved at the edge, cleared by the use case.
-  const credentialAttempts = {
-    reserve: (userId: string) =>
-      credentialAttemptCounter.reserve(userId, lockoutRedis),
-  };
+  // store (credential-changes D-04). ConfirmCurrentPassword reserves and clears.
   const credentialAttemptsPort: CredentialAttemptsPort = {
+    reserve: (userId) => credentialAttemptCounter.reserve(userId, lockoutRedis),
     reset: (userId) => credentialAttemptCounter.reset(userId, lockoutRedis),
   };
   const repo = new UserRepositorySequelize();
@@ -141,6 +137,8 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
   const tx = new SequelizeTransactionPort();
 
   const tokenHasher = new RefreshTokenCrypto();
+  // The emailed links' tokens: 32 bytes, where a refresh token has 64 (#375 Z43).
+  const linkTokens = new LinkTokenCrypto();
   const issueRefreshToken = new IssueRefreshToken(
     refreshTokenRepo,
     tokenHasher,
@@ -164,6 +162,7 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
     repo,
     emailVerificationTokenRepo,
     emailSender,
+    linkTokens,
     {
       frontendVerifyUrl: env.FRONTEND_VERIFY_URL,
       buildEmail: buildEmailVerificationEmail,
@@ -266,6 +265,7 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
     confirmCurrentPassword,
     scheduleAccountNotice,
     tx,
+    linkTokens,
     {
       frontendEmailChangeUrl: env.FRONTEND_EMAIL_CHANGE_URL,
       buildEmail: buildEmailChangeConfirmEmail,
@@ -280,6 +280,7 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
     emailSender,
     messageQueue,
     idempotency,
+    linkTokens,
     {
       frontendResetUrl: env.FRONTEND_RESET_URL,
       buildEmail: buildPasswordResetEmail,
@@ -295,6 +296,7 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
     messageQueue,
     idempotency,
     tx,
+    linkTokens,
     {
       frontendInviteUrl: env.FRONTEND_INVITE_URL,
       buildEmail: buildOrganizationInviteEmail,
@@ -333,7 +335,6 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
       emailChangeTokenRepo,
       scheduleAccountNotice,
     ),
-    credentialAttempts,
     requestPasswordReset,
     sendPasswordResetEmailHandler: new SendPasswordResetEmailHandler(
       requestPasswordReset,
@@ -347,6 +348,7 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
       tx,
       emailChangeTokenRepo,
       scheduleAccountNotice,
+      linkTokens,
     ),
     requestEmailChange,
     sendEmailChangeEmailHandler: new SendEmailChangeEmailHandler(
@@ -359,6 +361,7 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
       emailVerificationTokenRepo,
       resetTokenRepo,
       tx,
+      linkTokens,
     ),
     scheduleAccountNotice,
     sendAccountNoticeHandler: new SendAccountNoticeHandler(
@@ -371,13 +374,16 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
       requestEmailVerification,
       idempotency,
     ),
-    verifyEmail: new VerifyEmail(repo, emailVerificationTokenRepo),
+    verifyEmail: new VerifyEmail(
+      repo,
+      emailVerificationTokenRepo,
+      tx,
+      linkTokens,
+    ),
     switchOrganization: new SwitchOrganization(
       membershipRepo,
       repo,
-      refreshTokenRepo,
-      token,
-      issueRefreshToken,
+      rotateRefreshToken,
     ),
     rotateRefreshToken,
     revokeRefreshTokenFamily,
@@ -386,12 +392,17 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
       inviteUserToOrganization,
       idempotency,
     ),
-    acceptInvite: new AcceptInvite(inviteRepo, membershipRepo, repo),
+    acceptInvite: new AcceptInvite(
+      inviteRepo,
+      membershipRepo,
+      repo,
+      tx,
+      linkTokens,
+    ),
     removeMembership: new RemoveMembership(membershipRepo),
     changeMemberRole: new ChangeMemberRole(membershipRepo),
     listOrganizationMembers: new ListOrganizationMembers(membershipRepo, repo),
     listUserOrganizations: new ListUserOrganizations(membershipRepo, orgRepo),
-    loginLockout,
   };
 };
 

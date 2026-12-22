@@ -1,4 +1,4 @@
-import crypto, { randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import logger from "@/utils/logger.js";
 import {
   EXCHANGES,
@@ -20,6 +20,7 @@ import { EmailChangeTokenRepository } from "../../domain/repositories/EmailChang
 import { EmailSender, type EmailMessage } from "../ports/EmailSender.js";
 import { ConfirmCurrentPassword } from "./ConfirmCurrentPassword.js";
 import { ScheduleAccountNotice } from "./ScheduleAccountNotice.js";
+import type { TokenHasher } from "../ports/TokenHasher.js";
 
 /** As a verification link: both prove control of an inbox (credential-changes D-10). */
 export const EMAIL_CHANGE_TOKEN_TTL_HOURS = 24;
@@ -60,6 +61,7 @@ export class RequestEmailChange {
     private confirmCurrentPassword: ConfirmCurrentPassword,
     private scheduleAccountNotice: ScheduleAccountNotice,
     private tx: TransactionPort,
+    private linkTokens: TokenHasher,
     private deps: RequestEmailChangeDeps,
   ) {}
 
@@ -184,11 +186,8 @@ export class RequestEmailChange {
     const now = this.deps.now ? this.deps.now() : new Date();
     if (!request || !request.isUsable(now)) return null;
 
-    const rawToken = crypto.randomBytes(32).toString("base64url");
-    const tokenHash = crypto
-      .createHash("sha256")
-      .update(rawToken)
-      .digest("hex");
+    const rawToken = this.linkTokens.generate();
+    const tokenHash = this.linkTokens.hash(rawToken);
     await this.emailChangeTokenRepo.setTokenHash(request.id, tokenHash, tx);
 
     const message = this.deps.buildEmail(

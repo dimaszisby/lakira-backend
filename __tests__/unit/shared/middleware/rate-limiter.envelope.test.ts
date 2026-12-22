@@ -24,6 +24,7 @@ jest.mock("@/config/envManager.js", () => ({
     RATE_LIMIT_LOGIN_MAX: 1,
     RATE_LIMIT_AUTH_SESSION_MAX: 1,
     RATE_LIMIT_EMAIL_CHANGE_USER_MAX: 1,
+    RATE_LIMIT_INVITE_USER_MAX: 1,
   },
 }));
 
@@ -33,7 +34,7 @@ jest.mock("@/utils/logger.js", () => ({
 }));
 
 jest.mock("@/utils/redis-client.js", () => ({
-  redisClient: { isOpen: false, sendCommand: jest.fn() },
+  redisClient: { isReady: false, eval: jest.fn() },
 }));
 
 const loggerMock = jest.requireMock("@/utils/logger.js") as {
@@ -123,6 +124,12 @@ const LIMITERS: [FactoryName, string, string, Subject][] = [
     "createEmailChangeRateLimiter",
     "Too many email change requests, please try again later.",
     "[RATE LIMITER] Email change limit hit",
+    "client",
+  ],
+  [
+    "createInviteRateLimiter",
+    "Too many invitations, please try again later.",
+    "[RATE LIMITER] Invite limit hit",
     "client",
   ],
 ];

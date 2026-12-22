@@ -1,11 +1,11 @@
 import { randomUUID } from "crypto";
-import { MetricReadRepoSequelize } from "@/features/metric/infrastructure/persistence/repositories/MetricReadRepoSequelize.js";
-import { MetricRepoSequelize } from "@/features/metric/infrastructure/persistence/repositories/MetricRepoSequelize.js";
+import { MetricReadRepositorySequelize } from "@/features/metric/infrastructure/persistence/repositories/MetricReadRepositorySequelize.js";
+import { MetricRepositorySequelize } from "@/features/metric/infrastructure/persistence/repositories/MetricRepositorySequelize.js";
 import { models } from "@/infrastructure/db/models.js";
 import { runInTransaction } from "../../helpers/db-fixtures.js";
 
-const readRepo = new MetricReadRepoSequelize();
-const writeRepo = new MetricRepoSequelize();
+const readRepo = new MetricReadRepositorySequelize();
+const writeRepo = new MetricRepositorySequelize();
 
 const uniqueSuffix = () =>
   `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;

@@ -3,8 +3,8 @@ import { VisualizationCacheRedis } from "@/features/analytics/infrastructure/cac
 import type {
   FillMode,
   VizResponse,
-  DashboardVizResponse,
 } from "@/features/analytics/domain/types.js";
+import type { DashboardVizResponse } from "@/features/analytics/application/ports/VisualizationReadRepository.js";
 import type {
   SingleVizCacheKey,
   DashboardVizCacheKey,
@@ -12,19 +12,26 @@ import type {
 import type { BucketAlias } from "@/features/analytics/domain/buckets.js";
 
 jest.mock("@/utils/redis-client.js", () => ({
+  // The code asks the module, not the client: this reads the fake client here.
+  isRedisReady: (): boolean =>
+    (
+      jest.requireMock("@/utils/redis-client.js") as {
+        redisClient: { isReady: boolean };
+      }
+    ).redisClient.isReady,
   redisClient: {
-    isOpen: true,
+    isReady: true,
     get: jest.fn(),
-    set: jest.fn(),
+    setEx: jest.fn(),
   },
 }));
 
 const { redisClient } = jest.requireMock("@/utils/redis-client.js") as {
   redisClient: {
-    isOpen: boolean;
+    isReady: boolean;
     get: jest.MockedFunction<(key: string) => Promise<string | null>>;
-    set: jest.MockedFunction<
-      (key: string, value: string, options: { EX: number }) => Promise<void>
+    setEx: jest.MockedFunction<
+      (key: string, ttl: number, value: string) => Promise<void>
     >;
   };
 };
@@ -74,19 +81,19 @@ const computeDashCacheKey = () => EXPECTED_DASH_KEY;
 describe("VisualizationCacheRedis", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    redisClient.isOpen = true;
+    redisClient.isReady = true;
     redisClient.get.mockResolvedValue(null);
   });
 
   describe("single visualization cache", () => {
     it("returns null when redis is closed", async () => {
-      redisClient.isOpen = false;
+      redisClient.isReady = false;
 
       expect(await cache.getSingleVisualization(singleKey)).toBeNull();
       await cache.setSingleVisualization(singleKey, sampleVizPayload());
 
       expect(redisClient.get).not.toHaveBeenCalled();
-      expect(redisClient.set).not.toHaveBeenCalled();
+      expect(redisClient.setEx).not.toHaveBeenCalled();
     });
 
     it("reads cached payload using deterministic key", async () => {
@@ -102,17 +109,17 @@ describe("VisualizationCacheRedis", () => {
     it("writes payload with TTL", async () => {
       await cache.setSingleVisualization(singleKey, sampleVizPayload());
 
-      expect(redisClient.set).toHaveBeenCalledWith(
+      expect(redisClient.setEx).toHaveBeenCalledWith(
         computeSingleCacheKey(),
+        120,
         JSON.stringify(sampleVizPayload()),
-        { EX: 120 },
       );
     });
   });
 
   describe("dashboard visualization cache", () => {
     it("returns null when redis is closed", async () => {
-      redisClient.isOpen = false;
+      redisClient.isReady = false;
 
       expect(await cache.getDashboardVisualization(dashKey)).toBeNull();
       await cache.setDashboardVisualization(dashKey, sampleDashboardPayload());
@@ -132,10 +139,10 @@ describe("VisualizationCacheRedis", () => {
     it("writes dashboard payloads with TTL", async () => {
       await cache.setDashboardVisualization(dashKey, sampleDashboardPayload());
 
-      expect(redisClient.set).toHaveBeenCalledWith(
+      expect(redisClient.setEx).toHaveBeenCalledWith(
         computeDashCacheKey(),
+        120,
         JSON.stringify(sampleDashboardPayload()),
-        { EX: 120 },
       );
     });
   });

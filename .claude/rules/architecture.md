@@ -24,9 +24,9 @@ features/{name}/
 │   ├── http/            # router.ts, controller.ts, dto.ts, schema.zod.ts
 │   ├── persistence/     # XRepositorySequelize, Sequelize models
 │   ├── providers/       # Port implementations (JwtTokenProvider, BcryptPasswordHasher)
-│   └── mappers/         # XMapper with toDomain() / toPersistence()
+│   └── mappers/         # XMapper with toDomain(); a repository writes a row's fields itself
 ├── feature.ts           # buildXFeature() — manual DI wiring
-├── index.ts             # Router factories + buildXFeature, for src/server.ts only
+├── index.ts             # Router factories, for src/app.ts only
 └── public.ts            # What other features may import
 ```
 
@@ -40,9 +40,13 @@ features/{name}/
 - **Application layer** depends on domain only, uses port interfaces for external concerns
 - **Neither inner layer speaks HTTP.** Domain and application code throws a `DomainError` subclass
   from `@/shared/domain/errors/DomainError.js` (`ValidationError`, `UnauthorizedError`,
-  `ForbiddenError`, `NotFoundError`, `ConflictError`), never `AppError`, which carries a status
-  code. `src/shared/middleware/error.ts` maps the kind to a status. Lint refuses an `AppError`
-  import in `domain/` and `application/`, in features and in `src/shared` (ADR-0068). Code that
+  `ForbiddenError`, `NotFoundError`, `ConflictError`, and `TooManyAttemptsError`, which carries
+  its `Retry-After`), never `AppError`, which carries a status code, and never a plain `Error`,
+  which answers 500 (`architecture.test.ts` fails on one in a `domain/`, #320 Y46).
+  `src/shared/middleware/error.ts` maps the kind to a status. Lint refuses an `AppError`
+  import in `domain/` and `application/`, in features and in `src/shared` (ADR-0068), and in
+  any `infrastructure/persistence/`: a repository throws `NotFoundError` or `ConflictError` too,
+  and a plain `Error` for a broken invariant (#375 Z42). Code that
   reacts to an error reads its kind, never a status
 - Both are lint-enforced (ADR-0058, ADR-0074), in every file under `src/` whatever its
   extension. `domain/` and `application/` import **only from a list** in `eslint.config.mjs`
@@ -53,28 +57,38 @@ features/{name}/
   the file's own layer, the application into its feature's domain, or onto the list. An import
   with an `infrastructure` path segment is rejected too, relative ones included. A new entry on a
   list needs a reason. `src/shared/{domain,application}` and `src/types/domain`
-  take the same lists. What to use instead:
+  take the same lists, and `src/shared/constants` takes the domain's (#320 Y42). What to use instead:
   - a use case declares its own input type; it does not take a DTO type from `infrastructure/http/`
   - a queue handler takes `IncomingMessage` from `@/shared/application/ports/MessageHandlerPort.js`
   - exchange and routing-key names come from `@/shared/application/messaging/job-routes.js`
 - **Outside `src/features/`, a feature is entered by one door per purpose** (ADR-0058,
   ADR-0074): `src/app.ts` through its `index.ts`; `src/composition/` through `feature.ts` or
-  `public.ts`; `src/infrastructure/db/` and `src/utils/db-helper.ts` through one model file;
+  `public.ts`; `src/infrastructure/db/` through one model file;
   `src/lib/openapi/` through one `http/schema.zod` file. Every other file under `src/` imports no
   feature, `public.ts` included: a type that needs a feature's type lives in a feature. Within
   features, the frozen model exception names its six files
 - **One spelling per module** (ADR-0074, ADR-0078): an `@/` path with a `.` or `..` segment or a
   doubled slash, or one starting `src/`, is rejected; it hid which feature it reached. `@/` is the
-  only alias: `@utils/` and `@config/` are refused, since the build never rewrote them (ADR-0092)
+  only prefix: `@utils/` and `@config/` are refused, since the build never rewrote them (ADR-0092).
+  `tsconfig.json` maps a short `@/features/<name>` for each feature under it, which the build
+  rewrites from its own table; lint judges both spellings
 - **Static imports only under `src/`.** The rules above read `import … from` and `export … from`,
   so the forms they cannot read are refused outright: a dynamic `import()`, an `import("…")` type
   (write `import type { X } from "…"`), anything from node's `module` package
   (`createRequire`), `process.getBuiltinModule`, `module.require`, `eval`, and the `Function`
-  constructor however it is reached (ADR-0074, ADR-0078). `process` and `module` are read only as
-  `process.x` and `module.x`, never assigned, destructured or passed, so no alias reaches either
-  (`architecture-boundaries` D-06). A
-  file that truly needs a lazy import gets a named exemption in `eslint.config.mjs`
-- **Infrastructure layer** implements domain interfaces and wires to frameworks
+  constructor by every route lint can name: the identifier anywhere it is a value, a
+  `constructor` read (an async function's is one), `Reflect.construct`, and a computed member of
+  `globalThis` or `global` (ADR-0074, ADR-0078, #320 Y40). `process`, `module`, `globalThis` and
+  `global` are read only as `x.y`, never assigned, destructured or passed, so no alias reaches
+  them (`architecture-boundaries` D-06). `require` is called by name or not at all: an alias
+  or `require` passed as a value is refused (#375 Z41). These rules read names: a property name built at run
+  time (`x["con" + "structor"]`) cannot be read by a lint rule, so they are a tripwire, not a
+  proof, and review is the rest. A file that truly needs a lazy import gets a named exemption in
+  `eslint.config.mjs`
+- **Infrastructure layer** implements domain interfaces and wires to frameworks. A token for
+  an emailed link is minted and hashed through the `TokenHasher` port (`LinkTokenCrypto`), as a
+  refresh token is (`RefreshTokenCrypto`); `architecture.test.ts` fails on `createHash` or
+  `randomBytes` in an `application/` (#375 Z43)
 - **feature.ts** is the composition root — instantiates repos, providers, use cases
 
 ## Banned Imports (ESLint-enforced)
@@ -120,9 +134,9 @@ The application runs as two processes, `src/server.ts` and `src/worker.ts`. When
 an adapter that another feature provides, it is wired once in `src/composition/`
 (`buildWiredMetricLogFeature`), and both entry points call that function. The same holds for a
 feature only the server uses: a `feature.ts` imports no other feature. What composition must supply
-is the factory's first parameter, `deps` (`{ metricAccess }`), ahead of the optional overrides
-(`metric-access-wiring` D-01, D-03); `architecture.test.ts` fails on a `feature.ts` that imports
-another feature.
+is the factory's first parameter, `deps` (`{ metricAccess }`; metric's is `{ settings }`), ahead
+of the optional overrides (`metric-access-wiring` D-01, D-03); `architecture.test.ts` fails on a
+`feature.ts` that imports another feature.
 
 - An entry point never calls such a feature's `buildXFeature` itself, and `src/worker.ts` imports
   nothing from a feature's `domain/`, `application/` or `infrastructure/`.
@@ -134,12 +148,22 @@ another feature.
 `__tests__/unit/architecture.test.ts` › "entry points share one wiring" enforces all three. The
 worker once built its handler by hand with the no-op, and queued jobs left charts stale (audit R5).
 
+A feature writes another feature's table only through that feature's adapter, wired the same way
+(ADR-0115): metric creates a new metric's settings row through metric-settings'
+`DefaultMetricSettingsSequelize`. Every model is reachable as `models.<Name>` with no import, so
+`architecture.test.ts` reads those uses: a write to another feature's model fails, and the files
+that read one (a join, a count) are a frozen list, changed on purpose in the pull request that
+adds one.
+
 ## Export Convention
 
 Three surfaces per feature (ADR-0045, ADR-0078):
 
-- **`index.ts` is for `src/app.ts` only.** It exports the router factories (`createXRouter`) and
-  `buildXFeature`. `createApp` calls the factories at mount time. `feature.ts` may also be
+- **`index.ts` is for `src/app.ts` only.** It exports the router factories (`createXRouter`), and
+  re-exports what of `public.ts` the app needs: all of it in most features, three names in auth,
+  which adds the organization, invite and membership routers. `buildXFeature` is reached through
+  `feature.ts`. `createApp` calls the
+  factories at mount time. `feature.ts` may also be
   imported by `src/composition/` (ADR-0056).
 - **`public.ts` is what other features' infrastructure and `src/composition/` import** — a
   deliberately narrow set (mappers, DTO helpers, `authMiddleware`, adapters). Another feature's
@@ -157,7 +181,7 @@ Three surfaces per feature (ADR-0045, ADR-0078):
   If a feature needs something from another, it declares the interface in its own
   `application/ports/` and receives the adapter, which the provider exports from its `public.ts`. `MetricAccessPort` is the worked example: one
   copy each in metric-log, metric-settings and analytics, all satisfied by `MetricAccessSequelize`,
-  which `src/composition/` passes in. `MetricTrendPort` is the same in reverse: metric declares it,
+  which `src/composition/` passes in. Metric keeps a fourth, the one its adapter implements. `MetricTrendPort` is the same in reverse: metric declares it,
   and `src/app.ts` hands it analytics' query. No two features import each other both ways;
   `architecture.test.ts` fails on a pair
 - **Importing a feature module constructs nothing.** No router, feature or middleware is built at
@@ -199,7 +223,10 @@ failure, or marked `void` with a comment saying why nothing awaits it. Shutdown 
   `runOnce`, every repository call passes the `tx` the work receives, so a job holds one connection;
   a read through the pool there deadlocks once the pool is full of jobs (ADR-0077). Its consumer
   in `src/worker.ts` takes the worker's one `JobSlots`, sized from `DB_POOL_MAX`, so the worker
-  runs no more jobs at once than its pool holds (ADR-0100); `ConsumerOptions.slots` is required, and
+  runs no more job transactions at once than its pool holds (ADR-0100), and a job frees its slot
+  when its transaction settles: an email handler passes its whole `MessageContext` to
+  `runQueuedSend`, whose `afterTransaction` frees it before the send (ADR-0119);
+  `ConsumerOptions.slots` is required, and
   `architecture.test.ts` fails on a consumer that gets a set of its own. The password-reset email does the same,
   with its fallback in the request (ADR-0069), and so does the invite email (ADR-0070).
 - **No process sends inside a transaction** (ADR-0105, ADR-0108; X62). A request or a job that
@@ -224,3 +251,6 @@ failure, or marked `void` with a comment saying why nothing awaits it. Shutdown 
   closes, or whose consumer it cancels, is reopened with backoff through `ReopeningChannel`, which
   every publisher and consumer channel is built on (ADR-0102). A new job's fallback
   follows the same rule.
+
+No cache call runs inside a database transaction or a job's slot: a use case clears after its
+transaction commits, and a queue handler calls `afterTransaction` before it clears (ADR-0123).

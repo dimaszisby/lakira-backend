@@ -1,11 +1,15 @@
 import { env } from "@/config/envManager.js";
 import { redisClient } from "@/utils/redis-client.js";
+import { redisReady } from "../helpers/redis-ready.js";
 import { createHash } from "crypto";
 import { api, buildUserPayload } from "../helpers/test-utils.js";
 
 const describeRedis = env.ENABLE_REDIS_INTEGRATION ? describe : describe.skip;
 
 describeRedis("POST /api/v1/auth/login — account lockout", () => {
+  // Counted in Redis, not in the memory a not-ready client falls back to.
+  beforeAll(redisReady);
+
   const lockoutKey = (email: string) =>
     `auth:lockout:${createHash("sha256")
       .update(email.trim().toLowerCase())

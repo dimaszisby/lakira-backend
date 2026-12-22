@@ -40,8 +40,4 @@ export class PasswordResetToken {
   isExpired(now: Date = new Date()): boolean {
     return this.props.expiresAt.getTime() <= now.getTime();
   }
-
-  markUsed(now: Date = new Date()) {
-    this.props.usedAt = now;
-  }
 }

@@ -11,6 +11,18 @@
   [`application-errors`](../../internal/initiatives/application-errors/decisions.md); register row
   B-30; audit A0929 R7
 
+> **Status note (2026-12-22).** The remainder below is done (#375 Z42). Persistence throws a
+> `DomainError` subclass: `NotFoundError` for a missing row, `ConflictError` for a clash, and a
+> plain `Error` for `MetricReadMapper`'s broken invariant. Lint refuses an `AppError` import in
+> any `infrastructure/persistence/` file, the frozen model files included. The adapters the list
+> names as `*RepoSequelize` are now `*RepositorySequelize`, and the `db-helper` functions are gone.
+
+> **Status note (2026-12-14).** Decision 4 is back with the use case, whole. `LoginUser` reserves
+> each attempt through `LoginAttemptsPort` before it judges it, keeping #386's order, and the
+> refusal is a sixth kind, `too_many_attempts` (`TooManyAttemptsError`), which the error handler
+> maps to 429 and gives its `Retry-After`. The controller counts nothing (#320 R7,
+> [ADR-0116](./adr-0116-a-refused-password-attempt-is-a-domain-error.md)).
+
 > **Status note (2026-12-07).** Decision 4 is amended by #386: the HTTP edge counts every sign-in
 > attempt before it is judged, and `LoginAttemptsPort` keeps only `reset`. `LoginUser` records
 > nothing on a refusal, and clears the count once the password is verified, so a no-membership 403

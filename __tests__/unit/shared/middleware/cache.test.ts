@@ -17,13 +17,17 @@ const { env: envMock } = jest.requireMock("@/config/envManager.js") as {
 };
 
 jest.mock("@/utils/redis-client.js", () => ({
+  isRedisReady: jest.fn(() => true),
   redisClient: {
     get: jest.fn(),
     setEx: jest.fn(),
   },
 }));
 
-const { redisClient } = jest.requireMock("@/utils/redis-client.js") as {
+const { redisClient, isRedisReady } = jest.requireMock(
+  "@/utils/redis-client.js",
+) as {
+  isRedisReady: jest.MockedFunction<() => boolean>;
   redisClient: {
     get: jest.MockedFunction<(key: string) => Promise<string | null>>;
     setEx: jest.MockedFunction<
@@ -87,6 +91,21 @@ describe("cacheMiddleware", () => {
     redisClient.setEx.mockResolvedValue();
   });
 
+  // #420, ADR-0121: with Redis down or reconnecting, a request is served
+  // uncached at once, with no error line, rather than failing a Redis read.
+  it("serves uncached, touching nothing, while Redis is not ready", async () => {
+    isRedisReady.mockReturnValueOnce(false);
+    const res = createResponse();
+    const next = jest.fn();
+
+    await createCachingMiddleware()(authRequest as AuthRequest, res, next);
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(redisClient.get).not.toHaveBeenCalled();
+    expect(res.json).toBe(res.originalJson);
+    expect(loggerMock.error).not.toHaveBeenCalled();
+  });
+
   it("short-circuits in test environments", async () => {
     envMock.NODE_ENV = "test";
     const next = jest.fn();
@@ -133,7 +152,7 @@ describe("cacheMiddleware", () => {
     expect(next).toHaveBeenCalledTimes(1);
 
     await res.json(responseBody);
-    await Promise.resolve();
+    await drainBackgroundTasks();
 
     expect(redisClient.setEx).toHaveBeenCalledWith(
       "cache:user-42",
@@ -146,40 +165,34 @@ describe("cacheMiddleware", () => {
     );
   });
 
-  it("logs cache write failures but still resolves response", async () => {
+  // #434 J62: a Redis that refuses writes. The store is the cache module's,
+  // which logs the failure once and never throws (ADR-0123).
+  it("still answers when the store fails, with no error line", async () => {
     const next = jest.fn();
     const res = createResponse();
-    const writeError = new Error("boom");
-    redisClient.setEx.mockRejectedValueOnce(writeError);
+    redisClient.setEx.mockRejectedValueOnce(new Error("MISCONF"));
 
     await createCachingMiddleware()(authRequest as AuthRequest, res, next);
     await res.json({ data: "value" });
     await drainBackgroundTasks();
 
-    expect(loggerMock.error).toHaveBeenCalledWith(
-      "[BACKGROUND] Task failed: cache-write: boom",
-      expect.objectContaining({
-        cache: cacheEntryName("cache:user-42"),
-        error: writeError,
-        stack: writeError.stack,
-      }),
-    );
     expect(res.originalJson).toHaveBeenCalledWith({ data: "value" });
+    expect(loggerMock.error).not.toHaveBeenCalled();
   });
 
-  it("logs and calls next when cache read throws", async () => {
+  // #433 J60, #434 J62: a failed read is a miss, served from the handler.
+  it("serves uncached when the cache read fails", async () => {
     const next = jest.fn();
     const res = createResponse();
-    const readError = new Error("redis down");
-    redisClient.get.mockRejectedValueOnce(readError);
+    redisClient.get.mockRejectedValueOnce(new Error("redis down"));
 
     await createCachingMiddleware()(authRequest as AuthRequest, res, next);
 
-    expect(loggerMock.error).toHaveBeenCalledWith(
-      "[CACHE ERROR] Cache middleware error:",
-      readError,
-    );
     expect(next).toHaveBeenCalledTimes(1);
+    expect(loggerMock.error).not.toHaveBeenCalled();
+    expect(loggerMock.info).toHaveBeenCalledWith(
+      `[CACHE] miss ${cacheEntryName("cache:user-42")}`,
+    );
   });
 
   // Audit S1 (2026-10-03): the wrapper stored whatever reached res.json, and

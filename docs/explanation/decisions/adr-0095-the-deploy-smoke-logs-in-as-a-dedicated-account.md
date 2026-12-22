@@ -12,6 +12,12 @@
   so a browser would send it there. The logout step still sends the cookie by hand, since `fetch`
   keeps no jar, as lakira-frontend's server does.
 
+> **Status note (2026-12-14).** The Decision's logout bullet describes the cookie before #293
+> (dated run of 2026-11-14 § 4.5, #320). The refresh cookie's path is `/api/v1/auth` now
+> ([ADR-0096](./adr-0096-the-refresh-cookie-is-scoped-to-the-auth-routes.md)), so a browser sends it to `/auth/logout`, and the smoke's log-in step
+> checks that it would (`refreshCookieReaches` in `tests/smoke/run-smoke.mjs`). The logout step
+> still sends the cookie by hand, as the Amended line says, since `fetch` keeps no jar.
+
 ---
 
 ## Context

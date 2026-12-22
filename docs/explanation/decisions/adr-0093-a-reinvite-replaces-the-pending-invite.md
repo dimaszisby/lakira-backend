@@ -7,6 +7,10 @@
   `pending-invite-uniqueness` D-01, the unique index on pending invites; the frontend's O-14
 - **Origin:** issue #249; the remedy chosen by the frontend's owner on 2026-10-23 (Notion "FE and
   BE messages", Part 2, "The invite email is queued…")
+- **Extended:** 2026-12-15, by [ADR-0117](./adr-0117-conditional-link-spends-and-an-invite-budget.md)
+  (#373 Z2). The replacement also wins against an accept already in flight: the accept spends the
+  invite in one conditional update, in the transaction that creates the membership, so an accept
+  whose invite the re-invite deleted answers 400 and creates nothing.
 
 ---
 

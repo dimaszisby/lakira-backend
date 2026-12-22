@@ -33,7 +33,7 @@ const hasInvalidMetricChars = (value: string, allowNewlines = false) =>
 export class Metric implements MetricDomain {
   private constructor(private props: MetricProps) {}
 
-  static fromProps(props: MetricProps) {
+  static fromPersistence(props: MetricProps) {
     return new Metric(props);
   }
 

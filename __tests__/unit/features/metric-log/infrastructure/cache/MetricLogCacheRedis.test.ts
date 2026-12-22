@@ -18,21 +18,34 @@ const metricCache: MetricCacheInvalidationPort = {
 };
 
 jest.mock("@/utils/redis-client.js", () => ({
+  // The code asks the module, not the client: this reads the fake client here.
+  isRedisReady: (): boolean =>
+    (
+      jest.requireMock("@/utils/redis-client.js") as {
+        redisClient: { isReady: boolean };
+      }
+    ).redisClient.isReady,
   redisClient: {
-    isOpen: true,
+    isReady: true,
   },
-  invalidateCache: jest.fn(),
-  invalidateCacheByPattern: jest.fn(),
 }));
 
-const { redisClient, invalidateCache, invalidateCacheByPattern } =
-  jest.requireMock("@/utils/redis-client.js") as {
-    redisClient: { isOpen: boolean };
-    invalidateCache: jest.MockedFunction<(key: string) => Promise<void>>;
-    invalidateCacheByPattern: jest.MockedFunction<
-      (pattern: string) => Promise<void>
-    >;
-  };
+jest.mock("@/shared/cache/redis-cache.js", () => ({
+  deleteCacheKey: jest.fn(),
+  deleteCacheByPattern: jest.fn(),
+}));
+
+const { redisClient } = jest.requireMock("@/utils/redis-client.js") as {
+  redisClient: { isReady: boolean };
+};
+const { deleteCacheKey, deleteCacheByPattern } = jest.requireMock(
+  "@/shared/cache/redis-cache.js",
+) as {
+  deleteCacheKey: jest.MockedFunction<(key: string) => Promise<boolean>>;
+  deleteCacheByPattern: jest.MockedFunction<
+    (pattern: string) => Promise<boolean>
+  >;
+};
 
 jest.mock("@/shared/cache/logging.js", () => ({
   logCacheInvalidation: jest.fn(),
@@ -53,17 +66,17 @@ describe("MetricLogCacheRedis", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    redisClient.isOpen = true;
-    invalidateCache.mockResolvedValue(undefined);
-    invalidateCacheByPattern.mockResolvedValue(undefined);
+    redisClient.isReady = true;
+    deleteCacheKey.mockResolvedValue(true);
+    deleteCacheByPattern.mockResolvedValue(true);
   });
 
   it("short-circuits when redis is closed", async () => {
-    redisClient.isOpen = false;
+    redisClient.isReady = false;
 
     await cache.invalidate("user-1", "org-1", "metric-2");
 
-    expect(invalidateCacheByPattern).not.toHaveBeenCalled();
+    expect(deleteCacheByPattern).not.toHaveBeenCalled();
     expect(vizInvalidator.invalidateByMetric).not.toHaveBeenCalled();
     expect(metricCache.invalidateMetrics).not.toHaveBeenCalled();
   });
@@ -73,22 +86,22 @@ describe("MetricLogCacheRedis", () => {
 
     // Every list page of the user's logs, whatever metric it filtered by. A
     // walk of `...:*fm:<metricId>*` too only repeated part of this one (#240).
-    expect(invalidateCacheByPattern).toHaveBeenCalledWith(
+    expect(deleteCacheByPattern).toHaveBeenCalledWith(
       `${ALL_CURSOR_NS}:user-1:org:org-1:*`,
     );
     // Every range of the metric and of "all" (metric-log-stats-in-sql D-03).
-    expect(invalidateCacheByPattern).toHaveBeenCalledWith(
+    expect(deleteCacheByPattern).toHaveBeenCalledWith(
       "logStats:org-1:user-1:m:metric-2:*",
     );
-    expect(invalidateCacheByPattern).toHaveBeenCalledWith(
+    expect(deleteCacheByPattern).toHaveBeenCalledWith(
       "logStats:org-1:user-1:m:all:*",
     );
     // The single-log key names the metric it was read under, so every metric's
     // entry for the log goes (query-values-mean-what-they-say D-05).
-    expect(invalidateCacheByPattern).toHaveBeenCalledWith(
+    expect(deleteCacheByPattern).toHaveBeenCalledWith(
       "log:org-1:user-1:log-3:*",
     );
-    expect(invalidateCacheByPattern).toHaveBeenCalledTimes(4);
+    expect(deleteCacheByPattern).toHaveBeenCalledTimes(4);
     expect(vizInvalidator.invalidateByMetric).toHaveBeenCalledWith(
       "user-1",
       "org-1",
@@ -113,16 +126,16 @@ describe("MetricLogCacheRedis", () => {
     await cache.invalidate("user-9", "org-9", "metric-7");
 
     // Every range of the metric and of "all" (metric-log-stats-in-sql D-03).
-    expect(invalidateCacheByPattern).toHaveBeenCalledWith(
+    expect(deleteCacheByPattern).toHaveBeenCalledWith(
       "logStats:org-9:user-9:m:metric-7:*",
     );
-    expect(invalidateCacheByPattern).toHaveBeenCalledWith(
+    expect(deleteCacheByPattern).toHaveBeenCalledWith(
       "logStats:org-9:user-9:m:all:*",
     );
-    expect(invalidateCache).not.toHaveBeenCalledWith(
+    expect(deleteCacheKey).not.toHaveBeenCalledWith(
       "log:org-9:user-9:metric-7",
     );
-    expect(invalidateCacheByPattern).not.toHaveBeenCalledWith(
+    expect(deleteCacheByPattern).not.toHaveBeenCalledWith(
       expect.stringMatching(/^log:/),
     );
     expect(logCacheInvalidation).toHaveBeenCalledWith("metric-log-cache", {
@@ -140,27 +153,29 @@ describe("MetricLogCacheRedis", () => {
     const pending = new Promise<void>((resolve) => {
       finish = resolve;
     });
-    invalidateCacheByPattern.mockReturnValue(pending);
+    deleteCacheByPattern.mockReturnValue(pending.then(() => true));
     invalidateByMetricMock.mockReturnValueOnce(pending);
     invalidateMetricsMock.mockReturnValueOnce(pending);
 
     const done = cache.invalidate("user-1", "org-1", "metric-2", "log-3");
     await Promise.resolve();
 
-    expect(invalidateCacheByPattern).toHaveBeenCalledTimes(4);
+    expect(deleteCacheByPattern).toHaveBeenCalledTimes(4);
     expect(vizInvalidator.invalidateByMetric).toHaveBeenCalledTimes(1);
     expect(metricCache.invalidateMetrics).toHaveBeenCalledTimes(1);
     finish();
     await done;
   });
 
-  it("logs and rethrows when invalidation fails", async () => {
+  // #434 J62: the write this follows has committed, and a 500 invited a retry
+  // that wrote a second row. A port that throws is logged, never rethrown.
+  it("logs and does not rethrow when invalidation fails", async () => {
     const err = new Error("redis down");
-    invalidateCacheByPattern.mockRejectedValueOnce(err);
+    invalidateByMetricMock.mockRejectedValueOnce(err);
 
     await expect(
       cache.invalidate("user-a", "org-a", "metric-b"),
-    ).rejects.toThrow(err);
+    ).resolves.toBeUndefined();
     expect(logCacheInvalidationError).toHaveBeenCalledWith(
       "metric-log-cache",
       err,
@@ -171,5 +186,18 @@ describe("MetricLogCacheRedis", () => {
         logId: "-",
       },
     );
+  });
+
+  // #433 review: a walk that did not finish was logged by the cache module;
+  // this logged it done anyway.
+  it("logs no invalidation when a walk does not finish", async () => {
+    deleteCacheByPattern.mockResolvedValueOnce(false);
+
+    await expect(
+      cache.invalidate("user-a", "org-a", "metric-b"),
+    ).resolves.toBeUndefined();
+
+    expect(logCacheInvalidation).not.toHaveBeenCalled();
+    expect(logCacheInvalidationError).not.toHaveBeenCalled();
   });
 });

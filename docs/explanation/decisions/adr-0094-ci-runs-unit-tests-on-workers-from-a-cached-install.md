@@ -8,6 +8,18 @@
 - **Amended:** 2026-11-12, by the follow-up pull request for #286. The workflows this record
   describes reached `dev` there, not in #287. The estimate under Consequences was replaced with
   the measured CI timings; the decision is unchanged.
+- **Extended:** 2026-12-12, by [ADR-0113](./adr-0113-a-dev-commit-is-tested-once-on-its-push.md)
+  (#319): a commit on `dev` is no longer tested again on the promotion pull request.
+- **Amended:** 2026-12-15, by #372. The unit suite still runs on `--maxWorkers=75%`, but no
+  worker type-checks any more: `tsconfig.json` sets `isolatedModules`, and ts-jest transpiles
+  each file through `tsconfig.jest.json`, which emits CommonJS. Each worker had built a
+  TypeScript program of about 1.4 GB, and a 6 GB Docker VM killed them; transpiled, the largest
+  worker heap was 556 MB, and the suite took 68 s on the host instead of 110 s. A type error in
+  a test now fails `Lint & Typecheck`, not `Unit Tests`, so that check must stay required.
+  `test:unit` and `test:unit:coverage` set `JEST_WORKER_IDLE_MEMORY_LIMIT=1GB`, which restarts a
+  worker that grows past it. Two things to recheck on upgrade: ts-jest 29 reaches CommonJS
+  through a transpile path its source marks deprecated, and TypeScript 6 deprecates
+  `moduleResolution: Node10`, which `tsconfig.jest.json` sets.
 
 ---
 

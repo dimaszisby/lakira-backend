@@ -1,6 +1,7 @@
 import { jest } from "@jest/globals";
 import type { Response, NextFunction } from "express";
 import type { AuthRequest } from "@/types/request.context.js";
+import { APP_SHORT_NAME } from "@/config/app-name.js";
 import type { buildAuthFeature } from "@/features/auth/feature.js";
 
 type ControllerModule =
@@ -39,13 +40,6 @@ const switchOrganizationExecute: AsyncMock = jest.fn();
 
 const assertAuthenticatedMock = jest.fn();
 
-const reserveLoginAttemptMock: AsyncMock = jest.fn(
-  async () => undefined,
-) as AsyncMock;
-const reserveCredentialAttemptMock: AsyncMock = jest.fn(
-  async () => undefined,
-) as AsyncMock;
-
 jest.mock("@/utils/auth-guards.js", () => ({
   assertAuthenticated: assertAuthenticatedMock,
 }));
@@ -68,15 +62,11 @@ const buildFeatureMocks = (): AuthFeature =>
     changePassword: { execute: changePasswordExecute },
     requestEmailChange: { execute: requestEmailChangeExecute },
     confirmEmailChange: { execute: confirmEmailChangeExecute },
-    credentialAttempts: { reserve: reserveCredentialAttemptMock },
     rotateRefreshToken: { execute: rotateRefreshTokenExecute },
     revokeRefreshTokenFamily: { execute: revokeRefreshTokenFamilyExecute },
     scheduleEmailVerification: { execute: scheduleEmailVerificationExecute },
     verifyEmail: { execute: verifyEmailExecute },
     switchOrganization: { execute: switchOrganizationExecute },
-    loginLockout: {
-      reserve: reserveLoginAttemptMock,
-    },
   }) as unknown as AuthFeature;
 
 const res = () =>
@@ -270,14 +260,8 @@ describe("Auth HTTP controller", () => {
         data: expect.objectContaining({ token: "jwt" }),
       }),
     );
-    expect(reserveLoginAttemptMock).toHaveBeenCalledWith("user@example.com");
-    // #386: the attempt is counted before it is judged.
-    expect(reserveLoginAttemptMock.mock.invocationCallOrder[0]).toBeLessThan(
-      loginExecute.mock.invocationCallOrder[0],
-    );
   });
 
-  // #386: the edge counts the attempt before it is judged; a refusal is handed on.
   it("passes a failed login to the error handler", async () => {
     const { UnauthorizedError } =
       await import("@/shared/domain/errors/DomainError.js");
@@ -295,15 +279,19 @@ describe("Auth HTTP controller", () => {
     await login(req, response, errorNext);
     await new Promise((resolve) => setImmediate(resolve));
 
-    expect(reserveLoginAttemptMock).toHaveBeenCalledWith("user@example.com");
     expect(errorNext).toHaveBeenCalledWith(failure);
   });
 
-  it("sets Retry-After header and skips use case when the reserve returns 429", async () => {
-    const { default: AppError } = await import("@/utils/AppError.js");
-    reserveLoginAttemptMock.mockRejectedValueOnce(
-      new AppError("Too many failed login attempts", 429),
+  // #320 R7 (ADR-0116): LoginUser counts the attempt and refuses past the lockout; the
+  // error handler sets Retry-After. The controller only hands the refusal on.
+  it("hands the lockout's refusal to the error handler, setting nothing itself", async () => {
+    const { TooManyAttemptsError } =
+      await import("@/shared/domain/errors/DomainError.js");
+    const refusal = new TooManyAttemptsError(
+      "Too many failed login attempts",
+      900,
     );
+    loginExecute.mockRejectedValueOnce(refusal);
 
     const req = {
       body: { email: "victim@example.com", password: "Password123!" },
@@ -316,9 +304,8 @@ describe("Auth HTTP controller", () => {
     await login(req, response, errorNext);
     await new Promise((resolve) => setImmediate(resolve));
 
-    expect(response.setHeader).toHaveBeenCalledWith("Retry-After", "900");
-    expect(loginExecute).not.toHaveBeenCalled();
-    expect(errorNext).toHaveBeenCalledWith(expect.any(Error));
+    expect(response.setHeader).not.toHaveBeenCalled();
+    expect(errorNext).toHaveBeenCalledWith(refusal);
   });
 
   it("returns the authenticated profile", async () => {
@@ -428,7 +415,6 @@ describe("Auth HTTP controller", () => {
     );
     await new Promise((resolve) => setImmediate(resolve));
 
-    expect(reserveCredentialAttemptMock).toHaveBeenCalledWith("user-1");
     expect(changePasswordExecute).toHaveBeenCalledWith({
       userId: "user-1",
       organizationId: "org-1",
@@ -449,14 +435,16 @@ describe("Auth HTTP controller", () => {
     expect(response.status).toHaveBeenCalledWith(200);
   });
 
-  it("answers the credential counter's 429 with Retry-After, before any check of the password", async () => {
-    const AppError = (await import("@/utils/AppError.js")).default;
-    reserveCredentialAttemptMock.mockRejectedValueOnce(
-      new AppError(
-        "Too many incorrect passwords. Please try again later.",
-        429,
-      ),
+  // #320 R7 (ADR-0116): ConfirmCurrentPassword counts the attempt and refuses past the
+  // limit; the controller hands the refusal on.
+  it("hands the credential counter's refusal to the error handler", async () => {
+    const { TooManyAttemptsError } =
+      await import("@/shared/domain/errors/DomainError.js");
+    const refusal = new TooManyAttemptsError(
+      "Too many incorrect passwords. Please try again later.",
+      900,
     );
+    changePasswordExecute.mockRejectedValueOnce(refusal);
 
     const response = res();
     const errorNext = jest.fn();
@@ -471,14 +459,11 @@ describe("Auth HTTP controller", () => {
     );
     await new Promise((resolve) => setImmediate(resolve));
 
-    expect(response.setHeader).toHaveBeenCalledWith("Retry-After", "900");
-    expect(changePasswordExecute).not.toHaveBeenCalled();
-    expect(errorNext).toHaveBeenCalledWith(
-      expect.objectContaining({ statusCode: 429 }),
-    );
+    expect(response.setHeader).not.toHaveBeenCalled();
+    expect(errorNext).toHaveBeenCalledWith(refusal);
   });
 
-  it("asks for an email change with 202, counting the attempt first (credential-changes D-02, D-04)", async () => {
+  it("asks for an email change with 202 (credential-changes D-02)", async () => {
     requestEmailChangeExecute.mockResolvedValue(undefined);
 
     const response = res();
@@ -492,10 +477,6 @@ describe("Auth HTTP controller", () => {
     );
     await new Promise((resolve) => setImmediate(resolve));
 
-    expect(reserveCredentialAttemptMock).toHaveBeenCalledWith("user-1");
-    expect(
-      reserveCredentialAttemptMock.mock.invocationCallOrder[0],
-    ).toBeLessThan(requestEmailChangeExecute.mock.invocationCallOrder[0]);
     expect(requestEmailChangeExecute).toHaveBeenCalledWith({
       userId: "user-1",
       currentPassword: "Current1!",
@@ -508,14 +489,14 @@ describe("Auth HTTP controller", () => {
     );
   });
 
-  it("answers an email change past the shared counter with 429 and Retry-After", async () => {
-    const AppError = (await import("@/utils/AppError.js")).default;
-    reserveCredentialAttemptMock.mockRejectedValueOnce(
-      new AppError(
-        "Too many incorrect passwords. Please try again later.",
-        429,
-      ),
+  it("hands an email change's refusal past the shared counter to the error handler", async () => {
+    const { TooManyAttemptsError } =
+      await import("@/shared/domain/errors/DomainError.js");
+    const refusal = new TooManyAttemptsError(
+      "Too many incorrect passwords. Please try again later.",
+      900,
     );
+    requestEmailChangeExecute.mockRejectedValueOnce(refusal);
 
     const response = res();
     const errorNext = jest.fn();
@@ -526,8 +507,8 @@ describe("Auth HTTP controller", () => {
     );
     await new Promise((resolve) => setImmediate(resolve));
 
-    expect(response.setHeader).toHaveBeenCalledWith("Retry-After", "900");
-    expect(requestEmailChangeExecute).not.toHaveBeenCalled();
+    expect(response.setHeader).not.toHaveBeenCalled();
+    expect(errorNext).toHaveBeenCalledWith(refusal);
   });
 
   it("confirms an email change without a session", async () => {
@@ -659,6 +640,7 @@ describe("Auth HTTP controller", () => {
         userId: "user-1",
       },
       body: { organizationId: targetOrgId },
+      cookies: { [`${APP_SHORT_NAME}_refresh`]: "caller-refresh" },
       headers: { "user-agent": "test" },
       ip: "127.0.0.1",
       tokenPasswordVersion: 3,
@@ -672,6 +654,8 @@ describe("Auth HTTP controller", () => {
       organizationId: targetOrgId,
       // The access token's version (ADR-0109).
       passwordVersion: 3,
+      // The session the switch rotates (ADR-0120).
+      rawRefreshToken: "caller-refresh",
       userAgent: "test",
       ip: "127.0.0.1",
     });
@@ -683,6 +667,35 @@ describe("Auth HTTP controller", () => {
         data: expect.objectContaining({ token: "new-jwt" }),
       }),
     );
+  });
+
+  // ADR-0120 (K3): the access token alone mints nothing.
+  it("answers 401 to a switch with no refresh cookie, before the use case", async () => {
+    switchOrganizationExecute.mockClear();
+    const req = {
+      user: { id: "user-1" },
+      organizationId: "org-1",
+      membership: {
+        id: "mem-1",
+        role: "owner",
+        organizationId: "org-1",
+        userId: "user-1",
+      },
+      body: { organizationId: "00000000-0000-4000-8000-000000000002" },
+      cookies: {},
+      headers: {},
+      tokenPasswordVersion: 3,
+    } as unknown as AuthRequest;
+    const response = res();
+    const errorNext = jest.fn();
+
+    await switchOrg(req, response, errorNext as unknown as NextFunction);
+
+    expect(errorNext).toHaveBeenCalledWith(
+      expect.objectContaining({ statusCode: 401 }),
+    );
+    expect(switchOrganizationExecute).not.toHaveBeenCalled();
+    expect(response.cookie).not.toHaveBeenCalled();
   });
 
   it("requires authentication for switch-org", async () => {

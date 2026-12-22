@@ -69,7 +69,6 @@ const build = () => {
       .fn<RefreshTokenRepository["revokeFamily"]>()
       .mockResolvedValue(undefined),
     revokeAllForUser: jest.fn(),
-    findActiveByUser: jest.fn(),
   };
   const tx = {
     runInTransaction: jest.fn().mockImplementation((fn: any) => fn("fake-tx")),
@@ -322,5 +321,114 @@ describe("RotateRefreshToken use case", () => {
     await expect(sut.execute({ rawToken: RAW_TOKEN })).rejects.toMatchObject({
       kind: "unauthorized",
     });
+  });
+});
+
+// ADR-0120 (K3): an organization switch rotates the caller's own refresh token into the
+// target organization, bound to the user its access token names.
+describe("RotateRefreshToken for an organization switch", () => {
+  beforeEach(() => jest.resetAllMocks());
+
+  it("issues the new token in the target organization, in the same family", async () => {
+    const { sut, refreshTokenRepo, userRepo, membershipRepo, tokenProvider } =
+      build();
+    refreshTokenRepo.findByTokenHashForUpdate.mockResolvedValue(
+      makeRefreshToken({ passwordVersion: 2 }),
+    );
+    userRepo.findById.mockResolvedValue(makeUser(2));
+    membershipRepo.findByUserAndOrg.mockResolvedValue(makeMembership());
+
+    await sut.execute({
+      rawToken: RAW_TOKEN,
+      organizationId: "org-2",
+      expectedUserId: "user-1",
+    });
+
+    expect(membershipRepo.findByUserAndOrg).toHaveBeenCalledWith(
+      "user-1",
+      "org-2",
+      expect.anything(), // the rotation's own transaction
+    );
+    const issued = refreshTokenRepo.save.mock.calls[0][0];
+    expect(issued.organizationId).toBe("org-2");
+    expect(issued.familyId).toBe("fam-1");
+    expect(issued.passwordVersion).toBe(2);
+    expect(tokenProvider.sign).toHaveBeenCalledWith(
+      expect.objectContaining({ organizationId: "org-2", pv: 2 }),
+    );
+  });
+
+  it("refuses a token of another user, and revokes nothing", async () => {
+    const { sut, refreshTokenRepo, userRepo } = build();
+    refreshTokenRepo.findByTokenHashForUpdate.mockResolvedValue(
+      makeRefreshToken({ userId: "user-2" }),
+    );
+
+    await expect(
+      sut.execute({
+        rawToken: RAW_TOKEN,
+        organizationId: "org-2",
+        expectedUserId: "user-1",
+      }),
+    ).rejects.toMatchObject({ kind: "unauthorized" });
+
+    expect(refreshTokenRepo.revokeFamily).not.toHaveBeenCalled();
+    expect(refreshTokenRepo.save).not.toHaveBeenCalled();
+    expect(userRepo.findById).not.toHaveBeenCalled();
+  });
+
+  it("refuses a token of another user even when it was already rotated away", async () => {
+    const { sut, refreshTokenRepo } = build();
+    refreshTokenRepo.findByTokenHashForUpdate.mockResolvedValue(
+      makeRefreshToken({
+        userId: "user-2",
+        revokedAt: new Date(),
+        replacedById: "rt-2",
+      }),
+    );
+
+    await expect(
+      sut.execute({ rawToken: RAW_TOKEN, expectedUserId: "user-1" }),
+    ).rejects.toMatchObject({ kind: "unauthorized" });
+
+    // Not that family's reuse: the caller is someone else.
+    expect(refreshTokenRepo.revokeFamily).not.toHaveBeenCalled();
+  });
+
+  it("treats a rotated-away token of the caller as reuse, ending its family", async () => {
+    const { sut, refreshTokenRepo } = build();
+    jest.spyOn(logger, "warn").mockImplementation(() => logger);
+    refreshTokenRepo.findByTokenHashForUpdate.mockResolvedValue(
+      makeRefreshToken({ revokedAt: new Date(), replacedById: "rt-2" }),
+    );
+
+    await expect(
+      sut.execute({
+        rawToken: RAW_TOKEN,
+        organizationId: "org-2",
+        expectedUserId: "user-1",
+      }),
+    ).rejects.toMatchObject({ kind: "unauthorized" });
+
+    expect(refreshTokenRepo.revokeFamily).toHaveBeenCalledWith("fam-1");
+  });
+
+  it("answers 401 when the membership in the target ended meanwhile", async () => {
+    const { sut, refreshTokenRepo, userRepo, membershipRepo } = build();
+    refreshTokenRepo.findByTokenHashForUpdate.mockResolvedValue(
+      makeRefreshToken(),
+    );
+    userRepo.findById.mockResolvedValue(makeUser());
+    membershipRepo.findByUserAndOrg.mockResolvedValue(null);
+
+    await expect(
+      sut.execute({
+        rawToken: RAW_TOKEN,
+        organizationId: "org-2",
+        expectedUserId: "user-1",
+      }),
+    ).rejects.toMatchObject({ kind: "unauthorized" });
+
+    expect(refreshTokenRepo.save).not.toHaveBeenCalled();
   });
 });

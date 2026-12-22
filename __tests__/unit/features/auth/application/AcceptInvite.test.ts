@@ -1,3 +1,4 @@
+import { LinkTokenCrypto } from "@/features/shared/auth/infrastructure/providers/LinkTokenCrypto.js";
 import { jest } from "@jest/globals";
 import crypto from "node:crypto";
 import { AcceptInvite } from "@/features/auth/application/use-cases/AcceptInvite.js";
@@ -7,6 +8,7 @@ import { UserRepository } from "@/features/auth/domain/repositories/UserReposito
 import { OrganizationInvite } from "@/features/auth/domain/entities/OrganizationInvite.js";
 import { Membership } from "@/features/auth/domain/entities/Membership.js";
 import { AuthUser } from "@/features/auth/domain/entities/AuthUser.js";
+import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 
 const RAW_TOKEN = "test-raw-token-value";
 const TOKEN_HASH = crypto.createHash("sha256").update(RAW_TOKEN).digest("hex");
@@ -57,9 +59,9 @@ const build = () => {
     findById: jest.fn(),
     findByTokenHash: jest.fn(),
     deletePendingByEmailAndOrg: jest.fn(),
-    replaceTokenHash: jest.fn(),
+    replaceTokenHash: jest.fn(async () => true),
     deleteById: jest.fn(),
-    markAccepted: jest.fn(),
+    spend: jest.fn(),
   };
   const membershipRepo: jest.Mocked<MembershipRepository> = {
     findById: jest.fn(),
@@ -83,24 +85,47 @@ const build = () => {
     create: jest.fn(),
     save: jest.fn(),
   };
-  const sut = new AcceptInvite(inviteRepo, membershipRepo, userRepo);
-  return { sut, inviteRepo, membershipRepo, userRepo };
+  const tx = {
+    runInTransaction: jest.fn().mockImplementation((fn: any) => fn("fake-tx")),
+  } as unknown as jest.Mocked<TransactionPort>;
+  const sut = new AcceptInvite(
+    inviteRepo,
+    membershipRepo,
+    userRepo,
+    tx,
+    linkTokens,
+  );
+  return { sut, inviteRepo, membershipRepo, userRepo, tx };
 };
+
+const linkTokens = new LinkTokenCrypto();
 
 describe("AcceptInvite", () => {
   beforeEach(() => jest.resetAllMocks());
 
-  it("creates membership and marks invite accepted", async () => {
-    const { sut, inviteRepo, membershipRepo, userRepo } = build();
+  it("spends the invite, then creates the membership, in one transaction", async () => {
+    const { sut, inviteRepo, membershipRepo, userRepo, tx } = build();
     inviteRepo.findByTokenHash.mockResolvedValue(makeInvite());
     userRepo.findById.mockResolvedValue(makeUser());
     membershipRepo.findByUserAndOrg.mockResolvedValue(null);
     membershipRepo.create.mockResolvedValue(makeMembership());
-    inviteRepo.markAccepted.mockResolvedValue(undefined);
+    inviteRepo.spend.mockResolvedValue(true);
 
     await sut.execute({ rawToken: RAW_TOKEN, userId: "user-1" });
 
     expect(inviteRepo.findByTokenHash).toHaveBeenCalledWith(TOKEN_HASH);
+    expect(tx.runInTransaction).toHaveBeenCalledTimes(1);
+    expect(inviteRepo.spend).toHaveBeenCalledWith(
+      "invite-1",
+      TOKEN_HASH,
+      expect.any(Date),
+      "fake-tx",
+    );
+    expect(membershipRepo.findByUserAndOrg).toHaveBeenCalledWith(
+      "user-1",
+      "org-1",
+      "fake-tx",
+    );
     expect(membershipRepo.create).toHaveBeenCalledWith(
       expect.objectContaining({
         userId: "user-1",
@@ -108,11 +133,29 @@ describe("AcceptInvite", () => {
         role: "member",
         status: "active",
       }),
+      "fake-tx",
     );
-    expect(inviteRepo.markAccepted).toHaveBeenCalledWith(
-      "invite-1",
-      expect.any(Date),
+    expect(inviteRepo.spend.mock.invocationCallOrder[0]).toBeLessThan(
+      membershipRepo.create.mock.invocationCallOrder[0],
     );
+  });
+
+  // #373 Z2: a re-invite deleted the invite, or a racing accept spent it,
+  // between the lookup and the spend.
+  it("throws generic 400 and creates nothing when the spend finds nothing", async () => {
+    const { sut, inviteRepo, membershipRepo, userRepo } = build();
+    inviteRepo.findByTokenHash.mockResolvedValue(makeInvite());
+    userRepo.findById.mockResolvedValue(makeUser());
+    inviteRepo.spend.mockResolvedValue(false);
+
+    await expect(
+      sut.execute({ rawToken: RAW_TOKEN, userId: "user-1" }),
+    ).rejects.toMatchObject({
+      kind: "validation",
+      message: "Invalid or expired invitation",
+    });
+    expect(membershipRepo.findByUserAndOrg).not.toHaveBeenCalled();
+    expect(membershipRepo.create).not.toHaveBeenCalled();
   });
 
   it("throws generic 400 for invalid token", async () => {
@@ -168,17 +211,17 @@ describe("AcceptInvite", () => {
     });
   });
 
-  it("marks accepted without creating membership if user already a member", async () => {
+  it("spends the invite without creating membership if user already a member", async () => {
     const { sut, inviteRepo, membershipRepo, userRepo } = build();
     inviteRepo.findByTokenHash.mockResolvedValue(makeInvite());
     userRepo.findById.mockResolvedValue(makeUser());
     membershipRepo.findByUserAndOrg.mockResolvedValue(makeMembership());
-    inviteRepo.markAccepted.mockResolvedValue(undefined);
+    inviteRepo.spend.mockResolvedValue(true);
 
     await sut.execute({ rawToken: RAW_TOKEN, userId: "user-1" });
 
     expect(membershipRepo.create).not.toHaveBeenCalled();
-    expect(inviteRepo.markAccepted).toHaveBeenCalled();
+    expect(inviteRepo.spend).toHaveBeenCalled();
   });
 
   it("throws 404 when user not found", async () => {

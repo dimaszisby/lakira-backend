@@ -19,6 +19,7 @@ import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransact
  */
 const TX = { id: "tx" } as unknown as PersistenceTransaction;
 const KEY = { messageId: "msg-1", queue: "lakira.auth.send-x" };
+const CONTEXT = { queue: KEY.queue };
 
 const build = (outcome: IdempotencyOutcome = "processed") => {
   const events: string[] = [];
@@ -165,6 +166,80 @@ describe("runOnceThenSend", () => {
     );
   });
 
+  // ADR-0119 (#310, K60): the worker frees the job's slot once its transaction settles, so
+  // the send that follows holds back no other job.
+  describe("afterTransaction", () => {
+    const withHook = (events: string[]) =>
+      jest.fn(() => {
+        events.push("after transaction");
+      });
+
+    it("runs once, after the commit and before the send", async () => {
+      const { idempotency, prepare, send, events } = build();
+      const afterTransaction = withHook(events);
+
+      await runOnceThenSend(idempotency, KEY, prepare, send, {
+        afterTransaction,
+      });
+
+      expect(afterTransaction).toHaveBeenCalledTimes(1);
+      expect(events).toEqual([
+        "begin",
+        "prepare in tx",
+        "commit",
+        "after transaction",
+        "send the message",
+        "complete",
+      ]);
+    });
+
+    it.each(["duplicate", "in-flight"] as const)(
+      "runs once when the record reads %s",
+      async (outcome) => {
+        const { idempotency, prepare, send } = build(outcome);
+        const afterTransaction = jest.fn();
+
+        await runOnceThenSend(idempotency, KEY, prepare, send, {
+          afterTransaction,
+        });
+
+        expect(afterTransaction).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it("runs once when the job's transaction fails, and the error still throws", async () => {
+      const { idempotency, prepare, send } = build();
+      prepare.mockRejectedValueOnce(new Error("constraint"));
+      const afterTransaction = jest.fn();
+
+      await expect(
+        runOnceThenSend(idempotency, KEY, prepare, send, { afterTransaction }),
+      ).rejects.toThrow("constraint");
+
+      expect(afterTransaction).toHaveBeenCalledTimes(1);
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it("runs before a send that fails, and not again", async () => {
+      const { idempotency, prepare, send, events } = build();
+      send.mockRejectedValueOnce(new Error("SMTP down"));
+      const afterTransaction = withHook(events);
+
+      await expect(
+        runOnceThenSend(idempotency, KEY, prepare, send, { afterTransaction }),
+      ).rejects.toThrow("SMTP down");
+
+      expect(afterTransaction).toHaveBeenCalledTimes(1);
+      expect(events).toEqual([
+        "begin",
+        "prepare in tx",
+        "commit",
+        "after transaction",
+        "release",
+      ]);
+    });
+  });
+
   it("releases nothing when the job's own transaction fails", async () => {
     const { idempotency, prepare, send } = build();
     prepare.mockRejectedValueOnce(new Error("constraint"));
@@ -184,7 +259,13 @@ describe("runQueuedSend (a worker's email handler)", () => {
   it("throws a retryable SendInFlightError for a copy whose send is in flight (#378)", async () => {
     const { idempotency, prepare, send } = build("in-flight");
 
-    const error = await runQueuedSend(idempotency, KEY, prepare, send).then(
+    const error = await runQueuedSend(
+      idempotency,
+      KEY.messageId,
+      CONTEXT,
+      prepare,
+      send,
+    ).then(
       () => null,
       (e: unknown) => e,
     );
@@ -199,7 +280,7 @@ describe("runQueuedSend (a worker's email handler)", () => {
     const info = jest.spyOn(logger, "info").mockImplementation(() => logger);
 
     await expect(
-      runQueuedSend(idempotency, KEY, prepare, send),
+      runQueuedSend(idempotency, KEY.messageId, CONTEXT, prepare, send),
     ).resolves.toBeUndefined();
 
     expect(send).not.toHaveBeenCalled();
@@ -209,12 +290,37 @@ describe("runQueuedSend (a worker's email handler)", () => {
     });
   });
 
+  it("keys the job by the context's queue, and frees the slot before the send", async () => {
+    const { idempotency, prepare, send, events } = build();
+    const afterTransaction = jest.fn(() => {
+      events.push("after transaction");
+    });
+
+    await runQueuedSend(
+      idempotency,
+      KEY.messageId,
+      { queue: KEY.queue, afterTransaction },
+      prepare,
+      send,
+    );
+
+    expect(idempotency.runOnce).toHaveBeenCalledWith(
+      KEY,
+      expect.any(Function),
+      { pending: true },
+    );
+    expect(afterTransaction).toHaveBeenCalledTimes(1);
+    expect(events.indexOf("after transaction")).toBeLessThan(
+      events.indexOf("send the message"),
+    );
+  });
+
   it("lets a failed send throw after releasing, so the consumer retries it", async () => {
     const { idempotency, prepare, send } = build();
     send.mockRejectedValueOnce(new Error("SMTP down"));
 
     await expect(
-      runQueuedSend(idempotency, KEY, prepare, send),
+      runQueuedSend(idempotency, KEY.messageId, CONTEXT, prepare, send),
     ).rejects.toThrow("SMTP down");
     expect(idempotency.release).toHaveBeenCalledWith(KEY);
   });

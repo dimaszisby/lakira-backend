@@ -68,7 +68,7 @@ module.exports = {
 ## Critical Conventions
 
 - **CommonJS only** (`.cjs`) — Sequelize CLI does not support ESM
-- **Always wrap in transactions** — both `up` and `down`
+- **Wrap in a transaction** — both `up` and `down`, except a `CREATE INDEX CONCURRENTLY` migration, which Postgres refuses inside one (`.claude/rules/database.md`)
 - **Always include `down`** — must fully reverse the `up` operation
 - **Column names in `snake_case`** — mapped to camelCase in domain via mappers
 - **UUIDs**: `Sequelize.UUID` with `defaultValue: Sequelize.literal("uuid_generate_v4()")`

@@ -49,8 +49,9 @@ export interface ConsumerOptions {
   publisher: MessageQueuePort;
   /**
    * The worker's slots, shared by every consumer it holds: a job runs only
-   * when one is free, so jobs never outnumber the pool's connections (ADR-0100).
-   * Required, so no consumer can be built without them.
+   * when one is free, so job transactions never outnumber the pool's
+   * connections (ADR-0100). A job frees its slot once its transaction settles
+   * (ADR-0119). Required, so no consumer can be built without them.
    */
   slots: JobSlots;
   prefetch?: number;
@@ -76,12 +77,10 @@ export class RabbitMQConsumer {
   private readonly retryBaseDelayMs: number;
 
   constructor(private readonly options: ConsumerOptions) {
-    // No more held than could run: a message prefetched past the slots only
-    // waits here, unacked, where another worker cannot take it (ADR-0100).
-    const prefetch = Math.min(
-      options.prefetch ?? env.RABBITMQ_PREFETCH,
-      options.slots.size,
-    );
+    // Not capped at the slots: a job holds one only for its transaction, so a
+    // message past them waits for a transaction, not a send. The prefetch bounds
+    // the queue's jobs in flight, sends included (ADR-0119, amending ADR-0100).
+    const prefetch = options.prefetch ?? env.RABBITMQ_PREFETCH;
     this.maxRetries = options.maxRetries ?? env.RABBITMQ_MAX_RETRIES;
     this.retryBaseDelayMs =
       options.retryBaseDelayMs ?? env.RABBITMQ_RETRY_BASE_DELAY_MS;
@@ -208,9 +207,11 @@ export class RabbitMQConsumer {
   }
 
   /**
-   * Waits for one of the worker's slots, runs the handler, frees the slot as
-   * soon as the handler settles (its transaction has committed or rolled
-   * back), then acks the message or hands the failure to onFailure.
+   * Waits for one of the worker's slots, runs the handler, then acks the
+   * message or hands the failure to onFailure. The slot is freed as soon as
+   * the job's transaction settles: the handler calls `afterTransaction`, and an
+   * email job does so before its send, which holds no connection (ADR-0119).
+   * A handler that never calls it frees the slot when it settles.
    */
   private async runInSlot(
     ch: Channel,
@@ -258,10 +259,14 @@ export class RabbitMQConsumer {
 
     let failure: { error: unknown } | null = null;
     try {
-      await this.options.handler(msg, { queue: this.options.queue });
+      await this.options.handler(msg, {
+        queue: this.options.queue,
+        afterTransaction: release,
+      });
     } catch (error) {
       failure = { error };
     } finally {
+      // Frees it once, so a handler that already called it frees nothing more.
       release();
     }
 

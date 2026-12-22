@@ -57,13 +57,18 @@ on:
     branches:
       - main
       - dev
-      - staging
   workflow_dispatch:
 ```
 
 A working branch (`feat/`, `fix/` and the rest) runs on its pull request, not on its push: both
 ran the same commit, in different concurrency groups, so neither cancelled the other (#286,
-ADR-0094). `workflow_dispatch` runs any branch by hand.
+ADR-0094). Nor does a pull request into `staging`: the promotion pull request takes its required
+checks from the `dev` push run on the same commit (#319, ADR-0113). `workflow_dispatch` runs any
+branch by hand.
+
+On `staging` and `main` a newer push queues behind the running one instead of cancelling it, and
+each deploy hook names its run's commit (`&ref=${GITHUB_SHA}`), so a queued run deploys and smokes
+its own (audit 2026-11-14 Y65).
 
 > Working directory tip: set `defaults.run.working-directory` to the literal backend path (e.g., `.` or `./apps/backend`). GitHub Actions forbids `${{ env.* }}` expressions in this field, so edit the string directly when relocating the backend code.
 
@@ -78,6 +83,7 @@ Standard jobs:
 - `deploy_staging` – deploy to Render staging (`staging` branch only)
 - `smoke_staging` – smoke suite against live staging (`staging` branch only)
 - `deploy_production` – deploy to production (`main` branch only, approval-gated)
+- `smoke_production` – smoke suite against production after its deploy (`main` branch only)
 
 Use `needs` to enforce ordering:
 

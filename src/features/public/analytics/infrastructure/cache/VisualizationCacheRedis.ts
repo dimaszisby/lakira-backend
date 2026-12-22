@@ -1,4 +1,4 @@
-import { redisClient } from "@/utils/redis-client.js";
+import { readCache, writeCache } from "@/shared/cache/redis-cache.js";
 import { env } from "@/config/envManager.js";
 import { readCachedJson } from "@/shared/cache/read.js";
 import crypto from "node:crypto";
@@ -12,13 +12,13 @@ import type { DashboardVizResponse } from "../../application/ports/Visualization
 
 const TTL = env.VIZ_DEFAULT_TTL_SEC;
 
+/** Through `redis-cache.ts`: a miss, or nothing stored, on any failure (ADR-0123). */
 export class VisualizationCacheRedis implements VisualizationCachePort {
   async getSingleVisualization(
     params: SingleVizCacheKey,
   ): Promise<VizResponse | null> {
-    if (!redisClient.isOpen) return null;
     const key = vizKey(params);
-    const json = await redisClient.get(key);
+    const json = await readCache(key);
     if (!json) return null;
     const cached = readCachedJson(json, key);
     return cached.ok ? (cached.value as VizResponse) : null;
@@ -28,17 +28,14 @@ export class VisualizationCacheRedis implements VisualizationCachePort {
     params: SingleVizCacheKey,
     value: VizResponse,
   ): Promise<void> {
-    if (!redisClient.isOpen) return;
-    const key = vizKey(params);
-    await redisClient.set(key, JSON.stringify(value), { EX: TTL });
+    await writeCache(vizKey(params), JSON.stringify(value), TTL);
   }
 
   async getDashboardVisualization(
     params: DashboardVizCacheKey,
   ): Promise<DashboardVizResponse | null> {
-    if (!redisClient.isOpen) return null;
     const key = vizDashKey(params);
-    const json = await redisClient.get(key);
+    const json = await readCache(key);
     if (!json) return null;
     const cached = readCachedJson(json, key);
     return cached.ok ? (cached.value as DashboardVizResponse) : null;
@@ -48,9 +45,7 @@ export class VisualizationCacheRedis implements VisualizationCachePort {
     params: DashboardVizCacheKey,
     value: DashboardVizResponse,
   ): Promise<void> {
-    if (!redisClient.isOpen) return;
-    const key = vizDashKey(params);
-    await redisClient.set(key, JSON.stringify(value), { EX: TTL });
+    await writeCache(vizDashKey(params), JSON.stringify(value), TTL);
   }
 }
 

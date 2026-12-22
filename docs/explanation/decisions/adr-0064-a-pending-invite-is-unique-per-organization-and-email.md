@@ -9,6 +9,9 @@
   [`pending-invite-uniqueness`](../../internal/initiatives/pending-invite-uniqueness/decisions.md);
   register row B-24
   ([todo](../../internal/todos/2026-09-30-todo-pending-invite-uniqueness.md))
+- **Amended:** 2026-12-12, by #319. The hand-run `migrate:staging` and `migrate:production`
+  scripts named under Consequences no longer exist: CI migrates both
+  ([ADR-0090](./adr-0090-ci-is-the-only-path-that-deploys-staging.md)). The decision is unchanged.
 
 ---
 

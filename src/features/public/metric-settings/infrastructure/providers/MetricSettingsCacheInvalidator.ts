@@ -1,8 +1,8 @@
+import { isRedisReady } from "@/utils/redis-client.js";
 import {
-  invalidateCache,
-  invalidateCacheByPattern,
-  redisClient,
-} from "@/utils/redis-client.js";
+  deleteCacheByPattern,
+  deleteCacheKey,
+} from "@/shared/cache/redis-cache.js";
 import { CacheInvalidationPort } from "../../application/ports/CacheInvalidationPort.js";
 import type { MetricCacheInvalidationPort } from "../../application/ports/MetricCacheInvalidationPort.js";
 import { cursorCacheNamespace } from "@/shared/cache/keys.js";
@@ -29,29 +29,30 @@ export class MetricSettingsCacheInvalidator implements CacheInvalidationPort {
     metricId: string,
     settingsId?: string,
   ): Promise<void> {
-    if (!redisClient.isOpen) return;
+    if (!isRedisReady()) return;
     try {
-      // The metric list carries the goal type, and a metric's detail can include its
-      // settings: both are the metric feature's, cleared through its port (#314). First,
-      // and it never throws, so a failure below cannot leave them stale.
-      await this.metricCache.invalidateMetrics(
-        userId,
-        organizationId,
-        metricId,
-      );
-
-      // The list cache (kit list-cache-key-filters, D-05). This used to clear
-      // `metricSettings:<org>:<user>:*`, a key format nothing writes, so the
-      // list served pre-write pages for up to its 300 s TTL.
-      await invalidateCacheByPattern(
-        `${METRIC_SETTINGS_CURSOR_NAMESPACE_ALL}:${userId}:org:${organizationId}:*`,
-      );
-
-      if (settingsId) {
-        await invalidateCache(
-          metricSettingEntryKey(organizationId, userId, settingsId),
-        );
-      }
+      // Started together, so a Redis that hangs costs one deadline, not three.
+      const [, ...clears] = await Promise.all([
+        // The metric list carries the goal type, and a metric's detail can
+        // include its settings: both are the metric feature's, cleared through
+        // its port (#314).
+        this.metricCache.invalidateMetrics(userId, organizationId, metricId),
+        // The list cache (kit list-cache-key-filters, D-05). This used to clear
+        // `metricSettings:<org>:<user>:*`, a key format nothing writes, so the
+        // list served pre-write pages for up to its 300 s TTL.
+        deleteCacheByPattern(
+          `${METRIC_SETTINGS_CURSOR_NAMESPACE_ALL}:${userId}:org:${organizationId}:*`,
+        ),
+        ...(settingsId
+          ? [
+              deleteCacheKey(
+                metricSettingEntryKey(organizationId, userId, settingsId),
+              ),
+            ]
+          : []),
+      ]);
+      // A clear that did not finish was logged by the cache module (ADR-0123).
+      if (!clears.every(Boolean)) return;
 
       logCacheInvalidation("metric-settings-cache", {
         userId,
@@ -60,13 +61,15 @@ export class MetricSettingsCacheInvalidator implements CacheInvalidationPort {
         settingsId: settingsId ?? "-",
       });
     } catch (error) {
+      // Only a port that breaks its never-throws contract lands here; kept as
+      // the net under a committed write.
       logCacheInvalidationError("metric-settings-cache", error, {
         userId,
         organizationId,
         metricId,
         settingsId: settingsId ?? "-",
       });
-      throw error;
+      // Not rethrown: the write this follows has committed (#434 J62, ADR-0123).
     }
   }
 }

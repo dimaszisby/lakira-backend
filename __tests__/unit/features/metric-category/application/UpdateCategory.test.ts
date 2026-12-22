@@ -1,14 +1,17 @@
 import { describe, it, expect, jest } from "@jest/globals";
 import { UpdateCategory } from "@/features/metric-category/application/use-cases/UpdateCategory.js";
 import { MetricCategory } from "@/features/metric-category/domain/entities/MetricCategory.js";
-import { ConflictError } from "@/shared/domain/errors/DomainError.js";
+import {
+  ConflictError,
+  ValidationError,
+} from "@/shared/domain/errors/DomainError.js";
 
 const USER_ID = "user-1";
 const ORG_ID = "org-1";
 const CATEGORY_ID = "category-1";
 
 function build(exists: boolean) {
-  const category = MetricCategory.fromProps({
+  const category = MetricCategory.fromPersistence({
     id: CATEGORY_ID,
     userId: USER_ID,
     name: "Planning",
@@ -73,5 +76,35 @@ describe("UpdateCategory", () => {
     );
     expect(repo.existsByName).toHaveBeenCalledWith(USER_ID, ORG_ID, "Travel");
     expect(repo.update).not.toHaveBeenCalled();
+  });
+});
+
+// #388: writes skipped the entity, so its name rule never ran on the HTTP path.
+describe("UpdateCategory holds a new name to the domain's rule (#388)", () => {
+  it.each([["x".repeat(300)], ["   "]])(
+    "refuses %j before reading anything",
+    async (name) => {
+      const { sut, repo } = build(false);
+
+      await expect(sut.execute(update(name))).rejects.toBeInstanceOf(
+        ValidationError,
+      );
+      expect(repo.findById).not.toHaveBeenCalled();
+      expect(repo.update).not.toHaveBeenCalled();
+    },
+  );
+
+  it("checks and stores the trimmed name", async () => {
+    const { sut, repo } = build(false);
+
+    await sut.execute(update("  Running  "));
+
+    expect(repo.existsByName).toHaveBeenCalledWith(USER_ID, ORG_ID, "Running");
+    expect(repo.update).toHaveBeenCalledWith(
+      USER_ID,
+      ORG_ID,
+      CATEGORY_ID,
+      expect.objectContaining({ name: "Running" }),
+    );
   });
 });

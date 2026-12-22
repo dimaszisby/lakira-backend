@@ -13,7 +13,7 @@ import sequelize from "./config/db.js";
 import { buildWiredMetricLogFeature } from "./composition/metric-log.js";
 import { buildWiredAuthFeature } from "./composition/auth.js";
 import { createShutdown } from "./utils/shutdown.js";
-import { disconnectRedis } from "./utils/redis-client.js";
+import { disconnectRedis, onRedisGivenUp } from "./utils/redis-client.js";
 import {
   ERROR_REPORT_FLUSH_MS,
   buildWorkerFlush,
@@ -74,11 +74,13 @@ const startWorker = async (): Promise<void> => {
   retryPublisher = new RabbitMQPublisher();
 
   // One set of slots for every consumer: a job holds one connection for its
-  // transaction (ADR-0077), so no more run at once than the pool holds, and a
-  // slow provider makes jobs wait here rather than on the pool (ADR-0100).
+  // transaction (ADR-0077), so no more transactions run at once than the pool
+  // holds (ADR-0100). A job frees its slot when its transaction settles, so an
+  // email's send holds none, and a slow provider holds back no other job
+  // (ADR-0119).
   const slots = new JobSlots(env.DB_POOL_MAX);
   logger.info(
-    `[WORKER] Running at most ${slots.size} jobs at once (DB_POOL_MAX).`,
+    `[WORKER] Running at most ${slots.size} job transactions at once (DB_POOL_MAX).`,
   );
 
   workers.push(
@@ -144,6 +146,14 @@ const shutdown = createShutdown({
   })),
   // Sentry with the logs, after the steps even when one throws (ADR-0103).
   flush: buildWorkerFlush({ flushLogs, flushErrorReports }),
+});
+
+// A required Redis gone for good: the client never reconnects, and the dummy-log
+// job clears the metric cache through it, so the worker stops through its own
+// shutdown and the platform restarts it with a fresh client. Queued jobs are
+// redelivered and run once (#319 Y67).
+onRedisGivenUp(() => {
+  void shutdown("redisUnavailable", 1);
 });
 
 // Nothing awaits shutdown: it handles its own failure and ends the process.

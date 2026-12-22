@@ -5,6 +5,16 @@
 - **Related:** Open finding — see `docs/internal/audits/saas-readiness/audit-2026-06-05.md`.
 - **Origin:** `ADR-010` in the SaaS readiness audit kit — [`saas-readiness`](../../internal/audits/saas-readiness/decisions.md)
 
+> **Status note (2026-12-14).** Three statements below no longer describe the code (dated run of
+> 2026-11-14 § 4.5, #320). The table and the Consequences say "production only": since 2026-10-21
+> every refusal applies in staging too, except `EMAIL_PROVIDER=mailpit`, and production alone
+> refuses `DB_SSL_REJECT_UNAUTHORIZED=false` (the notes at the end). A refusal is printed by
+> `console.error`, as one `[ENV_ERROR]` line (`logEnvFailure` in `src/config/envManager.ts`), not
+> by the logger, which loads after the environment. And `REDIS_REQUIRED=false` is not in the
+> refused set: production may start with it, and when Redis is then unreachable the limiters count
+> in memory, each instance apart (`.claude/rules/security.md` § Rate Limiting). The live list is the
+> `superRefine` block in `src/config/zodEnv.ts`.
+
 ---
 
 ## Context

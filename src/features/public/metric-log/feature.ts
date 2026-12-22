@@ -1,4 +1,4 @@
-import { MetricLogRepoSequelize } from "./infrastructure/persistence/repositories/MetricLogRepoSequelize.js";
+import { MetricLogRepositorySequelize } from "./infrastructure/persistence/repositories/MetricLogRepositorySequelize.js";
 import { MetricLogCacheRedis } from "./infrastructure/cache/MetricLogCacheRedis.js";
 import { CreateMetricLog } from "./application/use-cases/CreateMetricLog.js";
 import { GetMetricLog } from "./application/queries/GetMetricLog.js";
@@ -7,8 +7,8 @@ import { DeleteMetricLog } from "./application/use-cases/DeleteMetricLog.js";
 import { GetMetricLogStats } from "./application/queries/GetMetricLogStats.js";
 import { GenerateDummyMetricLogs } from "./application/use-cases/GenerateDummyMetricLogs.js";
 import { GenerateDummyMetricLogsHandler } from "./application/use-cases/GenerateDummyMetricLogsHandler.js";
-import { MetricLogQueryRepoSequelize } from "./infrastructure/persistence/repositories/MetricLogQueryRepoSequelize.js";
-import { MetricLogStatsRepoSequelize } from "./infrastructure/persistence/repositories/MetricLogStatsRepoSequelize.js";
+import { MetricLogQueryRepositorySequelize } from "./infrastructure/persistence/repositories/MetricLogQueryRepositorySequelize.js";
+import { MetricLogStatsRepositorySequelize } from "./infrastructure/persistence/repositories/MetricLogStatsRepositorySequelize.js";
 import { ListMetricLogs } from "./application/queries/ListMetricLogs.js";
 import type { VisualizationInvalidationPort } from "@/shared/application/ports/VisualizationInvalidationPort.js";
 import { NoopVisualizationInvalidation } from "@/shared/application/ports/VisualizationInvalidationPort.js";
@@ -38,13 +38,14 @@ export const buildMetricLogFeature = (
   { metricAccess: access, metricCache }: MetricLogFeatureDeps,
   overrides: MetricLogFeatureOverrides = {},
 ) => {
-  const repo = new MetricLogRepoSequelize();
+  const repo = new MetricLogRepositorySequelize();
   const visualizationInvalidator =
     overrides.visualizationInvalidator ?? new NoopVisualizationInvalidation();
   const cache = new MetricLogCacheRedis(visualizationInvalidator, metricCache);
   const queue = overrides.messageQueue ?? new NoopMessageQueue();
-  const queryRepo = new MetricLogQueryRepoSequelize();
-  const statsRepo = overrides.statsRepo ?? new MetricLogStatsRepoSequelize();
+  const queryRepo = new MetricLogQueryRepositorySequelize();
+  const statsRepo =
+    overrides.statsRepo ?? new MetricLogStatsRepositorySequelize();
   const idempotency =
     overrides.idempotency ?? new SequelizeMessageIdempotency();
 

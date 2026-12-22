@@ -3,7 +3,7 @@ import logger from "@/utils/logger.js";
 import { logClient } from "@/utils/client-ip.js";
 import { RefreshTokenRepository } from "../../domain/repositories/RefreshTokenRepository.js";
 import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
-import { TokenProvider, TokenPayload } from "../ports/TokenProvider.js";
+import { TokenProvider } from "../ports/TokenProvider.js";
 import { TokenHasher } from "../ports/TokenHasher.js";
 import { UserRepository } from "../../domain/repositories/UserRepository.js";
 import { MembershipRepository } from "../../domain/repositories/MembershipRepository.js";
@@ -13,6 +13,17 @@ export type RotateRefreshTokenInput = {
   rawToken: string;
   userAgent?: string | null;
   ip?: string | null;
+  /**
+   * An organization switch's target: the new token is issued there, once the user's
+   * membership in it is checked. A refresh leaves it unset and keeps the token's own
+   * (ADR-0120).
+   */
+  organizationId?: string;
+  /**
+   * The user an organization switch's access token names. A token of anyone else's is
+   * refused and nothing is revoked: it is no evidence of theft from its family (ADR-0120).
+   */
+  expectedUserId?: string;
 };
 
 export type RotateRefreshTokenResult = {
@@ -57,6 +68,15 @@ export class RotateRefreshToken {
         throw new UnauthorizedError("Unauthorized: Invalid refresh token");
       }
 
+      // Before any check that revokes: a switch whose cookie is not its caller's
+      // ends no one's session (ADR-0120).
+      if (
+        input.expectedUserId !== undefined &&
+        existing.userId !== input.expectedUserId
+      ) {
+        throw new UnauthorizedError("Unauthorized: Invalid refresh token");
+      }
+
       if (existing.isRevoked()) {
         // Only a token that was rotated away is evidence of theft. One revoked
         // where it stood, by logout, an organization switch, or a password
@@ -67,7 +87,7 @@ export class RotateRefreshToken {
           reason: existing.replacedById === null ? "revoked" : "reuse",
           ip: input.ip,
           userId: existing.userId,
-        } as RevokeAndReject;
+        };
       }
 
       if (existing.isExpired()) {
@@ -75,7 +95,7 @@ export class RotateRefreshToken {
           kind: "revoke",
           familyId: existing.familyId,
           reason: "expired",
-        } as RevokeAndReject;
+        };
       }
 
       // Read through the refresh's own transaction: one connection per refresh
@@ -95,21 +115,26 @@ export class RotateRefreshToken {
           reason: "stale_password",
           ip: input.ip,
           userId: existing.userId,
-        } as RevokeAndReject;
+        };
       }
 
       let organizationId: string;
-      if (existing.organizationId) {
+      // A switch's target first, then the token's own (ADR-0120).
+      const named = input.organizationId ?? existing.organizationId;
+      if (named) {
+        // Through the rotation's own transaction: one connection, and the
+        // membership a switch moves into is read where the rotation commits.
         const membership = await this.membershipRepo.findByUserAndOrg(
           existing.userId,
-          existing.organizationId,
+          named,
+          transaction,
         );
         if (!membership || !membership.isActive()) {
           throw new UnauthorizedError(
             "Unauthorized: Organization membership inactive",
           );
         }
-        organizationId = existing.organizationId;
+        organizationId = named;
       } else {
         const membership = await this.membershipRepo.findDefaultByUser(
           existing.userId,
@@ -145,17 +170,21 @@ export class RotateRefreshToken {
         username: user.username,
         organizationId,
         pv: existing.passwordVersion,
-      } as TokenPayload);
+      });
 
+      // A switch rotates as a refresh does, and says so (ADR-0120): ids only.
       logger.info("auth.refresh.success", {
         userId: existing.userId,
         familyId: existing.familyId,
+        organizationId,
+        via: input.organizationId === undefined ? "refresh" : "switch",
       });
 
       return { accessToken, rawRefreshToken: newRawToken };
     });
 
-    if ("kind" in result && result.kind === "revoke") {
+    // Only a refusal carries a `kind`; past this block the result is the new pair.
+    if ("kind" in result) {
       if (result.reason === "reuse") {
         // The client as the limiters key it, never the raw address or the
         // user agent (#317 Y3, kit D-02); the token row keeps both.
@@ -181,6 +210,6 @@ export class RotateRefreshToken {
       throw new UnauthorizedError("Unauthorized: Invalid refresh token");
     }
 
-    return result as RotateRefreshTokenResult;
+    return result;
   }
 }

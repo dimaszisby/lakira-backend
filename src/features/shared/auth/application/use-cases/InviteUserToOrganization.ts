@@ -2,7 +2,7 @@ import {
   ForbiddenError,
   NotFoundError,
 } from "@/shared/domain/errors/DomainError.js";
-import crypto, { randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import logger from "@/utils/logger.js";
 import {
   EXCHANGES,
@@ -21,6 +21,7 @@ import type {
   InviteRole,
   OrganizationInvite,
 } from "../../domain/entities/OrganizationInvite.js";
+import type { TokenHasher } from "../ports/TokenHasher.js";
 
 /**
  * What the repository answers when the unique index refuses a second invite: since
@@ -62,6 +63,7 @@ export class InviteUserToOrganization {
     private queue: MessageQueuePort,
     private idempotency: MessageIdempotencyPort,
     private tx: TransactionPort,
+    private linkTokens: TokenHasher,
     private deps: InviteUserToOrganizationDeps,
   ) {}
 
@@ -89,7 +91,8 @@ export class InviteUserToOrganization {
     const now = this.now();
 
     const ttlDays = this.ttlDays();
-    const { rawToken, tokenHash } = mintToken();
+    const rawToken = this.linkTokens.generate();
+    const tokenHash = this.linkTokens.hash(rawToken);
     const data = {
       organizationId: input.organizationId,
       email,
@@ -198,13 +201,31 @@ export class InviteUserToOrganization {
     return this.tokenFor(invite, tx);
   }
 
-  /** Replaces the invite's token with one minted here, and builds its link's email. */
+  /**
+   * Replaces the invite's token with one minted here, and builds its link's email.
+   * Null when no pending invite took the token: a re-invite or a revoke got there
+   * first, and its link would name a token stored nowhere (#319 Y66).
+   */
   private async tokenFor(
     invite: OrganizationInvite,
     tx: PersistenceTransaction,
-  ): Promise<EmailMessage> {
-    const { rawToken, tokenHash } = mintToken();
-    await this.inviteRepo.replaceTokenHash(invite.id, tokenHash, tx);
+  ): Promise<EmailMessage | null> {
+    const rawToken = this.linkTokens.generate();
+    const tokenHash = this.linkTokens.hash(rawToken);
+    const stored = await this.inviteRepo.replaceTokenHash(
+      invite.id,
+      tokenHash,
+      tx,
+    );
+    if (!stored) {
+      logger.info(
+        "[INVITE] Invite gone before its link was minted; nothing sent.",
+        {
+          inviteId: invite.id,
+        },
+      );
+      return null;
+    }
     return this.message(invite.email, rawToken);
   }
 
@@ -233,9 +254,3 @@ export class InviteUserToOrganization {
     return `${base}${separator}token=${encodeURIComponent(rawToken)}`;
   }
 }
-
-const mintToken = (): { rawToken: string; tokenHash: string } => {
-  const rawToken = crypto.randomBytes(32).toString("base64url");
-  const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
-  return { rawToken, tokenHash };
-};

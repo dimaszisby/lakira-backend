@@ -1,13 +1,11 @@
+import { MetricCategoryName } from "../../domain/value-objects/MetricCategoryName.js";
 import {
   ConflictError,
   NotFoundError,
 } from "@/shared/domain/errors/DomainError.js";
 import { MetricCategoryRepository } from "../../domain/repositories/MetricCategoryRepository.js";
 import { CachePort } from "../ports/CachePort.js";
-import {
-  categoryEntryKey,
-  METRIC_CATEGORY_CURSOR_NAMESPACE_ALL,
-} from "../cache.constants.js";
+import { categoryEntryKey, categoryListPattern } from "../cache.constants.js";
 
 type Input = {
   userId: string;
@@ -28,10 +26,13 @@ export class UpdateCategory {
     userId,
     organizationId,
     categoryId,
-    name,
+    name: raw,
     color,
     icon,
   }: Input) {
+    // As on create (#388): checked before anything is read, and trimmed.
+    const name =
+      raw === undefined ? undefined : MetricCategoryName.create(raw).toString();
     const current = await this.repo.findById(
       userId,
       organizationId,
@@ -58,7 +59,7 @@ export class UpdateCategory {
 
     if (this.cache.isEnabled()) {
       await this.cache.delByPattern(
-        `${METRIC_CATEGORY_CURSOR_NAMESPACE_ALL}:${userId}:*`,
+        categoryListPattern(userId, organizationId),
       );
       // The key its GET writes; this once left out the organization, so nothing
       // matched (api-tooling-residuals D-03, register row B-90).

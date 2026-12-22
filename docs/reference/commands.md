@@ -14,14 +14,14 @@ npm run migrate:development     # apply migrations
 npm run dev                     # tsx watch, port 5000
 ```
 
-| Command                | Does                                                                                                                                                                                                                   |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run dev`          | Dev server with hot reload                                                                                                                                                                                             |
-| `npm run build`        | Compile to `dist/` and rewrite path aliases                                                                                                                                                                            |
-| `npm run docker:build` | Build the production `Dockerfile` as `lakira-backend:local`, pulling the newest `node:24-alpine` first. The image defaults to `NODE_ENV=production` (ADR-0050)                                                         |
-| `npm run docker:smoke` | Build the production image and check it by running it: non-root, runtime dependencies only, production default, `/health` and `/ready`, clean stop. Needs Docker and curl only. CI runs it as `Image Smoke` (ADR-0055) |
-| `npm start`            | Production server from `dist/`                                                                                                                                                                                         |
-| `npm run worker`       | RabbitMQ consumer process (`worker:dev` for watch mode)                                                                                                                                                                |
+| Command                | Does                                                                                                                                                                                                                                                                                     |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`          | Dev server with hot reload                                                                                                                                                                                                                                                               |
+| `npm run build`        | Compile to `dist/` and rewrite path aliases                                                                                                                                                                                                                                              |
+| `npm run docker:build` | Build the production `Dockerfile` as `lakira-backend:local`, pulling the newest `node:24-alpine` first. The image defaults to `NODE_ENV=production` (ADR-0050)                                                                                                                           |
+| `npm run docker:smoke` | Build the production image and check it by running it: non-root, runtime dependencies only, production default, `/health` and `/ready`, clean stop, and the worker consuming from a real broker and stopping cleanly. Needs Docker and curl only. CI runs it as `Image Smoke` (ADR-0055) |
+| `npm start`            | Production server from `dist/`                                                                                                                                                                                                                                                           |
+| `npm run worker`       | RabbitMQ consumer process (`worker:dev` for watch mode)                                                                                                                                                                                                                                  |
 
 ## Quality gates
 
@@ -84,15 +84,18 @@ python3.12 -m venv .venv-schemathesis
 
 Scripts are named after the **full** environment (`development`, not `dev`):
 
-| Command                                          | Does                             |
-| ------------------------------------------------ | -------------------------------- |
-| `npm run migrate:development`                    | Apply pending migrations         |
-| `npm run migrate:development:undo`               | Roll back the last migration     |
-| `npm run migrate:development:undo:all`           | Roll back everything             |
-| `npm run db:migrate:test`                        | Migrate the test DB (used by CI) |
-| `npm run migrate:staging` / `migrate:production` | Same, per environment            |
+| Command                                | Does                             |
+| -------------------------------------- | -------------------------------- |
+| `npm run migrate:development`          | Apply pending migrations         |
+| `npm run migrate:development:undo`     | Roll back the last migration     |
+| `npm run migrate:development:undo:all` | Roll back everything             |
+| `npm run db:migrate:test`              | Migrate the test DB (used by CI) |
 
 `npm run migrate` and `npm run migrate:undo` are unqualified aliases that target **development**.
+
+Nothing migrates staging or production by hand: the hand-run scripts that read a local
+`.env.staging` or `.env.production` were removed in #319. A rollback that cannot wait for a forward
+migration follows [roll back a remote migration](../how-to/ci-cd/roll-back-a-remote-migration.md).
 
 > Earlier documentation referenced `npm run migrate:dev` and `npm run migrate:undo:dev`. Those
 > scripts have never existed — the correct names are above.
@@ -129,21 +132,21 @@ Needs the GitHub CLI signed in. See [`issue-tracker.md`](./issue-tracker.md).
 
 Less common, but real — several are what CI or deployment calls.
 
-| Command                                                                           | Does                                                                       |
-| --------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `npm run start:test`                                                              | Run the built server for tests (`ALLOW_TEST_HTTP_SERVER=true`); used by CI |
-| `npm run start:staging`                                                           | Run the built server with `NODE_ENV=staging`; CI migrates first (ADR-0090) |
-| `npm run test:dev`                                                                | Jest in watch mode against local Postgres                                  |
-| `npm run test:unit:coverage` / `npm run test:integration:coverage`                | One project with coverage thresholds; used by CI                           |
-| `npm run lint:tests`                                                              | ESLint over `__tests__/` only                                              |
-| `npm run jest`                                                                    | The ESM Jest launcher the `test:*` scripts call; not usually run directly  |
-| `npm run test:contract:schemathesis:local:{quick,gate,full,exploratory}`          | Schemathesis at one profile, against a running server                      |
-| `npm run contract:local:exploratory`                                              | Build, seed, boot, run Schemathesis at the exploratory profile             |
-| `npm run test:contract:schemathesis:staging`                                      | Schemathesis against staging                                               |
-| `npm run migrate:test`                                                            | Apply migrations to the test database (`.env.test`)                        |
-| `npm run migrate:{staging,production}:ci`                                         | Apply migrations in CI/deploy, env from the platform                       |
-| `npm run migrate:{test,staging,production}:undo`                                  | Undo the last migration in that environment                                |
-| `npm run migrate:undo:all` / `npm run migrate:{test,staging,production}:undo:all` | Undo **every** migration — destructive                                     |
+| Command                                                                  | Does                                                                       |
+| ------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| `npm run start:test`                                                     | Run the built server for tests (`ALLOW_TEST_HTTP_SERVER=true`); used by CI |
+| `npm run start:staging`                                                  | Run the built server with `NODE_ENV=staging`; CI migrates first (ADR-0090) |
+| `npm run test:dev`                                                       | Jest in watch mode against local Postgres                                  |
+| `npm run test:unit:coverage` / `npm run test:integration:coverage`       | One project with coverage thresholds; used by CI                           |
+| `npm run lint:tests`                                                     | ESLint over `__tests__/` only                                              |
+| `npm run jest`                                                           | The ESM Jest launcher the `test:*` scripts call; not usually run directly  |
+| `npm run test:contract:schemathesis:local:{quick,gate,full,exploratory}` | Schemathesis at one profile, against a running server                      |
+| `npm run contract:local:exploratory`                                     | Build, seed, boot, run Schemathesis at the exploratory profile             |
+| `npm run test:contract:schemathesis:staging`                             | Schemathesis against staging                                               |
+| `npm run migrate:test`                                                   | Apply migrations to the test database (`.env.test`)                        |
+| `npm run migrate:{staging,production}:ci`                                | Apply migrations in CI/deploy, env from the platform                       |
+| `npm run migrate:test:undo`                                              | Undo the last migration in the test database                               |
+| `npm run migrate:undo:all` / `npm run migrate:test:undo:all`             | Undo **every** migration — destructive                                     |
 
 ## Git hooks
 

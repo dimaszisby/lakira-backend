@@ -1,3 +1,4 @@
+import { ValidationError } from "@/shared/domain/errors/DomainError.js";
 import { AuthUser } from "@/features/auth/domain/entities/AuthUser.js";
 
 const makeUser = () =>
@@ -38,5 +39,12 @@ describe("AuthUser entity", () => {
     expect(user.username).toBe("new-name");
     expect(user.isPublicProfile).toBe(false);
     expect(user.passwordHash).toBe("next-hash");
+  });
+
+  // #320 Y46: a plain Error was answered as a 500.
+  it("refuses an empty email or username as a validation error", () => {
+    const user = makeUser();
+    expect(() => user.changeEmail("  ")).toThrow(ValidationError);
+    expect(() => user.changeUsername("")).toThrow(ValidationError);
   });
 });

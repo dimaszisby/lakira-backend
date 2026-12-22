@@ -1,3 +1,4 @@
+import { ConflictError } from "@/shared/domain/errors/DomainError.js";
 import {
   Op,
   Transaction,
@@ -6,7 +7,6 @@ import {
   fn,
   where,
 } from "sequelize";
-import AppError from "@/utils/AppError.js";
 import { models } from "@/infrastructure/db/models.js";
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 import { OrganizationInvite } from "../../domain/entities/OrganizationInvite.js";
@@ -59,7 +59,7 @@ export class OrganizationInviteRepositorySequelize implements OrganizationInvite
     } catch (err) {
       // A concurrent invite passed the same pending check first.
       if (isPendingEmailConflict(err)) {
-        throw new AppError(PENDING_INVITE_EXISTS_MESSAGE, 409);
+        throw new ConflictError(PENDING_INVITE_EXISTS_MESSAGE);
       }
       throw err;
     }
@@ -104,21 +104,41 @@ export class OrganizationInviteRepositorySequelize implements OrganizationInvite
     id: string,
     tokenHash: string,
     tx?: PersistenceTransaction,
-  ): Promise<void> {
-    await models.OrganizationInvite.update(
+  ): Promise<boolean> {
+    const [affected] = await models.OrganizationInvite.update(
       { tokenHash },
-      { where: { id }, transaction: tx as Transaction | undefined },
+      {
+        where: { id, acceptedAt: { [Op.is]: null } },
+        transaction: tx as Transaction | undefined,
+      },
     );
+    return affected === 1;
   }
 
   async deleteById(id: string): Promise<void> {
     await models.OrganizationInvite.destroy({ where: { id } });
   }
 
-  async markAccepted(id: string, now: Date): Promise<void> {
-    await models.OrganizationInvite.update(
+  async spend(
+    id: string,
+    tokenHash: string,
+    now: Date,
+    tx?: PersistenceTransaction,
+  ): Promise<boolean> {
+    // Takes the row's lock, as a re-invite's delete does: whichever is second
+    // finds the row gone, or no longer pending, and changes nothing.
+    const [affected] = await models.OrganizationInvite.update(
       { acceptedAt: now },
-      { where: { id } },
+      {
+        where: {
+          id,
+          tokenHash,
+          acceptedAt: { [Op.is]: null },
+          expiresAt: { [Op.gt]: now },
+        },
+        transaction: tx as Transaction | undefined,
+      },
     );
+    return affected === 1;
   }
 }

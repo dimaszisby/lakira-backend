@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { METRIC_LOG_VALUE_RULE } from "@/shared/constants/metric-constraints.js";
+import { ValidationError } from "@/shared/domain/errors/DomainError.js";
 
 export type MetricLogProps = {
   id: string;
@@ -17,7 +18,7 @@ const MAX_VALUE = METRIC_LOG_VALUE_RULE.max;
 export class MetricLog {
   private constructor(private props: MetricLogProps) {}
 
-  static fromProps(props: MetricLogProps) {
+  static fromPersistence(props: MetricLogProps) {
     return new MetricLog(props);
   }
 
@@ -35,9 +36,9 @@ export class MetricLog {
 
   setLogValue(next: number) {
     if (!Number.isFinite(next))
-      throw new Error("Metric log value must be a finite number");
+      throw new ValidationError("Metric log value must be a finite number");
     if (next < MIN_VALUE || next > MAX_VALUE)
-      throw new Error("Metric log value out of supported range");
+      throw new ValidationError("Metric log value out of supported range");
     this.props.logValue = next;
     this.touch();
   }
@@ -49,7 +50,7 @@ export class MetricLog {
 
   setLoggedAt(date: Date) {
     if (Number.isNaN(date.getTime()))
-      throw new Error("Metric log timestamp is invalid");
+      throw new ValidationError("Metric log timestamp is invalid");
     this.props.loggedAt = date;
     this.touch();
   }

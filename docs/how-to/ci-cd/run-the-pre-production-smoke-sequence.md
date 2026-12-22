@@ -11,8 +11,10 @@ up, log out, and see the logged-out cookie refused.
 
 CI runs it on every staging deploy (`smoke_staging`) and against staging before every production
 deploy, with the staging smoke account's credentials from the `STAGING_SMOKE_EMAIL` and
-`STAGING_SMOKE_PASSWORD` secrets. Run it by hand against production after it deploys, and wherever
-CI does not.
+`STAGING_SMOKE_PASSWORD` secrets. It runs against production after every production deploy
+(`smoke_production`, #319), with the production smoke account's credentials from
+`PRODUCTION_SMOKE_EMAIL` and `PRODUCTION_SMOKE_PASSWORD` and the base URL from
+`PRODUCTION_BASE_URL`. Run it by hand wherever CI does not.
 
 ## Before you start: a smoke account, once per environment
 

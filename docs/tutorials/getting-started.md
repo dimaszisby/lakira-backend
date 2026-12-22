@@ -79,7 +79,7 @@ The `db` service should read `(healthy)`.
 npm run migrate:development
 ```
 
-Twenty-seven migrations. The script is `migrate:development` — there is no `migrate:dev`.
+It applies every migration in `src/migrations/`. The script is `migrate:development` — there is no `migrate:dev`.
 
 ## 5. Run it
 

@@ -29,7 +29,7 @@ const CREATED = new Date("2026-10-17T08:00:00.000Z");
 const UPDATED = new Date("2026-10-18T09:30:00.000Z");
 
 const category = (name: string) =>
-  MetricCategory.fromProps({
+  MetricCategory.fromPersistence({
     id: `cat-${name}`,
     userId: "user-1",
     name,
@@ -144,5 +144,22 @@ describe("CachedMetricCategoryRepository list", () => {
 
     expect(list).toHaveBeenCalledTimes(2);
     expect(page.items[0].name).toBe("run");
+  });
+
+  // #434 J62: a Redis that hangs or refuses writes. The page is stored in the
+  // background, so the answer never waits on it (ADR-0123).
+  it("answers without waiting on the store", async () => {
+    const cache = new MapCache();
+    cache.set = () => new Promise<void>(() => {});
+    const repo = new CachedMetricCategoryRepository(
+      {
+        list: jest.fn(async () => pageFor("run")),
+      } as unknown as MetricCategoryRepository,
+      cache,
+    );
+
+    await expect(repo.list(query("run"))).resolves.toMatchObject({
+      limit: 20,
+    });
   });
 });

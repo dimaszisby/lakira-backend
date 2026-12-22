@@ -12,7 +12,7 @@ This guide provides step-by-step instructions on how to install, configure, and 
 Tests run on the host against the Compose services — the same shape CI uses:
 
 ```bash
-docker compose up -d db redis rabbitmq   # the db init script creates lakira_test_db
+docker compose up -d --wait db redis rabbitmq   # the db init script creates lakira_test_db
 npm run db:migrate:test                  # migrations against the test database (.env.test)
 npm test                                 # unit, then integration
 ```

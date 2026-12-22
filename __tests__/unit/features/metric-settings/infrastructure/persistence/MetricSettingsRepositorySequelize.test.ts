@@ -1,9 +1,13 @@
 import { jest } from "@jest/globals";
 import { MetricSettingsRepositorySequelize } from "@/features/metric-settings/infrastructure/persistence/MetricSettingsRepositorySequelize.js";
 import { models } from "@/infrastructure/db/models.js";
-import AppError from "@/utils/AppError.js";
+import {
+  ConflictError,
+  NotFoundError,
+} from "@/shared/domain/errors/DomainError.js";
 import { buildMetricSettings } from "../../../../factories/metric-settings.js";
 import { UniqueConstraintError, ValidationErrorItem } from "sequelize";
+import { defaultMetricSettings } from "@/features/metric-settings/domain/default-settings.js";
 
 const TEST_ORG_ID = "org-test-id";
 
@@ -64,7 +68,7 @@ describe("MetricSettingsRepositorySequelize", () => {
   });
 
   describe("create", () => {
-    it("creates settings and reloads with metric include", async () => {
+    it("creates settings and reads them back", async () => {
       const created: any = {
         reload: makeAsyncMock().mockResolvedValue(undefined),
         id: "settings-1",
@@ -114,12 +118,37 @@ describe("MetricSettingsRepositorySequelize", () => {
 
       expect(metricSettingsModel.create).toHaveBeenCalledWith(
         expect.objectContaining({ metricId: "metric-1" }),
+        { transaction: undefined },
       );
-      expect(created.reload).toHaveBeenCalled();
+      // Reads back what the database set, and no longer joins the metric (#320 N11).
+      expect(created.reload).toHaveBeenCalledWith({ transaction: undefined });
       expect(result).toMatchObject({ id: "settings-1", metricId: "metric-1" });
     });
 
-    it("maps unique constraint to AppError", async () => {
+    // #320 Y44: a new metric's row is created in the metric's own transaction.
+    it("creates and reads back in the transaction it is handed", async () => {
+      const created: any = {
+        reload: makeAsyncMock().mockResolvedValue(undefined),
+        id: "settings-3",
+        metricId: "metric-3",
+        displayOptions: null,
+      };
+      metricSettingsModel.create.mockResolvedValue(created);
+      const tx = { id: "tx-1" } as any;
+
+      await repo.create(defaultMetricSettings("metric-3", "org-1"), tx);
+
+      expect(metricSettingsModel.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          metricId: "metric-3",
+          alertThresholds: null,
+        }),
+        { transaction: tx },
+      );
+      expect(created.reload).toHaveBeenCalledWith({ transaction: tx });
+    });
+
+    it("maps unique constraint to a ConflictError", async () => {
       metricSettingsModel.create.mockRejectedValue(makeUniqueConstraintError());
 
       await expect(
@@ -143,7 +172,7 @@ describe("MetricSettingsRepositorySequelize", () => {
             color: "#E897A3",
           },
         }),
-      ).rejects.toBeInstanceOf(AppError);
+      ).rejects.toBeInstanceOf(ConflictError);
     });
   });
 
@@ -173,7 +202,7 @@ describe("MetricSettingsRepositorySequelize", () => {
       const entity = buildMetricSettings();
 
       await expect(repo.save(TEST_ORG_ID, entity)).rejects.toBeInstanceOf(
-        AppError,
+        NotFoundError,
       );
     });
 

@@ -1,4 +1,9 @@
+import { execFileSync } from "child_process";
+import { readdirSync } from "fs";
+import path from "path";
 import {
+  ESLINT_BIN,
+  ROOT,
   FEATURE_FILE,
   INFRASTRUCTURE_FILE,
   MODEL_FILE,
@@ -223,7 +228,7 @@ describe("feature boundaries in ESLint (ADR-0044)", () => {
       ];
       expectCases(FEATURE_FILE, allowed);
       expectCases(
-        "src/features/public/metric-log/infrastructure/persistence/repositories/MetricLogRepoSequelize.ts",
+        "src/features/public/metric-log/infrastructure/persistence/repositories/MetricLogRepositorySequelize.ts",
         allowed,
       );
     }, 60_000);
@@ -275,16 +280,18 @@ describe("feature boundaries in ESLint (ADR-0044)", () => {
       60_000,
     );
 
-    // The three named exceptions (eslint.config.mjs, ADR-0058 decision 3).
-    it("lets db-helper.ts import model types, and nothing else of a feature", () => {
-      expectCases("src/utils/db-helper.ts", [
+    // The named exceptions (eslint.config.mjs, ADR-0058 decision 3). db-helper.ts was one
+    // until #375 Z44 moved the metric ownership rule into its feature: src/utils now
+    // imports no feature, a model file included.
+    it("lets nothing in src/utils import a feature, a model file included", () => {
+      expectCases("src/utils/logger.ts", [
         {
           spec: "@/features/metric/infrastructure/persistence/models/metric.sequelize.js",
-          rejected: false,
+          rejected: true,
         },
         {
           spec: "@/features/public/metric/infrastructure/persistence/models/metric.sequelize.js",
-          rejected: false,
+          rejected: true,
         },
         { spec: "@/features/metric/public.js", rejected: true },
         { spec: "@/features/metric/domain/entities/Metric.js", rejected: true },
@@ -312,4 +319,46 @@ describe("feature boundaries in ESLint (ADR-0044)", () => {
       ]);
     }, 60_000);
   });
+
+  // #320 Y41: the audiences were written out as `public|shared`, so a third directory
+  // under src/features would have been invisible to every feature pattern.
+  it("names every directory under src/features in each feature pattern", () => {
+    const audiences = readdirSync(path.join(ROOT, "src/features"), {
+      withFileTypes: true,
+    })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort();
+    const config = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [ESLINT_BIN, "--print-config", FEATURE_FILE],
+        { cwd: ROOT, encoding: "utf-8" },
+      ),
+    ) as {
+      rules: Record<string, [unknown, { patterns: { regex?: string }[] }]>;
+    };
+    const featurePatterns = config.rules["no-restricted-imports"][1].patterns
+      .map((pattern) => pattern.regex)
+      .filter(
+        (regex): regex is string =>
+          typeof regex === "string" && regex.includes("features/"),
+      );
+    expect(featurePatterns.length).toBeGreaterThan(0);
+    for (const regex of featurePatterns) {
+      expect(regex).toContain(`(?:${audiences.join("|")})`);
+    }
+  }, 60_000);
+
+  // #320 Y42: both inner lists take src/shared/constants whole, so it is held to the
+  // domain's list itself.
+  it("holds src/shared/constants to the domain's list", () => {
+    expectCases("src/shared/constants/metric-constraints.ts", [
+      { spec: "zod", rejected: true },
+      { spec: "@/utils/logger.js", rejected: true },
+      { spec: "../../config/db.js", rejected: true },
+      { spec: "@/shared/domain/errors/DomainError.js", rejected: false },
+      { spec: "./username-rule.js", rejected: false },
+    ]);
+  }, 60_000);
 });

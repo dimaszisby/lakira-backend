@@ -2,9 +2,9 @@ import { env } from "@/config/envManager.js";
 import { GetVisualization } from "./application/queries/GetVisualization.js";
 import { GetDashboardVisualization } from "./application/queries/GetDashboardVisualization.js";
 import { GetMetricTrend } from "./application/queries/GetMetricTrend.js";
-import { VisualizationReadRepoSequelize } from "./infrastructure/persistence/VisualizationReadRepoSequelize.js";
+import { VisualizationReadRepositorySequelize } from "./infrastructure/persistence/VisualizationReadRepositorySequelize.js";
 import { VisualizationCacheRedis } from "./infrastructure/cache/VisualizationCacheRedis.js";
-import { TrendRepoSequelize } from "./infrastructure/persistence/TrendRepoSequelize.js";
+import { TrendRepositorySequelize } from "./infrastructure/persistence/TrendRepositorySequelize.js";
 import type { MetricAccessPort } from "./application/ports/MetricAccessPort.js";
 import type { TrendRepository } from "./application/ports/TrendRepository.js";
 import type { VisualizationCachePort } from "./application/ports/VisualizationCachePort.js";
@@ -25,9 +25,10 @@ export const buildAnalyticsFeature = (
   { metricAccess }: AnalyticsFeatureDeps,
   overrides: AnalyticsFeatureOverrides = {},
 ) => {
-  const trendRepo = overrides.trendRepo ?? new TrendRepoSequelize();
+  const trendRepo = overrides.trendRepo ?? new TrendRepositorySequelize();
   const cache = overrides.vizCache ?? new VisualizationCacheRedis();
-  const repo = overrides.vizRepo ?? new VisualizationReadRepoSequelize(cache);
+  const repo =
+    overrides.vizRepo ?? new VisualizationReadRepositorySequelize(cache);
 
   // Config enters here, not in the queries (v6-small-items D-04).
   const maxBuckets = env.VIZ_MAX_BUCKETS;

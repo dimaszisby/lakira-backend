@@ -2,10 +2,11 @@ import {
   NotFoundError,
   ValidationError,
 } from "@/shared/domain/errors/DomainError.js";
-import crypto from "node:crypto";
+import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 import { OrganizationInviteRepository } from "../../domain/repositories/OrganizationInviteRepository.js";
 import { MembershipRepository } from "../../domain/repositories/MembershipRepository.js";
 import { UserRepository } from "../../domain/repositories/UserRepository.js";
+import type { TokenHasher } from "../ports/TokenHasher.js";
 
 export type AcceptInviteInput = {
   rawToken: string;
@@ -19,13 +20,12 @@ export class AcceptInvite {
     private inviteRepo: OrganizationInviteRepository,
     private membershipRepo: MembershipRepository,
     private userRepo: UserRepository,
+    private tx: TransactionPort,
+    private linkTokens: TokenHasher,
   ) {}
 
   async execute(input: AcceptInviteInput): Promise<void> {
-    const tokenHash = crypto
-      .createHash("sha256")
-      .update(input.rawToken)
-      .digest("hex");
+    const tokenHash = this.linkTokens.hash(input.rawToken);
 
     const invite = await this.inviteRepo.findByTokenHash(tokenHash);
     if (!invite) {
@@ -49,22 +49,32 @@ export class AcceptInvite {
       throw new ValidationError(GENERIC_ERROR);
     }
 
-    const existingMembership = await this.membershipRepo.findByUserAndOrg(
-      user.id,
-      invite.organizationId,
-    );
-    if (existingMembership) {
-      await this.inviteRepo.markAccepted(invite.id, new Date());
-      return;
-    }
+    // Spent first, in one conditional update, and the membership created in the
+    // same transaction: a re-invite that deleted this invite meanwhile, or a
+    // racing accept, leaves nothing to spend, and nothing is created (#373 Z2).
+    await this.tx.runInTransaction(async (tx) => {
+      if (
+        !(await this.inviteRepo.spend(invite.id, tokenHash, new Date(), tx))
+      ) {
+        throw new ValidationError(GENERIC_ERROR);
+      }
 
-    await this.membershipRepo.create({
-      userId: user.id,
-      organizationId: invite.organizationId,
-      role: invite.role,
-      status: "active",
+      const existingMembership = await this.membershipRepo.findByUserAndOrg(
+        user.id,
+        invite.organizationId,
+        tx,
+      );
+      if (existingMembership) return;
+
+      await this.membershipRepo.create(
+        {
+          userId: user.id,
+          organizationId: invite.organizationId,
+          role: invite.role,
+          status: "active",
+        },
+        tx,
+      );
     });
-
-    await this.inviteRepo.markAccepted(invite.id, new Date());
   }
 }

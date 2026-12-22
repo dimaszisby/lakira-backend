@@ -16,7 +16,7 @@ type CacheMock = jest.Mocked<CachePort>;
 type TxMock = jest.Mocked<TransactionPort>;
 
 const makeMetric = () =>
-  Metric.fromProps({
+  Metric.fromPersistence({
     id: "metric-1",
     userId: "user-1",
     name: "Steps",
@@ -56,7 +56,7 @@ describe("CreateMetric use case", () => {
     jest.resetAllMocks();
   });
 
-  it("creates metric, settings, and invalidates cache inside transaction", async () => {
+  it("creates the metric and its settings in a transaction, then clears the cache", async () => {
     const { sut, repo, settings, cache, tx } = build();
     const metric = makeMetric();
     const fakeTx = Symbol("tx");
@@ -150,5 +150,62 @@ describe("CreateMetric use case", () => {
     ).rejects.toBeInstanceOf(NotFoundError);
 
     expect(repo.create).not.toHaveBeenCalled();
+  });
+
+  // #433 J61: a cache clear inside the transaction held a pooled connection for
+  // as long as Redis hung, and a reader between the clear and the commit cached
+  // the list without the new metric.
+  it("clears the cache only once the transaction has committed", async () => {
+    const { sut, repo, settings, cache, tx } = build();
+    const order: string[] = [];
+    repo.existsByName.mockResolvedValue(false);
+    repo.create.mockResolvedValue(makeMetric());
+    settings.createDefault.mockResolvedValue();
+    cache.isEnabled.mockReturnValue(true);
+    cache.invalidateMetrics.mockImplementation(async () => {
+      order.push("clear");
+    });
+    tx.runInTransaction.mockImplementation(async (fn) => {
+      const result = await fn(Symbol("tx"));
+      order.push("commit");
+      return result;
+    });
+
+    await sut.execute({
+      userId: "user-1",
+      organizationId: "org-1",
+      categoryId: null,
+      originalMetricId: null,
+      name: "Steps",
+      description: null,
+      defaultUnit: "steps",
+      isPublic: true,
+    });
+
+    expect(order).toEqual(["commit", "clear"]);
+  });
+
+  it("clears nothing when the transaction rolls back", async () => {
+    const { sut, repo, settings, cache, tx } = build();
+    repo.existsByName.mockResolvedValue(false);
+    repo.create.mockResolvedValue(makeMetric());
+    settings.createDefault.mockRejectedValue(new Error("insert failed"));
+    cache.isEnabled.mockReturnValue(true);
+    tx.runInTransaction.mockImplementation(async (fn) => fn(Symbol("tx")));
+
+    await expect(
+      sut.execute({
+        userId: "user-1",
+        organizationId: "org-1",
+        categoryId: null,
+        originalMetricId: null,
+        name: "Steps",
+        description: null,
+        defaultUnit: "steps",
+        isPublic: true,
+      }),
+    ).rejects.toThrow("insert failed");
+
+    expect(cache.invalidateMetrics).not.toHaveBeenCalled();
   });
 });

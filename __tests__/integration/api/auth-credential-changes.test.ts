@@ -5,7 +5,7 @@ import {
   EmailMessage,
   EmailSender,
 } from "@/features/auth/application/ports/EmailSender.js";
-import type { LockoutRedisClient } from "@/features/auth/infrastructure/http/attemptCounter.js";
+import type { LockoutRedisClient } from "@/features/auth/infrastructure/providers/attemptCounter.js";
 import { models } from "@/infrastructure/db/models.js";
 import { drainBackgroundTasks } from "@/utils/background-tasks.js";
 
@@ -28,7 +28,7 @@ class CapturingEmailSender implements EmailSender {
 
 /** The counters' store, in memory, so the 429 path runs without a Redis server. */
 class InMemoryLockoutRedis implements LockoutRedisClient {
-  readonly isOpen = true;
+  readonly isReady = true;
   private counts = new Map<string, number>();
 
   async set(key: string, value: string, options: { EX: number; NX: true }) {

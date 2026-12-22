@@ -1,3 +1,4 @@
+import { LinkTokenCrypto } from "@/features/shared/auth/infrastructure/providers/LinkTokenCrypto.js";
 import crypto from "node:crypto";
 import { jest } from "@jest/globals";
 import {
@@ -67,12 +68,12 @@ const build = () => {
     save: jest.fn(),
     findByTokenHash: jest.fn(),
     revokeAllForUser: jest.fn(),
-    markUsed: jest.fn(),
+    spend: jest.fn(),
   };
   const resetRepo: jest.Mocked<PasswordResetTokenRepository> = {
     findByTokenHash: jest.fn(),
     create: jest.fn(),
-    spend: jest.fn(),
+    spendVoidingOthers: jest.fn(),
     invalidateAllForUser: jest.fn(),
   };
   const tx = {
@@ -84,6 +85,7 @@ const build = () => {
     verificationRepo,
     resetRepo,
     tx,
+    linkTokens,
     { now: () => NOW },
   );
   tokenRepo.findByTokenHash.mockResolvedValue(request);
@@ -91,6 +93,8 @@ const build = () => {
   userRepo.existsByEmail.mockResolvedValue(false);
   return { sut, userRepo, tokenRepo, verificationRepo, resetRepo, tx };
 };
+
+const linkTokens = new LinkTokenCrypto();
 
 describe("ConfirmEmailChange (credential-changes D-02, AC-8)", () => {
   beforeEach(() => jest.clearAllMocks());

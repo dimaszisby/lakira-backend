@@ -1,25 +1,19 @@
 import { describe, it, expect } from "@jest/globals";
-import { parseIsoToDate, toIso } from "@/utils/date-io.js";
+import { parseIsoDate, toIso } from "@/utils/date-io.js";
 
 describe("date-io utils", () => {
-  describe("parseIsoToDate", () => {
-    it("returns undefined when ISO input is missing", () => {
-      expect(parseIsoToDate(undefined)).toBeUndefined();
-      expect(parseIsoToDate("")).toBeUndefined();
-    });
-
+  describe("parseIsoDate", () => {
     it("returns a Date instance when ISO is valid", () => {
       const iso = "2024-12-01T06:30:00.000Z";
-      const parsed = parseIsoToDate(iso);
+      const parsed = parseIsoDate(iso);
 
       expect(parsed).toBeInstanceOf(Date);
-      expect(parsed?.toISOString()).toBe(iso);
+      expect(parsed.toISOString()).toBe(iso);
     });
 
-    it("throws when ISO is invalid", () => {
-      expect(() => parseIsoToDate("not-a-date")).toThrow(
-        "Invalid ISO date-time",
-      );
+    it("throws when ISO is invalid or empty", () => {
+      expect(() => parseIsoDate("not-a-date")).toThrow("Invalid ISO date-time");
+      expect(() => parseIsoDate("")).toThrow("Invalid ISO date-time");
     });
   });
 

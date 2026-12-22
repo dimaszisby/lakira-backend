@@ -17,13 +17,24 @@ const globToRegExp = (pattern: string) =>
   );
 
 jest.mock("@/utils/redis-client.js", () => ({
-  redisClient: { isOpen: true },
-  invalidateCache: jest.fn(async () => undefined),
-  invalidateCacheByPattern: async (pattern: string) => {
+  // The code asks the module, not the client: this reads the fake client here.
+  isRedisReady: (): boolean =>
+    (
+      jest.requireMock("@/utils/redis-client.js") as {
+        redisClient: { isReady: boolean };
+      }
+    ).redisClient.isReady,
+  redisClient: { isReady: true },
+}));
+
+jest.mock("@/shared/cache/redis-cache.js", () => ({
+  deleteCacheKey: jest.fn(async () => true),
+  deleteCacheByPattern: async (pattern: string) => {
     const matcher = globToRegExp(pattern);
     for (const key of [...store]) {
       if (matcher.test(key)) store.delete(key);
     }
+    return true;
   },
 }));
 

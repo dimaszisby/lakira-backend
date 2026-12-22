@@ -253,7 +253,8 @@ describe("RabbitMQConsumer", () => {
 });
 
 // ADR-0100 (#310, audit 2026-11-14 X62): a job runs only when one of the
-// worker's slots is free, so jobs never outnumber the pool's connections.
+// worker's slots is free, so job transactions never outnumber the pool's
+// connections; ADR-0119 frees the slot when the transaction settles.
 describe("RabbitMQConsumer job slots", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -279,7 +280,10 @@ describe("RabbitMQConsumer job slots", () => {
 
   const start = async (
     slots: JobSlots,
-    handler: (msg: { properties: { messageId: string } }) => Promise<void>,
+    handler: (
+      msg: { properties: { messageId: string } },
+      context: { queue: string; afterTransaction?: () => void },
+    ) => Promise<void>,
   ) => {
     const { RabbitMQConsumer } =
       await import("@/shared/infrastructure/queue/RabbitMQConsumer.js");
@@ -498,10 +502,89 @@ describe("RabbitMQConsumer job slots", () => {
     expect(raw.nack).not.toHaveBeenCalled();
   });
 
-  it("prefetches no more than its slots can run", async () => {
-    const { raw } = await start(new JobSlots(3), async () => undefined);
+  // ADR-0119 (#310, K60): a job holds its slot only for its transaction, so a
+  // message past the slots waits for a transaction, not a send.
+  it("prefetches RABBITMQ_PREFETCH, whatever its slots", async () => {
+    const { env } = await import("@/config/envManager.js");
+    const { raw } = await start(new JobSlots(1), async () => undefined);
 
-    expect(raw.prefetch).toHaveBeenCalledWith(3);
+    expect(env.RABBITMQ_PREFETCH).toBeGreaterThan(1);
+    expect(raw.prefetch).toHaveBeenCalledWith(env.RABBITMQ_PREFETCH);
+  });
+
+  describe("a slot freed when the job's transaction settles (ADR-0119)", () => {
+    it("lets another consumer's job run while the first is still sending", async () => {
+      const slots = new JobSlots(1);
+      const sending = deferred();
+      const started: string[] = [];
+      const a = await start(slots, async (msg, { afterTransaction }) => {
+        started.push(`a:${msg.properties.messageId}`);
+        afterTransaction?.(); // the transaction committed; the send follows
+        await sending.promise;
+      });
+      const b = await start(slots, async (msg) => {
+        started.push(`b:${msg.properties.messageId}`);
+      });
+
+      a.deliver("m-1");
+      b.deliver("m-2");
+      await flush();
+      await flush();
+
+      expect(started).toEqual(["a:m-1", "b:m-2"]);
+      expect(b.raw.ack).toHaveBeenCalledTimes(1);
+      expect(a.raw.ack).not.toHaveBeenCalled(); // still sending
+      expect(slots.running).toBe(0);
+
+      sending.resolve();
+      await flush();
+      await flush();
+      expect(a.raw.ack).toHaveBeenCalledTimes(1);
+    });
+
+    it("frees one slot, once, however often the job calls it", async () => {
+      const slots = new JobSlots(2);
+      const holder = deferred();
+      const sending = deferred();
+      const other = await start(slots, async () => {
+        await holder.promise;
+      });
+      other.deliver("held");
+      const { raw, deliver } = await start(
+        slots,
+        async (_msg, { afterTransaction }) => {
+          afterTransaction?.();
+          afterTransaction?.();
+          await sending.promise;
+        },
+      );
+      deliver("m-1");
+      await flush();
+
+      // Its own slot is freed; the other job's is untouched.
+      expect(slots.running).toBe(1);
+
+      sending.resolve();
+      await flush();
+      await flush();
+      expect(raw.ack).toHaveBeenCalledTimes(1);
+      expect(slots.running).toBe(1);
+      holder.resolve();
+      await flush();
+      expect(slots.running).toBe(0);
+    });
+
+    it("still frees the slot of a job that never calls it", async () => {
+      const slots = new JobSlots(1);
+      const { raw, deliver } = await start(slots, async () => undefined);
+
+      deliver("m-1");
+      await flush();
+      await flush();
+
+      expect(raw.ack).toHaveBeenCalledTimes(1);
+      expect(slots.running).toBe(0);
+    });
   });
 
   it("shares its slots with another consumer", async () => {
@@ -525,5 +608,31 @@ describe("RabbitMQConsumer job slots", () => {
     await flush();
     await flush();
     expect(started).toEqual(["a:m-1", "b:m-2"]);
+  });
+
+  // #319 Y68: at the audited commit the ack ran inside the handler's promise
+  // chain, so an ack that threw was handled as a failed job and logged as
+  // parked, while the broker redelivered it. Pinned: it is logged as unsettled.
+  it("logs an ack that throws as unsettled, neither failed nor parked", async () => {
+    const { default: logger } = await import("@/utils/logger.js");
+    const error = jest.spyOn(logger, "error").mockImplementation(() => logger);
+    const { raw, publish, deliver } = await start(
+      new JobSlots(1),
+      async () => undefined,
+    );
+    raw.ack.mockImplementation(() => {
+      throw new Error("Channel closed");
+    });
+
+    deliver("m-1");
+    await flush();
+    await flush();
+
+    const lines = error.mock.calls.map(([line]) => line);
+    expect(lines).toContain("[RABBITMQ] Could not settle message.");
+    expect(lines).not.toContain("[RABBITMQ] Message parked.");
+    expect(raw.nack).not.toHaveBeenCalled();
+    expect(publish).not.toHaveBeenCalled();
+    error.mockRestore();
   });
 });

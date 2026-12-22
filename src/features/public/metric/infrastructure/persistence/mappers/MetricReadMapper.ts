@@ -13,7 +13,6 @@ import {
   MetricLibraryCategoryInfoDomain,
 } from "../../../domain/metric.domain.js";
 import logger from "@/utils/logger.js";
-import AppError from "@/utils/AppError.js";
 import { toDomainMetricSettings } from "@/features/metric-settings/public.js";
 import { toDomainMetricLog } from "@/features/metric-log/public.js";
 
@@ -37,9 +36,8 @@ const toCategoryRow = (
 const validateUserId = (userId: string | null | undefined) => {
   if (!userId) {
     logger.error("Metric object missing userId");
-    throw new AppError(
+    throw new Error(
       "Metric is missing the required userId. This indicates a data integrity issue.",
-      500,
     );
   }
   return userId;

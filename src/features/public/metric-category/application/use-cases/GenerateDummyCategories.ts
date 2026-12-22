@@ -2,7 +2,7 @@ import { MetricCategoryRepository } from "../../domain/repositories/MetricCatego
 import { CachePort } from "../ports/CachePort.js";
 import { MetricCategory } from "../../domain/entities/MetricCategory.js";
 import { MetricCategoryFactory } from "../../domain/services/MetricCategoryFactory.js";
-import { METRIC_CATEGORY_CURSOR_NAMESPACE_ALL } from "../cache.constants.js";
+import { categoryListPattern } from "../cache.constants.js";
 
 type Input = {
   userId: string;
@@ -36,7 +36,7 @@ export class GenerateDummyCategories {
 
     if (this.cache.isEnabled()) {
       await this.cache.delByPattern(
-        `${METRIC_CATEGORY_CURSOR_NAMESPACE_ALL}:${userId}:*`,
+        categoryListPattern(userId, organizationId),
       );
     }
 

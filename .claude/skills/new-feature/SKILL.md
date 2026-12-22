@@ -32,12 +32,12 @@ Create a complete feature module at `src/features/<audience>/$0/` following this
    - `http/dto.ts` — response DTOs if needed
    - `persistence/models/{name}.sequelize.ts` — Sequelize model; one model file per feature also exports `registerXModels(sequelize)` and `associateXModels(models)`, which `src/infrastructure/db/models.ts` calls
    - `persistence/repositories/{Name}RepositorySequelize.ts` — implements domain repository interface
-   - `persistence/mappers/{Name}Mapper.ts` — `toDomain(sequelizeModel)` and `toPersistence(domainEntity)`, handles `snake_case` ↔ `camelCase`
+   - `persistence/mappers/{Name}Mapper.ts` — `toDomain(row)`; the repository writes a row's fields itself, and the model's `underscored: true` maps them to `snake_case` columns
 
 5. **Create the wiring files**:
    - `feature.ts` — `export const buildXFeature = () => { ... }` instantiating repos, providers, use cases
    - `feature.ts` also exports `type XFeature = ReturnType<typeof buildXFeature>`
-   - `index.ts` — export `buildXFeature` and `createXRouter` only (no router instance); imported only by `src/app.ts`, which calls `createXRouter(features.x)` when mounting it
+   - `index.ts` — export `createXRouter` and re-export `public.ts` (no router instance, no `buildXFeature`, which `src/composition/` takes from `feature.ts`); imported only by `src/app.ts`, which calls `createXRouter(features.x)` when mounting it
    - the controller exports `createXController(feature: XFeature)`, returning its handlers; `createXRouter(feature)` builds it. No module-level feature slot, no `override*ForTest` hook (ADR-0072)
    - add the feature to `AppFeatures` and `buildWiredFeatures` in `src/composition/features.ts`
    - `public.ts` — the cross-feature surface other features may import (ADR-0044). It must not import routers or `feature.ts`

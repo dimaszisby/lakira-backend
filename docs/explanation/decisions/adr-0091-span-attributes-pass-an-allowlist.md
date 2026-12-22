@@ -7,6 +7,13 @@
   turns off everything the SDK collects on its own
 - **Origin:** issue #256; the owner chose the allowlist on 2026-11-08
 
+> **Status note (2026-12-14).** "An SDK upgrade can only make Sentry show less", in the
+> Consequences, holds for every attribute but `sentry.*`, which passes `SPAN_ATTRIBUTE_ALLOWED` by
+> prefix: a key the SDK adds under it leaves, its value cleaned as free text like every kept value
+> (dated run of 2026-11-14 § 4.5, #320). The case the run found, a database statement carried as
+> `sentry.segment.name` (Y1), is closed: a segment name leaves only as a route or a plain job name,
+> and anything else is cut to its first word (#402, #317).
+
 ---
 
 ## Context

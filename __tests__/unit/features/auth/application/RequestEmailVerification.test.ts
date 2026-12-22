@@ -1,3 +1,4 @@
+import { LinkTokenCrypto } from "@/features/shared/auth/infrastructure/providers/LinkTokenCrypto.js";
 import { jest } from "@jest/globals";
 import {
   RequestEmailVerification,
@@ -45,18 +46,26 @@ const build = () => {
     save: jest.fn(),
     findByTokenHash: jest.fn(),
     revokeAllForUser: jest.fn(),
-    markUsed: jest.fn(),
+    spend: jest.fn(),
   };
   const emailSender: jest.Mocked<EmailSender> = {
     send: jest.fn(),
   };
-  const sut = new RequestEmailVerification(userRepo, tokenRepo, emailSender, {
-    frontendVerifyUrl: "https://app.example.com/verify-email",
-    buildEmail: buildEmailVerificationEmail,
-    now: () => FROZEN_NOW,
-  });
+  const sut = new RequestEmailVerification(
+    userRepo,
+    tokenRepo,
+    emailSender,
+    linkTokens,
+    {
+      frontendVerifyUrl: "https://app.example.com/verify-email",
+      buildEmail: buildEmailVerificationEmail,
+      now: () => FROZEN_NOW,
+    },
+  );
   return { sut, userRepo, tokenRepo, emailSender };
 };
+
+const linkTokens = new LinkTokenCrypto();
 
 describe("RequestEmailVerification use case", () => {
   beforeEach(() => {
