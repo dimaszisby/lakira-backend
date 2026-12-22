@@ -1,3 +1,4 @@
+import { MetricCategoryName } from "../../domain/value-objects/MetricCategoryName.js";
 import {
   ConflictError,
   NotFoundError,
@@ -25,10 +26,13 @@ export class UpdateCategory {
     userId,
     organizationId,
     categoryId,
-    name,
+    name: raw,
     color,
     icon,
   }: Input) {
+    // As on create (#388): checked before anything is read, and trimmed.
+    const name =
+      raw === undefined ? undefined : MetricCategoryName.create(raw).toString();
     const current = await this.repo.findById(
       userId,
       organizationId,

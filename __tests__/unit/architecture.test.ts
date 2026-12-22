@@ -207,6 +207,63 @@ describe("Architecture enforcement", () => {
     });
   });
 
+  // #375: the architecture P3s of the dated run of 2026-11-29.
+  describe("conventions the 2026-11-29 run found drifting (#375)", () => {
+    const SRC_ROOT = path.resolve(__dirname, "../../src");
+    const rel = (file: string) =>
+      path.relative(SRC_ROOT, file).split(path.sep).join("/");
+    const files = () => getAllSourceFiles(SRC_ROOT);
+
+    // Naming: the rule names the adapter XRepositorySequelize; eight used Repo.
+    it("names every Sequelize repository *RepositorySequelize", () => {
+      const offenders = files().filter(
+        (file) =>
+          /RepoSequelize/.test(path.basename(file)) ||
+          /\bclass\s+\w*RepoSequelize\b/.test(fs.readFileSync(file, "utf-8")),
+      );
+      expect(offenders.map(rel)).toEqual([]);
+    });
+
+    // Z45: one factory name for a persisted entity, and a private touch().
+    it("builds an entity from a row with fromPersistence, and keeps touch() private", () => {
+      const entities = files().filter((file) =>
+        /\/domain\/entities\//.test(rel(file)),
+      );
+      expect(entities.length).toBeGreaterThan(10);
+      const offenders = entities.flatMap((file) => {
+        const content = fs.readFileSync(file, "utf-8");
+        return [
+          ...(/\bstatic\s+fromProps\b/.test(content)
+            ? [`${rel(file)}: fromProps`]
+            : []),
+          ...(/^\s+(?:public\s+)?touch\s*\(/m.test(content)
+            ? [`${rel(file)}: public touch()`]
+            : []),
+        ];
+      });
+      expect(offenders).toEqual([]);
+    });
+
+    // Z43: a token is minted and hashed through TokenHasher, never inline.
+    it("mints and hashes no token in an application layer", () => {
+      const offenders = files().filter(
+        (file) =>
+          /\/application\//.test(rel(file)) &&
+          /\b(?:createHash|randomBytes)\s*\(/.test(
+            fs.readFileSync(file, "utf-8"),
+          ),
+      );
+      expect(offenders.map(rel)).toEqual([]);
+    });
+
+    // Z44: the ownership rule lives in its feature.
+    it("keeps no feature's rule in src/utils/db-helper.ts", () => {
+      expect(fs.existsSync(path.join(SRC_ROOT, "utils/db-helper.ts"))).toBe(
+        false,
+      );
+    });
+  });
+
   // ADR-0035: cache keys are a tenant boundary and must be scoped by organization,
   // independently of the repository layer's WHERE clauses. A soft convention already
   // failed here once — the viz/vizdash keys were user-only through three audits — so
@@ -396,16 +453,16 @@ describe("Architecture enforcement", () => {
     ]);
 
     const FROZEN_REGISTRY_READS = [
-      "analytics/infrastructure/persistence/TrendRepoSequelize.ts -> MetricLog",
-      "analytics/infrastructure/persistence/VisualizationReadRepoSequelize.ts -> Metric",
-      "metric-log/infrastructure/persistence/repositories/MetricLogQueryRepoSequelize.ts -> Metric",
-      "metric-log/infrastructure/persistence/repositories/MetricLogRepoSequelize.ts -> Metric",
-      "metric-log/infrastructure/persistence/repositories/MetricLogStatsRepoSequelize.ts -> Metric",
+      "analytics/infrastructure/persistence/TrendRepositorySequelize.ts -> MetricLog",
+      "analytics/infrastructure/persistence/VisualizationReadRepositorySequelize.ts -> Metric",
+      "metric-log/infrastructure/persistence/repositories/MetricLogQueryRepositorySequelize.ts -> Metric",
+      "metric-log/infrastructure/persistence/repositories/MetricLogRepositorySequelize.ts -> Metric",
+      "metric-log/infrastructure/persistence/repositories/MetricLogStatsRepositorySequelize.ts -> Metric",
       "metric-settings/infrastructure/persistence/MetricSettingsRepositorySequelize.ts -> Metric",
-      "metric/infrastructure/persistence/repositories/MetricReadRepoSequelize.ts -> MetricCategory",
-      "metric/infrastructure/persistence/repositories/MetricReadRepoSequelize.ts -> MetricLog",
-      "metric/infrastructure/persistence/repositories/MetricReadRepoSequelize.ts -> MetricSettings",
-      "metric/infrastructure/persistence/repositories/MetricRepoSequelize.ts -> MetricCategory",
+      "metric/infrastructure/persistence/repositories/MetricReadRepositorySequelize.ts -> MetricCategory",
+      "metric/infrastructure/persistence/repositories/MetricReadRepositorySequelize.ts -> MetricLog",
+      "metric/infrastructure/persistence/repositories/MetricReadRepositorySequelize.ts -> MetricSettings",
+      "metric/infrastructure/persistence/repositories/MetricRepositorySequelize.ts -> MetricCategory",
     ];
 
     const isModelFile = (file: string) =>

@@ -1,5 +1,5 @@
 import { randomUUID } from "crypto";
-import { MetricRepoSequelize } from "@/features/metric/infrastructure/persistence/repositories/MetricRepoSequelize.js";
+import { MetricRepositorySequelize } from "@/features/metric/infrastructure/persistence/repositories/MetricRepositorySequelize.js";
 import { models } from "@/infrastructure/db/models.js";
 import {
   buildMetricDomain,
@@ -10,9 +10,9 @@ import {
   TEST_ORG_ID,
 } from "../../helpers/db-fixtures.js";
 
-const repo = new MetricRepoSequelize();
+const repo = new MetricRepositorySequelize();
 
-describe("MetricRepoSequelize (integration)", () => {
+describe("MetricRepositorySequelize (integration)", () => {
   // Developer note: happy-path create scenario covering transactional insert + domain mapping.
   it("creates metric rows in a transaction and maps to domain", async () => {
     const user = await createUserRow();

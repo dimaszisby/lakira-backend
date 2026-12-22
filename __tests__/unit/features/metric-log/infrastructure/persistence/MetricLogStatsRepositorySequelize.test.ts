@@ -7,7 +7,7 @@ import {
   beforeEach,
   jest,
 } from "@jest/globals";
-import { MetricLogStatsRepoSequelize } from "@/features/metric-log/infrastructure/persistence/repositories/MetricLogStatsRepoSequelize.js";
+import { MetricLogStatsRepositorySequelize } from "@/features/metric-log/infrastructure/persistence/repositories/MetricLogStatsRepositorySequelize.js";
 import { Op } from "sequelize";
 import { models } from "@/infrastructure/db/models.js";
 
@@ -43,7 +43,7 @@ afterAll(() => {
   (models as any).Metric = originalMetric;
 });
 
-const repo = new MetricLogStatsRepoSequelize();
+const repo = new MetricLogStatsRepositorySequelize();
 const lastCall = () => metricLogModel.findOne.mock.calls[0][0] as any;
 const row = (average: number, min: number, max: number, count: number) => ({
   average,
@@ -52,7 +52,7 @@ const row = (average: number, min: number, max: number, count: number) => ({
   count: String(count),
 });
 
-describe("MetricLogStatsRepoSequelize.computeStats", () => {
+describe("MetricLogStatsRepositorySequelize.computeStats", () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });

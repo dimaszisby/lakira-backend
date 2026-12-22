@@ -309,8 +309,9 @@ describe("Organization Membership API", () => {
 
         await repo.save(row("a".repeat(64)));
 
+        // A ConflictError since #375 Z42, which the error handler answers 409.
         await expect(repo.save(row("b".repeat(64)))).rejects.toMatchObject({
-          statusCode: 409,
+          kind: "conflict",
           message: "An invitation is already pending for this email",
         });
       });

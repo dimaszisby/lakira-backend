@@ -7,7 +7,7 @@ import { CachePort } from "@/features/metric-log/application/ports/CachePort.js"
 import { MetricLog } from "@/features/metric-log/domain/entities/MetricLog.js";
 
 const buildLog = () =>
-  MetricLog.fromProps({
+  MetricLog.fromPersistence({
     id: "log-1",
     metricId: "metric-1",
     logValue: 5,

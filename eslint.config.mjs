@@ -150,6 +150,15 @@ const INNER_LAYER_HTTP_ERROR = {
     "AppError carries an HTTP statusCode, which the domain and application layers must not know. Throw a DomainError subclass (ValidationError, UnauthorizedError, ForbiddenError, NotFoundError, ConflictError) from @/shared/domain/errors/DomainError.js and let the error middleware map it. See .claude/rules/architecture.md § Dependency Rules.",
 };
 
+// #375 Z42: a repository answered "not found" with a status code, so the use case
+// above it could not tell a missing row from an HTTP answer. Persistence throws a
+// DomainError subclass, as the layers it serves do.
+const PERSISTENCE_HTTP_ERROR = {
+  regex: INNER_LAYER_HTTP_ERROR.regex,
+  message:
+    "AppError carries an HTTP statusCode, which a repository must not choose. Throw a DomainError subclass (NotFoundError, ConflictError) from @/shared/domain/errors/DomainError.js, or a plain Error for a broken invariant. See .claude/rules/architecture.md § Dependency Rules.",
+};
+
 // The application layer depends on domain and ports only. The models barrel is
 // infrastructure, and importing it is an ORM write from the wrong layer.
 const APPLICATION_LAYER_ORM = {
@@ -255,12 +264,12 @@ const REMOVED_ALIAS = {
 // The doors:
 //   src/app.ts                                     a feature's index.ts (its routers)
 //   src/composition                                feature.ts and public.ts (ADR-0056)
-//   src/infrastructure/db, src/utils/db-helper.ts  one model file (ADR-0044 decision 4)
+//   src/infrastructure/db                          one model file (ADR-0044 decision 4)
 //   src/lib/openapi                                one http/schema.zod file
 // Every other file under src imports no feature. A pattern takes any path with a
 // `features/` segment, aliased or relative, so no other directory may be named `features`.
 const FEATURE_DOOR_MESSAGE =
-  "Outside src/features, a feature is entered by one door per purpose: src/app.ts through its index.ts, src/composition through feature.ts or public.ts, the ORM registry and db-helper.ts through one model file, src/lib/openapi through one http/schema.zod file. Every other file imports no feature: move the code into the feature, or wire it in src/composition (ADR-0058, ADR-0074).";
+  "Outside src/features, a feature is entered by one door per purpose: src/app.ts through its index.ts, src/composition through feature.ts or public.ts, the ORM registry through one model file, src/lib/openapi through one http/schema.zod file. Every other file imports no feature: move the code into the feature, or wire it in src/composition (ADR-0058, ADR-0074).";
 const featureDoor = (tail) => ({
   regex: `(?:^@/|/)features/(?!(?:${AUDIENCE}/)?[^/]+${tail}$)`,
   message: FEATURE_DOOR_MESSAGE,
@@ -277,14 +286,14 @@ const FEATURE_DOOR_SCHEMAS = featureDoor(
 
 // The six files that import another feature's models, and no other (ADR-0074 D-05). The
 // globs once covered all 11 model files and any feature's MetricReadMapper.ts or
-// TrendRepoSequelize.ts. architecture.test.ts freezes the imports at 11.
+// TrendRepositorySequelize.ts. architecture.test.ts freezes the imports at 11.
 const MODEL_ASSOCIATION_FILES = [
   "src/features/public/metric/infrastructure/persistence/models/metric.sequelize.ts",
   "src/features/public/metric-category/infrastructure/persistence/models/metric-category.sequelize.ts",
   "src/features/public/metric-log/infrastructure/persistence/models/metric-log.sequelize.ts",
   "src/features/public/metric-settings/infrastructure/persistence/models/metric-settings.sequelize.ts",
   "src/features/public/metric/infrastructure/persistence/mappers/MetricReadMapper.ts",
-  "src/features/public/analytics/infrastructure/persistence/TrendRepoSequelize.ts",
+  "src/features/public/analytics/infrastructure/persistence/TrendRepositorySequelize.ts",
 ];
 
 // Every block below restates these: a later block that sets no-restricted-imports
@@ -368,6 +377,15 @@ const NO_UNCHECKED_IMPORT_FORMS = [
       "Identifier[name=/^(process|module|globalThis|global)$/]:not(MemberExpression > .object):not(MemberExpression[computed=false] > .property):not(:matches(Property, PropertyDefinition, MethodDefinition, TSPropertySignature)[computed=false] > .key):not(TSTypeQuery > .exprName):not(TSQualifiedName > .left)",
     message:
       "Under src/, process, module, globalThis and global are read only as x.y: an alias would reach getBuiltinModule, require or the Function constructor under a name no boundary rule reads. Pass the member you need.",
+  },
+  {
+    // #375 Z41: no-require-imports reads `require(...)` by the callee's name, so
+    // `const r = require; r("../../infrastructure/x.js")` loaded a module no rule read.
+    // `require` is called by name or not at all.
+    selector:
+      "Identifier[name='require']:not(CallExpression > .callee):not(MemberExpression[computed=false] > .property):not(:matches(Property, PropertyDefinition, MethodDefinition, TSPropertySignature, TSMethodSignature)[computed=false] > .key):not(TSTypeQuery > .exprName)",
+    message:
+      "Under src/, require is called by name or not at all: an alias, or require passed as a value, loads a module no boundary rule reads. Use a static import.",
   },
 ];
 
@@ -555,7 +573,7 @@ export default [
   },
   {
     // The ORM registry, where every model meets, and the helpers typed with them.
-    files: [`src/infrastructure/db/**/*.${EXT}`, `src/utils/db-helper.${EXT}`],
+    files: [`src/infrastructure/db/**/*.${EXT}`],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -590,6 +608,23 @@ export default [
     },
   },
   {
+    // #375 Z42: persistence speaks the domain's errors, never HTTP's.
+    files: [`src/features/*/*/infrastructure/persistence/**/*.${EXT}`],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            ...BASE_IMPORT_PATTERNS,
+            FEATURE_DEEP_IMPORTS,
+            SIBLING_COMPOSITION_ROOT,
+            PERSISTENCE_HTTP_ERROR,
+          ],
+        },
+      ],
+    },
+  },
+  {
     // The frozen exception: the files that import another feature's models.
     files: MODEL_ASSOCIATION_FILES,
     rules: {
@@ -600,6 +635,7 @@ export default [
             ...BASE_IMPORT_PATTERNS,
             FEATURE_DEEP_IMPORTS_EXCEPT_MODELS,
             SIBLING_COMPOSITION_ROOT,
+            PERSISTENCE_HTTP_ERROR,
           ],
         },
       ],

@@ -8,12 +8,12 @@ import {
   jest,
 } from "@jest/globals";
 import { Op } from "sequelize";
-import { MetricLogQueryRepoSequelize } from "@/features/metric-log/infrastructure/persistence/repositories/MetricLogQueryRepoSequelize.js";
+import { MetricLogQueryRepositorySequelize } from "@/features/metric-log/infrastructure/persistence/repositories/MetricLogQueryRepositorySequelize.js";
 import { models } from "@/infrastructure/db/models.js";
 
 const TEST_ORG_ID = "org-test-id";
 
-const repo = new MetricLogQueryRepoSequelize();
+const repo = new MetricLogQueryRepositorySequelize();
 
 type AsyncMock<T = unknown> = jest.MockedFunction<
   (...args: any[]) => Promise<T>
@@ -50,7 +50,7 @@ afterAll(() => {
   (models as any).MetricLog = originalModel;
 });
 
-describe("MetricLogQueryRepoSequelize", () => {
+describe("MetricLogQueryRepositorySequelize", () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });

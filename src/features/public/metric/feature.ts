@@ -1,4 +1,4 @@
-import { MetricRepoSequelize } from "./infrastructure/persistence/repositories/MetricRepoSequelize.js";
+import { MetricRepositorySequelize } from "./infrastructure/persistence/repositories/MetricRepositorySequelize.js";
 import { MetricCacheRedis } from "./infrastructure/cache/MetricCacheRedis.js";
 import { SequelizeTransactionPort } from "@/shared/infrastructure/persistence/SequelizeTransactionPort.js";
 import { UpdateMetric } from "./application/use-cases/UpdateMetric.js";
@@ -7,7 +7,7 @@ import { GenerateDummyMetrics } from "./application/use-cases/GenerateDummyMetri
 import { GetMetricDetail } from "./application/queries/GetMetricDetail.js";
 import { CreateMetric } from "./application/use-cases/CreateMetric.js";
 import { ListMetrics } from "./application/queries/ListMetrics.js";
-import { MetricReadRepoSequelize } from "./infrastructure/persistence/repositories/MetricReadRepoSequelize.js";
+import { MetricReadRepositorySequelize } from "./infrastructure/persistence/repositories/MetricReadRepositorySequelize.js";
 import type { MetricRepository } from "./domain/repositories/MetricRepository.js";
 import type { MetricReadRepository } from "./application/ports/MetricReadRepository.js";
 import type { CachePort } from "./application/ports/CachePort.js";
@@ -33,10 +33,10 @@ export const buildMetricFeature = (
   { settings }: MetricFeatureDeps,
   overrides: MetricFeatureOverrides = {},
 ) => {
-  const repo = overrides.repo ?? new MetricRepoSequelize();
+  const repo = overrides.repo ?? new MetricRepositorySequelize();
   const cache = overrides.cache ?? new MetricCacheRedis();
   const tx = overrides.tx ?? new SequelizeTransactionPort();
-  const readRepo = overrides.readRepo ?? new MetricReadRepoSequelize();
+  const readRepo = overrides.readRepo ?? new MetricReadRepositorySequelize();
 
   return {
     createMetric: new CreateMetric(repo, settings, cache, tx),

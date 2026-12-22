@@ -1,7 +1,7 @@
+import { NotFoundError } from "@/shared/domain/errors/DomainError.js";
 import { QueryTypes } from "sequelize";
 import { sequelize } from "@/infrastructure/db/models.js";
 import { models } from "@/infrastructure/db/models.js";
-import AppError from "@/utils/AppError.js";
 import { runInBackground } from "@/utils/background-tasks.js";
 import { env } from "@/config/envManager.js";
 import {
@@ -100,7 +100,7 @@ const toBucketAggregate = (
   count: row.cnt,
 });
 
-export class VisualizationReadRepoSequelize implements VisualizationReadRepository {
+export class VisualizationReadRepositorySequelize implements VisualizationReadRepository {
   constructor(private cache: VisualizationCachePort) {}
 
   async fetchVisualization({
@@ -288,7 +288,7 @@ export class VisualizationReadRepoSequelize implements VisualizationReadReposito
     const metric = await models.Metric.findOne({
       where: { id: metricId, userId, organizationId },
     });
-    if (!metric) throw new AppError("Metric not found", 404);
+    if (!metric) throw new NotFoundError("Metric not found");
     return metric;
   }
 

@@ -215,6 +215,27 @@ describe("feature boundaries in ESLint (ADR-0044)", () => {
       }
     }, 60_000);
 
+    // #375 Z41: no-require-imports reads a call by its callee's name, so an alias of
+    // require, or require passed as a value, loaded a module no rule read.
+    it("rejects require used as a value, in a .cjs and a .ts file", () => {
+      const source =
+        "const r = require;\n" +
+        `module.exports = r("${UP}infrastructure/x.js");\n` +
+        "const load = (f) => f;\n" +
+        "module.exports.y = load(require);\n" +
+        "const { resolve } = require;\n" +
+        "module.exports.z = typeof require;\n";
+      for (const file of [
+        "src/features/public/metric-log/domain/entities/Probe.cjs",
+        "src/shared/domain/Probe.cjs",
+        "src/features/public/metric-log/domain/entities/Probe.ts",
+      ]) {
+        expect(
+          [...reportedLines(file, source, "no-restricted-syntax")].sort(),
+        ).toEqual([1, 4, 5, 6]);
+      }
+    }, 60_000);
+
     // #320 Y40: the Function constructor reached by an alias, through Reflect.construct, as
     // any function's `constructor` (the AsyncFunction one included) or by a computed name,
     // and process through an alias of globalThis.

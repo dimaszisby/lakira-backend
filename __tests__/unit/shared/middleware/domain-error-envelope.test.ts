@@ -81,7 +81,7 @@ const baseMetricProps = {
   deletedAt: null,
 };
 
-const metric = () => Metric.fromProps({ ...baseMetricProps });
+const metric = () => Metric.fromPersistence({ ...baseMetricProps });
 const LONG = "x".repeat(5000);
 // "Invalid" means control characters or unpaired surrogates — not punctuation.
 const UNPAIRED_SURROGATE = "bad\uD800value";

@@ -1,7 +1,10 @@
 import { jest } from "@jest/globals";
 import { MetricSettingsRepositorySequelize } from "@/features/metric-settings/infrastructure/persistence/MetricSettingsRepositorySequelize.js";
 import { models } from "@/infrastructure/db/models.js";
-import AppError from "@/utils/AppError.js";
+import {
+  ConflictError,
+  NotFoundError,
+} from "@/shared/domain/errors/DomainError.js";
 import { buildMetricSettings } from "../../../../factories/metric-settings.js";
 import { UniqueConstraintError, ValidationErrorItem } from "sequelize";
 import { defaultMetricSettings } from "@/features/metric-settings/domain/default-settings.js";
@@ -145,7 +148,7 @@ describe("MetricSettingsRepositorySequelize", () => {
       expect(created.reload).toHaveBeenCalledWith({ transaction: tx });
     });
 
-    it("maps unique constraint to AppError", async () => {
+    it("maps unique constraint to a ConflictError", async () => {
       metricSettingsModel.create.mockRejectedValue(makeUniqueConstraintError());
 
       await expect(
@@ -169,7 +172,7 @@ describe("MetricSettingsRepositorySequelize", () => {
             color: "#E897A3",
           },
         }),
-      ).rejects.toBeInstanceOf(AppError);
+      ).rejects.toBeInstanceOf(ConflictError);
     });
   });
 
@@ -199,7 +202,7 @@ describe("MetricSettingsRepositorySequelize", () => {
       const entity = buildMetricSettings();
 
       await expect(repo.save(TEST_ORG_ID, entity)).rejects.toBeInstanceOf(
-        AppError,
+        NotFoundError,
       );
     });
 

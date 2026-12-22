@@ -83,4 +83,22 @@ describe("MembershipRepositorySequelize (integration)", () => {
 
     expect(memberships.map((m) => m.id)).toEqual([lowerInOrgA, HIGH_ID]);
   });
+
+  // #375 Z45c: Membership carries no updatedAt, so changeRole sets none; the row's
+  // updated_at is stamped by Sequelize when the role is saved. Accepted, not fixed.
+  it("save stamps updated_at when the role changes", async () => {
+    const before = new Date("2021-01-01T00:00:00Z");
+    await models.Membership.update(
+      { updatedAt: before },
+      { where: { id: LOW_ID }, silent: true },
+    );
+    const membership = await repo.findById(LOW_ID);
+    membership!.changeRole("admin");
+
+    await repo.save(membership!);
+
+    const row = await models.Membership.findByPk(LOW_ID);
+    expect(row?.role).toBe("admin");
+    expect(row!.updatedAt!.getTime()).toBeGreaterThan(before.getTime());
+  });
 });

@@ -1,4 +1,4 @@
-import { MetricCategoryRepoSequelize } from "./infrastructure/persistence/repositories/MetricCategoryRepoSequelize.js";
+import { MetricCategoryRepositorySequelize } from "./infrastructure/persistence/repositories/MetricCategoryRepositorySequelize.js";
 import { MetricCategoryCacheRedis } from "./infrastructure/cache/MetricCategoryCacheRedis.js";
 import { CachedMetricCategoryRepository } from "./infrastructure/cache/CachedMetricCategoryRepository.js";
 import { CreateCategory } from "./application/use-cases/CreateCategory.js";
@@ -19,7 +19,7 @@ export type MetricCategoryFeatureOverrides = {
 export const buildMetricCategoryFeature = (
   overrides: MetricCategoryFeatureOverrides = {},
 ) => {
-  const repo = overrides.repo ?? new MetricCategoryRepoSequelize();
+  const repo = overrides.repo ?? new MetricCategoryRepositorySequelize();
   const cache = overrides.cache ?? new MetricCategoryCacheRedis();
   const factory = new MetricCategoryFactory();
 

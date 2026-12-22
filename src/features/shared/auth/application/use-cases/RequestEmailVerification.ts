@@ -1,9 +1,9 @@
-import crypto from "node:crypto";
 import logger from "@/utils/logger.js";
 import { UserRepository } from "../../domain/repositories/UserRepository.js";
 import { EmailVerificationTokenRepository } from "../../domain/repositories/EmailVerificationTokenRepository.js";
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 import { EmailSender, type EmailMessage } from "../ports/EmailSender.js";
+import type { TokenHasher } from "../ports/TokenHasher.js";
 
 export const VERIFICATION_TOKEN_TTL_SEC = 86400;
 
@@ -30,6 +30,7 @@ export class RequestEmailVerification {
     private userRepo: UserRepository,
     private tokenRepo: EmailVerificationTokenRepository,
     private emailSender: EmailSender,
+    private linkTokens: TokenHasher,
     private deps: RequestEmailVerificationDeps,
   ) {}
 
@@ -79,11 +80,8 @@ export class RequestEmailVerification {
 
     await this.tokenRepo.revokeAllForUser(user.id, now, tx);
 
-    const rawToken = crypto.randomBytes(32).toString("base64url");
-    const tokenHash = crypto
-      .createHash("sha256")
-      .update(rawToken)
-      .digest("hex");
+    const rawToken = this.linkTokens.generate();
+    const tokenHash = this.linkTokens.hash(rawToken);
     const expiresAt = new Date(now.getTime() + ttlSec * 1000);
 
     await this.tokenRepo.save({ userId: user.id, tokenHash, expiresAt }, tx);

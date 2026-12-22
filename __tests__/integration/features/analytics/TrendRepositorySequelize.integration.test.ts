@@ -1,4 +1,4 @@
-import { TrendRepoSequelize } from "@/features/analytics/infrastructure/persistence/TrendRepoSequelize.js";
+import { TrendRepositorySequelize } from "@/features/analytics/infrastructure/persistence/TrendRepositorySequelize.js";
 import {
   createMetricLogRow,
   createMetricRow,
@@ -10,14 +10,14 @@ import {
 const DAY_MS = 24 * 60 * 60 * 1000;
 const daysAgo = (days: number) => new Date(Date.now() - days * DAY_MS);
 
-const repo = new TrendRepoSequelize();
+const repo = new TrendRepositorySequelize();
 
 /**
  * Kit deterministic-query-ordering, D-02. A trend is about when a value was
  * logged, not when its row was inserted. Every log here is inserted "now", so
  * any query on `createdAt` puts them all at the same instant, inside the window.
  */
-describe("TrendRepoSequelize (integration)", () => {
+describe("TrendRepositorySequelize (integration)", () => {
   beforeEach(async () => {
     await truncateAllTables();
   });

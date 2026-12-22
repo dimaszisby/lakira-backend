@@ -32,7 +32,7 @@ import { metricCursor } from "../../http/metric-cursor.js";
 
 type MetricListCursor = NonNullable<ReturnType<typeof metricCursor.decode>>;
 
-export class MetricReadRepoSequelize implements MetricReadRepository {
+export class MetricReadRepositorySequelize implements MetricReadRepository {
   async listMetrics(opts: ListOpts): Promise<ListMetricsResult> {
     const {
       userId,

@@ -7,7 +7,7 @@ import {
 import { METRIC_CATEGORY_CURSOR_NAMESPACE_ALL } from "@/features/metric-category/application/cache.constants.js";
 
 const buildCategory = (overrides: Partial<MetricCategoryProps> = {}) =>
-  MetricCategory.fromProps({
+  MetricCategory.fromPersistence({
     id: overrides.id ?? "category-id",
     userId: overrides.userId ?? "user-1",
     name: overrides.name ?? "Wellness",

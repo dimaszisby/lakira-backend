@@ -1,3 +1,4 @@
+import { LinkTokenCrypto } from "@/features/shared/auth/infrastructure/providers/LinkTokenCrypto.js";
 import { jest } from "@jest/globals";
 import {
   RequestPasswordReset,
@@ -92,6 +93,7 @@ const build = ({ queueEnabled = false } = {}) => {
     emailSender,
     queue,
     idempotency.port,
+    linkTokens,
     {
       frontendResetUrl: "https://app.example.com/reset-password",
       buildEmail: buildPasswordResetEmail,
@@ -114,6 +116,8 @@ const savedToken = async (data: {
     usedAt: null,
     createdAt: FROZEN_NOW,
   });
+
+const linkTokens = new LinkTokenCrypto();
 
 describe("RequestPasswordReset use case", () => {
   it("invalidates prior tokens, persists hashed token, and sends email when user exists", async () => {

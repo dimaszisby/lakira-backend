@@ -3,10 +3,10 @@ import {
   ValidationError,
 } from "@/shared/domain/errors/DomainError.js";
 import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
-import crypto from "node:crypto";
 import { OrganizationInviteRepository } from "../../domain/repositories/OrganizationInviteRepository.js";
 import { MembershipRepository } from "../../domain/repositories/MembershipRepository.js";
 import { UserRepository } from "../../domain/repositories/UserRepository.js";
+import type { TokenHasher } from "../ports/TokenHasher.js";
 
 export type AcceptInviteInput = {
   rawToken: string;
@@ -21,13 +21,11 @@ export class AcceptInvite {
     private membershipRepo: MembershipRepository,
     private userRepo: UserRepository,
     private tx: TransactionPort,
+    private linkTokens: TokenHasher,
   ) {}
 
   async execute(input: AcceptInviteInput): Promise<void> {
-    const tokenHash = crypto
-      .createHash("sha256")
-      .update(input.rawToken)
-      .digest("hex");
+    const tokenHash = this.linkTokens.hash(input.rawToken);
 
     const invite = await this.inviteRepo.findByTokenHash(tokenHash);
     if (!invite) {

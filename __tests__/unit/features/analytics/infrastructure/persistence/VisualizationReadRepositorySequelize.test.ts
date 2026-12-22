@@ -1,7 +1,7 @@
 import { jest } from "@jest/globals";
-import { VisualizationReadRepoSequelize } from "@/features/analytics/infrastructure/persistence/VisualizationReadRepoSequelize.js";
+import { VisualizationReadRepositorySequelize } from "@/features/analytics/infrastructure/persistence/VisualizationReadRepositorySequelize.js";
 import { models, sequelize } from "@/infrastructure/db/models.js";
-import AppError from "@/utils/AppError.js";
+import { NotFoundError } from "@/shared/domain/errors/DomainError.js";
 
 const TEST_ORG_ID = "org-test-id";
 
@@ -21,7 +21,7 @@ const makeCache = () => ({
   setDashboardVisualization: jest.fn(async () => undefined),
 });
 
-describe("VisualizationReadRepoSequelize", () => {
+describe("VisualizationReadRepositorySequelize", () => {
   afterEach(() => {
     jest.restoreAllMocks();
   });
@@ -49,7 +49,7 @@ describe("VisualizationReadRepoSequelize", () => {
       .spyOn(sequelize, "query")
       .mockResolvedValue([] as any);
 
-    const repo = new VisualizationReadRepoSequelize(cache as any);
+    const repo = new VisualizationReadRepositorySequelize(cache as any);
     const result = await repo.fetchVisualization({
       userId: "user-1",
       organizationId: TEST_ORG_ID,
@@ -72,7 +72,7 @@ describe("VisualizationReadRepoSequelize", () => {
     cache.getSingleVisualization.mockResolvedValue(null);
     jest.spyOn(models.Metric, "findOne").mockResolvedValue(null);
 
-    const repo = new VisualizationReadRepoSequelize(cache as any);
+    const repo = new VisualizationReadRepositorySequelize(cache as any);
 
     await expect(
       repo.fetchVisualization({
@@ -86,7 +86,7 @@ describe("VisualizationReadRepoSequelize", () => {
         tz: "UTC",
         fill: "none",
       }),
-    ).rejects.toBeInstanceOf(AppError);
+    ).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it("hydrates dashboard visualization and caches results when empty cache", async () => {
@@ -133,7 +133,7 @@ describe("VisualizationReadRepoSequelize", () => {
     // A store that never settles, as against a Redis that hangs: the answer
     // does not wait on it (#434 J62, ADR-0123).
     cache.setDashboardVisualization.mockReturnValue(new Promise(() => {}));
-    const repo = new VisualizationReadRepoSequelize(cache as any);
+    const repo = new VisualizationReadRepositorySequelize(cache as any);
 
     const response = await repo.fetchDashboardVisualization({
       userId: "user-1",
@@ -222,7 +222,7 @@ describe("VisualizationReadRepoSequelize", () => {
         },
       ] as any);
 
-    const repo = new VisualizationReadRepoSequelize(cache as any);
+    const repo = new VisualizationReadRepositorySequelize(cache as any);
 
     const response = await repo.fetchDashboardVisualization({
       userId: "user-1",

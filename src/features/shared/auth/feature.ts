@@ -52,6 +52,7 @@ import { ListOrganizationMembers } from "./application/queries/ListOrganizationM
 import { ListUserOrganizations } from "./application/queries/ListUserOrganizations.js";
 import { OrganizationInviteRepositorySequelize } from "./infrastructure/persistence/OrganizationInviteRepositorySequelize.js";
 import { RefreshTokenCrypto } from "./infrastructure/providers/RefreshTokenCrypto.js";
+import { LinkTokenCrypto } from "./infrastructure/providers/LinkTokenCrypto.js";
 import { buildPasswordResetEmail } from "./infrastructure/email/templates/password-reset.js";
 import { buildEmailVerificationEmail } from "./infrastructure/email/templates/email-verification.js";
 import { buildOrganizationInviteEmail } from "./infrastructure/email/templates/organization-invite.js";
@@ -136,6 +137,8 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
   const tx = new SequelizeTransactionPort();
 
   const tokenHasher = new RefreshTokenCrypto();
+  // The emailed links' tokens: 32 bytes, where a refresh token has 64 (#375 Z43).
+  const linkTokens = new LinkTokenCrypto();
   const issueRefreshToken = new IssueRefreshToken(
     refreshTokenRepo,
     tokenHasher,
@@ -159,6 +162,7 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
     repo,
     emailVerificationTokenRepo,
     emailSender,
+    linkTokens,
     {
       frontendVerifyUrl: env.FRONTEND_VERIFY_URL,
       buildEmail: buildEmailVerificationEmail,
@@ -261,6 +265,7 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
     confirmCurrentPassword,
     scheduleAccountNotice,
     tx,
+    linkTokens,
     {
       frontendEmailChangeUrl: env.FRONTEND_EMAIL_CHANGE_URL,
       buildEmail: buildEmailChangeConfirmEmail,
@@ -275,6 +280,7 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
     emailSender,
     messageQueue,
     idempotency,
+    linkTokens,
     {
       frontendResetUrl: env.FRONTEND_RESET_URL,
       buildEmail: buildPasswordResetEmail,
@@ -290,6 +296,7 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
     messageQueue,
     idempotency,
     tx,
+    linkTokens,
     {
       frontendInviteUrl: env.FRONTEND_INVITE_URL,
       buildEmail: buildOrganizationInviteEmail,
@@ -341,6 +348,7 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
       tx,
       emailChangeTokenRepo,
       scheduleAccountNotice,
+      linkTokens,
     ),
     requestEmailChange,
     sendEmailChangeEmailHandler: new SendEmailChangeEmailHandler(
@@ -353,6 +361,7 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
       emailVerificationTokenRepo,
       resetTokenRepo,
       tx,
+      linkTokens,
     ),
     scheduleAccountNotice,
     sendAccountNoticeHandler: new SendAccountNoticeHandler(
@@ -365,7 +374,12 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
       requestEmailVerification,
       idempotency,
     ),
-    verifyEmail: new VerifyEmail(repo, emailVerificationTokenRepo, tx),
+    verifyEmail: new VerifyEmail(
+      repo,
+      emailVerificationTokenRepo,
+      tx,
+      linkTokens,
+    ),
     switchOrganization: new SwitchOrganization(
       membershipRepo,
       repo,
@@ -378,7 +392,13 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
       inviteUserToOrganization,
       idempotency,
     ),
-    acceptInvite: new AcceptInvite(inviteRepo, membershipRepo, repo, tx),
+    acceptInvite: new AcceptInvite(
+      inviteRepo,
+      membershipRepo,
+      repo,
+      tx,
+      linkTokens,
+    ),
     removeMembership: new RemoveMembership(membershipRepo),
     changeMemberRole: new ChangeMemberRole(membershipRepo),
     listOrganizationMembers: new ListOrganizationMembers(membershipRepo, repo),

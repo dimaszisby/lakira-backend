@@ -40,7 +40,7 @@ const matches = (pattern: string, key: string) =>
   ).test(key);
 
 const makeDeps = () => {
-  const category = MetricCategory.fromProps({
+  const category = MetricCategory.fromPersistence({
     id: CATEGORY,
     userId: USER.id,
     name: "Wellness",

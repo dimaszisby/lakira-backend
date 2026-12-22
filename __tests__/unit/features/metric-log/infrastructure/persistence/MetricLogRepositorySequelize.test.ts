@@ -1,5 +1,5 @@
 import { jest } from "@jest/globals";
-import { MetricLogRepoSequelize } from "@/features/metric-log/infrastructure/persistence/repositories/MetricLogRepoSequelize.js";
+import { MetricLogRepositorySequelize } from "@/features/metric-log/infrastructure/persistence/repositories/MetricLogRepositorySequelize.js";
 import { MetricLog } from "@/features/metric-log/domain/entities/MetricLog.js";
 import { models } from "@/infrastructure/db/models.js";
 
@@ -22,7 +22,7 @@ const makeInstance = () => {
   };
 };
 
-describe("MetricLogRepoSequelize", () => {
+describe("MetricLogRepositorySequelize", () => {
   afterEach(() => {
     jest.restoreAllMocks();
   });
@@ -31,7 +31,7 @@ describe("MetricLogRepoSequelize", () => {
     const countSpy = jest
       .spyOn(models.MetricLog, "count")
       .mockResolvedValue(1 as any);
-    const repo = new MetricLogRepoSequelize();
+    const repo = new MetricLogRepositorySequelize();
 
     const exists = await repo.existsAtTimestamp(
       TEST_ORG_ID,
@@ -48,7 +48,7 @@ describe("MetricLogRepoSequelize", () => {
     const createSpy = jest
       .spyOn(models.MetricLog, "create")
       .mockResolvedValue(instance as any);
-    const repo = new MetricLogRepoSequelize();
+    const repo = new MetricLogRepositorySequelize();
 
     const result = await repo.create({
       metricId: "metric-1",
@@ -68,9 +68,9 @@ describe("MetricLogRepoSequelize", () => {
     jest
       .spyOn(models.MetricLog, "update")
       .mockResolvedValue([1, [instance]] as any);
-    const repo = new MetricLogRepoSequelize();
+    const repo = new MetricLogRepositorySequelize();
 
-    const domain = MetricLog.fromProps({
+    const domain = MetricLog.fromPersistence({
       id: "log-1",
       metricId: "metric-1",
       logValue: 5,

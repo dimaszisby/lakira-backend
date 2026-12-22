@@ -1,4 +1,4 @@
-import crypto, { randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import logger from "@/utils/logger.js";
 import {
   EXCHANGES,
@@ -13,6 +13,7 @@ import type { AuthUser } from "../../domain/entities/AuthUser.js";
 import { UserRepository } from "../../domain/repositories/UserRepository.js";
 import { PasswordResetTokenRepository } from "../../domain/repositories/PasswordResetTokenRepository.js";
 import { EmailSender, type EmailMessage } from "../ports/EmailSender.js";
+import type { TokenHasher } from "../ports/TokenHasher.js";
 
 export const RESET_TOKEN_TTL_MINUTES = 15;
 
@@ -44,6 +45,7 @@ export class RequestPasswordReset {
     private emailSender: EmailSender,
     private queue: MessageQueuePort,
     private idempotency: MessageIdempotencyPort,
+    private linkTokens: TokenHasher,
     private deps: RequestPasswordResetDeps,
   ) {}
 
@@ -152,11 +154,8 @@ export class RequestPasswordReset {
 
     await this.tokenRepo.invalidateAllForUser(user.id, now, tx);
 
-    const rawToken = crypto.randomBytes(32).toString("base64url");
-    const tokenHash = crypto
-      .createHash("sha256")
-      .update(rawToken)
-      .digest("hex");
+    const rawToken = this.linkTokens.generate();
+    const tokenHash = this.linkTokens.hash(rawToken);
     const expiresAt = new Date(now.getTime() + ttlMinutes * 60 * 1000);
 
     await this.tokenRepo.create({ userId: user.id, tokenHash, expiresAt }, tx);

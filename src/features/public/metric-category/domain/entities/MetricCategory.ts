@@ -18,7 +18,7 @@ import { MetricCategoryIcon } from "../value-objects/MetricCategoryIcon.js";
 export class MetricCategory {
   private constructor(private props: MetricCategoryProps) {}
 
-  static fromProps(p: MetricCategoryProps) {
+  static fromPersistence(p: MetricCategoryProps) {
     return new MetricCategory(p);
   }
 

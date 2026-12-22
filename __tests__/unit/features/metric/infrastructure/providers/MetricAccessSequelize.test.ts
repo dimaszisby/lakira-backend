@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, jest } from "@jest/globals";
-import { validateMetricAccess } from "@/utils/db-helper.js";
+import { MetricAccessSequelize } from "@/features/metric/infrastructure/providers/MetricAccessSequelize.js";
 
 // Replace Sequelize models with jest.fn() so we can deterministically drive findOne responses per test.
 jest.mock("@/infrastructure/db/models.js", () => ({
@@ -22,15 +22,20 @@ const {
 
 const TEST_ORG_ID = "org-test-id";
 
-describe("db-helper", () => {
+// Moved from src/utils/db-helper.ts with the rule (#375 Z44).
+describe("MetricAccessSequelize", () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
-  describe("validateMetricAccess", () => {
+  describe("ensureMetricOwnership", () => {
     it("throws when userId is missing", async () => {
       await expect(
-        validateMetricAccess("", TEST_ORG_ID, "metric-1"),
+        new MetricAccessSequelize().ensureMetricOwnership(
+          "",
+          TEST_ORG_ID,
+          "metric-1",
+        ),
       ).rejects.toMatchObject({
         message: "User not authenticated",
         kind: "unauthorized",
@@ -42,7 +47,11 @@ describe("db-helper", () => {
       metricFindOne.mockResolvedValueOnce(null);
 
       await expect(
-        validateMetricAccess("user-1", TEST_ORG_ID, "metric-1"),
+        new MetricAccessSequelize().ensureMetricOwnership(
+          "user-1",
+          TEST_ORG_ID,
+          "metric-1",
+        ),
       ).rejects.toMatchObject({
         message: "Metric not found",
         kind: "not_found",
@@ -53,7 +62,11 @@ describe("db-helper", () => {
       metricFindOne.mockResolvedValueOnce({ id: "metric-1", userId: "user-2" });
 
       await expect(
-        validateMetricAccess("user-1", TEST_ORG_ID, "metric-1"),
+        new MetricAccessSequelize().ensureMetricOwnership(
+          "user-1",
+          TEST_ORG_ID,
+          "metric-1",
+        ),
       ).rejects.toMatchObject({
         message: "Unauthorized access to metric",
         kind: "forbidden",
@@ -65,8 +78,12 @@ describe("db-helper", () => {
       metricFindOne.mockResolvedValueOnce(record);
 
       await expect(
-        validateMetricAccess("user-1", TEST_ORG_ID, "metric-1"),
-      ).resolves.toBe(record);
+        new MetricAccessSequelize().ensureMetricOwnership(
+          "user-1",
+          TEST_ORG_ID,
+          "metric-1",
+        ),
+      ).resolves.toBeUndefined();
     });
   });
 });

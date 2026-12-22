@@ -44,7 +44,9 @@ features/{name}/
   its `Retry-After`), never `AppError`, which carries a status code, and never a plain `Error`,
   which answers 500 (`architecture.test.ts` fails on one in a `domain/`, #320 Y46).
   `src/shared/middleware/error.ts` maps the kind to a status. Lint refuses an `AppError`
-  import in `domain/` and `application/`, in features and in `src/shared` (ADR-0068). Code that
+  import in `domain/` and `application/`, in features and in `src/shared` (ADR-0068), and in
+  any `infrastructure/persistence/`: a repository throws `NotFoundError` or `ConflictError` too,
+  and a plain `Error` for a broken invariant (#375 Z42). Code that
   reacts to an error reads its kind, never a status
 - Both are lint-enforced (ADR-0058, ADR-0074), in every file under `src/` whatever its
   extension. `domain/` and `application/` import **only from a list** in `eslint.config.mjs`
@@ -61,7 +63,7 @@ features/{name}/
   - exchange and routing-key names come from `@/shared/application/messaging/job-routes.js`
 - **Outside `src/features/`, a feature is entered by one door per purpose** (ADR-0058,
   ADR-0074): `src/app.ts` through its `index.ts`; `src/composition/` through `feature.ts` or
-  `public.ts`; `src/infrastructure/db/` and `src/utils/db-helper.ts` through one model file;
+  `public.ts`; `src/infrastructure/db/` through one model file;
   `src/lib/openapi/` through one `http/schema.zod` file. Every other file under `src/` imports no
   feature, `public.ts` included: a type that needs a feature's type lives in a feature. Within
   features, the frozen model exception names its six files
@@ -78,11 +80,15 @@ features/{name}/
   `constructor` read (an async function's is one), `Reflect.construct`, and a computed member of
   `globalThis` or `global` (ADR-0074, ADR-0078, #320 Y40). `process`, `module`, `globalThis` and
   `global` are read only as `x.y`, never assigned, destructured or passed, so no alias reaches
-  them (`architecture-boundaries` D-06). These rules read names: a property name built at run
+  them (`architecture-boundaries` D-06). `require` is called by name or not at all: an alias
+  or `require` passed as a value is refused (#375 Z41). These rules read names: a property name built at run
   time (`x["con" + "structor"]`) cannot be read by a lint rule, so they are a tripwire, not a
   proof, and review is the rest. A file that truly needs a lazy import gets a named exemption in
   `eslint.config.mjs`
-- **Infrastructure layer** implements domain interfaces and wires to frameworks
+- **Infrastructure layer** implements domain interfaces and wires to frameworks. A token for
+  an emailed link is minted and hashed through the `TokenHasher` port (`LinkTokenCrypto`), as a
+  refresh token is (`RefreshTokenCrypto`); `architecture.test.ts` fails on `createHash` or
+  `randomBytes` in an `application/` (#375 Z43)
 - **feature.ts** is the composition root — instantiates repos, providers, use cases
 
 ## Banned Imports (ESLint-enforced)

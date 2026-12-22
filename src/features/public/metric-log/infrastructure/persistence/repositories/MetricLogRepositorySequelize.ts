@@ -1,6 +1,6 @@
+import { NotFoundError } from "@/shared/domain/errors/DomainError.js";
 import { Op, Transaction } from "sequelize";
 import { models } from "@/infrastructure/db/models.js";
-import AppError from "@/utils/AppError.js";
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 import {
   CreateMetricLogDTO,
@@ -22,7 +22,7 @@ function toRow(model: MetricLogModel): MetricLogRow {
   };
 }
 
-export class MetricLogRepoSequelize implements MetricLogRepository {
+export class MetricLogRepositorySequelize implements MetricLogRepository {
   async existsAtTimestamp(
     organizationId: string,
     metricId: string,
@@ -92,7 +92,7 @@ export class MetricLogRepoSequelize implements MetricLogRepository {
       { logValue: log.logValue, type: log.type, loggedAt: log.loggedAt },
       { where: { id: log.id, organizationId }, returning: true },
     );
-    if (affectedCount === 0) throw new AppError("Log not found", 404);
+    if (affectedCount === 0) throw new NotFoundError("Log not found");
     return toDomain(toRow(rows[0]));
   }
 

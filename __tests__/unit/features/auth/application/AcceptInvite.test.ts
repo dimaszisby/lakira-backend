@@ -1,3 +1,4 @@
+import { LinkTokenCrypto } from "@/features/shared/auth/infrastructure/providers/LinkTokenCrypto.js";
 import { jest } from "@jest/globals";
 import crypto from "node:crypto";
 import { AcceptInvite } from "@/features/auth/application/use-cases/AcceptInvite.js";
@@ -87,9 +88,17 @@ const build = () => {
   const tx = {
     runInTransaction: jest.fn().mockImplementation((fn: any) => fn("fake-tx")),
   } as unknown as jest.Mocked<TransactionPort>;
-  const sut = new AcceptInvite(inviteRepo, membershipRepo, userRepo, tx);
+  const sut = new AcceptInvite(
+    inviteRepo,
+    membershipRepo,
+    userRepo,
+    tx,
+    linkTokens,
+  );
   return { sut, inviteRepo, membershipRepo, userRepo, tx };
 };
+
+const linkTokens = new LinkTokenCrypto();
 
 describe("AcceptInvite", () => {
   beforeEach(() => jest.resetAllMocks());

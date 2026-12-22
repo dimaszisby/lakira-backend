@@ -1,5 +1,5 @@
+import { ConflictError } from "@/shared/domain/errors/DomainError.js";
 import { Op, Transaction, UniqueConstraintError } from "sequelize";
-import AppError from "@/utils/AppError.js";
 import { models } from "@/infrastructure/db/models.js";
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 import { EmailChangeToken } from "../../domain/entities/EmailChangeToken.js";
@@ -41,7 +41,7 @@ export class EmailChangeTokenRepositorySequelize implements EmailChangeTokenRepo
     } catch (err) {
       // The other request's row committed after this one's supersede ran.
       if (isPendingUserConflict(err)) {
-        throw new AppError(EMAIL_CHANGE_PENDING_CONFLICT, 409);
+        throw new ConflictError(EMAIL_CHANGE_PENDING_CONFLICT);
       }
       throw err;
     }

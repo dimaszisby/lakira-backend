@@ -1,5 +1,5 @@
-import { MetricLogRepoSequelize } from "@/features/metric-log/infrastructure/persistence/repositories/MetricLogRepoSequelize.js";
-import { MetricLogQueryRepoSequelize } from "@/features/metric-log/infrastructure/persistence/repositories/MetricLogQueryRepoSequelize.js";
+import { MetricLogRepositorySequelize } from "@/features/metric-log/infrastructure/persistence/repositories/MetricLogRepositorySequelize.js";
+import { MetricLogQueryRepositorySequelize } from "@/features/metric-log/infrastructure/persistence/repositories/MetricLogQueryRepositorySequelize.js";
 import { models } from "@/infrastructure/db/models.js";
 import type { MetricLogDomain } from "@/types/domain/metric-log.domain.js";
 import {
@@ -10,8 +10,8 @@ import {
   TEST_ORG_ID,
 } from "../../helpers/db-fixtures.js";
 
-const repo = new MetricLogRepoSequelize();
-const queryRepo = new MetricLogQueryRepoSequelize();
+const repo = new MetricLogRepositorySequelize();
+const queryRepo = new MetricLogQueryRepositorySequelize();
 
 describe("MetricLog repositories (integration)", () => {
   beforeEach(async () => {

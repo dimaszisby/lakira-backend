@@ -1,4 +1,4 @@
-import { VisualizationReadRepoSequelize } from "@/features/analytics/infrastructure/persistence/VisualizationReadRepoSequelize.js";
+import { VisualizationReadRepositorySequelize } from "@/features/analytics/infrastructure/persistence/VisualizationReadRepositorySequelize.js";
 import { resolveBucket } from "@/features/analytics/domain/buckets.js";
 import type {
   VisualizationCachePort,
@@ -65,15 +65,15 @@ class InMemoryVizCache implements VisualizationCachePort {
   }
 }
 
-describe("VisualizationReadRepoSequelize (integration)", () => {
+describe("VisualizationReadRepositorySequelize (integration)", () => {
   const bucketSpec = resolveBucket("1d");
   let cache: InMemoryVizCache;
-  let repo: VisualizationReadRepoSequelize;
+  let repo: VisualizationReadRepositorySequelize;
 
   beforeEach(async () => {
     await truncateAllTables();
     cache = new InMemoryVizCache();
-    repo = new VisualizationReadRepoSequelize(cache);
+    repo = new VisualizationReadRepositorySequelize(cache);
   });
 
   // Developer note: happy-path single-metric visualization fetch covering SQL + cache hydration.

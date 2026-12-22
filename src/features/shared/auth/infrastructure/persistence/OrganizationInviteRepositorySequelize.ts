@@ -1,3 +1,4 @@
+import { ConflictError } from "@/shared/domain/errors/DomainError.js";
 import {
   Op,
   Transaction,
@@ -6,7 +7,6 @@ import {
   fn,
   where,
 } from "sequelize";
-import AppError from "@/utils/AppError.js";
 import { models } from "@/infrastructure/db/models.js";
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 import { OrganizationInvite } from "../../domain/entities/OrganizationInvite.js";
@@ -59,7 +59,7 @@ export class OrganizationInviteRepositorySequelize implements OrganizationInvite
     } catch (err) {
       // A concurrent invite passed the same pending check first.
       if (isPendingEmailConflict(err)) {
-        throw new AppError(PENDING_INVITE_EXISTS_MESSAGE, 409);
+        throw new ConflictError(PENDING_INVITE_EXISTS_MESSAGE);
       }
       throw err;
     }

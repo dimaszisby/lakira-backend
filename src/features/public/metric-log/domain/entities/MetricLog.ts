@@ -18,7 +18,7 @@ const MAX_VALUE = METRIC_LOG_VALUE_RULE.max;
 export class MetricLog {
   private constructor(private props: MetricLogProps) {}
 
-  static fromProps(props: MetricLogProps) {
+  static fromPersistence(props: MetricLogProps) {
     return new MetricLog(props);
   }
 

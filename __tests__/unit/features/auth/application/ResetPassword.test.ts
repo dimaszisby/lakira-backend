@@ -1,3 +1,4 @@
+import { LinkTokenCrypto } from "@/features/shared/auth/infrastructure/providers/LinkTokenCrypto.js";
 import crypto from "node:crypto";
 import { ValidationError } from "@/shared/domain/errors/DomainError.js";
 import { jest } from "@jest/globals";
@@ -96,6 +97,7 @@ const build = () => {
     tx,
     emailChangeTokenRepo,
     notices,
+    linkTokens,
     { now: () => FROZEN_NOW },
   );
   return {
@@ -115,6 +117,8 @@ const VALID_INPUT = {
   password: "NewPassword123!",
   passwordConfirmation: "NewPassword123!",
 };
+
+const linkTokens = new LinkTokenCrypto();
 
 describe("ResetPassword use case", () => {
   beforeEach(() => {

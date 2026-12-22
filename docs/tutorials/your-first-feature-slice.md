@@ -83,14 +83,14 @@ Redis, no HTTP.
 Note `organizationId` in the input and in `existsByName`. Every query is tenant-scoped; that is
 not optional.
 
-**5. `infrastructure/persistence/repositories/MetricCategoryRepoSequelize.ts`** — the interface,
+**5. `infrastructure/persistence/repositories/MetricCategoryRepositorySequelize.ts`** — the interface,
 implemented. The only file that knows Sequelize exists.
 
 **6. `feature.ts`** — where the halves meet:
 
 ```ts
 export const buildMetricCategoryFeature = (overrides = {}) => {
-  const repo = overrides.repo ?? new MetricCategoryRepoSequelize();
+  const repo = overrides.repo ?? new MetricCategoryRepositorySequelize();
   const cache = overrides.cache ?? new MetricCategoryCacheRedis();
   return {
     createCategory: new CreateCategory(repo, cache),
@@ -116,7 +116,7 @@ Adding it here first is the point: the domain declares what it needs, and the ou
 satisfy it. TypeScript will now fail until the implementation catches up, which is the design
 working.
 
-**2. Implement it** — `infrastructure/persistence/repositories/MetricCategoryRepoSequelize.ts`.
+**2. Implement it** — `infrastructure/persistence/repositories/MetricCategoryRepositorySequelize.ts`.
 Scope by `organizationId` as the neighbouring methods do, and respect the soft-delete
 (`deletedAt: null`).
 

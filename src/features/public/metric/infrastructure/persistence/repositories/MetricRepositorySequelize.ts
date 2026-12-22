@@ -1,3 +1,4 @@
+import { NotFoundError } from "@/shared/domain/errors/DomainError.js";
 import { models } from "@/infrastructure/db/models.js";
 import { InstanceError, Op, Sequelize, Transaction } from "sequelize";
 import {
@@ -7,9 +8,8 @@ import {
 import { Metric } from "../../../domain/entities/Metric.js";
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 import { MetricRow, toDomain } from "../mappers/MetricMapper.js";
-import AppError from "@/utils/AppError.js";
 
-export class MetricRepoSequelize implements MetricRepository {
+export class MetricRepositorySequelize implements MetricRepository {
   async existsByName(
     userId: string,
     organizationId: string,
@@ -101,7 +101,7 @@ export class MetricRepoSequelize implements MetricRepository {
       where: { id: metricId, userId, organizationId },
     });
     if (!metric) {
-      throw new AppError("Metric not found", 404);
+      throw new NotFoundError("Metric not found");
     }
 
     const row: MetricRow = {
@@ -125,7 +125,7 @@ export class MetricRepoSequelize implements MetricRepository {
     const instance = await models.Metric.findOne({
       where: { id: metric.id, userId: metric.userId, organizationId },
     });
-    if (!instance) throw new AppError("Metric not found", 404);
+    if (!instance) throw new NotFoundError("Metric not found");
 
     const snapshot = metric.snapshot();
     await instance.update({
@@ -140,7 +140,7 @@ export class MetricRepoSequelize implements MetricRepository {
       await instance.reload();
     } catch (error) {
       if (error instanceof InstanceError) {
-        throw new AppError("Metric not found", 404);
+        throw new NotFoundError("Metric not found");
       }
       throw error;
     }
@@ -164,7 +164,7 @@ export class MetricRepoSequelize implements MetricRepository {
     const instance = await models.Metric.findOne({
       where: { id: metric.id, userId: metric.userId, organizationId },
     });
-    if (!instance) throw new AppError("Metric not found", 404);
+    if (!instance) throw new NotFoundError("Metric not found");
     await instance.destroy();
   }
 }

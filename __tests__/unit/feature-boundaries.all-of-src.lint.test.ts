@@ -198,11 +198,8 @@ describe("feature boundaries in ESLint (ADR-0044)", () => {
       );
     }, 60_000);
 
-    it("lets db-helper.ts and the ORM registry name a model file, and nothing beneath or around it", () => {
-      for (const file of [
-        "src/utils/db-helper.ts",
-        "src/infrastructure/db/types.ts",
-      ]) {
+    it("lets the ORM registry name a model file, and nothing beneath or around it", () => {
+      for (const file of ["src/infrastructure/db/types.ts"]) {
         expectCases(file, [
           {
             spec: "@/features/metric/infrastructure/persistence/models/metric.sequelize.js",
