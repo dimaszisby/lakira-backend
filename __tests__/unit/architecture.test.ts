@@ -173,6 +173,40 @@ describe("Architecture enforcement", () => {
     }
   });
 
+  // ADR-0123 (#433, #434): a cache call to Redis goes through
+  // `shared/cache/redis-cache.ts`, which gives each command the deadline and
+  // never throws. A cached read with no deadline stalled on a Redis that hung,
+  // and a cache write that threw turned a committed write into a 500.
+  describe("cache calls reach Redis through one module", () => {
+    const SRC_ROOT = path.resolve(__dirname, "../../src");
+    // Each of these bounds its own Redis calls: the cache module, the limiters'
+    // store and the attempt counters (ADR-0121), and the readiness probe, which
+    // has its own timeout.
+    const ALLOWED = [
+      "utils/redis-client.ts",
+      "shared/cache/redis-cache.ts",
+      "shared/middleware/rate-limiter.ts",
+      "features/shared/auth/feature.ts",
+      "app.ts",
+    ];
+    const IMPORTS_CLIENT =
+      /import\s*\{[^}]*\bredisClient\b[^}]*\}\s*from\s*"[^"]*redis-client\.js"/;
+
+    it("only the listed files import redisClient", () => {
+      const importers = getAllSourceFiles(SRC_ROOT)
+        .filter((file) => IMPORTS_CLIENT.test(fs.readFileSync(file, "utf-8")))
+        .map((file) => path.relative(SRC_ROOT, file).split(path.sep).join("/"));
+      expect(importers.filter((file) => !ALLOWED.includes(file))).toEqual([]);
+      // The list holds no file that no longer needs it.
+      expect(
+        ALLOWED.filter(
+          (file) =>
+            file !== "utils/redis-client.ts" && !importers.includes(file),
+        ),
+      ).toEqual([]);
+    });
+  });
+
   // ADR-0035: cache keys are a tenant boundary and must be scoped by organization,
   // independently of the repository layer's WHERE clauses. A soft convention already
   // failed here once — the viz/vizdash keys were user-only through three audits — so
@@ -189,7 +223,8 @@ describe("Architecture enforcement", () => {
       content.includes("cacheMiddleware") ||
       content.includes("buildCursorCacheKey") ||
       content.includes("cursorCacheNamespace") ||
-      content.includes("invalidateCache") ||
+      content.includes("deleteCacheByPattern") ||
+      content.includes("deleteCacheKey") ||
       // The metric-category writes, which went unread (#320 Y43).
       content.includes("delByPattern");
 

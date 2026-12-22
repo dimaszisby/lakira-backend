@@ -17,7 +17,6 @@ jest.mock("@/utils/redis-client.js", () => ({
       }
     ).redisClient.isReady,
   redisClient: { isReady: true, get: jest.fn() },
-  invalidateCacheByPattern: jest.fn(),
 }));
 
 const { redisClient } = jest.requireMock("@/utils/redis-client.js") as {

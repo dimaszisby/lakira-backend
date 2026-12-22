@@ -1,7 +1,7 @@
 import { createClient, RedisClientType } from "redis";
 import logger from "./logger.js";
 import { env } from "../config/envManager.js";
-import { cacheEntryName } from "./cache-entry-name.js";
+import { RedisDeadlineError, withinDeadline } from "./redis-deadline.js";
 
 /**
  * Retry budget before we stop trying to reach Redis.
@@ -198,65 +198,20 @@ const disconnectRedis = async () => {
       logger.info("[PROCESS] Redis client disconnected.");
       return;
     }
-    await redisClient.quit();
+    // A Redis that hangs never answers QUIT, and a clean stop waited out its
+    // whole deadline on it (#433 J64). Once QUIT is sent node-redis cannot drop
+    // the socket, so it is unref'd instead: the process exits without it.
+    await withinDeadline(redisClient.quit());
     logger.info("[PROCESS] Redis client disconnected.");
   } catch (error) {
+    if (error instanceof RedisDeadlineError) {
+      redisClient.unref();
+      logger.warn(
+        "[PROCESS] Redis did not answer QUIT in time; leaving its connection to the exit.",
+      );
+      return;
+    }
     logger.error("[ERROR] closing Redis connection:", error);
-  }
-};
-
-/**
- * Invalidates the Redis cache for the given key.
- * @param key - The cache key to invalidate.
- */
-const invalidateCache = async (key: string) => {
-  if (isRedisReady()) {
-    await redisClient.del(key);
-    logger.info(`[CACHE] invalidated ${cacheEntryName(key)}`);
-  }
-};
-
-/**
- * Keys SCAN examines per call. SCAN steps through the whole keyspace whatever
- * MATCH says, so a walk costs (all keys / this) round trips however few keys
- * match: at 100 a log write waited on about 6,000 of them with 100k keys in
- * Redis (#240, ADR-0087).
- */
-const SCAN_PAGE_SIZE = 1000;
-
-/**
- * Invalidates Redis cache keys matching a given pattern.
- * Uses SCAN to avoid blocking the server on large datasets. A caller with
- * several patterns starts every walk at once (`Promise.all`): they pipeline on
- * the one connection, rather than each waiting for the one before.
- * @param pattern - The pattern to match cache keys (e.g., 'metrics:user123:*').
- */
-const invalidateCacheByPattern = async (pattern: string) => {
-  if (isRedisReady()) {
-    // Named, not printed: the deleted keys hold request text.
-    const name = cacheEntryName(pattern);
-    let cursor = 0;
-    let deleted = 0;
-    do {
-      const scanResult = await redisClient.scan(cursor, {
-        MATCH: pattern,
-        COUNT: SCAN_PAGE_SIZE,
-      });
-      cursor = Number(scanResult.cursor);
-      const keys = scanResult.keys;
-
-      if (keys.length > 0) {
-        await redisClient.del(keys);
-        deleted += keys.length;
-      }
-    } while (cursor !== 0);
-
-    // One line for the whole scan, not one per page (v6-small-items).
-    logger.info(
-      deleted > 0
-        ? `[CACHE] invalidated ${deleted} entries matching ${name}`
-        : `[CACHE] no entries matching ${name}`,
-    );
   }
 };
 
@@ -264,10 +219,4 @@ const invalidateCacheByPattern = async (pattern: string) => {
 // the client's error handler decides whether the process stops.
 void connectRedis();
 
-export {
-  redisClient,
-  isRedisReady,
-  disconnectRedis,
-  invalidateCache,
-  invalidateCacheByPattern,
-};
+export { redisClient, isRedisReady, disconnectRedis };

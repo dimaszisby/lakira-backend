@@ -15,9 +15,10 @@ const bucketSpec = {
 
 const makeCache = () => ({
   getSingleVisualization: jest.fn(),
-  setSingleVisualization: jest.fn(),
+  // The store runs in the background, which chains on the promise it returns.
+  setSingleVisualization: jest.fn(async () => undefined),
   getDashboardVisualization: jest.fn(),
-  setDashboardVisualization: jest.fn(),
+  setDashboardVisualization: jest.fn(async () => undefined),
 });
 
 describe("VisualizationReadRepoSequelize", () => {
@@ -129,6 +130,9 @@ describe("VisualizationReadRepoSequelize", () => {
         },
       ] as any);
 
+    // A store that never settles, as against a Redis that hangs: the answer
+    // does not wait on it (#434 J62, ADR-0123).
+    cache.setDashboardVisualization.mockReturnValue(new Promise(() => {}));
     const repo = new VisualizationReadRepoSequelize(cache as any);
 
     const response = await repo.fetchDashboardVisualization({

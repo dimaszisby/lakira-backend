@@ -54,6 +54,9 @@ route whatever `REDIS_REQUIRED` said. It had three causes:
 5. **A Redis that stops answering is given 500 ms** (`withinDeadline`,
    `src/utils/redis-deadline.ts`). `isReady` stays true on a socket that went silent, or a Redis
    busy with a slow script, and node-redis 4 has no command timeout of its own.
+   _Extended by [ADR-0123](./adr-0123-every-cache-call-to-redis-is-bounded-and-never-fails-a-request.md)
+   (#433, #434, 2026-12-21): the deadline held for the limiters and the counters only, and a cache
+   call waited with no limit. Every cache call now has it._
 6. **The store is ours, not `rate-limit-redis`.** `RedisOrMemoryStore` in
    `src/shared/middleware/rate-limiter.ts` keeps a window equivalent to the one `rate-limit-redis`
    4.3.1 kept, from the first hit, through `EVAL`, under the same `rl:<name>:` keys and with the

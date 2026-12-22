@@ -12,26 +12,29 @@ jest.mock("@/utils/redis-client.js", () => ({
   redisClient: {
     isReady: true,
   },
-  invalidateCacheByPattern: jest.fn(),
 }));
 
-const { redisClient, invalidateCacheByPattern } = jest.requireMock(
-  "@/utils/redis-client.js",
-) as {
+jest.mock("@/shared/cache/redis-cache.js", () => ({
+  deleteCacheByPattern: jest.fn(),
+}));
+
+const { redisClient } = jest.requireMock("@/utils/redis-client.js") as {
   redisClient: { isReady: boolean };
-  invalidateCacheByPattern: jest.MockedFunction<(key: string) => Promise<void>>;
+};
+const { deleteCacheByPattern } = jest.requireMock(
+  "@/shared/cache/redis-cache.js",
+) as {
+  deleteCacheByPattern: jest.MockedFunction<(key: string) => Promise<boolean>>;
 };
 
 jest.mock("@/shared/cache/logging.js", () => ({
   logCacheInvalidation: jest.fn(),
-  logCacheInvalidationError: jest.fn(),
 }));
 
-const { logCacheInvalidation, logCacheInvalidationError } = jest.requireMock(
+const { logCacheInvalidation } = jest.requireMock(
   "@/shared/cache/logging.js",
 ) as {
   logCacheInvalidation: jest.Mock;
-  logCacheInvalidationError: jest.Mock;
 };
 
 describe("MetricCacheRedis", () => {
@@ -40,7 +43,7 @@ describe("MetricCacheRedis", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     redisClient.isReady = true;
-    invalidateCacheByPattern.mockResolvedValue(undefined);
+    deleteCacheByPattern.mockResolvedValue(true);
   });
 
   it("reflects redis availability via isEnabled", () => {
@@ -56,18 +59,18 @@ describe("MetricCacheRedis", () => {
 
     await cache.invalidateMetrics("user-1", "org-1", "metric-2");
 
-    expect(invalidateCacheByPattern).not.toHaveBeenCalled();
+    expect(deleteCacheByPattern).not.toHaveBeenCalled();
     expect(logCacheInvalidation).not.toHaveBeenCalled();
   });
 
   it("invalidates metric user scopes and logs context", async () => {
     await cache.invalidateMetrics("user-9", "org-9", "metric-5");
 
-    expect(invalidateCacheByPattern).toHaveBeenNthCalledWith(
+    expect(deleteCacheByPattern).toHaveBeenNthCalledWith(
       1,
       "cursor:metrics:v*:user-9:org:org-9:*",
     );
-    expect(invalidateCacheByPattern).toHaveBeenNthCalledWith(
+    expect(deleteCacheByPattern).toHaveBeenNthCalledWith(
       2,
       "metric:org-9:user-9:metric-5:*",
     );
@@ -80,30 +83,29 @@ describe("MetricCacheRedis", () => {
 
   it("starts both walks before either finishes (#240)", async () => {
     let finish: () => void = () => {};
-    invalidateCacheByPattern.mockReturnValue(
-      new Promise<void>((resolve) => {
-        finish = resolve;
+    deleteCacheByPattern.mockReturnValue(
+      new Promise<boolean>((resolve) => {
+        finish = () => resolve(true);
       }),
     );
 
     const done = cache.invalidateMetrics("user-9", "org-9", "metric-5");
     await Promise.resolve();
 
-    expect(invalidateCacheByPattern).toHaveBeenCalledTimes(2);
+    expect(deleteCacheByPattern).toHaveBeenCalledTimes(2);
     finish();
     await done;
   });
 
-  it("logs error payloads when invalidation fails", async () => {
-    const boom = new Error("boom");
-    invalidateCacheByPattern.mockRejectedValueOnce(boom);
+  // ADR-0123: the cache module logs a failed clear and never throws, so a
+  // walk that did not finish is not logged as done here, and nothing rejects.
+  it("resolves, and logs no invalidation, when a walk does not finish", async () => {
+    deleteCacheByPattern.mockResolvedValueOnce(false);
 
-    await cache.invalidateMetrics("user-3", "org-3");
+    await expect(
+      cache.invalidateMetrics("user-3", "org-3"),
+    ).resolves.toBeUndefined();
 
-    expect(logCacheInvalidationError).toHaveBeenCalledWith(
-      "metric-cache",
-      boom,
-      { userId: "user-3", organizationId: "org-3", metricId: "-" },
-    );
+    expect(logCacheInvalidation).not.toHaveBeenCalled();
   });
 });

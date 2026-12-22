@@ -2,6 +2,7 @@ import { QueryTypes } from "sequelize";
 import { sequelize } from "@/infrastructure/db/models.js";
 import { models } from "@/infrastructure/db/models.js";
 import AppError from "@/utils/AppError.js";
+import { runInBackground } from "@/utils/background-tasks.js";
 import { env } from "@/config/envManager.js";
 import {
   buildDashboardLifecycleSQL,
@@ -160,7 +161,14 @@ export class VisualizationReadRepoSequelize implements VisualizationReadReposito
       },
     };
 
-    await this.cache.setSingleVisualization(cacheKey, result);
+    // Stored after the answer, never ahead of it: a Redis that hangs or refuses
+    // writes costs the answer nothing (#434 J62, ADR-0123). The command is sent
+    // before this returns, so it is ordered ahead of any later clear.
+    runInBackground(
+      "cache-write",
+      () => this.cache.setSingleVisualization(cacheKey, result),
+      { cache: "viz" },
+    );
     return result;
   }
 
@@ -264,7 +272,11 @@ export class VisualizationReadRepoSequelize implements VisualizationReadReposito
       },
     };
 
-    await this.cache.setDashboardVisualization(cacheKey, response);
+    runInBackground(
+      "cache-write",
+      () => this.cache.setDashboardVisualization(cacheKey, response),
+      { cache: "vizdash" },
+    );
     return response;
   }
 

@@ -140,7 +140,21 @@ describe("cacheMiddleware: what its log lines carry", () => {
     res.json({ data: "fresh" });
     await drainBackgroundTasks();
 
-    expect(lines.some((line) => line.includes("cache-write"))).toBe(true);
+    // The cache module's one warning for the episode (ADR-0123).
+    expect(
+      lines.some((line) =>
+        line.includes("Redis not answering or refusing stores"),
+      ),
+    ).toBe(true);
+    expectNoRequestText();
+
+    // Redis stores again, so the next test starts with no episode open.
+    const again = await run();
+    again.json({ data: "fresh" });
+    await drainBackgroundTasks();
+    expect(lines.some((line) => line.includes("Redis storing again"))).toBe(
+      true,
+    );
     expectNoRequestText();
   });
 

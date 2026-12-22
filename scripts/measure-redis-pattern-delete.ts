@@ -2,7 +2,7 @@
  * Measures what one metric-log write's cache invalidation costs, and what it
  * costs the rate limiters that share its Redis client (issue #240).
  *
- * `invalidateCacheByPattern` walks the keyspace with SCAN, and SCAN steps
+ * `deleteCacheByPattern` walks the keyspace with SCAN, and SCAN steps
  * through every key whatever MATCH says, so the walk grows with all tenants'
  * keys, not the matching ones. This seeds keyspaces of several sizes, runs the
  * real `MetricLogCacheRedis.invalidate` on the real client, and times a

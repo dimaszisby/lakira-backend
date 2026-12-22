@@ -1,8 +1,6 @@
 import type { VisualizationInvalidationPort } from "@/shared/application/ports/VisualizationInvalidationPort.js";
-import {
-  invalidateCacheByPattern,
-  isRedisReady,
-} from "@/utils/redis-client.js";
+import { isRedisReady } from "@/utils/redis-client.js";
+import { deleteCacheByPattern } from "@/shared/cache/redis-cache.js";
 
 export class AnalyticsVisualizationInvalidationAdapter implements VisualizationInvalidationPort {
   async invalidateByMetric(
@@ -16,8 +14,8 @@ export class AnalyticsVisualizationInvalidationAdapter implements VisualizationI
     // loop deleted one key per round trip, and ran its walks one after another
     // (#240, ADR-0087).
     await Promise.all([
-      invalidateCacheByPattern(`viz:${organizationId}:${userId}:${metricId}:*`),
-      invalidateCacheByPattern(`vizdash:${organizationId}:${userId}:*`),
+      deleteCacheByPattern(`viz:${organizationId}:${userId}:${metricId}:*`),
+      deleteCacheByPattern(`vizdash:${organizationId}:${userId}:*`),
     ]);
   }
 }

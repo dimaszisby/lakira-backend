@@ -1,11 +1,5 @@
 import { describe, it, expect, beforeEach, jest } from "@jest/globals";
-import {
-  disconnectRedis,
-  isRedisReady,
-  invalidateCache,
-  invalidateCacheByPattern,
-} from "@/utils/redis-client.js";
-import { cacheEntryName } from "@/utils/cache-entry-name.js";
+import { disconnectRedis, isRedisReady } from "@/utils/redis-client.js";
 
 type AsyncFn<T = void, Args extends any[] = any[]> = (
   ...args: Args
@@ -20,6 +14,7 @@ type MockRedisClient = {
   on: jest.Mock;
   connect: AsyncMock<void, []>;
   quit: AsyncMock<void, []>;
+  unref: jest.Mock;
   del: AsyncMock<void, [string | string[]]>;
   scan: AsyncMock<{ cursor: number; keys: string[] }, [number, unknown]>;
 };
@@ -33,6 +28,7 @@ jest.mock("redis", () => {
     on: jest.fn(),
     connect: jest.fn() as AsyncMock<void, []>,
     quit: jest.fn() as AsyncMock<void, []>,
+    unref: jest.fn(),
     del: jest.fn() as AsyncMock<void, [string | string[]]>,
     scan: jest.fn() as AsyncMock<
       { cursor: number; keys: string[] },
@@ -148,110 +144,6 @@ describe("redis-client utils", () => {
     });
   });
 
-  describe("invalidateCache", () => {
-    it("skips deletion when redis is not ready", async () => {
-      mockRedisClient.isReady = false;
-
-      await invalidateCache("metrics:user-1");
-
-      expect(mockRedisClient.del).not.toHaveBeenCalled();
-    });
-
-    it("deletes cache keys and logs when redis is open", async () => {
-      await invalidateCache("metrics:user-1");
-
-      expect(mockRedisClient.del).toHaveBeenCalledWith("metrics:user-1");
-      expect(loggerMock.info).toHaveBeenCalledWith(
-        `[CACHE] invalidated ${cacheEntryName("metrics:user-1")}`,
-      );
-    });
-  });
-
-  describe("invalidateCacheByPattern", () => {
-    it("skips scanning while redis reconnects", async () => {
-      // Open but not ready: the outage #420 found, where every caller waited.
-      mockRedisClient.isReady = false;
-
-      await invalidateCacheByPattern("metrics:user-1:*");
-
-      expect(mockRedisClient.scan).not.toHaveBeenCalled();
-    });
-
-    it("scans through keys and deletes matches", async () => {
-      mockRedisClient.scan
-        .mockResolvedValueOnce({ cursor: 1, keys: ["k1", "k2"] })
-        .mockResolvedValueOnce({ cursor: 0, keys: [] as string[] });
-
-      await invalidateCacheByPattern("metrics:user-1:*");
-
-      expect(mockRedisClient.scan).toHaveBeenNthCalledWith(1, 0, {
-        MATCH: "metrics:user-1:*",
-        COUNT: 1000,
-      });
-      expect(mockRedisClient.scan).toHaveBeenNthCalledWith(2, 1, {
-        MATCH: "metrics:user-1:*",
-        COUNT: 1000,
-      });
-      expect(mockRedisClient.del).toHaveBeenCalledWith(["k1", "k2"]);
-      // Kit v6-small-items (audit V6): one line for the whole scan, not one
-      // per page.
-      const name = cacheEntryName("metrics:user-1:*");
-      expect(loggerMock.info).toHaveBeenCalledTimes(1);
-      expect(loggerMock.info).toHaveBeenCalledWith(
-        `[CACHE] invalidated 2 entries matching ${name}`,
-      );
-    });
-
-    it("logs one line with the total across pages", async () => {
-      mockRedisClient.scan
-        .mockResolvedValueOnce({ cursor: 7, keys: ["k1"] })
-        .mockResolvedValueOnce({ cursor: 3, keys: [] as string[] })
-        .mockResolvedValueOnce({ cursor: 0, keys: ["k2", "k3"] });
-
-      await invalidateCacheByPattern("metrics:user-1:*");
-
-      expect(mockRedisClient.del).toHaveBeenCalledTimes(2);
-      expect(loggerMock.info).toHaveBeenCalledTimes(1);
-      expect(loggerMock.info).toHaveBeenCalledWith(
-        `[CACHE] invalidated 3 entries matching ${cacheEntryName("metrics:user-1:*")}`,
-      );
-    });
-
-    it("logs one line when nothing matches", async () => {
-      mockRedisClient.scan
-        .mockResolvedValueOnce({ cursor: 4, keys: [] as string[] })
-        .mockResolvedValueOnce({ cursor: 0, keys: [] as string[] });
-
-      await invalidateCacheByPattern("metrics:user-1:*");
-
-      expect(mockRedisClient.del).not.toHaveBeenCalled();
-      expect(loggerMock.info).toHaveBeenCalledTimes(1);
-      expect(loggerMock.info).toHaveBeenCalledWith(
-        `[CACHE] no entries matching ${cacheEntryName("metrics:user-1:*")}`,
-      );
-    });
-
-    // Kit log-redaction-coverage, D-08. A cursor key holds the user's search
-    // text, and the deleted keys used to be handed to the logger as a list.
-    it("logs how many keys it deleted, never the keys or the pattern", async () => {
-      const key = "cursor:metrics:v3:user-1:org:org-1:q:victim@example.com";
-      const pattern = "cursor:metrics:v*:user-1:org:org-1:*";
-      mockRedisClient.scan.mockResolvedValueOnce({ cursor: 0, keys: [key] });
-
-      await invalidateCacheByPattern(pattern);
-      await invalidateCache(key);
-
-      expect(mockRedisClient.del).toHaveBeenCalledWith([key]);
-      expect(mockRedisClient.del).toHaveBeenCalledWith(key);
-      expect(loggerMock.info).toHaveBeenCalledTimes(2);
-      for (const call of loggerMock.info.mock.calls) {
-        expect(call).toHaveLength(1);
-        expect(call[0]).not.toContain("victim@example.com");
-        expect(call[0]).not.toContain("user-1");
-      }
-    });
-  });
-
   describe("disconnectRedis", () => {
     it("logs and skips quit when redis already closed", async () => {
       mockRedisClient.isOpen = false;
@@ -284,6 +176,28 @@ describe("redis-client utils", () => {
       expect(loggerMock.info).toHaveBeenCalledWith(
         "[PROCESS] Redis client disconnected.",
       );
+    });
+
+    // #433 J64: a Redis that hangs never answers QUIT, and a clean stop waited
+    // out its whole deadline on it.
+    it("stops waiting on a QUIT that gets no answer", async () => {
+      jest.useFakeTimers();
+      try {
+        mockRedisClient.isOpen = true;
+        mockRedisClient.quit.mockReturnValueOnce(new Promise<void>(() => {}));
+
+        const done = disconnectRedis();
+        await jest.advanceTimersByTimeAsync(500);
+        await done;
+
+        expect(mockRedisClient.unref).toHaveBeenCalled();
+        expect(loggerMock.warn).toHaveBeenCalledWith(
+          "[PROCESS] Redis did not answer QUIT in time; leaving its connection to the exit.",
+        );
+        expect(loggerMock.error).not.toHaveBeenCalled();
+      } finally {
+        jest.useRealTimers();
+      }
     });
   });
 });

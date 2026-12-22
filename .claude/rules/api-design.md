@@ -126,6 +126,12 @@ wired in (C3, `docs/internal/todos/2026-09-01-todo-error-envelope.md`).
 - One cache layer per route: do not wrap a route in `cacheMiddleware` when its repository already
   caches (metric-category's list, through `CachedMetricCategoryRepository`). Writes invalidate the
   list namespace as `cursor:<feature>:v*:<user>:org:<org>:*`
+- A cache never changes an answer (ADR-0123). Every cache call goes through
+  `src/shared/cache/redis-cache.ts`, which gives each command 500 ms and never throws: a failure is
+  a miss, or nothing stored or deleted. A computed answer is stored after it is returned, through
+  `runInBackground`. A write clears after its transaction commits, never inside it, and an
+  invalidator never rethrows: the write has succeeded, and a 500 would invite a retry that writes
+  again
 
 ## HTTP Status Codes
 
