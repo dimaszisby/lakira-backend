@@ -6,6 +6,8 @@ export type CreateEmailChangeTokenDTO = {
   newEmail: string;
   oldEmail: string;
   expiresAt: Date;
+  /** The version of the password just verified (ADR-0125). */
+  passwordVersion: number;
 };
 
 export interface EmailChangeTokenRepository {

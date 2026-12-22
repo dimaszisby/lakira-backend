@@ -22,7 +22,7 @@ const NOW = new Date("2026-11-25T10:00:00.000Z");
 const RAW = "raw-change-token";
 const HASH = crypto.createHash("sha256").update(RAW).digest("hex");
 
-const makeUser = () =>
+const makeUser = (passwordVersion = 3) =>
   AuthUser.fromPersistence({
     id: "user-1",
     email: "old@example.com",
@@ -33,6 +33,7 @@ const makeUser = () =>
     createdAt: NOW,
     updatedAt: NOW,
     deletedAt: null,
+    passwordVersion,
   });
 
 const request = EmailChangeToken.fromPersistence({
@@ -44,6 +45,7 @@ const request = EmailChangeToken.fromPersistence({
   expiresAt: new Date(NOW.getTime() + 3600 * 1000),
   usedAt: null,
   createdAt: NOW,
+  passwordVersion: 3,
 });
 
 const build = () => {
@@ -51,6 +53,7 @@ const build = () => {
     existsByEmail: jest.fn(),
     existsByUsername: jest.fn(),
     findById: jest.fn(),
+    findByIdForUpdate: jest.fn(),
     findByIds: jest.fn(),
     findByEmail: jest.fn(),
     create: jest.fn(),
@@ -104,7 +107,7 @@ describe("ConfirmEmailChange (credential-changes D-02, AC-8)", () => {
       build();
     const info = jest.spyOn(logger, "info").mockImplementation(() => logger);
     const user = makeUser();
-    userRepo.findById.mockResolvedValue(user);
+    userRepo.findByIdForUpdate.mockResolvedValue(user);
 
     await sut.execute({ token: RAW });
 
@@ -113,7 +116,7 @@ describe("ConfirmEmailChange (credential-changes D-02, AC-8)", () => {
     expect(tokenRepo.spend).toHaveBeenCalledWith("request-1", NOW, "fake-tx");
     // The token row is locked ahead of the user's (D-09).
     expect(tokenRepo.spend.mock.invocationCallOrder[0]).toBeLessThan(
-      userRepo.findById.mock.invocationCallOrder[0],
+      userRepo.findByIdForUpdate.mock.invocationCallOrder[0],
     );
     expect(userRepo.existsByEmail).toHaveBeenCalledWith(
       "new@example.com",
@@ -157,13 +160,37 @@ describe("ConfirmEmailChange (credential-changes D-02, AC-8)", () => {
       kind: "validation",
       message: INVALID_EMAIL_CHANGE_TOKEN,
     });
-    expect(userRepo.findById).not.toHaveBeenCalled();
+    expect(userRepo.findByIdForUpdate).not.toHaveBeenCalled();
     expect(userRepo.save).not.toHaveBeenCalled();
   });
 
+  // ADR-0125: compared under the user's row lock, so a password write commits first.
+  it.each([
+    ["is at another password version", () => makeUser(4)],
+    ["no longer exists", () => null],
+  ])(
+    "answers the same 400 when the user %s, and changes nothing",
+    async (_what, user) => {
+      const { sut, userRepo, verificationRepo, resetRepo } = build();
+      userRepo.findByIdForUpdate.mockResolvedValue(user());
+
+      await expect(sut.execute({ token: RAW })).rejects.toMatchObject({
+        kind: "validation",
+        message: INVALID_EMAIL_CHANGE_TOKEN,
+      });
+      expect(userRepo.findByIdForUpdate).toHaveBeenCalledWith(
+        "user-1",
+        "fake-tx",
+      );
+      expect(userRepo.save).not.toHaveBeenCalled();
+      expect(verificationRepo.revokeAllForUser).not.toHaveBeenCalled();
+      expect(resetRepo.invalidateAllForUser).not.toHaveBeenCalled();
+    },
+  );
+
   it("answers 409 when the address was taken since the request, saving nothing", async () => {
     const { sut, userRepo } = build();
-    userRepo.findById.mockResolvedValue(makeUser());
+    userRepo.findByIdForUpdate.mockResolvedValue(makeUser());
     userRepo.existsByEmail.mockResolvedValue(true);
 
     await expect(sut.execute({ token: RAW })).rejects.toBeInstanceOf(

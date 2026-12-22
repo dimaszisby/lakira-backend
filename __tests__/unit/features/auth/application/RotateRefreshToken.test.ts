@@ -77,6 +77,7 @@ const build = () => {
     existsByEmail: jest.fn(),
     existsByUsername: jest.fn(),
     findById: jest.fn(),
+    findByIdForUpdate: jest.fn(),
     findByIds: jest.fn(),
     findByEmail: jest.fn(),
     create: jest.fn(),
@@ -158,7 +159,10 @@ describe("RotateRefreshToken use case", () => {
       kind: "unauthorized",
     });
 
-    expect(refreshTokenRepo.revokeFamily).toHaveBeenCalledWith("fam-1");
+    expect(refreshTokenRepo.revokeFamily).toHaveBeenCalledWith(
+      "fam-1",
+      "fake-tx",
+    );
     expect(refreshTokenRepo.save).not.toHaveBeenCalled();
     // What Z1 looked like: logged apart from an ordinary ended session, ids only.
     expect(warn).toHaveBeenCalledWith("auth.refresh.stale_password_version", {
@@ -209,7 +213,29 @@ describe("RotateRefreshToken use case", () => {
       kind: "unauthorized",
     });
 
-    expect(refreshTokenRepo.revokeFamily).toHaveBeenCalledWith("fam-1");
+    expect(refreshTokenRepo.revokeFamily).toHaveBeenCalledWith(
+      "fam-1",
+      "fake-tx",
+    );
+    expect(warn).toHaveBeenCalledWith(
+      "auth.refresh.reuse_detected",
+      expect.objectContaining({ familyId: "fam-1" }),
+    );
+    warn.mockRestore();
+  });
+
+  it("reports reuse even when ending the family fails (ADR-0124)", async () => {
+    const { sut, refreshTokenRepo } = build();
+    const warn = jest.spyOn(logger, "warn").mockImplementation(() => logger);
+    refreshTokenRepo.findByTokenHashForUpdate.mockResolvedValue(
+      makeRefreshToken({ revokedAt: new Date(), replacedById: "rt-2" }),
+    );
+    refreshTokenRepo.revokeFamily.mockRejectedValue(new Error("db down"));
+
+    await expect(sut.execute({ rawToken: RAW_TOKEN })).rejects.toThrow(
+      "db down",
+    );
+
     expect(warn).toHaveBeenCalledWith(
       "auth.refresh.reuse_detected",
       expect.objectContaining({ familyId: "fam-1" }),
@@ -266,7 +292,10 @@ describe("RotateRefreshToken use case", () => {
       userId: "user-1",
       familyId: "fam-1",
     });
-    expect(refreshTokenRepo.revokeFamily).toHaveBeenCalledWith("fam-1");
+    expect(refreshTokenRepo.revokeFamily).toHaveBeenCalledWith(
+      "fam-1",
+      "fake-tx",
+    );
     warn.mockRestore();
     info.mockRestore();
   });
@@ -282,7 +311,10 @@ describe("RotateRefreshToken use case", () => {
       kind: "unauthorized",
     });
 
-    expect(refreshTokenRepo.revokeFamily).toHaveBeenCalledWith("fam-1");
+    expect(refreshTokenRepo.revokeFamily).toHaveBeenCalledWith(
+      "fam-1",
+      "fake-tx",
+    );
   });
 
   it("throws 401 when user not found", async () => {
@@ -410,7 +442,10 @@ describe("RotateRefreshToken for an organization switch", () => {
       }),
     ).rejects.toMatchObject({ kind: "unauthorized" });
 
-    expect(refreshTokenRepo.revokeFamily).toHaveBeenCalledWith("fam-1");
+    expect(refreshTokenRepo.revokeFamily).toHaveBeenCalledWith(
+      "fam-1",
+      "fake-tx",
+    );
   });
 
   it("answers 401 when the membership in the target ended meanwhile", async () => {

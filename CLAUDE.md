@@ -52,7 +52,7 @@ Frequently needed:
   table maps each old `B-NN` and `O-NN` to its issue
 - `docs/reference/commands.md` — canonical npm scripts (do not keep a second copy elsewhere)
 - `docs/reference/configuration.md` — all 77 env vars
-- `docs/explanation/decisions/` — 123 ADRs, one per file; check **Status** before trusting one
+- `docs/explanation/decisions/` — 125 ADRs, one per file; check **Status** before trusting one
 - `docs/reference/api/lakira-backend-openapi.json` — generated, CI-drift-gated, never hand-edited
 
 `docs/internal/audits/saas-readiness/FINAL-AUDIT-SUMMARY.md` is the live risk status (as of the dated run of 2026-12-22, issue #442: NOT FORK-READY. ADR-001 fails criterion 3: category 1 scores 75%, because J2 (P2, session handling, details in a private advisory) makes one of its items Partial under its grader's stated standard; no code regressed. Every condition for GOLD is closed: C1 to C6, S1, S2 and X62. J60 to J64 and #430 are confirmed closed, and so are #375's items and Q40's entity half. No P0 or P1. Next: J2, then a dated run to confirm it; the owner's definitions for the scorecard before that run; Y64 waits on the owner)

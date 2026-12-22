@@ -10,7 +10,10 @@ import {
   EMAIL_CHANGE_TOKEN_TTL_HOURS,
   RequestEmailChange,
 } from "@/features/auth/application/use-cases/RequestEmailChange.js";
-import { ConfirmCurrentPassword } from "@/features/auth/application/use-cases/ConfirmCurrentPassword.js";
+import {
+  CURRENT_PASSWORD_INCORRECT,
+  type ConfirmCurrentPassword,
+} from "@/features/auth/application/use-cases/ConfirmCurrentPassword.js";
 import { ScheduleAccountNotice } from "@/features/auth/application/use-cases/ScheduleAccountNotice.js";
 import { UserRepository } from "@/features/auth/domain/repositories/UserRepository.js";
 import { EmailChangeTokenRepository } from "@/features/auth/domain/repositories/EmailChangeTokenRepository.js";
@@ -36,7 +39,7 @@ const runJob = async (sut: any, arg: unknown, tx: unknown): Promise<void> => {
 const NOW = new Date("2026-11-25T10:00:00.000Z");
 const REQUEST_ID = "5b1d9c2e-0a7f-4c3b-8e6d-2f4a1b3c5d7e";
 
-const makeUser = () =>
+const makeUser = (passwordVersion = 3) =>
   AuthUser.fromPersistence({
     id: "user-1",
     email: "old@example.com",
@@ -47,6 +50,7 @@ const makeUser = () =>
     createdAt: NOW,
     updatedAt: NOW,
     deletedAt: null,
+    passwordVersion,
   });
 
 const makeRequest = (
@@ -63,6 +67,7 @@ const makeRequest = (
       new Date(NOW.getTime() + EMAIL_CHANGE_TOKEN_TTL_HOURS * 3600 * 1000),
     usedAt: overrides.usedAt ?? null,
     createdAt: NOW,
+    passwordVersion: 3,
   });
 
 const INPUT = {
@@ -76,6 +81,7 @@ const build = ({ queueEnabled = true } = {}) => {
     existsByEmail: jest.fn(),
     existsByUsername: jest.fn(),
     findById: jest.fn(),
+    findByIdForUpdate: jest.fn(),
     findByIds: jest.fn(),
     findByEmail: jest.fn(),
     create: jest.fn(),
@@ -171,6 +177,30 @@ const linkTokens = new LinkTokenCrypto();
 describe("RequestEmailChange (credential-changes D-02, D-05)", () => {
   beforeEach(() => jest.clearAllMocks());
 
+  // ADR-0125: the user is read again through the transaction that stores the change.
+  it.each([
+    ["changed", () => makeUser(4)],
+    ["no longer exists", () => null],
+  ])(
+    "refuses as a wrong password, storing and sending nothing, when the user %s since the check",
+    async (_what, now) => {
+      const { sut, userRepo, tokenRepo, queue, notices } = build();
+      userRepo.findById.mockImplementation(async (_id, tx) =>
+        tx ? now() : makeUser(),
+      );
+
+      await expect(sut.execute(INPUT)).rejects.toMatchObject({
+        kind: "validation",
+        message: CURRENT_PASSWORD_INCORRECT,
+      });
+
+      expect(tokenRepo.supersedeAllForUser).not.toHaveBeenCalled();
+      expect(tokenRepo.create).not.toHaveBeenCalled();
+      expect(queue.publish).not.toHaveBeenCalled();
+      expect(notices.execute).not.toHaveBeenCalled();
+    },
+  );
+
   it("confirms the password, replaces a pending change, stores this one and queues both emails", async () => {
     const { sut, confirm, tokenRepo, queue, notices, emailSender } = build();
     const info = jest.spyOn(logger, "info").mockImplementation(() => logger);
@@ -195,6 +225,7 @@ describe("RequestEmailChange (credential-changes D-02, D-05)", () => {
         newEmail: "new@example.com",
         oldEmail: "old@example.com",
         expiresAt: new Date(NOW.getTime() + 24 * 60 * 60 * 1000),
+        passwordVersion: 3,
       },
       "fake-tx",
     );

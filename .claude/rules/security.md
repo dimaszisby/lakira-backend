@@ -119,6 +119,11 @@ stamps the version it verified: `IssueRefreshToken` requires it. Access tokens a
 out `ACCESS_TOKEN_TTL_SEC`. A reset, like a change, ends every reset link the user has: it spends
 its own and voids the rest in one statement, `spendVoidingOthers` (ADR-0117).
 
+A session's family rotates and ends one at a time (ADR-0124): `findByTokenHashForUpdate` and
+`revokeFamily` each take the family's lock before they read its rows, so an ended family holds no token
+that refreshes. A new path that rotates or ends a family goes through them, and takes no other lock
+first.
+
 Inviting is the one route the base gates on a verified address: `POST /organizations/:id/invites`
 runs `requireVerifiedEmail` after `authMiddleware` and the per-user limiter, because it emails an
 address the caller names. The invite email names no organization, whose name is the inviter's
@@ -158,7 +163,9 @@ through uncounted instead, for the contract run (ADR-0121).
 An email change waits for the new address to confirm it (ADR-0099): the pending row keeps both
 addresses, the link's token is minted by its job and stored only as a hash, and confirming spends
 it with one conditional update, marks the address verified and spends the user's verification and
-reset links. The old address is told, naming the new one masked. A password change or reset
+reset links. The pending row carries the version of the password it was asked for with, and confirming
+compares it with the user's under the user's row lock (ADR-0125), so none outlives a change or reset. The
+old address is told, naming the new one masked. A password change or reset
 cancels a pending change first in its transaction, and tells the account's address after it
 commits. `UserRepository.save` writes only the fields the entity's methods changed, so a use case
 that read the user before another request changed it never writes the old value back; a new

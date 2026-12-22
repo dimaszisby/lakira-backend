@@ -23,6 +23,10 @@
 > version, revoking its family ([ADR-0109](./adr-0109-a-session-carries-its-password-version.md)):
 > logged as `auth.refresh.stale_password_version`. `refresh_tokens` gains `password_version`.
 
+> **Status note (2026-12-23).** Rotation, reuse detection and logout (points 4 to 6) take one lock per
+> family, so an ended family holds no token that refreshes
+> ([ADR-0124](./adr-0124-a-session-family-rotates-and-ends-one-at-a-time.md)).
+
 ---
 
 ## Context

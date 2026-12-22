@@ -156,6 +156,7 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
   const revokeRefreshTokenFamily = new RevokeRefreshTokenFamily(
     refreshTokenRepo,
     tokenHasher,
+    tx,
   );
 
   const requestEmailVerification = new RequestEmailVerification(

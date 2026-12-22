@@ -10,6 +10,8 @@ export interface EmailChangeTokenAttributes {
   tokenHash: string | null;
   expiresAt: Date;
   usedAt: Date | null;
+  /** The user's when the change was asked for; a confirmation refuses a stale one (ADR-0125). */
+  passwordVersion: number;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -30,6 +32,7 @@ export class EmailChangeToken
   declare tokenHash: string | null;
   declare expiresAt: Date;
   declare usedAt: Date | null;
+  declare passwordVersion: number;
   declare createdAt?: Date;
   declare updatedAt?: Date;
 
@@ -65,6 +68,10 @@ export class EmailChangeToken
         usedAt: {
           type: DataTypes.DATE,
           allowNull: true,
+        },
+        passwordVersion: {
+          type: DataTypes.INTEGER,
+          allowNull: false,
         },
       },
       {

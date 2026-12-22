@@ -50,8 +50,12 @@ export class ConfirmEmailChange {
         throw new ValidationError(INVALID_EMAIL_CHANGE_TOKEN);
       }
 
-      const user = await this.userRepo.findById(request.userId, tx);
-      if (!user) throw new ValidationError(INVALID_EMAIL_CHANGE_TOKEN);
+      // Locked, so a password write in progress commits first and is compared with
+      // (ADR-0125): a change asked for with an earlier password ended with it.
+      const user = await this.userRepo.findByIdForUpdate(request.userId, tx);
+      if (!user || user.passwordVersion !== request.passwordVersion) {
+        throw new ValidationError(INVALID_EMAIL_CHANGE_TOKEN);
+      }
 
       // Taken since the request: the throw rolls the spend back with the rest.
       // The unique index stays the backstop for a registration racing this.
