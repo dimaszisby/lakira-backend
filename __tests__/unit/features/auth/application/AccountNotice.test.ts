@@ -37,6 +37,7 @@ const request = (userId = USER_ID) =>
     expiresAt: NOW,
     usedAt: NOW,
     createdAt: NOW,
+    passwordVersion: 0,
   });
 
 const user = () =>

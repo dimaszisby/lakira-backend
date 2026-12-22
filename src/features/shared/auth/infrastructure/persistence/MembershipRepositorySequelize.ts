@@ -101,10 +101,14 @@ export class MembershipRepositorySequelize implements MembershipRepository {
     return row ? toDomain(row) : null;
   }
 
-  async findDefaultByUser(userId: string): Promise<Membership | null> {
+  async findDefaultByUser(
+    userId: string,
+    tx?: PersistenceTransaction,
+  ): Promise<Membership | null> {
     const row = await models.Membership.findOne({
       where: { userId, status: "active" },
       order: ORDER_BY_JOINED,
+      transaction: tx as Transaction | undefined,
     });
     return row ? toDomain(row) : null;
   }

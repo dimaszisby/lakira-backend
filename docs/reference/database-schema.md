@@ -2,9 +2,9 @@
 
 PostgreSQL. Managed by Sequelize migrations in `src/migrations/`.
 
-**As of migration `20261125000001-create-email-change-tokens.cjs` (30 applied).**
+**As of migration `20261223000001-email-changes-carry-password-version.cjs` (34 applied).**
 Verified by introspecting a migrated database (re-checked 2026-09-24; `email_change_tokens` and the
-count on 2026-11-25), not by reading migration files.
+count on 2026-12-23), not by reading migration files.
 
 All timestamps are `timestamptz`. `created_at` / `updated_at` default to `now()`.
 Tables with `deleted_at` are Sequelize-paranoid (soft delete).
@@ -129,15 +129,16 @@ timestamps. Both are indexed on `(user_id, used_at)` for the "is there a live to
 A pending email change (ADR-0099). The account's address changes only when the link sent to
 `new_email` is confirmed.
 
-| Column       | Type         | Null | Default              | Notes                                                                              |
-| ------------ | ------------ | ---- | -------------------- | ---------------------------------------------------------------------------------- |
-| `id`         | uuid         | no   | `uuid_generate_v4()` | PK                                                                                 |
-| `user_id`    | uuid         | no   |                      | → `users` **CASCADE**; one pending row per user (see below)                        |
-| `new_email`  | varchar(255) | no   |                      | where the confirmation link goes                                                   |
-| `old_email`  | varchar(255) | no   |                      | where the notice goes, even after a confirmation                                   |
-| `token_hash` | varchar(64)  | yes  |                      | unique; null until the job mints the token                                         |
-| `expires_at` | timestamptz  | no   |                      | 24 h after the request                                                             |
-| `used_at`    | timestamptz  | yes  |                      | set when confirmed, or superseded by a later request, a password change or a reset |
+| Column             | Type         | Null | Default              | Notes                                                                                   |
+| ------------------ | ------------ | ---- | -------------------- | --------------------------------------------------------------------------------------- |
+| `id`               | uuid         | no   | `uuid_generate_v4()` | PK                                                                                      |
+| `user_id`          | uuid         | no   |                      | → `users` **CASCADE**; one pending row per user (see below)                             |
+| `new_email`        | varchar(255) | no   |                      | where the confirmation link goes                                                        |
+| `old_email`        | varchar(255) | no   |                      | where the notice goes, even after a confirmation                                        |
+| `token_hash`       | varchar(64)  | yes  |                      | unique; null until the job mints the token                                              |
+| `expires_at`       | timestamptz  | no   |                      | 24 h after the request                                                                  |
+| `used_at`          | timestamptz  | yes  |                      | set when confirmed, or superseded by a later request, a password change or a reset      |
+| `password_version` | integer      | no   | `0`                  | the user's when the change was asked for; a confirmation refuses a stale one (ADR-0125) |
 
 Indexed on `(user_id, used_at)`, and `uq_email_change_tokens_pending_user` is a unique index on
 `user_id` where `used_at` is null: of two racing requests, the second answers 409.

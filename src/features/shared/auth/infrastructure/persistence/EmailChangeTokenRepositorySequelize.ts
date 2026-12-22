@@ -33,6 +33,7 @@ export class EmailChangeTokenRepositorySequelize implements EmailChangeTokenRepo
           newEmail: data.newEmail,
           oldEmail: data.oldEmail,
           expiresAt: data.expiresAt,
+          passwordVersion: data.passwordVersion,
           tokenHash: null,
           usedAt: null,
         },

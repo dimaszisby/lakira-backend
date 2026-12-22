@@ -12,6 +12,10 @@
   D-09 (a password change cancels it) and D-11 (writes that race it); the owner chose D-02 on
   2026-11-24, and D-09 to D-11 with the plan and review of 2026-11-25
 
+> **Status note (2026-12-23).** Decision 4 is completed by
+> [ADR-0125](./adr-0125-an-email-change-carries-its-password-version.md): a pending change carries the
+> password version it was asked for with, and a confirmation refuses one that is not the user's.
+
 ---
 
 ## Context

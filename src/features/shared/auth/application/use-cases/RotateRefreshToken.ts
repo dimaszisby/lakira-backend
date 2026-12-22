@@ -2,6 +2,7 @@ import { UnauthorizedError } from "@/shared/domain/errors/DomainError.js";
 import logger from "@/utils/logger.js";
 import { logClient } from "@/utils/client-ip.js";
 import { RefreshTokenRepository } from "../../domain/repositories/RefreshTokenRepository.js";
+import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 import { TokenProvider } from "../ports/TokenProvider.js";
 import { TokenHasher } from "../ports/TokenHasher.js";
@@ -31,13 +32,12 @@ export type RotateRefreshTokenResult = {
   rawRefreshToken: string;
 };
 
-type RevokeAndReject = {
-  kind: "revoke";
+type FamilyRefusal = {
   familyId: string;
   /** `reuse`: rotated away, then presented again. `revoked`: a session that ended. */
   reason: "reuse" | "revoked" | "expired" | "stale_password";
   ip?: string | null;
-  userId?: string;
+  userId: string;
 };
 
 export class RotateRefreshToken {
@@ -56,9 +56,7 @@ export class RotateRefreshToken {
   ): Promise<RotateRefreshTokenResult> {
     const tokenHash = this.tokenHasher.hash(input.rawToken);
 
-    const result = await this.tx.runInTransaction<
-      RotateRefreshTokenResult | RevokeAndReject
-    >(async (transaction) => {
+    const result = await this.tx.runInTransaction(async (transaction) => {
       const existing = await this.refreshTokenRepo.findByTokenHashForUpdate(
         tokenHash,
         transaction,
@@ -81,21 +79,26 @@ export class RotateRefreshToken {
         // Only a token that was rotated away is evidence of theft. One revoked
         // where it stood, by logout, an organization switch, or a password
         // reset or change, is a session that ended (ADR-0097).
-        return {
-          kind: "revoke",
-          familyId: existing.familyId,
-          reason: existing.replacedById === null ? "revoked" : "reuse",
-          ip: input.ip,
-          userId: existing.userId,
-        };
+        return this.endFamily(
+          {
+            familyId: existing.familyId,
+            reason: existing.replacedById === null ? "revoked" : "reuse",
+            ip: input.ip,
+            userId: existing.userId,
+          },
+          transaction,
+        );
       }
 
       if (existing.isExpired()) {
-        return {
-          kind: "revoke",
-          familyId: existing.familyId,
-          reason: "expired",
-        };
+        return this.endFamily(
+          {
+            familyId: existing.familyId,
+            reason: "expired",
+            userId: existing.userId,
+          },
+          transaction,
+        );
       }
 
       // Read through the refresh's own transaction: one connection per refresh
@@ -109,13 +112,15 @@ export class RotateRefreshToken {
       // change's revocation could not see, because it was saved after it. It ended
       // with the change, as a revoked one did.
       if (existing.passwordVersion !== user.passwordVersion) {
-        return {
-          kind: "revoke",
-          familyId: existing.familyId,
-          reason: "stale_password",
-          ip: input.ip,
-          userId: existing.userId,
-        };
+        return this.endFamily(
+          {
+            familyId: existing.familyId,
+            reason: "stale_password",
+            ip: input.ip,
+            userId: existing.userId,
+          },
+          transaction,
+        );
       }
 
       let organizationId: string;
@@ -138,6 +143,7 @@ export class RotateRefreshToken {
       } else {
         const membership = await this.membershipRepo.findDefaultByUser(
           existing.userId,
+          transaction,
         );
         if (!membership) {
           throw new UnauthorizedError(
@@ -183,33 +189,37 @@ export class RotateRefreshToken {
       return { accessToken, rawRefreshToken: newRawToken };
     });
 
-    // Only a refusal carries a `kind`; past this block the result is the new pair.
-    if ("kind" in result) {
-      if (result.reason === "reuse") {
-        // The client as the limiters key it, never the raw address or the
-        // user agent (#317 Y3, kit D-02); the token row keeps both.
-        logger.warn("auth.refresh.reuse_detected", {
-          userId: result.userId,
-          familyId: result.familyId,
-          ...logClient(result.ip),
-        });
-      } else if (result.reason === "revoked") {
-        logger.info("auth.refresh.session_ended", {
-          userId: result.userId,
-          familyId: result.familyId,
-        });
-      } else if (result.reason === "stale_password") {
-        // A session that outlived a password change: what Z1 looked like, or a
-        // token stolen before the change. Ids only (#387 review L2).
-        logger.warn("auth.refresh.stale_password_version", {
-          userId: result.userId,
-          familyId: result.familyId,
-        });
-      }
-      await this.refreshTokenRepo.revokeFamily(result.familyId);
+    if (result === null) {
       throw new UnauthorizedError("Unauthorized: Invalid refresh token");
     }
-
     return result;
+  }
+
+  /**
+   * Refuses the token and ends its family, in the transaction that found it, which
+   * holds the family's lock (ADR-0124). Null rather than a throw, so the revocation
+   * commits. Logged first: what was presented is a fact even if the write then fails.
+   */
+  private async endFamily(
+    refusal: FamilyRefusal,
+    transaction: PersistenceTransaction,
+  ): Promise<null> {
+    const ids = { userId: refusal.userId, familyId: refusal.familyId };
+    if (refusal.reason === "reuse") {
+      // The client as the limiters key it, never the raw address or the
+      // user agent (#317 Y3, kit D-02); the token row keeps both.
+      logger.warn("auth.refresh.reuse_detected", {
+        ...ids,
+        ...logClient(refusal.ip),
+      });
+    } else if (refusal.reason === "revoked") {
+      logger.info("auth.refresh.session_ended", ids);
+    } else if (refusal.reason === "stale_password") {
+      // A session that outlived a password change: what Z1 looked like, or a
+      // token stolen before the change. Ids only (#387 review L2).
+      logger.warn("auth.refresh.stale_password_version", ids);
+    }
+    await this.refreshTokenRepo.revokeFamily(refusal.familyId, transaction);
+    return null;
   }
 }
