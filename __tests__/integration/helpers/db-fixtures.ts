@@ -89,7 +89,7 @@ type MetricDomainOverrides = Partial<{
 }>;
 
 export const buildMetricDomain = (overrides: MetricDomainOverrides = {}) =>
-  Metric.fromProps({
+  Metric.fromPersistence({
     id: overrides.id ?? randomUUID(),
     userId: overrides.userId ?? randomUUID(),
     name: overrides.name ?? `Metric-${uniqueSuffix()}`,

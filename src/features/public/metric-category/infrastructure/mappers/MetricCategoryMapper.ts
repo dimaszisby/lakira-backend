@@ -17,7 +17,7 @@ export type MetricCategoryRow = {
  * * Mapper: Sequelize → Domain
  */
 export const toDomain = (row: MetricCategoryRow): MetricCategoryDomain =>
-  MetricCategoryDomain.fromProps({
+  MetricCategoryDomain.fromPersistence({
     id: row.id,
     userId: row.userId,
     name: row.name,

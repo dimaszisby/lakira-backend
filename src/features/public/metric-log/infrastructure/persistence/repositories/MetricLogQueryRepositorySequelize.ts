@@ -14,7 +14,7 @@ type MetricLogListCursor = NonNullable<
   ReturnType<typeof metricLogCursor.decode>
 >;
 
-export class MetricLogQueryRepoSequelize implements MetricLogQueryPort {
+export class MetricLogQueryRepositorySequelize implements MetricLogQueryPort {
   async listLogs(options: ListOpts): Promise<ListLogsResult> {
     const {
       userId,

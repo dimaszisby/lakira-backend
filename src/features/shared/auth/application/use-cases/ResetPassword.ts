@@ -1,13 +1,13 @@
 import { ValidationError } from "@/shared/domain/errors/DomainError.js";
 import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 import logger from "@/utils/logger.js";
-import crypto from "node:crypto";
 import { UserRepository } from "../../domain/repositories/UserRepository.js";
 import { PasswordResetTokenRepository } from "../../domain/repositories/PasswordResetTokenRepository.js";
 import { RefreshTokenRepository } from "../../domain/repositories/RefreshTokenRepository.js";
 import { EmailChangeTokenRepository } from "../../domain/repositories/EmailChangeTokenRepository.js";
 import { PasswordHasher } from "../ports/PasswordHasher.js";
 import { ScheduleAccountNotice } from "./ScheduleAccountNotice.js";
+import type { TokenHasher } from "../ports/TokenHasher.js";
 
 const INVALID_TOKEN_MESSAGE = "Invalid or expired reset token";
 
@@ -30,6 +30,7 @@ export class ResetPassword {
     private tx: TransactionPort,
     private emailChangeTokenRepo: EmailChangeTokenRepository,
     private scheduleAccountNotice: ScheduleAccountNotice,
+    private linkTokens: TokenHasher,
     private deps: ResetPasswordDeps = {},
   ) {}
 
@@ -39,10 +40,7 @@ export class ResetPassword {
     }
 
     const now = this.deps.now ? this.deps.now() : new Date();
-    const tokenHash = crypto
-      .createHash("sha256")
-      .update(input.token)
-      .digest("hex");
+    const tokenHash = this.linkTokens.hash(input.token);
 
     const token = await this.tokenRepo.findByTokenHash(tokenHash);
     if (!token || token.isUsed() || token.isExpired(now)) {

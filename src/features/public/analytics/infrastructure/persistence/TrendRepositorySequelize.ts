@@ -7,7 +7,7 @@ import type {
   TrendPoint,
 } from "../../application/ports/TrendRepository.js";
 
-export class TrendRepoSequelize implements TrendRepository {
+export class TrendRepositorySequelize implements TrendRepository {
   async findTrendPoints(criteria: TrendQueryCriteria): Promise<TrendPoint[]> {
     const logs = await models.MetricLog.findAll({
       where: {

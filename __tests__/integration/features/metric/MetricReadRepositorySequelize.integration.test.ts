@@ -1,4 +1,4 @@
-import { MetricReadRepoSequelize } from "@/features/metric/infrastructure/persistence/repositories/MetricReadRepoSequelize.js";
+import { MetricReadRepositorySequelize } from "@/features/metric/infrastructure/persistence/repositories/MetricReadRepositorySequelize.js";
 import { models } from "@/infrastructure/db/models.js";
 import {
   createMetricCategoryRow,
@@ -10,9 +10,9 @@ import {
   TEST_ORG_ID,
 } from "../../helpers/db-fixtures.js";
 
-const repo = new MetricReadRepoSequelize();
+const repo = new MetricReadRepositorySequelize();
 
-describe("MetricReadRepoSequelize (integration)", () => {
+describe("MetricReadRepositorySequelize (integration)", () => {
   beforeEach(async () => {
     await truncateAllTables();
   });

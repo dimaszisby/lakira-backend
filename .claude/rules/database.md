@@ -60,7 +60,7 @@ module.exports = {
 
 ```
 Domain:          XRepository (interface in domain/repositories/)
-Infrastructure:  XRepositorySequelize implements XRepository
+Infrastructure:  XRepositorySequelize implements XRepository  (never *RepoSequelize; a test fails on one, #375)
 Mapper:          XMapper.toDomain(row)
 ```
 

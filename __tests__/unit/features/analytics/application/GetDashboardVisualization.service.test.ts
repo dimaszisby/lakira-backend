@@ -1,6 +1,6 @@
 import { jest } from "@jest/globals";
 import { GetDashboardVisualization } from "@/features/analytics/application/queries/GetDashboardVisualization.js";
-import { VisualizationReadRepoSequelize } from "@/features/analytics/infrastructure/persistence/VisualizationReadRepoSequelize.js";
+import { VisualizationReadRepositorySequelize } from "@/features/analytics/infrastructure/persistence/VisualizationReadRepositorySequelize.js";
 import type { VisualizationCachePort } from "@/features/analytics/application/ports/VisualizationCachePort.js";
 import { sequelize } from "@/infrastructure/db/models.js";
 
@@ -32,7 +32,7 @@ const buildService = () => {
       // no-op for tests
     },
   };
-  const repo = new VisualizationReadRepoSequelize(cache);
+  const repo = new VisualizationReadRepositorySequelize(cache);
   const service = new GetDashboardVisualization(repo, {
     maxBuckets: 400,
     maxDashboardMetrics: 24,

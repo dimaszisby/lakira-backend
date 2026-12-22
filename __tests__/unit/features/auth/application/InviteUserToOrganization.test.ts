@@ -1,3 +1,4 @@
+import { LinkTokenCrypto } from "@/features/shared/auth/infrastructure/providers/LinkTokenCrypto.js";
 import { jest } from "@jest/globals";
 import { createHash } from "node:crypto";
 import { InviteUserToOrganization } from "@/features/auth/application/use-cases/InviteUserToOrganization.js";
@@ -140,6 +141,7 @@ const build = ({ queueEnabled = false } = {}) => {
     queue,
     idempotency.port,
     tx,
+    linkTokens,
     {
       frontendInviteUrl: "https://app.example.com/invites/accept",
       buildEmail: buildEmailMock,
@@ -166,6 +168,8 @@ const input = {
   inviterUserId: "user-1",
   inviterRole: "owner",
 };
+
+const linkTokens = new LinkTokenCrypto();
 
 describe("InviteUserToOrganization", () => {
   beforeEach(() => jest.resetAllMocks());

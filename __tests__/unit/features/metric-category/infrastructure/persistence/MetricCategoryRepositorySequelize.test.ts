@@ -8,13 +8,13 @@ import {
   jest,
 } from "@jest/globals";
 import { Op } from "sequelize";
-import { MetricCategoryRepoSequelize } from "@/features/metric-category/infrastructure/persistence/repositories/MetricCategoryRepoSequelize.js";
+import { MetricCategoryRepositorySequelize } from "@/features/metric-category/infrastructure/persistence/repositories/MetricCategoryRepositorySequelize.js";
 import { models } from "@/infrastructure/db/models.js";
 import type { MetricCategoryRow } from "@/features/metric-category/infrastructure/mappers/MetricCategoryMapper.js";
 
 const TEST_ORG_ID = "org-test-id";
 
-const repo = new MetricCategoryRepoSequelize();
+const repo = new MetricCategoryRepositorySequelize();
 
 type AsyncMock<T = unknown, A extends any[] = any[]> = jest.MockedFunction<
   (...args: A) => Promise<T>
@@ -64,7 +64,7 @@ const buildRow = (
   metricCount: overrides.metricCount ?? 3,
 });
 
-describe("MetricCategoryRepoSequelize", () => {
+describe("MetricCategoryRepositorySequelize", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     Object.values(metricCategoryModel).forEach((mock) => mock.mockReset());

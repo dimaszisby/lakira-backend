@@ -1,8 +1,8 @@
 import { ValidationError } from "@/shared/domain/errors/DomainError.js";
 import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
-import crypto from "node:crypto";
 import { UserRepository } from "../../domain/repositories/UserRepository.js";
 import { EmailVerificationTokenRepository } from "../../domain/repositories/EmailVerificationTokenRepository.js";
+import type { TokenHasher } from "../ports/TokenHasher.js";
 
 const INVALID_TOKEN_MESSAGE = "Verification link is invalid or has expired.";
 
@@ -19,15 +19,13 @@ export class VerifyEmail {
     private userRepo: UserRepository,
     private tokenRepo: EmailVerificationTokenRepository,
     private tx: TransactionPort,
+    private linkTokens: TokenHasher,
     private deps: VerifyEmailDeps = {},
   ) {}
 
   async execute(input: VerifyEmailInput): Promise<void> {
     const now = this.deps.now ? this.deps.now() : new Date();
-    const tokenHash = crypto
-      .createHash("sha256")
-      .update(input.token)
-      .digest("hex");
+    const tokenHash = this.linkTokens.hash(input.token);
 
     const token = await this.tokenRepo.findByTokenHash(tokenHash);
     if (!token || !token.isUsable(now)) {

@@ -15,7 +15,7 @@ export type MetricRow = {
 };
 
 export function toDomain(row: MetricRow): Metric {
-  return Metric.fromProps({
+  return Metric.fromPersistence({
     id: row.id,
     userId: row.userId,
     categoryId: row.categoryId,

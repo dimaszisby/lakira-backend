@@ -31,7 +31,7 @@ const EMPTY_STATS: MetricLogStats = { average: 0, min: 0, max: 0 };
  * metric by metric and organization (its ownership is checked first by the query), otherwise the
  * organization and an inner join to the caller's own metrics.
  */
-export class MetricLogStatsRepoSequelize implements MetricLogStatsPort {
+export class MetricLogStatsRepositorySequelize implements MetricLogStatsPort {
   async computeStats(
     criteria: MetricLogStatsCriteria,
   ): Promise<MetricLogStats> {

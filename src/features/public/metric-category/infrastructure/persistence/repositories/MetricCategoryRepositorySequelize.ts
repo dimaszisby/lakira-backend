@@ -36,7 +36,7 @@ const baseAttrs = (): FindAttributeOptions => {
   return { include: [metricCount] };
 };
 
-export class MetricCategoryRepoSequelize implements MetricCategoryRepository {
+export class MetricCategoryRepositorySequelize implements MetricCategoryRepository {
   async findById(userId: string, organizationId: string, id: string) {
     const row = (await models.MetricCategory.findOne({
       where: { id, userId, organizationId, deletedAt: null },

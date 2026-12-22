@@ -130,7 +130,7 @@ const fromCache = (value: unknown): ListResult<MetricCategory> | null => {
   return {
     ...(page as CachedPage),
     items: page.items.map((c) =>
-      MetricCategory.fromProps({
+      MetricCategory.fromPersistence({
         ...c,
         createdAt: new Date(c.createdAt),
         updatedAt: new Date(c.updatedAt),

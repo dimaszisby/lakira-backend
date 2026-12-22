@@ -1,5 +1,8 @@
+import {
+  ConflictError,
+  NotFoundError,
+} from "@/shared/domain/errors/DomainError.js";
 import { models } from "@/infrastructure/db/models.js";
-import AppError from "@/utils/AppError.js";
 import { MetricSettings } from "../../domain/entities/MetricSettings.js";
 import {
   CreateMetricSettingsDTO,
@@ -75,9 +78,8 @@ export class MetricSettingsRepositorySequelize implements MetricSettingsReposito
         err instanceof UniqueConstraintError &&
         err.errors.some((e) => e.path === "metric_id" || e.path === "metricId")
       ) {
-        throw new AppError(
+        throw new ConflictError(
           "Metric settings already exist for this metric",
-          409,
         );
       }
       throw err;
@@ -140,12 +142,12 @@ export class MetricSettingsRepositorySequelize implements MetricSettingsReposito
       { where: { id: snapshot.id, organizationId } },
     );
     if (affectedCount === 0)
-      throw new AppError("Metric Settings not found", 404);
+      throw new NotFoundError("Metric Settings not found");
 
     const updated = await models.MetricSettings.findOne({
       where: { id: snapshot.id, organizationId },
     });
-    if (!updated) throw new AppError("Metric Settings not found", 404);
+    if (!updated) throw new NotFoundError("Metric Settings not found");
     return toEntity(updated);
   }
 

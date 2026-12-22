@@ -17,7 +17,7 @@ const baseProps = {
 
 describe("Metric entity", () => {
   it("renames metric with trimming and updates timestamp", () => {
-    const metric = Metric.fromProps({ ...baseProps });
+    const metric = Metric.fromPersistence({ ...baseProps });
     const before = metric.updatedAt.getTime();
 
     metric.rename("  Daily Steps  ");
@@ -27,12 +27,12 @@ describe("Metric entity", () => {
   });
 
   it("throws when renaming to empty value", () => {
-    const metric = Metric.fromProps({ ...baseProps });
+    const metric = Metric.fromPersistence({ ...baseProps });
     expect(() => metric.rename("   ")).toThrow(ZodMessages.metric.nameRequired);
   });
 
   it("enforces description length", () => {
-    const metric = Metric.fromProps({ ...baseProps });
+    const metric = Metric.fromPersistence({ ...baseProps });
     const longDescription = "a".repeat(513);
     expect(() => metric.describe(longDescription)).toThrow(
       ZodMessages.metric.descriptionTooLong,
@@ -40,7 +40,7 @@ describe("Metric entity", () => {
   });
 
   it("sets default unit with trimming and validation", () => {
-    const metric = Metric.fromProps({ ...baseProps });
+    const metric = Metric.fromPersistence({ ...baseProps });
     metric.setDefaultUnit("  km  ");
     expect(metric.defaultUnit).toBe("km");
 

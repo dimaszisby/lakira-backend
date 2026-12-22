@@ -11,7 +11,7 @@ export type MetricLogRow = {
 };
 
 export function toDomain(row: MetricLogRow): MetricLog {
-  return MetricLog.fromProps({
+  return MetricLog.fromPersistence({
     id: row.id,
     metricId: row.metricId,
     logValue: row.logValue,

@@ -16,7 +16,7 @@ type CacheMock = jest.Mocked<CachePort>;
 type TxMock = jest.Mocked<TransactionPort>;
 
 const makeMetric = () =>
-  Metric.fromProps({
+  Metric.fromPersistence({
     id: "metric-1",
     userId: "user-1",
     name: "Steps",

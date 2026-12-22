@@ -1,5 +1,5 @@
 import { jest } from "@jest/globals";
-import { MetricRepoSequelize } from "@/features/metric/infrastructure/persistence/repositories/MetricRepoSequelize.js";
+import { MetricRepositorySequelize } from "@/features/metric/infrastructure/persistence/repositories/MetricRepositorySequelize.js";
 import { models } from "@/infrastructure/db/models.js";
 import { Op } from "sequelize";
 
@@ -25,7 +25,7 @@ const makeInstance = () => {
   };
 };
 
-describe("MetricRepoSequelize", () => {
+describe("MetricRepositorySequelize", () => {
   afterEach(() => {
     jest.restoreAllMocks();
   });
@@ -34,7 +34,7 @@ describe("MetricRepoSequelize", () => {
     const countSpy = jest
       .spyOn(models.Metric, "count")
       .mockResolvedValue(1 as any);
-    const repo = new MetricRepoSequelize();
+    const repo = new MetricRepositorySequelize();
 
     const exists = await repo.existsByName("user-1", TEST_ORG_ID, "Steps");
 
@@ -55,7 +55,7 @@ describe("MetricRepoSequelize", () => {
     const createSpy = jest
       .spyOn(models.Metric, "create")
       .mockResolvedValue(instance as any);
-    const repo = new MetricRepoSequelize();
+    const repo = new MetricRepositorySequelize();
     const tx = Symbol("tx");
 
     const result = await repo.create(

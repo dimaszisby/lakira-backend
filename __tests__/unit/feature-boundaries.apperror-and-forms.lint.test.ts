@@ -51,9 +51,25 @@ describe("feature boundaries in ESLint (ADR-0044)", () => {
       expectCases(SHARED_APPLICATION_FILE, spellings(true));
     }, 60_000);
 
+    // #375 Z42: a repository chose an HTTP status; persistence throws a DomainError,
+    // the frozen model files included.
+    it.each([
+      "src/features/public/metric-log/infrastructure/persistence/repositories/MetricLogRepositorySequelize.ts",
+      "src/features/public/metric/infrastructure/persistence/mappers/MetricReadMapper.ts",
+      "src/features/public/metric/infrastructure/persistence/models/metric.sequelize.ts",
+    ])(
+      "rejects it from persistence: %s",
+      (file) => {
+        expectCases(
+          file,
+          spellings(true).filter(({ spec }) => !spec.startsWith("@utils/")),
+        );
+      },
+      60_000,
+    );
+
     it.each([
       "src/features/public/metric-log/infrastructure/http/controller.ts",
-      "src/features/public/metric-log/infrastructure/persistence/repositories/MetricLogRepoSequelize.ts",
       "src/shared/middleware/error.ts",
     ])(
       "leaves %s free to import it",
@@ -109,7 +125,7 @@ describe("feature boundaries in ESLint (ADR-0044)", () => {
       MODEL_FILE,
       "src/shared/domain/errors/DomainError.ts",
       "src/shared/utils/error-envelope.ts",
-      "src/utils/db-helper.ts",
+      "src/utils/redis-client.ts",
       "src/composition/metric-log.ts",
       "src/lib/openapi/openapi-docs.ts",
       "src/server.ts",

@@ -2,7 +2,7 @@ import {
   ForbiddenError,
   NotFoundError,
 } from "@/shared/domain/errors/DomainError.js";
-import crypto, { randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import logger from "@/utils/logger.js";
 import {
   EXCHANGES,
@@ -21,6 +21,7 @@ import type {
   InviteRole,
   OrganizationInvite,
 } from "../../domain/entities/OrganizationInvite.js";
+import type { TokenHasher } from "../ports/TokenHasher.js";
 
 /**
  * What the repository answers when the unique index refuses a second invite: since
@@ -62,6 +63,7 @@ export class InviteUserToOrganization {
     private queue: MessageQueuePort,
     private idempotency: MessageIdempotencyPort,
     private tx: TransactionPort,
+    private linkTokens: TokenHasher,
     private deps: InviteUserToOrganizationDeps,
   ) {}
 
@@ -89,7 +91,8 @@ export class InviteUserToOrganization {
     const now = this.now();
 
     const ttlDays = this.ttlDays();
-    const { rawToken, tokenHash } = mintToken();
+    const rawToken = this.linkTokens.generate();
+    const tokenHash = this.linkTokens.hash(rawToken);
     const data = {
       organizationId: input.organizationId,
       email,
@@ -207,7 +210,8 @@ export class InviteUserToOrganization {
     invite: OrganizationInvite,
     tx: PersistenceTransaction,
   ): Promise<EmailMessage | null> {
-    const { rawToken, tokenHash } = mintToken();
+    const rawToken = this.linkTokens.generate();
+    const tokenHash = this.linkTokens.hash(rawToken);
     const stored = await this.inviteRepo.replaceTokenHash(
       invite.id,
       tokenHash,
@@ -250,9 +254,3 @@ export class InviteUserToOrganization {
     return `${base}${separator}token=${encodeURIComponent(rawToken)}`;
   }
 }
-
-const mintToken = (): { rawToken: string; tokenHash: string } => {
-  const rawToken = crypto.randomBytes(32).toString("base64url");
-  const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
-  return { rawToken, tokenHash };
-};

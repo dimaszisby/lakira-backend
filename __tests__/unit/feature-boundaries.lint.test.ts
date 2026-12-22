@@ -228,7 +228,7 @@ describe("feature boundaries in ESLint (ADR-0044)", () => {
       ];
       expectCases(FEATURE_FILE, allowed);
       expectCases(
-        "src/features/public/metric-log/infrastructure/persistence/repositories/MetricLogRepoSequelize.ts",
+        "src/features/public/metric-log/infrastructure/persistence/repositories/MetricLogRepositorySequelize.ts",
         allowed,
       );
     }, 60_000);
@@ -280,16 +280,18 @@ describe("feature boundaries in ESLint (ADR-0044)", () => {
       60_000,
     );
 
-    // The three named exceptions (eslint.config.mjs, ADR-0058 decision 3).
-    it("lets db-helper.ts import model types, and nothing else of a feature", () => {
-      expectCases("src/utils/db-helper.ts", [
+    // The named exceptions (eslint.config.mjs, ADR-0058 decision 3). db-helper.ts was one
+    // until #375 Z44 moved the metric ownership rule into its feature: src/utils now
+    // imports no feature, a model file included.
+    it("lets nothing in src/utils import a feature, a model file included", () => {
+      expectCases("src/utils/logger.ts", [
         {
           spec: "@/features/metric/infrastructure/persistence/models/metric.sequelize.js",
-          rejected: false,
+          rejected: true,
         },
         {
           spec: "@/features/public/metric/infrastructure/persistence/models/metric.sequelize.js",
-          rejected: false,
+          rejected: true,
         },
         { spec: "@/features/metric/public.js", rejected: true },
         { spec: "@/features/metric/domain/entities/Metric.js", rejected: true },

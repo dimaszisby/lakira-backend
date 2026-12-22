@@ -1,3 +1,4 @@
+import { LinkTokenCrypto } from "@/features/shared/auth/infrastructure/providers/LinkTokenCrypto.js";
 import crypto from "node:crypto";
 import { ValidationError } from "@/shared/domain/errors/DomainError.js";
 import { jest } from "@jest/globals";
@@ -58,11 +59,13 @@ const build = () => {
   const tx = {
     runInTransaction: jest.fn().mockImplementation((fn: any) => fn("fake-tx")),
   } as unknown as jest.Mocked<TransactionPort>;
-  const sut = new VerifyEmail(userRepo, tokenRepo, tx, {
+  const sut = new VerifyEmail(userRepo, tokenRepo, tx, linkTokens, {
     now: () => FROZEN_NOW,
   });
   return { sut, userRepo, tokenRepo, tx };
 };
+
+const linkTokens = new LinkTokenCrypto();
 
 describe("VerifyEmail use case", () => {
   beforeEach(() => {

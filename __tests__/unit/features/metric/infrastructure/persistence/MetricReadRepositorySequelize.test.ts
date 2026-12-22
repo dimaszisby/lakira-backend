@@ -1,10 +1,10 @@
 import { jest } from "@jest/globals";
-import { MetricReadRepoSequelize } from "@/features/metric/infrastructure/persistence/repositories/MetricReadRepoSequelize.js";
+import { MetricReadRepositorySequelize } from "@/features/metric/infrastructure/persistence/repositories/MetricReadRepositorySequelize.js";
 import { models } from "@/infrastructure/db/models.js";
 
 const TEST_ORG_ID = "org-test-id";
 
-describe("MetricReadRepoSequelize", () => {
+describe("MetricReadRepositorySequelize", () => {
   afterEach(() => {
     jest.restoreAllMocks();
   });
@@ -36,7 +36,7 @@ describe("MetricReadRepoSequelize", () => {
       .spyOn(models.Metric, "count")
       .mockResolvedValue(42 as any);
 
-    const repo = new MetricReadRepoSequelize();
+    const repo = new MetricReadRepositorySequelize();
 
     const result = await repo.listMetrics({
       userId: "user-1",
@@ -106,7 +106,7 @@ describe("MetricReadRepoSequelize", () => {
       .spyOn(models.Metric, "findOne")
       .mockResolvedValue(metricRow as any);
 
-    const repo = new MetricReadRepoSequelize();
+    const repo = new MetricReadRepositorySequelize();
 
     const result = await repo.findDetailedMetric({
       userId: "user-1",

@@ -29,7 +29,7 @@ const CREATED = new Date("2026-10-17T08:00:00.000Z");
 const UPDATED = new Date("2026-10-18T09:30:00.000Z");
 
 const category = (name: string) =>
-  MetricCategory.fromProps({
+  MetricCategory.fromPersistence({
     id: `cat-${name}`,
     userId: "user-1",
     name,
