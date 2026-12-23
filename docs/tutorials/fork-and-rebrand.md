@@ -135,9 +135,30 @@ The parts to replace with your own domain:
 
 ```
 src/features/public/metric*/     the example domain
-src/migrations/2025*-*metric*    and their tables
+src/features/public/analytics/   its charts and trends
 docs/explanation/product-requirements.md
 ```
+
+Their tests under `__tests__/` go with them. The example is also wired into these, so edit them in the
+same change: `src/app.ts`, `src/worker.ts`, `src/composition/`, `src/infrastructure/db/`,
+`src/lib/openapi/`, `src/shared/application/messaging/job-routes.ts`, and the associations in
+`src/features/shared/auth/infrastructure/persistence/models/user.sequelize.ts`. `npm run typecheck`
+names any import you missed.
+
+**Do not delete any migration.** Later ones alter the metric tables, and some of those change the base's
+tables as well. Drop the example's tables with a migration of your own, copied from the one the template
+keeps for this:
+
+```bash
+cp scripts/templates/drop-example-domain.cjs "src/migrations/$(date +%Y%m%d%H%M%S)-drop-example-domain.cjs"
+```
+
+It runs after all the others, on an empty database or on one you already use. **It deletes every metric,
+category, setting and log, and cannot be undone.** It stops, and changes nothing, if a table of yours still
+points at one of them. Once you have copied it, delete `scripts/templates/drop-example-domain.cjs` and its
+test, `__tests__/integration/migrations/drop-example-domain.test.ts`. If you later pull a migration from
+upstream that alters a metric table, leave that one out
+([ADR-0128](../explanation/decisions/adr-0128-a-fork-drops-the-example-domain-with-a-migration.md)).
 
 ## 5. Read the open findings before you ship
 
@@ -146,11 +167,9 @@ assessment of this template. To read it, re-run step 2 with `--keep-internal` on
 read it in the upstream repository; its live status is
 `docs/internal/audits/saas-readiness/FINAL-AUDIT-SUMMARY.md`. As of the run of 2026-12-23 the
 verdict is **GOLD**: no P0 or P1 is open, the session-handling finding that held the base back is
-confirmed closed, and all six caveats hold closed. Read its open P2 findings before you ship. One of
-them concerns step 4: later migrations still alter the metric tables, so an empty database stops at
-`20260208174550` once the files listed above are gone. Until that is fixed, edit the later migrations
-that touch those tables too. The production deploy gate cannot be passed by a pull-request merge, and there is no metrics or
-tracing beyond Sentry. Bootstrap leaves `.github/CODEOWNERS` and the frontend link in `SECURITY.md`
+confirmed closed, and all six caveats hold closed. Read its open P2 findings before you ship. The
+production deploy gate cannot be passed by a pull-request merge, and there is no metrics or tracing
+beyond Sentry. Bootstrap leaves `.github/CODEOWNERS` and the frontend link in `SECURITY.md`
 pointing at the upstream project; change them by hand. The script generates `JWT_SECRET`, the database
 password and the broker login, not a Redis password (step 3). Bootstrap also leaves a few Markdown
 files that `npm run format:check` refuses: run `npx prettier --write` on the files it names. Other
