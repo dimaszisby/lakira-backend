@@ -144,13 +144,12 @@ docs/explanation/product-requirements.md
 The script removed `docs/internal/`, which held the upstream SaaS-readiness audit — the honest
 assessment of this template. To read it, re-run step 2 with `--keep-internal` on a fresh copy, or
 read it in the upstream repository; its live status is
-`docs/internal/audits/saas-readiness/FINAL-AUDIT-SUMMARY.md`. As of the run of 2026-12-22 the
-verdict is **NOT FORK-READY**, with no code regressed: the fork-ready gate fails on the
-authentication category, at 75% against 80%, because a P2 finding in session handling, reported
-privately, now counts against one of its items. No P0 or P1 is open, and all six caveats hold closed.
-A Redis that hangs or refuses writes no longer stalls requests, holds the connection pool or answers
-500 (ADR-0123), and a Redis that is not required is retried every 5 s (ADR-0122); that run confirmed
-both. The production deploy gate cannot be passed by a pull-request merge, and there is no metrics or
+`docs/internal/audits/saas-readiness/FINAL-AUDIT-SUMMARY.md`. As of the run of 2026-12-23 the
+verdict is **GOLD**: no P0 or P1 is open, the session-handling finding that held the base back is
+confirmed closed, and all six caveats hold closed. Read its open P2 findings before you ship. One of
+them concerns step 4: later migrations still alter the metric tables, so an empty database stops at
+`20260208174550` once the files listed above are gone. Until that is fixed, edit the later migrations
+that touch those tables too. The production deploy gate cannot be passed by a pull-request merge, and there is no metrics or
 tracing beyond Sentry. Bootstrap leaves `.github/CODEOWNERS` and the frontend link in `SECURITY.md`
 pointing at the upstream project; change them by hand. The script generates `JWT_SECRET`, the database
 password and the broker login, not a Redis password (step 3). Bootstrap also leaves a few Markdown

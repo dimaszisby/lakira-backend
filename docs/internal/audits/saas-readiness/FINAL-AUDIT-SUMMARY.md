@@ -1,12 +1,13 @@
 # SaaS Readiness — Final Audit Summary (Gone-Gold Closeout)
 
-**Current verdict (dated run of 2026-12-22): NOT FORK-READY.** ADR-001 fails criterion 3: category
-1 scores 75%, under 80%, because J2 (P2, session handling, open since the last run) now makes one of
-its items Partial under the grader's stated standard. No code regressed. Every condition set
-for GOLD is closed (C1 to C6, S1, S2 and X62), the Redis fixes J60 to J64 and #430 are confirmed, and
-no P0 or P1 is open. Fixing J2 is what stands between this commit and GOLD. See the paragraph dated
-2026-12-22 below and [`audit-2026-12-22.md`](./audit-2026-12-22.md). The paragraphs that follow are
-the history of the verdict, oldest first.
+**Current verdict (dated run of 2026-12-23): GOLD.** ADR-001 passes, with category 1 back at 83%: J2 (P2,
+session handling) is confirmed closed. Every condition set for GOLD is closed (C1 to C6, S1, S2 and X62),
+and no P0 or P1 is open. Open P2 findings, named and not hidden: G24 (#460, new: a fork that removes the
+example domain breaks its migrations), Y64 (#316), #238, N7 (#241), #242 and #266, with #236 and #237
+ungraded. Category 1 has no margin: one new P2 that defeats a sign-in or session control lowers the
+verdict again. See the paragraph dated 2026-12-23 (re-audit) below and
+[`audit-2026-12-23.md`](./audit-2026-12-23.md). The paragraphs that follow are the history of the
+verdict, oldest first after the update below.
 
 **2026-12-23 update (no new audit run):** a fix for J2 is merged (#449, ADR-0124) and no run has
 confirmed it. The scorecard's grades are defined, and OAuth is recorded as deferred and still Missing
@@ -192,7 +193,23 @@ when an open P0 to P2 finding defeats a control it names, so J2 (P2) makes one
 item Partial, and category 1 is 75% with OAuth missing. The last run graded the same item Pass with J2
 open; the checklist defines neither grade, and the owner chose to apply the rule as written. Next step:
 J2, through its private advisory, then a dated run to confirm it; and the owner's definitions for the
-scorecard, before that run. at the top records the closures as they stood on 2026-09-24, when all six
+scorecard, before that run.
+
+**2026-12-23 re-audit: GOLD. J2 confirmed closed, and ADR-001 passes again.**
+[`audit-2026-12-23.md`](./audit-2026-12-23.md) grades a window of 6 commits (#443 to #459) with four
+graders on Opus at high effort, from a session that wrote none of it (issue #456), under a rule the owner
+approved before any evidence and the first to use ADR-013's grades. **J2 (P2) and J1 (P3) are confirmed
+closed**, graded and reproduced; their details stay in their advisories. **#376's items are closed** (Z60,
+Z61, Z62 and the rests of Y62 and #252), and B-85's rest is accepted. C1 to C6, S1, S2 and X62 hold closed,
+C1 by a fork run through every printed step; X60, Q1, Z1, K3, J60 to J64 and #430 hold. The six commands
+passed on their first run on the host and in Linux, and CI is green. Category 1 is 83% and category 11 is
+92%. **The verdict rests on ADR-013 in category 11**: under the grades the last run gave its P3 findings it
+would be 75%, because of G24, the one new P2 (#460): the migrations a fork is told to remove are altered by
+later ones, so an empty database stops. Two P3 regressions came in with the window, G20 and G60. Next step:
+G24; the owner's decisions on Y64 (#316) and #417; another dated run when a fix needs confirming, or before
+the base is recommended at a later commit.
+
+The table at the top records the closures as they stood on 2026-09-24, when all six
 were believed closed.
 
 Historical context follows.
@@ -201,10 +218,11 @@ audits) but surfaced two **NEW P0** (cache-layer cross-tenant scoping) and one *
 (`DISABLE_RATE_LIMITING` has no production guard) findings that all three prior audits missed.
 The repo is **not safely shippable** as a SaaS base until N1+N2+F1 land (cumulative ≤2h);
 the original C1–C6 caveats remain open-unchanged.
-**As of:** 2026-12-22 · **Branch:** `docs/442-saas-reaudit-2026-12-22` @ `a97307b`
-**Authoritative audit:** [`audit-2026-12-22.md`](./audit-2026-12-22.md) (a grade for every
+**As of:** 2026-12-23 · **Branch:** `docs/456-saas-reaudit-2026-12-23` @ `217c5c8`
+**Authoritative audit:** [`audit-2026-12-23.md`](./audit-2026-12-23.md) (a grade for every
 condition, fork dry-run, live reproductions and full 65-item re-grade, on Node 24).
-Prior authoritative audits: [`audit-2026-12-19.md`](./audit-2026-12-19.md),
+Prior authoritative audits: [`audit-2026-12-22.md`](./audit-2026-12-22.md),
+[`audit-2026-12-19.md`](./audit-2026-12-19.md),
 [`audit-2026-12-16.md`](./audit-2026-12-16.md),
 [`audit-2026-12-04.md`](./audit-2026-12-04.md),
 [`audit-2026-11-29.md`](./audit-2026-11-29.md),
@@ -744,6 +762,7 @@ defects to fix blindly:
 | 2026-12-16     | [`audit-2026-12-16.md`](./audit-2026-12-16.md)                         | **GOLD WITH CAVEATS** (clean GOLD blocked by X62's worker slots)                            | ADR-001 gate **PASS** (category 4 at 94%); 51 pass / 10 partial / 4 fail; Q1, Z1, S1 closed; X62 open at P3; 0 P0, 0 P1, 2 new P2 findings                                           |
 | 2026-12-19     | [`audit-2026-12-19.md`](./audit-2026-12-19.md)                         | **GOLD**                                                                                    | ADR-001 gate **PASS** (category 4 at 94%); 51 pass / 10 partial / 4 fail; X62, K3, K61 closed; 0 P0, 0 P1, 4 new P2 findings                                                         |
 | 2026-12-22     | [`audit-2026-12-22.md`](./audit-2026-12-22.md)                         | **NOT FORK-READY** (ADR-001 criterion 3 fails on category 1)                                | ADR-001 gate **FAIL** (category 1 at 75%, on J2 under the grader's stated standard); 48 pass / 14 partial / 3 missing; J60 to J64, #430, #375 and Q40's entity half confirmed closed |
+| 2026-12-23     | [`audit-2026-12-23.md`](./audit-2026-12-23.md)                         | **GOLD**                                                                                    | ADR-001 gate **PASS** (category 1 at 83%). J2 and J1 confirmed closed, with #376's items; C1 to C6, S1, S2 and X62 hold. First run on ADR-013's grades. One new P2: G24 (#460)       |
 
 **Key disagreements the independent run raised with the 05-20 self-audit** (full evidence in
 the dated file): security findings 1→8 medium; `svix` present transitively via `resend`;
@@ -939,13 +958,19 @@ the list still reads as the history it is.
     standard; no code regressed. **Next, in this order:** J2 through its private advisory, with the
     owner's definitions for the scorecard, **then** another dated run, which can restate GOLD if J2
     closes and nothing new gates it. The new P3 findings are issues; "what's next" is the issue query,
-    not this list.
+    not this list. Done, see item 20.
+20. **Dated run of 2026-12-23** — [`audit-2026-12-23.md`](./audit-2026-12-23.md), issue #456. J2, J1 and
+    #376's items are confirmed closed and the verdict is **GOLD**. **Next:** G24 (#460), the one new P2;
+    Y64 (#316) and #417 wait on the owner. The new P3 findings are #461 to #464. Another dated run is owed
+    when a fix needs confirming or before the base is recommended at a later commit. "What's next" is the
+    issue query, not this list.
 
 ---
 
 ## 9. Related documents
 
-- [`audit-2026-12-22.md`](./audit-2026-12-22.md) — **current authoritative audit** (four graders on Opus at high effort, from a session that wrote none of the window, fork dry-run, live reproductions, full re-grade on Node 24)
+- [`audit-2026-12-23.md`](./audit-2026-12-23.md) — **current authoritative audit** (four graders on Opus at high effort, from a session that wrote none of the window, fork dry-run, live reproductions, full re-grade on Node 24)
+- [`audit-2026-12-22.md`](./audit-2026-12-22.md) — prior authoritative audit
 - [`audit-2026-12-19.md`](./audit-2026-12-19.md) — prior authoritative audit
 - [`audit-2026-12-16.md`](./audit-2026-12-16.md) — prior authoritative audit
 - [`audit-2026-12-04.md`](./audit-2026-12-04.md) — prior authoritative audit
