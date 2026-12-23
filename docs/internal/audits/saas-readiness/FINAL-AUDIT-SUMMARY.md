@@ -9,6 +9,10 @@ verdict again. See the paragraph dated 2026-12-23 (re-audit) below and
 [`audit-2026-12-23.md`](./audit-2026-12-23.md). The paragraphs that follow are the history of the
 verdict, oldest first after the update below.
 
+**2026-12-24 update (no new audit run):** a fix for G24 is merged (#460, ADR-0128) and no run has confirmed
+it. A fork now drops the example's tables with a migration of its own and deletes none. The verdict and the
+grades stay as the run of 2026-12-23 left them.
+
 **2026-12-23 update (no new audit run):** a fix for J2 is merged (#449, ADR-0124) and no run has
 confirmed it. The scorecard's grades are defined, and OAuth is recorded as deferred and still Missing
 ([`decisions.md`](./decisions.md) § ADR-013, #448). What is left before GOLD can be restated is a dated

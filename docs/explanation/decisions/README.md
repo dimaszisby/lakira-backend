@@ -166,10 +166,11 @@ promoted from kit `D-NN` entries again (ADR-0043 from `registration-session`, AD
 | [ADR-0125](./adr-0125-an-email-change-carries-its-password-version.md)                   | A pending email change carries the password version it was asked for with                                                 | Accepted                                            | 2026-12-23 | GHSA-9hwx-8vm8-9x4g (J1)                          |
 | [ADR-0126](./adr-0126-claude-commits-and-opens-pull-requests.md)                         | Claude commits and opens pull requests; each kind of bug has its own flow (amends ADR-0085)                               | Accepted                                            | 2026-12-23 | #453                                              |
 | [ADR-0127](./adr-0127-a-retry-goes-out-on-the-channel-its-job-came-in-on.md)             | A retry goes out on the channel its job came in on (amends ADR-0005, ADR-0073, ADR-0102)                                  | Accepted                                            | 2026-12-23 | issue #376                                        |
+| [ADR-0128](./adr-0128-a-fork-drops-the-example-domain-with-a-migration.md)               | A fork drops the example domain with a migration                                                                          | Accepted                                            | 2026-12-24 | issue #460                                        |
 
 ## Adding one
 
-Take the next free number — **ADR-0127** as of 2026-12-23 — copy the shape of an existing record, and write `Status: Accepted` in the pull request that
+Take the next free number — **ADR-0129** as of 2026-12-24 — copy the shape of an existing record, and write `Status: Accepted` in the pull request that
 makes it, once the owner has approved it; `Proposed` only while it waits for that (ADR-0085).
 Flip to `Accepted` in the same PR that implements it — a registry full of stale `Proposed` entries
 is worse than no registry, because readers cannot tell intent from fact.

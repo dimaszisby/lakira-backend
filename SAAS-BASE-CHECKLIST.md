@@ -72,7 +72,7 @@ wrong-password counter's 429 (Q25, P3).
 ## Top gaps
 
 1. **G24 · Forkability (P2)** — the fork tutorial's list of migrations to remove leaves later ones that
-   alter the removed tables, so an empty database stops at `20260208174550` (#460).
+   alter the removed tables, so an empty database stops at `20260208174550` (#460). A fix is merged (ADR-0128); no run has confirmed it.
 2. **Y64 · Deployment (P2)** — the production gate cannot be passed by a pull-request merge
    (#316, waits on the owner).
 3. **Kept or deferred P2s** — users behind one proxy share a limit (#238), no metrics or tracing beyond
