@@ -28,9 +28,11 @@ export const ZodMessages = {
     usernameCharacters: USERNAME_RULE.messages.characters,
     emailInvalid: "Invalid email address",
     emailMax: EMAIL_RULE.messages.max,
+    // Login's own minimum; a new password has a higher one (#467, ADR-0129).
     passwordMin: "Password must be at least 6 characters",
+    newPasswordMin: NEW_PASSWORD_RULE.messages.min,
     passwordMaxBytes: NEW_PASSWORD_RULE.messages.maxBytes,
-    passwordConfirmMin: "Password confirmation must be at least 6 characters",
+    passwordConfirmMin: NEW_PASSWORD_RULE.messages.confirmationMin,
     passwordMismatch: "Passwords do not match",
     currentPasswordRequired: "Current password is required",
     passwordChangedElsewhere:

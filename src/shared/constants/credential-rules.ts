@@ -8,6 +8,9 @@
  * that, so a longer one was silently cut. Only a new password is held to it, on
  * register, change and reset; login takes any length, so a password set before
  * the cap still signs in.
+ *
+ * A new password is at least 8 characters (#467, ADR-0129), on the same three
+ * routes. Login keeps its own minimum of 6, so one set before still signs in.
  */
 export const EMAIL_RULE = {
   max: 254,
@@ -15,8 +18,13 @@ export const EMAIL_RULE = {
 } as const;
 
 export const NEW_PASSWORD_RULE = {
+  min: 8,
   maxBytes: 72,
-  messages: { maxBytes: "Password must be at most 72 bytes" },
+  messages: {
+    min: "Password must be at least 8 characters",
+    confirmationMin: "Password confirmation must be at least 8 characters",
+    maxBytes: "Password must be at most 72 bytes",
+  },
 } as const;
 
 /** A password's length as bcrypt counts it: bytes in UTF-8. */
