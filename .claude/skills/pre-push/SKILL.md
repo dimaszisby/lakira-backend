@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Pre-Push Validation
 
-Run all local checks that CI will enforce. Report a pass/fail summary.
+Run the main local checks before pushing. CI runs more than this list (the build, the security framework tests, the gate evaluation, coverage thresholds, the contract tests, and the image and fork smoke tests), so say in the summary that a pass here does not guarantee a green pipeline. Report a pass/fail summary.
 
 ## Checklist
 

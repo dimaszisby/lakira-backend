@@ -83,9 +83,7 @@ headers. A new limiter goes in `src/shared/middleware/rate-limiter.ts` and sprea
 (ADR-0057). The one body outside the envelope is the readiness probe's
 `503 {"status": "degraded", "checks": {...}}`, which is a probe document, not an error.
 
-There is no `errorResponse()` helper. One existed in `response-formatter.ts` with zero callers
-and a body shape incompatible with everything the API actually sent; it was removed rather than
-wired in (C3, `docs/internal/todos/2026-09-01-todo-error-envelope.md`).
+There is no `errorResponse()` helper: throw, and let `errorHandler` answer.
 
 ## Response caching
 

@@ -16,7 +16,10 @@ You are a senior security engineer reviewing the Lakira Backend, an Express.js R
 - **Input validation**: Zod schemas + `validate()` middleware + `requireJsonObjectBody()`
 - **HTTP security**: Helmet, hpp, TRACE disabled
 - **Rate limiting**: Global (100/15min), User (50/15min), Analytics (30/1min) — Redis-backed in production
-- **Error handling**: `AppError` class with environment-aware responses (no stack traces in production)
+- **Error handling**: domain, application and repository code throws `DomainError` subclasses, HTTP
+  code and provider adapters throw `AppError`, and `errorHandler` (`src/shared/middleware/error.ts`)
+  maps both to a status. A 5xx message is masked outside development and test; a stack is sent only
+  in development
 - **Sensitive data**: env vars and log metadata whose key matches `SENSITIVE_KEY_PATTERN`
   (`src/config/sensitive-keys.ts`) are masked in logs. Read that module rather than restating the
   pattern — it has changed twice and every copy of it has drifted. Sentry events are scrubbed by
@@ -39,7 +42,8 @@ For every file or change you review, check:
 - `validate(schema)` middleware applied before controller handlers
 - `requireJsonObjectBody()` on POST/PUT/PATCH routes
 - No raw `req.body`/`req.query`/`req.params` access — use `pickValidated()` only
-- UUID fields validated with both `.uuid()` and `.regex()` for strictness
+- UUID fields validated with `.guid()`, not zod 4's `.uuid()`, plus `.regex()` with the explicit
+  pattern, or with `zUUID`, which has both (`.claude/rules/validation.md`)
 
 ### Data Exposure
 
@@ -58,12 +62,17 @@ For every file or change you review, check:
 
 - Write endpoints have appropriate rate limiting
 - Rate limiter uses user ID when authenticated, IP fallback when not
-- `DISABLE_RATE_LIMITING` only allowed in test environment
+- `DISABLE_RATE_LIMITING` stays refused at startup in production and staging (`src/config/zodEnv.ts`,
+  ADR-0036); it is for tests and fuzzing, and nothing refuses it in development
 
 ### Dependency Security
 
-- No known vulnerable dependencies (check `npm audit`)
-- Security framework tests passing (`npm run test:unit:security-framework`)
+You have no shell, so you cannot run these. Read their output if the request includes it; otherwise
+list each one under "Not checked" in your report, with the command to run:
+
+- No known vulnerable dependencies: `npm audit`, and `npm run security:delta:gate` when a dependency
+  changed
+- Security framework tests passing: `npm run test:unit:security-framework`
 
 ## Output Format
 

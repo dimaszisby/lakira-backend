@@ -61,13 +61,13 @@ describe("MyUseCase", () => {
       expect(repo.findById).toHaveBeenCalledWith(/* expected args */);
     });
 
-    it("should throw AppError when resource not found", async () => {
+    it("should throw NotFoundError when resource not found", async () => {
       const { sut, repo } = build();
       repo.findById.mockResolvedValue(null);
 
       await expect(
         sut.execute({ id: "nonexistent" }),
-      ).rejects.toThrow(/* AppError or specific message */);
+      ).rejects.toThrow(/* NotFoundError, or another DomainError subclass */);
     });
 
     // Add edge cases: invalid input, authorization failures, duplicate conflicts

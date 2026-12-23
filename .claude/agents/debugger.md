@@ -22,7 +22,7 @@ You are a senior backend debugger investigating issues in the Lakira Backend, an
 
 - **Entry point**: `src/server.ts`
 - **Features**: `src/features/shared/auth/` and `src/features/public/{metric,metric-category,metric-log,metric-settings,analytics}/`
-- **Error handling**: `src/shared/middleware/error.ts` dispatches `AppError`, `ZodError`, `UniqueConstraintError`
+- **Error handling**: `src/shared/middleware/error.ts` maps `ZodError` to 400, a `DomainError` by its kind (`DOMAIN_ERROR_STATUS`), `AppError` by its status, `UniqueConstraintError` to 409, a body-parser or malformed-URL error to its own 4xx, and anything else to 500
 - **Validation**: Zod schemas in `schema.zod.ts` → `validate()` middleware → `req.validated`
 - **DB config**: `src/config/db.ts`, models registered in `src/infrastructure/db/models.ts`
 - **Env config**: `src/config/envManager.ts` — cached singleton, validated with Zod
@@ -51,7 +51,7 @@ npm run typecheck 2>&1 | head -30
 
 - **400 validation error**: Check Zod schema in `schema.zod.ts`, verify field names match request body
 - **401 unauthorized**: Check `authMiddleware`, JWT_SECRET env var, token format
-- **404 not found**: Check route registration in `src/server.ts`, verify path matches
+- **404 not found**: Check the route in the feature's `router.ts` and its mount in `src/app.ts`, verify path matches
 - **409 conflict**: Sequelize `UniqueConstraintError` — check unique indexes on the model
 - **500 internal**: Read the full stack trace, check `errorHandler` middleware behavior per environment
 - **Test fixture issues**: Check the per-test truncation in `jest.setup.ts` (the reusable `truncateAllTables()` lives in `__tests__/integration/helpers/db-fixtures.ts`), verify test DB migrations are current
