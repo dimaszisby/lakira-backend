@@ -59,6 +59,6 @@ Frequently needed:
 
 ## Task Defaults
 
-Before proposing model, effort, plan mode, or subagent strategy for a non-trivial task, consult the **effort + model matrix** in user memory (`feedback-effort-model-matrix`). It was introduced as an experimental trial through **2026-07-02**; that date has passed and no review outcome is recorded here, so confirm with the user before treating it as settled. Keep flagging friction (delegation misfires, re-work, context loss).
+**Commit & PR ownership:** in this repository Claude commits, pushes a feature branch and opens its pull request into `dev`, once the owner has approved the plan and the gates pass. The owner chooses the work and merges. Never merge, force-push, push to `dev`, `staging` or `main`, skip a hook, or add Claude attribution. Full rule: `.claude/rules/workflow.md` § Commit & PR Ownership (ADR-0126).
 
-**Commit & PR ownership:** Claude does not run `git commit`, `git push`, or `gh pr create`. Only the user does these manually. End every completed task with a ready-to-use PR message instead. Full rule: `.claude/rules/workflow.md` § Commit & PR Ownership.
+**Bugs:** a normal bug needs no approval; an outage and a security hole have flows of their own. Full rule: `.claude/rules/workflow.md` § Bugs.

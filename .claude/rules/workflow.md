@@ -14,7 +14,7 @@ trace the next step can find.
 ```
 issue #N → plan → size → branch → (2+ days: plan.md → checklist.md) → STOP: approve
         → implement (+ a decision entry at each decision) → gates → review → fix
-        → docs → hand over commit → hand over PR (Closes #N)
+        → docs → commit → push → PR (Closes #N) → the owner merges
 ```
 
 Sizing is the table in `.claude/rules/documentation.md`. **Say which size you picked before
@@ -27,7 +27,10 @@ boundary, stop and re-size rather than carrying on under the lighter rules. An A
 those whatever the size.
 
 No issue yet? File one first, from the form that fits (`.github/ISSUE_TEMPLATE/`), with its labels
-(`docs/reference/issue-tracker.md`). Creating it is outward-facing, so confirm it with the owner.
+(`docs/reference/issue-tracker.md`). Creating it is outward-facing, so confirm it with the owner,
+unless it is a normal bug or work the owner has already approved.
+
+A bug follows its own, shorter flow: § Bugs.
 
 ## The issue number is the traceability spine
 
@@ -76,12 +79,36 @@ Do not present a plan for approval that fails it.
 
 ## Commit & PR Ownership
 
-- **Claude does not commit, push, or open PRs.** Only the user does these — manually.
-- This overrides any prior "commit when asked" guidance. If the user says "commit it," surface the suggested message and exact commands instead of running them.
-- Branch creation (`git checkout -b`) and read-only git ops (`git status`, `git log`, `git diff`) are permitted.
-- At the end of every completed task, **always provide a ready-to-use PR message** — title (Conventional Commits prefix) + body (what/why/how summary), with `Closes #N` for the issue it finishes, so the merge closes it.
-- **Hand over the message as a file, never as a pasted heredoc.** Write it to a path and give the user `git commit -F <path>`. Long `git commit -F- <<'EOF'` blocks look near-identical at the prompt and are recalled wholesale from shell history — that is how three commits on `dev` ended up sharing the subject `chore(dev-env): make local setup work from a fresh clone`, each carrying the wrong body. `squash_merge_commit_title` is `COMMIT_OR_PR_TITLE`, so a wrong subject propagates into the PR title and onto `dev`.
+**Claude commits, pushes a feature branch and opens its pull request into `dev`. The owner chooses
+the work, approves the plan and merges** (ADR-0126). The owner's global rules leave this to each
+repository; this section is that permission, for this repository only.
+
+- **When:** the owner has approved the plan, or § Bugs needs no approval, and the gates and the
+  review are done. Don't ask again before committing. If a gate fails and you can't fix it, report it
+  instead of opening the pull request.
+- **Never**, unless the owner asks for that exact action:
+  - merge a pull request, approve one or turn on auto-merge. The `dev` ruleset asks for no approval,
+    so this rule is the only thing in the way
+  - force-push, or push to `dev`, `staging` or `main`. A follow-up to a pushed commit is a new
+    commit, not an amend: the merge squashes them
+  - skip a hook with `--no-verify`
+  - open a promotion pull request. The `/promote` skill does, and only the owner starts it
+- **No attribution** in a commit, a pull request or an issue: no `Co-Authored-By`, no session link,
+  no "Generated with" line.
+- **Stage explicit paths** from `git status`, and account for every entry. Work that is not part of
+  the task is named to the owner, not committed.
+- **The message goes in a file, never in a heredoc.** Write `.git/COMMIT_DRAFT-<branch>` after the
+  gates, check it with `sh .husky/commit-msg <path>`, then `git commit -F <path>`. A recalled heredoc
+  is how three commits on `dev` ended up sharing the subject
+  `chore(dev-env): make local setup work from a fresh clone`, each carrying the wrong body.
+  `squash_merge_commit_title` is `COMMIT_OR_PR_TITLE`, so a wrong subject reaches the PR title and
+  `dev`.
 - A `commit-msg` hook runs commitlint against `commitlint.config.mjs`. It catches _malformed_ messages, not _wrong_ ones — every message in that incident was a valid Conventional Commit.
+- **The pull request** has a Conventional Commits title, `--base dev`, and a body from
+  `.github/pull_request_template.md`, written to `.git/PR_BODY-<branch>`: `Closes #N`, each gate by
+  name, and every ADR it adds.
+- **Afterwards,** give the owner the link, wait for the checks, and report them. A check this branch
+  broke is fixed on this branch.
 
 ## Subagent Strategy
 
@@ -166,8 +193,9 @@ its issue; an issue that came from a row keeps the id in its body.
   summary records what a dated run asked for; the issues are where that is ranked against
   everything else.
 - **A new finding, audit item or Notion record gets an issue**, labelled as the tracker reference
-  says, filed with the owner's confirmation in the handover of the PR that found it. A "Found, out
-  of scope" line in a kit's checklist names its issue.
+  says. A normal bug is filed without asking (§ Bugs); for anything else, ask the owner when
+  reporting the PR that found it. A "Found, out of scope" line in a kit's checklist names its
+  issue.
 - **A fix PR says `Closes #N`.** A finding a dated audit must confirm says so in the issue, which
   stays open until the run does.
 - **Re-rank only by the labels.** If the rank gives the wrong answer, change the issue's labels,
@@ -177,12 +205,17 @@ its issue; an issue that came from a row keeps the id in its body.
 open row, each todo that is not finished names its issue, and a todo dated after the freeze fails
 the unit gate (ADR-0085).
 
-## Autonomous Bug Fixing
+## Bugs
 
-- When given a bug report: just fix it. Don't ask for hand-holding
-- Point at logs, errors, failing tests — then resolve them
-- Zero context switching required from the user
-- Go fix failing CI tests without being told how
+Find the cause from the logs, the errors and a failing test, without asking the owner to
+investigate. Which flow depends on the bug (ADR-0126):
+
+| Case                         | Flow                                                                                                                                                                                                                                                                   |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Normal bug                   | File a short issue from the bug form, without asking → `fix/N-slug` → a test that fails because of the bug → fix → gates → review → PR. No stop for approval, unless the fix changes an interface, a data shape, a dependency or a security boundary                   |
+| Failing CI on an open branch | Fix it on that branch, no new issue. A failure the branch did not cause, such as a flaky test, is a normal bug                                                                                                                                                         |
+| Staging or production down   | Give the owner the one smallest change that restores service, and stop. Once they agree, it takes the usual route: a PR into `dev`, the required checks, then promotion. Afterwards: an issue for the cause, a full review, and a record in `docs/internal/incidents/` |
+| Security hole                | Tell the owner and track it in a private advisory (`SECURITY.md`), never in an issue: this repository is public. The branch, the commits and the PR name the advisory and don't explain how to exploit it. The plan needs approval                                     |
 
 ## Tracking Progress
 
