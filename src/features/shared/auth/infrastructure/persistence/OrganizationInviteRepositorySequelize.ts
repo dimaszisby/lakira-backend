@@ -115,10 +115,6 @@ export class OrganizationInviteRepositorySequelize implements OrganizationInvite
     return affected === 1;
   }
 
-  async deleteById(id: string): Promise<void> {
-    await models.OrganizationInvite.destroy({ where: { id } });
-  }
-
   async spend(
     id: string,
     tokenHash: string,

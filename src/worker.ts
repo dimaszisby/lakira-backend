@@ -5,23 +5,19 @@ import {
   disconnectRabbitMQ,
 } from "./shared/infrastructure/queue/RabbitMQConnection.js";
 import { RabbitMQConsumer } from "./shared/infrastructure/queue/RabbitMQConsumer.js";
-import { RabbitMQPublisher } from "./shared/infrastructure/queue/RabbitMQPublisher.js";
+import { ParkingDepthMonitor } from "./shared/infrastructure/queue/ParkingDepthMonitor.js";
 import { JobSlots } from "./shared/infrastructure/queue/JobSlots.js";
 import { QUEUES } from "./shared/infrastructure/queue/topology.js";
 import { loadModels } from "./infrastructure/db/models.js";
 import sequelize from "./config/db.js";
 import { buildWiredMetricLogFeature } from "./composition/metric-log.js";
 import { buildWiredAuthFeature } from "./composition/auth.js";
-import { createShutdown } from "./utils/shutdown.js";
+import { createShutdown, flushLogsAndReports } from "./utils/shutdown.js";
 import { disconnectRedis, onRedisGivenUp } from "./utils/redis-client.js";
-import {
-  ERROR_REPORT_FLUSH_MS,
-  buildWorkerFlush,
-  buildWorkerShutdownSteps,
-} from "./worker-shutdown.js";
+import { buildWorkerShutdownSteps } from "./worker-shutdown.js";
 import { currentAppNameMismatch } from "./config/app-name.js";
 import { initSentry } from "./utils/sentry-init.js";
-import { flushErrorReports, reportError } from "./utils/error-report.js";
+import { reportError } from "./utils/error-report.js";
 
 if (!env.RABBITMQ_ENABLED) {
   logger.error(
@@ -38,8 +34,7 @@ if (!env.RABBITMQ_ENABLED) {
 initSentry({ processName: "worker", dedupe: false });
 
 const workers: RabbitMQConsumer[] = [];
-// Consumers republish failed messages for retry; closed only after they drain.
-let retryPublisher: RabbitMQPublisher | null = null;
+let parkingMonitor: ParkingDepthMonitor | null = null;
 
 const startWorker = async (): Promise<void> => {
   logger.info("[WORKER] Starting...");
@@ -71,8 +66,6 @@ const startWorker = async (): Promise<void> => {
     sendAccountNoticeHandler,
   } = buildWiredAuthFeature();
 
-  retryPublisher = new RabbitMQPublisher();
-
   // One set of slots for every consumer: a job holds one connection for its
   // transaction (ADR-0077), so no more transactions run at once than the pool
   // holds (ADR-0100). A job frees its slot when its transaction settles, so an
@@ -87,7 +80,6 @@ const startWorker = async (): Promise<void> => {
     new RabbitMQConsumer({
       queue: QUEUES.METRIC_LOG_GENERATE_DUMMY,
       handler: (msg, context) => dummyLogsHandler.handle(msg, context),
-      publisher: retryPublisher,
       slots,
     }),
     // The verification email (ADR-0067).
@@ -95,7 +87,6 @@ const startWorker = async (): Promise<void> => {
       queue: QUEUES.AUTH_SEND_VERIFICATION_EMAIL,
       handler: (msg, context) =>
         sendVerificationEmailHandler.handle(msg, context),
-      publisher: retryPublisher,
       slots,
     }),
     // The password-reset email (ADR-0069).
@@ -103,14 +94,12 @@ const startWorker = async (): Promise<void> => {
       queue: QUEUES.AUTH_SEND_PASSWORD_RESET_EMAIL,
       handler: (msg, context) =>
         sendPasswordResetEmailHandler.handle(msg, context),
-      publisher: retryPublisher,
       slots,
     }),
     // The invite email (ADR-0070).
     new RabbitMQConsumer({
       queue: QUEUES.AUTH_SEND_INVITE_EMAIL,
       handler: (msg, context) => sendInviteEmailHandler.handle(msg, context),
-      publisher: retryPublisher,
       slots,
     }),
     // The email-change confirmation link (credential-changes D-05, ADR-0099).
@@ -118,34 +107,33 @@ const startWorker = async (): Promise<void> => {
       queue: QUEUES.AUTH_SEND_EMAIL_CHANGE_EMAIL,
       handler: (msg, context) =>
         sendEmailChangeEmailHandler.handle(msg, context),
-      publisher: retryPublisher,
       slots,
     }),
     // The account notices: an email change asked for, a password changed (D-05).
     new RabbitMQConsumer({
       queue: QUEUES.AUTH_SEND_ACCOUNT_NOTICE,
       handler: (msg, context) => sendAccountNoticeHandler.handle(msg, context),
-      publisher: retryPublisher,
       slots,
     }),
   );
 
+  parkingMonitor = new ParkingDepthMonitor();
+
   logger.info("[WORKER] Ready. Waiting for messages.");
 };
 
-// Runs once, within one deadline, logs flushed before exit (ADR-0076). The
-// drain is bounded so the closes after it still fit, and skipped after a crash.
+// Runs once, within one deadline, logs and Sentry's reports flushed before exit
+// (ADR-0076). The drain is bounded so the closes after it still fit, and skipped
+// after a crash.
 const shutdown = createShutdown({
   label: "WORKER",
   steps: buildWorkerShutdownSteps(() => ({
     consumers: workers,
-    retryPublisher,
+    parkingMonitor,
     disconnectRabbitMQ,
     disconnectRedis,
     closeDatabase: () => sequelize.close(),
   })),
-  // Sentry with the logs, after the steps even when one throws (ADR-0103).
-  flush: buildWorkerFlush({ flushLogs, flushErrorReports }),
 });
 
 // A required Redis gone for good: the client never reconnects, and the dummy-log
@@ -177,7 +165,6 @@ startWorker().catch(async (error) => {
   logger.error("[WORKER] Failed to start:", error);
   // Handled here, so no integration captures it; a worker that cannot boot is reported.
   reportError(error, { phase: "startup" });
-  await flushErrorReports(ERROR_REPORT_FLUSH_MS);
-  await flushLogs();
+  await flushLogsAndReports();
   process.exit(1);
 });

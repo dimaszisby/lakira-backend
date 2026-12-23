@@ -6,7 +6,6 @@ import {
   disconnectRabbitMQ,
 } from "@/shared/infrastructure/queue/RabbitMQConnection.js";
 import { RabbitMQConsumer } from "@/shared/infrastructure/queue/RabbitMQConsumer.js";
-import { RabbitMQPublisher } from "@/shared/infrastructure/queue/RabbitMQPublisher.js";
 import {
   QUEUES,
   assertTopology,
@@ -26,7 +25,6 @@ const POLL_INTERVAL_MS = 50;
 
 describe("RabbitMQConsumer.cancel against a broker", () => {
   let inspector: ChannelWrapper;
-  let publisher: RabbitMQPublisher;
   let consumer: RabbitMQConsumer | null = null;
   let handled = 0;
 
@@ -51,7 +49,6 @@ describe("RabbitMQConsumer.cancel against a broker", () => {
         `RabbitMQ is not reachable (${String(error)}). Start it with \`docker compose up -d rabbitmq\`.`,
       );
     }
-    publisher = new RabbitMQPublisher();
     inspector = connectRabbitMQ().createChannel({
       name: "test-cancel-inspector",
       setup: (ch: Channel) => assertTopology(ch),
@@ -64,7 +61,7 @@ describe("RabbitMQConsumer.cancel against a broker", () => {
     handled = 0;
     if ((await consumers()) !== 0) {
       throw new Error(
-        `Another consumer is attached to ${QUEUE}. Stop it first (locally: \`docker compose stop worker\`).`,
+        `Another consumer is attached to ${QUEUE}. Is another integration run going?`,
       );
     }
     consumer = new RabbitMQConsumer({
@@ -73,7 +70,6 @@ describe("RabbitMQConsumer.cancel against a broker", () => {
       handler: async () => {
         handled++;
       },
-      publisher,
     });
     await until(
       async () => (await consumers()) === 1,
@@ -88,7 +84,6 @@ describe("RabbitMQConsumer.cancel against a broker", () => {
   });
 
   afterAll(async () => {
-    await publisher?.close();
     await inspector?.close();
     await disconnectRabbitMQ();
   });

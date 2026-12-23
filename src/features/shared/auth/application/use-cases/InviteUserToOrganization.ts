@@ -148,30 +148,23 @@ export class InviteUserToOrganization {
     // The publish may still have reached the broker, so the fallback is the job itself, under
     // the id it was published with: whichever of this and the worker runs second sends nothing
     // (queue-failure-paths D-03, ADR-0080; audit 2026-10-20 X68). It sends after the commit
-    // (ADR-0105). A failed send keeps the job's record: the invite is deleted below, so a
-    // copy on the broker has nothing to send, and a released one could email a link the
-    // delete then kills (review L1).
-    try {
-      const outcome = await runOnceThenSend(
-        this.idempotency,
-        { messageId, queue: QUEUES.AUTH_SEND_INVITE_EMAIL },
-        (tx) => this.prepareInTransaction(invite.id, tx),
-        (message) => this.emailSender.send(message),
-        { releaseOnFailure: false },
+    // (ADR-0105). If it fails, the request fails and the invite stays: the worker, or a
+    // provider slower than the send's bound, may still deliver its link, and the inviter's
+    // retry replaces it (ADR-0093). Deleting it here left that link dead (#376 Z60).
+    const outcome = await runOnceThenSend(
+      this.idempotency,
+      { messageId, queue: QUEUES.AUTH_SEND_INVITE_EMAIL },
+      (tx) => this.prepareInTransaction(invite.id, tx),
+      (message) => this.emailSender.send(message),
+    );
+    if (outcome !== "processed") {
+      logger.info(
+        "[RABBITMQ] Invite email sent, or being sent, by the worker.",
+        {
+          inviteId: invite.id,
+          messageId,
+        },
       );
-      if (outcome !== "processed") {
-        logger.info(
-          "[RABBITMQ] Invite email sent, or being sent, by the worker.",
-          {
-            inviteId: invite.id,
-            messageId,
-          },
-        );
-      }
-    } catch (error) {
-      // Nobody received it, so it must not answer 409 on the retry (D-03).
-      await this.inviteRepo.deleteById(invite.id);
-      throw error;
     }
   }
 

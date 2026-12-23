@@ -137,19 +137,6 @@ describe("runOnceThenSend", () => {
     expect(events).toEqual(["begin", "prepare in tx", "commit", "release"]);
   });
 
-  it("keeps the record when the caller turns the release off", async () => {
-    const { idempotency, prepare, send } = build();
-    send.mockRejectedValueOnce(new Error("SMTP down"));
-
-    await expect(
-      runOnceThenSend(idempotency, KEY, prepare, send, {
-        releaseOnFailure: false,
-      }),
-    ).rejects.toThrow("SMTP down");
-
-    expect(idempotency.release).not.toHaveBeenCalled();
-  });
-
   it("rethrows the send's error, and logs by key, when the release fails too", async () => {
     const { idempotency, prepare, send } = build();
     send.mockRejectedValueOnce(new Error("SMTP down"));

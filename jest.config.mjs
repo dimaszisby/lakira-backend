@@ -112,6 +112,7 @@ export default {
       ...projectBase,
       displayName: "integration",
       testMatch: ["<rootDir>/__tests__/integration/**/*.test.ts"],
+      setupFiles: ["<rootDir>/jest.setup.integration-env.ts"],
       setupFilesAfterEnv: ["<rootDir>/jest.setup.ts"],
     },
     {

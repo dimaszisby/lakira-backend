@@ -1,6 +1,7 @@
 import { createClient, RedisClientType } from "redis";
 import logger from "./logger.js";
 import { env } from "../config/envManager.js";
+import { reportError } from "./error-report.js";
 import { RedisDeadlineError, withinDeadline } from "./redis-deadline.js";
 
 /**
@@ -31,6 +32,9 @@ let reconnectExhausted = false;
 
 /** The "continuing without Redis" warning is logged once per outage (ADR-0122). */
 let continuingWithoutRedisLogged = false;
+
+/** Giving up is reported once: node-redis can emit more than one error after it. */
+let givingUpReported = false;
 
 /** What the process does when a required Redis is gone for good (#319 Y67). */
 let givenUpHandler: (() => void) | undefined;
@@ -124,6 +128,18 @@ redisClient.on("error", (err: Error) => {
 
   if (!reconnectExhausted || isTestEnv) return;
 
+  // The process is about to stop over this, and the log said so to stdout only
+  // (audit 2026-11-29 Y62). Its shutdown sends the report before it exits.
+  if (!givingUpReported) {
+    givingUpReported = true;
+    reportError(
+      new Error("Redis is required and unreachable after the retry budget", {
+        cause: err,
+      }),
+      { reason: "redis-given-up" },
+    );
+  }
+
   // Exhausted, and required: the client has given up. The process stops through
   // its own shutdown, which drains, flushes the logs and exits within its
   // deadline (ADR-0076). Exiting here skipped all of that, and took down the
@@ -150,6 +166,7 @@ redisClient.on("connect", () => {
 redisClient.on("ready", () => {
   reconnectExhausted = false;
   continuingWithoutRedisLogged = false;
+  givingUpReported = false;
 });
 redisClient.on("reconnecting", () => {
   // Past the budget the one outage warning stands for every attempt (ADR-0122).

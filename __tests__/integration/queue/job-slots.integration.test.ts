@@ -6,17 +6,13 @@ import {
   disconnectRabbitMQ,
 } from "@/shared/infrastructure/queue/RabbitMQConnection.js";
 import { RabbitMQConsumer } from "@/shared/infrastructure/queue/RabbitMQConsumer.js";
-import { RabbitMQPublisher } from "@/shared/infrastructure/queue/RabbitMQPublisher.js";
 import { JobSlots } from "@/shared/infrastructure/queue/JobSlots.js";
 import {
   QUEUES,
   assertTopology,
 } from "@/shared/infrastructure/queue/topology.js";
-import type {
-  MessagePayload,
-  PublishOptions,
-} from "@/shared/application/ports/MessageQueuePort.js";
 import { awaitBroker } from "../helpers/broker.js";
+import { HELD_RETRY_MS, takeHeldRetries } from "../helpers/retries.js";
 
 /**
  * #310 (audit 2026-11-14, X62; ADR-0100), against a broker. The consumer takes
@@ -31,7 +27,6 @@ const TIMEOUT_MS = 15_000;
 
 describe("RabbitMQConsumer with one job slot, against a broker", () => {
   let inspector: ChannelWrapper;
-  let publisher: RabbitMQPublisher;
   let consumer: RabbitMQConsumer | null = null;
 
   const until = async (check: () => Promise<boolean>, what: string) => {
@@ -52,16 +47,16 @@ describe("RabbitMQConsumer with one job slot, against a broker", () => {
         `RabbitMQ is not reachable (${String(error)}). Start it with \`docker compose up -d rabbitmq\`.`,
       );
     }
-    publisher = new RabbitMQPublisher();
     inspector = connectRabbitMQ().createChannel({
       name: "test-job-slots-inspector",
       setup: (ch: Channel) => assertTopology(ch),
     });
     await inspector.waitForConnect();
     await inspector.purgeQueue(QUEUE);
+    await takeHeldRetries(inspector, QUEUE);
     if ((await inspector.checkQueue(QUEUE)).consumerCount !== 0) {
       throw new Error(
-        `Another consumer is attached to ${QUEUE}. Stop it first (locally: \`docker compose stop worker\`).`,
+        `Another consumer is attached to ${QUEUE}. Is another integration run going?`,
       );
     }
   });
@@ -69,7 +64,6 @@ describe("RabbitMQConsumer with one job slot, against a broker", () => {
   afterAll(async () => {
     await consumer?.close();
     await inspector?.purgeQueue(QUEUE);
-    await publisher?.close();
     await inspector?.close();
     await disconnectRabbitMQ();
   });
@@ -80,7 +74,6 @@ describe("RabbitMQConsumer with one job slot, against a broker", () => {
       let running = 0;
       let mostRunning = 0;
       let done = 0;
-      const retries: PublishOptions[] = [];
 
       consumer = new RabbitMQConsumer({
         slots: new JobSlots(1),
@@ -92,19 +85,7 @@ describe("RabbitMQConsumer with one job slot, against a broker", () => {
           running--;
           done++;
         },
-        // Anything sent here would be a retry.
-        publisher: {
-          isEnabled: () => true,
-          publish: async (
-            exchange: string,
-            payload: MessagePayload,
-            options: PublishOptions,
-          ) => {
-            retries.push(options);
-            await publisher.publish(exchange, payload, options);
-          },
-          close: async () => undefined,
-        },
+        retryBaseDelayMs: HELD_RETRY_MS,
       });
       await until(
         async () => (await inspector.checkQueue(QUEUE)).consumerCount === 1,
@@ -124,7 +105,7 @@ describe("RabbitMQConsumer with one job slot, against a broker", () => {
       );
 
       expect(mostRunning).toBe(1);
-      expect(retries).toEqual([]);
+      expect(await takeHeldRetries(inspector, QUEUE)).toBe(0);
     },
     TIMEOUT_MS * 2,
   );
@@ -145,7 +126,6 @@ describe("RabbitMQConsumer with one job slot, against a broker", () => {
         release = resolve;
       });
       let started = 0;
-      const retries: PublishOptions[] = [];
       const options = {
         slots,
         queue: QUEUE,
@@ -153,17 +133,7 @@ describe("RabbitMQConsumer with one job slot, against a broker", () => {
           started++;
           await held;
         },
-        publisher: {
-          isEnabled: () => true,
-          publish: async (
-            _exchange: string,
-            _payload: MessagePayload,
-            options: PublishOptions,
-          ) => {
-            retries.push(options);
-          },
-          close: async () => undefined,
-        },
+        retryBaseDelayMs: HELD_RETRY_MS,
       };
       const first = new RabbitMQConsumer(options);
       const second = new RabbitMQConsumer(options);
@@ -191,7 +161,7 @@ describe("RabbitMQConsumer with one job slot, against a broker", () => {
 
       // The one that ran was acked; the two waiters are back on the queue.
       expect(started).toBe(1);
-      expect(retries).toEqual([]);
+      expect(await takeHeldRetries(inspector, QUEUE)).toBe(0);
       await until(
         async () => (await inspector.checkQueue(QUEUE)).messageCount === 2,
         "the unstarted messages to be back on the queue",

@@ -101,7 +101,6 @@ const build = ({ queueEnabled = false } = {}) => {
     findByTokenHash: jest.fn(),
     deletePendingByEmailAndOrg: jest.fn(),
     replaceTokenHash: jest.fn(async () => true),
-    deleteById: jest.fn(),
     spend: jest.fn(),
   };
   const orgRepo: jest.Mocked<OrganizationRepository> = {
@@ -448,7 +447,6 @@ describe("InviteUserToOrganization", () => {
         TX,
       );
       expect(emailSender.send).toHaveBeenCalledTimes(1);
-      expect(inviteRepo.deleteById).not.toHaveBeenCalled();
     });
 
     // ADR-0105 (X62): the publish, then the fallback's commit, then its send.
@@ -468,9 +466,9 @@ describe("InviteUserToOrganization", () => {
       expect(idempotency.port.release).not.toHaveBeenCalled();
     });
 
-    // D-03: an invite nobody received must not answer 409 on the retry. ADR-0105, review L1:
-    // the job's record is kept, since a copy on the broker would find no invite anyway.
-    it("deletes the invite, keeps the job's record and throws when the publish and the send both fail", async () => {
+    // #376 Z60: the invite stays, so a copy of the job the broker holds still sends a link
+    // that works; a re-invite replaces it (ADR-0093).
+    it("releases the job's record and throws when the publish and the send both fail", async () => {
       const { sut, inviteRepo, orgRepo, emailSender, queue, idempotency } =
         build({
           queueEnabled: true,
@@ -483,8 +481,10 @@ describe("InviteUserToOrganization", () => {
 
       await expect(sut.execute(input)).rejects.toThrow("SMTP down");
 
-      expect(idempotency.port.release).not.toHaveBeenCalled();
-      expect(inviteRepo.deleteById).toHaveBeenCalledWith(INVITE_ID);
+      expect(idempotency.port.release).toHaveBeenCalledWith({
+        messageId: queue.publish.mock.calls[0][2].messageId,
+        queue: QUEUES.AUTH_SEND_INVITE_EMAIL,
+      });
     });
 
     it("sends nothing, and keeps the invite, when the worker already sent it", async () => {
@@ -497,7 +497,6 @@ describe("InviteUserToOrganization", () => {
 
       await expect(sut.execute(input)).resolves.toBeUndefined();
       expect(emailSender.send).not.toHaveBeenCalled();
-      expect(inviteRepo.deleteById).not.toHaveBeenCalled();
     });
   });
 

@@ -169,6 +169,10 @@ to limit how many emails a worker sends at once (ADR-0119).
 A failed job is retried up to `RABBITMQ_MAX_RETRIES` times, waiting `RABBITMQ_RETRY_BASE_DELAY_MS`
 before the first retry and doubling each time (capped at 5 minutes), then parked. `0` parks on the
 first failure. See [ADR-0005](../explanation/decisions/adr-0005-topic-exchange-with-parking-lot-dlx.md).
+No consumer reads the parking queue. While jobs wait there the worker logs
+`[RABBITMQ] Jobs are waiting in the parking queue.` with their count, at start and every five
+minutes, and reports it to Sentry once
+([ADR-0103](../explanation/decisions/adr-0103-the-worker-reports-to-sentry.md)).
 
 `src/worker.ts` consumes the queue and exits at startup unless `RABBITMQ_ENABLED=true`. Locally
 it is an opt-in Compose service (`docker compose --profile worker up -d`) that sets the flag in its
@@ -187,8 +191,8 @@ send in the request, as with the queue off.
 
 The integration suite needs a reachable broker at the default address even though
 `RABBITMQ_ENABLED` stays `false`. The queued-path test runs the consumer in-process and turns
-the queue on for itself. CI supplies RabbitMQ as a service container. Locally, stop the Compose
-worker before `npm test`, because it would consume the test's messages.
+the queue on for itself. CI supplies RabbitMQ as a service container. The suite's queues are named
+after `<app>-test`, so a local worker may keep running.
 
 ## Rate limiting
 

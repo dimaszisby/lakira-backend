@@ -16,6 +16,10 @@
   - after its review: a stability window for the backoff, and closing the channel when the broker
     cancels its consumer, both in this change.
 
+> **Status note (2026-12-23).** The consequence that a failed job is parked "while the shared retry
+> publisher is reopening" no longer holds (#376, Z62). There is no retry publisher: a retry goes out
+> on the channel its job came in on ([ADR-0127](./adr-0127-a-retry-goes-out-on-the-channel-its-job-came-in-on.md)).
+
 ---
 
 ## Context

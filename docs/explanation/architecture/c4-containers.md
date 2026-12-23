@@ -116,7 +116,9 @@ carries the same correlation id. It uses `AsyncLocalStorage` rather than a libra
 A topic exchange with a parking-lot dead-letter exchange: a failed message waits out an
 exponential backoff in a retry queue for its delay, one per delay so a short wait never queues
 behind a long one (ADR-0073), and one that fails past `RABBITMQ_MAX_RETRIES` — or fails
-terminally — is parked rather than dropped or infinitely redelivered.
+terminally — is parked rather than dropped or infinitely redelivered. The consumer publishes the
+retry on the channel the job came in on (ADR-0127), and the worker warns while anything is parked
+(ADR-0103).
 Publisher and consumer hold separate connections, so a blocked consumer cannot stall publishing
 ([ADR-0006](../decisions/adr-0006-separate-publisher-and-consumer-connections.md)).
 

@@ -13,6 +13,10 @@
 > too many: a work queue has at most `RABBITMQ_MAX_RETRIES` retry queues, one per distinct delay
 > (`retryDelaysMs`). The defaults, 5 retries from 2000 ms, give five: 2, 4, 8, 16 and 32 s
 > (audit 2026-10-20, § 4.5).
+>
+> **Status note (2026-12-23).** The consumer publishes a retry itself, on the channel its job came in
+> on, instead of through a publisher ([ADR-0127](./adr-0127-a-retry-goes-out-on-the-channel-its-job-came-in-on.md)). The queue it
+> waits in is unchanged.
 
 ---
 

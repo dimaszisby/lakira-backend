@@ -1,11 +1,9 @@
 //jest.setup.ts
 
 import { jest } from "@jest/globals";
-import type { Server } from "http";
 import { QueryTypes } from "sequelize";
 import { setImmediate } from "timers";
 import app from "./src/server.js";
-import { attachClientErrorHandler } from "./src/shared/middleware/client-error.js";
 import sequelize from "./src/config/db.js";
 import { disconnectRedis } from "./src/utils/redis-client.js";
 import request from "./__tests__/helpers/request.js";
@@ -18,9 +16,7 @@ jest.setTimeout(40000);
 const DRAIN_TIMEOUT_MS = 5000;
 
 if (skipDbLifecycle) {
-  logger.info(
-    "[PROCESS] SKIP_DB_LIFECYCLE enabled — skipping server/DB bootstrap.",
-  );
+  logger.info("[PROCESS] SKIP_DB_LIFECYCLE enabled — skipping DB bootstrap.");
 }
 
 // Ensure Jest uses the correct test environment
@@ -36,24 +32,16 @@ logger.info(`DB_PORT: ${env.DB_PORT}`);
 // Ensure immediate functions are available in Jest
 global.setImmediate = setImmediate;
 
-let server: Server;
-const workerId = Number(process.env.JEST_WORKER_ID ?? "0");
-const TEST_SERVER_PORT = 4000 + workerId;
-
 /**
- * Initialize Database & Start Test Server Before Running Tests
+ * Check the Database Before Running Tests
+ *
+ * No server is started here: each request opens its own, on a free port
+ * (`__tests__/helpers/request.ts`). One on a fixed port ended the run when
+ * another process held it (#376).
  */
 if (!skipDbLifecycle) {
   beforeAll(async () => {
     try {
-      // On loopback, as every test server listens (#243).
-      server = app.listen(TEST_SERVER_PORT, "127.0.0.1", () => {
-        logger.info(
-          `[PROCESS] Test server running on port ${TEST_SERVER_PORT}`,
-        );
-      });
-      attachClientErrorHandler(server);
-
       await sequelize.authenticate();
       logger.info("[PROCESS] Database connection established.");
     } catch (error) {
@@ -106,7 +94,7 @@ if (!skipDbLifecycle) {
 }
 
 /**
- * Gracefully Shut Down Server & DB Connection After Tests
+ * Close the Connections After Tests
  */
 afterAll(async () => {
   if (skipDbLifecycle) {
@@ -114,11 +102,6 @@ afterAll(async () => {
   }
 
   try {
-    if (server) {
-      await new Promise<void>((resolve) => server.close(() => resolve()));
-      logger.info("[PROCESS] Test server closed.");
-    }
-
     await drainBackgroundTasks(DRAIN_TIMEOUT_MS);
 
     await sequelize.close();

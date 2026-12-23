@@ -7,10 +7,6 @@ import type {
   EmailSender,
 } from "@/features/auth/application/ports/EmailSender.js";
 import type { MessageHandler } from "@/shared/application/ports/MessageHandlerPort.js";
-import type {
-  MessagePayload,
-  PublishOptions,
-} from "@/shared/application/ports/MessageQueuePort.js";
 import {
   connectRabbitMQ,
   disconnectRabbitMQ,
@@ -24,6 +20,7 @@ import {
 import sequelize from "@/config/db.js";
 import { createUserRow } from "../helpers/db-fixtures.js";
 import { awaitBroker } from "../helpers/broker.js";
+import { HELD_RETRY_MS, takeHeldRetries } from "../helpers/retries.js";
 
 /**
  * #310 (K60 of the dated run of 2026-12-16; ADR-0119), against a broker and the
@@ -100,7 +97,7 @@ describe("a job's slot is freed when its transaction settles, against a broker",
     for (const queue of [RESET_QUEUE, OTHER_QUEUE]) {
       if ((await inspector.checkQueue(queue)).consumerCount !== 0) {
         throw new Error(
-          `Another consumer is attached to ${queue}. Stop it first (locally: \`docker compose stop worker\`).`,
+          `Another consumer is attached to ${queue}. Is another integration run going?`,
         );
       }
     }
@@ -109,6 +106,8 @@ describe("a job's slot is freed when its transaction settles, against a broker",
   beforeEach(async () => {
     await inspector.purgeQueue(RESET_QUEUE);
     await inspector.purgeQueue(OTHER_QUEUE);
+    await takeHeldRetries(inspector, RESET_QUEUE);
+    await takeHeldRetries(inspector, OTHER_QUEUE);
   });
 
   afterEach(async () => {
@@ -135,7 +134,6 @@ describe("a job's slot is freed when its transaction settles, against a broker",
     const sender = new HeldEmailSender();
     held = sender;
     const feature = buildWiredAuthFeature({ emailSender: sender });
-    const retries: PublishOptions[] = [];
     const other = { started: false, done: false };
 
     const resetHandler: MessageHandler = (msg, context) =>
@@ -143,24 +141,12 @@ describe("a job's slot is freed when its transaction settles, against a broker",
         msg,
         freesAtCommit ? context : { queue: context.queue },
       );
-    const publisher = {
-      isEnabled: () => true,
-      // Anything sent here would be a retry.
-      publish: async (
-        _exchange: string,
-        _payload: MessagePayload,
-        options: PublishOptions,
-      ) => {
-        retries.push(options);
-      },
-      close: async () => undefined,
-    };
     consumers = [
       new RabbitMQConsumer({
         slots,
         queue: RESET_QUEUE,
         handler: resetHandler,
-        publisher,
+        retryBaseDelayMs: HELD_RETRY_MS,
       }),
       new RabbitMQConsumer({
         slots,
@@ -170,7 +156,7 @@ describe("a job's slot is freed when its transaction settles, against a broker",
           await Promise.resolve();
           other.done = true;
         },
-        publisher,
+        retryBaseDelayMs: HELD_RETRY_MS,
       }),
     ];
     await until(async () => {
@@ -196,13 +182,13 @@ describe("a job's slot is freed when its transaction settles, against a broker",
       messageId: randomUUID(),
       persistent: false,
     });
-    return { slots, sender, retries, other };
+    return { slots, sender, other };
   };
 
   it(
     "runs a job that sends nothing while two reset jobs send, on two slots",
     async () => {
-      const { slots, sender, retries, other } = await start(true);
+      const { slots, sender, other } = await start(true);
 
       await until(() => other.done, "the other job to run");
       await until(() => slots.running === 0, "every slot to be free");
@@ -220,7 +206,9 @@ describe("a job's slot is freed when its transaction settles, against a broker",
       expect((await inspector.checkQueue(RESET_QUEUE)).messageCount).toBe(0);
       expect((await inspector.checkQueue(OTHER_QUEUE)).messageCount).toBe(0);
       expect(new Set(sender.sent.map((m) => m.to)).size).toBe(SLOTS);
-      expect(retries).toEqual([]);
+      for (const queue of [RESET_QUEUE, OTHER_QUEUE]) {
+        expect(await takeHeldRetries(inspector, queue)).toBe(0);
+      }
     },
     TIMEOUT_MS * 3,
   );

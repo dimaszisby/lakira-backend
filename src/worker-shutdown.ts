@@ -4,33 +4,12 @@ import { WORKER_DRAIN_TIMEOUT_MS } from "@/utils/shutdown.js";
 /** What the worker opens, and so closes. */
 export type WorkerResources = {
   consumers: Array<{ close: (drainTimeoutMs?: number) => Promise<void> }>;
-  /** Consumers republish failed messages through it; closed after they drain. */
-  retryPublisher: { close: () => Promise<void> } | null;
+  parkingMonitor: { close: () => Promise<void> } | null;
   disconnectRabbitMQ: () => Promise<void>;
   /** Opened on import by the auth feature, for the login lockout (audit 2026-10-20 X66). */
   disconnectRedis: () => Promise<void>;
   closeDatabase: () => Promise<void>;
 };
-
-/** How long the worker's flush gives Sentry; the deadline's own flush cuts it to 1 s. */
-export const ERROR_REPORT_FLUSH_MS = 2_000;
-
-/**
- * The worker's flush for `createShutdown`: its logs and what Sentry holds, side by side
- * (ADR-0103). `createShutdown` runs it after the steps whether or not they threw, and again
- * when the deadline passes, so a crash's report goes even when a close fails or hangs.
- */
-export const buildWorkerFlush =
-  (deps: {
-    flushLogs: () => Promise<void>;
-    flushErrorReports: (timeoutMs: number) => Promise<void>;
-  }) =>
-  async (): Promise<void> => {
-    await Promise.allSettled([
-      deps.flushErrorReports(ERROR_REPORT_FLUSH_MS),
-      deps.flushLogs(),
-    ]);
-  };
 
 /**
  * The worker's shutdown steps, for `createShutdown` (ADR-0076). Read lazily: the consumers
@@ -48,7 +27,7 @@ export const buildWorkerShutdownSteps =
   async (exitCode: number): Promise<void> => {
     const {
       consumers,
-      retryPublisher,
+      parkingMonitor,
       disconnectRabbitMQ,
       disconnectRedis,
       closeDatabase,
@@ -62,7 +41,7 @@ export const buildWorkerShutdownSteps =
         : "[WORKER] All consumers closed without draining.",
     );
 
-    await retryPublisher?.close();
+    await parkingMonitor?.close();
 
     await disconnectRabbitMQ();
     logger.info("[WORKER] RabbitMQ disconnected.");
