@@ -9,7 +9,11 @@ import {
 import http from "http";
 import net from "net";
 import type { AddressInfo } from "net";
-import { closeHttpServer, createShutdown } from "@/utils/shutdown.js";
+import {
+  ERROR_REPORT_FLUSH_MS,
+  closeHttpServer,
+  createShutdown,
+} from "@/utils/shutdown.js";
 import { LOOPBACK } from "../../helpers/request.js";
 
 jest.mock("@/utils/logger.js", () => ({
@@ -17,6 +21,17 @@ jest.mock("@/utils/logger.js", () => ({
   default: { info: jest.fn(), error: jest.fn(), warn: jest.fn() },
   flushLogs: jest.fn(async () => undefined),
 }));
+
+jest.mock("@/utils/error-report.js", () => ({
+  flushErrorReports: jest.fn(async () => undefined),
+}));
+
+const { flushErrorReports } = jest.requireMock("@/utils/error-report.js") as {
+  flushErrorReports: jest.Mock<(timeoutMs: number) => Promise<void>>;
+};
+const { flushLogs } = jest.requireMock("@/utils/logger.js") as {
+  flushLogs: jest.Mock<() => Promise<void>>;
+};
 
 const loggerMock = (
   jest.requireMock("@/utils/logger.js") as {
@@ -69,6 +84,37 @@ describe("createShutdown", () => {
     expect(order).toEqual(["steps", "flush", "exit"]);
     expect(steps).toHaveBeenCalledWith(0);
     expect(exit).toHaveBeenCalledTimes(1);
+    expect(exit).toHaveBeenCalledWith(0);
+  });
+
+  // #313 (audit 2026-11-14 Y62), review M1, and #376: the API lost the report of the
+  // crash that stopped it. The flush runs after a step that throws, and past the deadline.
+  it("by default sends Sentry's reports with the logs, even when a step throws", async () => {
+    const exit = jest.fn<(code: number) => void>();
+    const shutdown = createShutdown({
+      label: "TEST",
+      steps: async () => {
+        throw new Error("database gone");
+      },
+      exit,
+    });
+
+    await shutdown("uncaughtException", 1);
+
+    expect(flushErrorReports).toHaveBeenCalledWith(ERROR_REPORT_FLUSH_MS);
+    expect(flushLogs).toHaveBeenCalledTimes(1);
+    expect(exit).toHaveBeenCalledWith(1);
+  });
+
+  it("by default flushes the logs, and exits, when Sentry's flush fails", async () => {
+    const exit = jest.fn<(code: number) => void>();
+    flushErrorReports.mockRejectedValueOnce(new Error("transport down"));
+
+    await createShutdown({ label: "TEST", steps: async () => undefined, exit })(
+      "SIGTERM",
+    );
+
+    expect(flushLogs).toHaveBeenCalledTimes(1);
     expect(exit).toHaveBeenCalledWith(0);
   });
 

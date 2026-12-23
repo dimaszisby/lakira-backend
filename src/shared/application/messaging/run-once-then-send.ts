@@ -10,14 +10,6 @@ import { SendInFlightError } from "@/shared/application/errors/SendInFlightError
 
 export type RunOnceThenSendOptions = {
   /**
-   * Release the job's record when the send fails, so the next delivery runs the job again.
-   * Default true. The invite's fallback turns it off: it deletes the invite after a failed
-   * send, so a copy has nothing to send, and one run between the release and the delete
-   * would email a link the delete then kills. Its record stays pending, and a worker copy
-   * runs once the bound passes and finds no invite (ADR-0108).
-   */
-  releaseOnFailure?: boolean;
-  /**
    * Called once the job's transaction has settled, committed or rolled back, whatever the
    * outcome, and before the send: the worker frees the job's slot there, so a slow send
    * holds back no other job (ADR-0119).
@@ -45,7 +37,7 @@ export async function runOnceThenSend<Message>(
   key: IdempotencyKey,
   prepare: (tx: PersistenceTransaction) => Promise<Message | null>,
   send: (message: Message) => Promise<void>,
-  { releaseOnFailure = true, afterTransaction }: RunOnceThenSendOptions = {},
+  { afterTransaction }: RunOnceThenSendOptions = {},
 ): Promise<IdempotencyOutcome> {
   // A holder, not a `let`: TypeScript does not see an assignment made inside the callback.
   const prepared: { message: Message | null } = { message: null };
@@ -69,7 +61,7 @@ export async function runOnceThenSend<Message>(
     try {
       await send(message);
     } catch (error) {
-      if (releaseOnFailure) await releaseQuietly(idempotency, key);
+      await releaseQuietly(idempotency, key);
       throw error;
     }
   }

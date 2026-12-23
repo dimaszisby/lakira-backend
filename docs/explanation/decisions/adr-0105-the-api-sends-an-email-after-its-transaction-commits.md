@@ -18,6 +18,11 @@
 > **Status note (2026-12-07).** [ADR-0108](./adr-0108-a-job-commits-its-record-as-pending-then-sends.md) (#310, #378) extends this decision to the worker, so no
 > process sends inside a transaction, and closes the loss in Consequences: a job's record is
 > pending until its send has gone out, and a copy that finds it pending is retried, not acked.
+>
+> **Status note (2026-12-23).** The exception in decision 3 is gone (#376, Z60): the invite's fallback
+> releases its record like every other, since it no longer deletes the invite
+> ([ADR-0070](./adr-0070-the-invite-email-is-a-queued-job.md), note of the same day).
+> `releaseOnFailure` is removed.
 
 ---
 

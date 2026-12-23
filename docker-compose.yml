@@ -162,12 +162,10 @@ services:
         max-file: "3"
 
   worker: # RabbitMQ consumer process (src/worker.ts)
-    # Opt-in: `docker compose --profile worker up -d`. Two reasons it does not start with a
-    # plain `up`. The app service keeps RABBITMQ_ENABLED=false, so locally nothing publishes
-    # and a default-on worker would sit idle. And it shares this broker, vhost and queue
-    # with the integration tests: a running worker consumes the test's message and looks
-    # the metric up in the development database, so the queue test fails fast while one
-    # is attached. Stop it (`docker compose stop worker`) before `npm test`.
+    # Opt-in: `docker compose --profile worker up -d`. The app service keeps
+    # RABBITMQ_ENABLED=false, so locally nothing publishes and a default-on worker would sit
+    # idle. It may run during `npm test`: the integration tests name their queues after an
+    # app name of their own (jest.setup.integration-env.ts).
     profiles: ["worker"]
     build:
       context: .

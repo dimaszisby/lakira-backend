@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import type { Channel, ConsumeMessage } from "amqplib";
+import type { ConfirmChannel, ConsumeMessage } from "amqplib";
 import { connectRabbitMQ } from "./RabbitMQConnection.js";
+import { UnroutableMessageError } from "./RabbitMQPublisher.js";
 import { ReopeningChannel } from "./ReopeningChannel.js";
 import { assertRetryTier, assertTopology, retryQueueFor } from "./topology.js";
 import {
@@ -16,10 +17,6 @@ import {
   REQUEST_ID_PATTERN,
   requestIdStorage,
 } from "@/shared/middleware/request-id.js";
-import type {
-  MessagePayload,
-  MessageQueuePort,
-} from "@/shared/application/ports/MessageQueuePort.js";
 import type { MessageHandler } from "@/shared/application/ports/MessageHandlerPort.js";
 import type { JobSlots } from "./JobSlots.js";
 
@@ -45,8 +42,6 @@ type ParkReason =
 export interface ConsumerOptions {
   queue: string;
   handler: MessageHandler;
-  /** Republishes a failed message to the queue's retry queue. */
-  publisher: MessageQueuePort;
   /**
    * The worker's slots, shared by every consumer it holds: a job runs only
    * when one is free, so job transactions never outnumber the pool's
@@ -62,14 +57,18 @@ export interface ConsumerOptions {
 }
 
 export class RabbitMQConsumer {
-  private channel: ReopeningChannel<Channel>;
+  private channel: ReopeningChannel<ConfirmChannel>;
   // The consumer is registered on the raw channel, which the wrapper does not
   // track, so only that channel can cancel it (worker-cancel-and-one-connection-per-job D-01).
-  private consumerChannel: Channel | null = null;
+  private consumerChannel: ConfirmChannel | null = null;
   private consumerTag: string | null = null;
   private stopping = false;
   private inFlight = 0;
   private drainResolvers: Array<() => void> = [];
+  // Ids of retries the broker returned, until the publish that sent each one reads it. Two
+  // copies of one job share an id, so if both retries are returned, one is parked and the
+  // other acked: the job is in parking once, which is what a person needs.
+  private readonly returned = new Set<string>();
   // Aborted by cancel(): a message still waiting for a slot then goes back to
   // the queue unstarted, and the drain does not wait on it (ADR-0100).
   private readonly stop = new AbortController();
@@ -86,9 +85,16 @@ export class RabbitMQConsumer {
       options.retryBaseDelayMs ?? env.RABBITMQ_RETRY_BASE_DELAY_MS;
     // Opened again when the broker closes it; the library alone would wait for a
     // reconnect that never comes while the connection stays up (ADR-0102).
-    this.channel = new ReopeningChannel<Channel>(connectRabbitMQ(), {
+    this.channel = new ReopeningChannel<ConfirmChannel>(connectRabbitMQ(), {
       name: `consumer:${options.queue}`,
+      // Retries go out on this channel, and each waits for its confirm (ADR-0127).
+      confirm: true,
       setup: async (ch) => {
+        // RabbitMQ sends basic.return before the confirm, so the publish sees it.
+        ch.on("return", (msg) => {
+          const { messageId } = msg.properties;
+          if (typeof messageId === "string") this.returned.add(messageId);
+        });
         await assertTopology(ch);
         // A reconnect or a reopen during the drain re-runs setup: it must not consume again.
         if (this.stopping) return;
@@ -148,7 +154,7 @@ export class RabbitMQConsumer {
    * nothing would reopen it, and the worker would consume nothing from the queue (#312).
    * Closing the channel hands it to the reopen, whose setup declares the queue again.
    */
-  private onBrokerCancel(ch: Channel): void {
+  private onBrokerCancel(ch: ConfirmChannel): void {
     if (this.stopping) return;
     if (this.consumerChannel === ch) {
       this.consumerChannel = null;
@@ -169,7 +175,7 @@ export class RabbitMQConsumer {
   }
 
   private dispatch(
-    ch: Channel,
+    ch: ConfirmChannel,
     msg: ConsumeMessage,
     channelGone: AbortSignal,
   ): void {
@@ -179,7 +185,7 @@ export class RabbitMQConsumer {
   }
 
   private handle(
-    ch: Channel,
+    ch: ConfirmChannel,
     msg: ConsumeMessage,
     channelGone: AbortSignal,
   ): void {
@@ -214,7 +220,7 @@ export class RabbitMQConsumer {
    * A handler that never calls it frees the slot when it settles.
    */
   private async runInSlot(
-    ch: Channel,
+    ch: ConfirmChannel,
     msg: ConsumeMessage,
     retryCount: number,
     channelGone: AbortSignal,
@@ -282,7 +288,7 @@ export class RabbitMQConsumer {
   }
 
   private async onFailure(
-    ch: Channel,
+    ch: ConfirmChannel,
     msg: ConsumeMessage,
     retryCount: number,
     error: unknown,
@@ -307,40 +313,37 @@ export class RabbitMQConsumer {
 
     const { messageId } = msg.properties;
     if (typeof messageId !== "string" || messageId.length === 0) {
-      // The publisher would mint an id, giving the retry an identity the original never had
-      // and slipping past the idempotency guard's refusal of unidentifiable messages.
+      // The idempotency guard refuses a message with no id, so a retry of one can only fail.
       this.park(ch, msg, "no-message-id", context);
       return;
     }
 
     // Publish, then ack. A crash between the two leaves a duplicate, which the idempotency
     // guard absorbs (ADR-0007); ack-then-publish would lose the message instead.
-    // The message waits in the queue of its delay, declared first: the publisher marks
-    // it mandatory, so a missing queue would return it (ADR-0073).
+    // The message waits in the queue of its delay, declared first: the publish is
+    // mandatory, so a missing queue would return it (ADR-0073).
     try {
       await assertRetryTier(ch, this.options.queue, decision.delayMs);
-      await this.options.publisher.publish(
-        "",
-        JSON.parse(msg.content.toString()) as MessagePayload,
-        {
-          routingKey: retryQueueFor(this.options.queue, decision.delayMs),
-          messageId: msg.properties.messageId,
-          headers: {
-            ...msg.properties.headers,
-            [RETRY_COUNT_HEADER]: decision.nextRetryCount,
-          },
-        },
-      );
+      await this.publishRetry(ch, msg, messageId, decision);
     } catch (publishError) {
       // Never requeue: headers cannot change on redelivery, so that would loop forever.
       // Reported with the publish failure, the reason it parked; the handler's error is
       // its cause.
-      this.park(ch, msg, "retry-publish-failed", {
-        ...context,
-        error: new Error("Retry publish failed", { cause: publishError }),
-        handlerError: context.error,
-        publishError,
-      });
+      try {
+        this.park(ch, msg, "retry-publish-failed", {
+          ...context,
+          error: new Error("Retry publish failed", { cause: publishError }),
+          handlerError: context.error,
+          publishError,
+        });
+      } catch (settleError) {
+        // The channel is what failed, so its nack throws too and nothing is parked: the
+        // broker took the message back and delivers it again (ADR-0127).
+        logger.warn(
+          "[RABBITMQ] Channel closed before the retry was confirmed; the broker redelivers the message.",
+          { ...context, publishError, settleError },
+        );
+      }
       return;
     }
 
@@ -353,13 +356,55 @@ export class RabbitMQConsumer {
   }
 
   /**
+   * Sends a copy of a failed message to its retry queue, on the channel the message came in
+   * on, and waits for the broker's confirm. No channel but the one that must ack the message
+   * can hold its retry up (ADR-0127). There is no timeout: a channel that closes fails the
+   * confirms it owes, and the connection's heartbeat closes a dead one.
+   */
+  private async publishRetry(
+    ch: ConfirmChannel,
+    msg: ConsumeMessage,
+    messageId: string,
+    { delayMs, nextRetryCount }: { delayMs: number; nextRetryCount: number },
+  ): Promise<void> {
+    const retryQueue = retryQueueFor(this.options.queue, delayMs);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        ch.publish(
+          "",
+          retryQueue,
+          msg.content,
+          {
+            persistent: true,
+            mandatory: true,
+            contentType: "application/json",
+            messageId,
+            headers: {
+              // The id this job ran under, unless the message already carries one (N4).
+              [REQUEST_ID_HEADER]: requestIdStorage.getStore(),
+              ...msg.properties.headers,
+              [RETRY_COUNT_HEADER]: nextRetryCount,
+            },
+          },
+          (error: unknown) => (error ? reject(error as Error) : resolve()),
+        );
+      });
+      if (this.returned.has(messageId)) {
+        throw new UnroutableMessageError("", retryQueue);
+      }
+    } finally {
+      this.returned.delete(messageId);
+    }
+  }
+
+  /**
    * Sends a message to the parking queue: nack without requeue, which the dead-letter
    * exchange routes there. One log line for every path, so the parking queue's growth can be
    * counted from the logs, and one report to Sentry (audit 2026-11-14 Y62, ADR-0103). The
    * report carries ids and the reason, never the body.
    */
   private park(
-    ch: Channel,
+    ch: ConfirmChannel,
     msg: ConsumeMessage,
     reason: ParkReason,
     context: { messageId: unknown; error: unknown } & Record<string, unknown>,

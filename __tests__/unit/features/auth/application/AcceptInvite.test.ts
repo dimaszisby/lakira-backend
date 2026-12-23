@@ -60,7 +60,6 @@ const build = () => {
     findByTokenHash: jest.fn(),
     deletePendingByEmailAndOrg: jest.fn(),
     replaceTokenHash: jest.fn(async () => true),
-    deleteById: jest.fn(),
     spend: jest.fn(),
   };
   const membershipRepo: jest.Mocked<MembershipRepository> = {

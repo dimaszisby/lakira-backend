@@ -202,6 +202,11 @@ describe("redis-client utils", () => {
   });
 });
 
+jest.mock("@/utils/error-report.js", () => ({ reportError: jest.fn() }));
+const { reportError } = jest.requireMock("@/utils/error-report.js") as {
+  reportError: jest.Mock;
+};
+
 /**
  * The reconnect defect: the error handler used to process.exit(1) on the FIRST error
  * event, so the reconnect strategy could never run a single retry — node-redis emits
@@ -328,6 +333,41 @@ describe("redis reconnect + exit behaviour", () => {
 
     expect(givenUp).toHaveBeenCalledTimes(1);
     expect(exitSpy).not.toHaveBeenCalled();
+  });
+
+  // #376 (the rest of audit 2026-11-14 Y62): the process stopped, and only stdout said why.
+  it("reports giving up to Sentry once, before the process's handler runs", () => {
+    const { reconnectStrategy, errorHandler, onRedisGivenUp } =
+      loadClient(PRODUCTION);
+    const reportedBefore: number[] = [];
+    onRedisGivenUp(() => reportedBefore.push(reportError.mock.calls.length));
+
+    errorHandler(new Error("ECONNREFUSED"));
+    expect(reportError).not.toHaveBeenCalled();
+
+    const cause = new Error("ECONNREFUSED");
+    reconnectStrategy(35);
+    errorHandler(cause);
+    errorHandler(new Error("Redis unreachable after 35 attempts (~30s)"));
+
+    expect(reportedBefore[0]).toBe(1);
+    expect(reportError).toHaveBeenCalledTimes(1);
+    expect(reportError).toHaveBeenCalledWith(
+      expect.objectContaining({ cause }),
+      { reason: "redis-given-up" },
+    );
+  });
+
+  it("reports nothing when a Redis that is not required stays away", () => {
+    const { reconnectStrategy, errorHandler } = loadClient({
+      ...PRODUCTION,
+      REDIS_REQUIRED: false,
+    });
+
+    reconnectStrategy(35);
+    errorHandler(new Error("ECONNREFUSED"));
+
+    expect(reportError).not.toHaveBeenCalled();
   });
 
   // The email worker uses no Redis and registers no handler: an outage leaves it

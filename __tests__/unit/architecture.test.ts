@@ -753,10 +753,22 @@ describe("Architecture enforcement", () => {
         expect(source(entry)).toMatch(
           /onRedisGivenUp\(\(\) => \{\s*void shutdown\("redisUnavailable", 1\)/,
         );
+        // #376: createShutdown's own flush sends Sentry's reports with the logs.
+        expect(source(entry)).not.toMatch(/\bflush:/);
       }
       expect(source("utils/redis-client.ts")).not.toMatch(/process\.exit\(/);
     });
     const read = (rel: string) => fs.readFileSync(path.join(SRC, rel), "utf-8");
+
+    // #376 (audit 2026-11-29 Y62): no consumer reads the parking queue, so this is all
+    // that says a job is still in it. Closed by the steps worker-shutdown.test.ts runs.
+    it("src/worker.ts watches the parking queue, and hands the monitor to its shutdown", () => {
+      const worker = read("worker.ts");
+      expect(worker).toMatch(/parkingMonitor = new ParkingDepthMonitor\(\)/);
+      expect(worker).toMatch(
+        /buildWorkerShutdownSteps\(\(\) => \(\{[^}]*\bparkingMonitor,/,
+      );
+    });
 
     const IMPORT_SPECIFIER = /(?:from\s+|import\s*\(\s*|import\s+)"([^"]+)"/g;
     const featureInternalImports = (content: string): string[] =>
@@ -1430,7 +1442,7 @@ describe("Architecture enforcement", () => {
   describe("an entry point flushes its logs before it exits", () => {
     const SRC = path.resolve(__dirname, "../../src");
     for (const entry of ["server.ts", "worker.ts"]) {
-      it(`${entry} awaits flushLogs() before every process.exit`, () => {
+      it(`${entry} awaits a flush of its logs before every process.exit`, () => {
         const lines = fs
           .readFileSync(path.join(SRC, entry), "utf-8")
           .split("\n");
@@ -1439,9 +1451,10 @@ describe("Architecture enforcement", () => {
           .filter(({ line }) => /\bprocess\.exit\(/.test(line))
           .filter(
             ({ i }) =>
-              !lines
-                .slice(Math.max(0, i - 3), i)
-                .some((before) => /await flushLogs\(\)/.test(before)),
+              !lines.slice(Math.max(0, i - 3), i).some((before) =>
+                // flushLogsAndReports sends the logs too (shutdown.test.ts).
+                /await flushLogs(?:AndReports)?\(\)/.test(before),
+              ),
           )
           .map(({ line, i }) => `${entry}:${i + 1}: ${line.trim()}`);
         expect(unflushed).toEqual([]);

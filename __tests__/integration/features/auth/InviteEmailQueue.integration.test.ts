@@ -145,7 +145,6 @@ describe("The invite email via RabbitMQ", () => {
         invocations++;
         return handler.handle(msg, context);
       },
-      publisher,
       retryBaseDelayMs: RETRY_BASE_DELAY_MS,
       ...retry,
     });
@@ -225,7 +224,7 @@ describe("The invite email via RabbitMQ", () => {
     if (consumerCount !== 0) {
       throw new Error(
         `${consumerCount} other consumer(s) are attached to ${QUEUE} and would ` +
-          "take this test's messages. Stop them first (locally: `docker compose stop worker`).",
+          "take this test's messages. Is another integration run going?",
       );
     }
   });
@@ -484,17 +483,42 @@ describe("The invite email via RabbitMQ", () => {
       expect(accept.status).toBe(200);
     });
 
-    // durable-invite-email D-03: nobody received it, so a retry is not a 409.
-    it("leaves no invite when the send fails too, so a retry succeeds", async () => {
+    // durable-invite-email D-03: a retry is not a 409. It replaces the invite the failed
+    // request left (ADR-0093), so that request deletes nothing (#376 Z60).
+    it("fails the request when the send fails too, and a retry replaces its invite", async () => {
       const { token, orgId, email } = await owner();
       useServer(publishFails());
       sender.failing = [1];
 
       expect((await invite(token, orgId, email)).status).toBe(500);
-      expect(await invitesFor(orgId)).toHaveLength(0);
+      const [left] = await invitesFor(orgId);
 
       expect((await invite(token, orgId, email)).status).toBe(201);
       expect(sender.sent).toHaveLength(1);
+      const rows = await invitesFor(orgId);
+      expect(rows).toHaveLength(1);
+      expect(rows[0].id).not.toBe(left.id);
+      expect(rows[0].tokenHash).toBe(sha256(tokenFrom(sender.sent[0])));
+    });
+
+    // #376 Z60: the send gave up, and the provider delivered it all the same. The request
+    // deleted the invite, so the invitee held a dead link.
+    it("leaves a link that works when a send that failed is delivered after all", async () => {
+      const { token, orgId, email, username } = await owner();
+      useServer(publishFails());
+      sender.send = async (message) => {
+        sender.sent.push(message);
+        throw new Error("Email send timed out");
+      };
+
+      expect((await invite(token, orgId, email)).status).toBe(500);
+
+      const invitee = await createTestUser({ email, username });
+      const accept = await api
+        .post("/api/v1/invites/accept")
+        .set("Authorization", authHeader(invitee.token))
+        .send({ token: tokenFrom(sender.sent[0]) });
+      expect(accept.status).toBe(200);
     });
   });
 });

@@ -131,7 +131,6 @@ describe("The password-reset email via RabbitMQ", () => {
         invocations++;
         return handler.handle(msg, context);
       },
-      publisher,
       retryBaseDelayMs: RETRY_BASE_DELAY_MS,
       ...retry,
     });
@@ -217,7 +216,7 @@ describe("The password-reset email via RabbitMQ", () => {
     if (consumerCount !== 0) {
       throw new Error(
         `${consumerCount} other consumer(s) are attached to ${QUEUE} and would ` +
-          "take this test's messages. Stop them first (locally: `docker compose stop worker`).",
+          "take this test's messages. Is another integration run going?",
       );
     }
   });

@@ -119,11 +119,6 @@ describe("an error's message that quotes a submitted value", () => {
       handler: async () => {
         throw quotingDatabaseError();
       },
-      publisher: {
-        isEnabled: () => true,
-        publish: async () => undefined,
-        close: async () => undefined,
-      },
       maxRetries: 0,
     });
     let deliver: ((msg: unknown) => void) | undefined;

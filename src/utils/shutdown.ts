@@ -1,4 +1,5 @@
 import type http from "http";
+import { flushErrorReports } from "@/utils/error-report.js";
 import logger, { flushLogs } from "@/utils/logger.js";
 
 /**
@@ -10,7 +11,7 @@ import logger, { flushLogs } from "@/utils/logger.js";
  * steps wait on, the process exits by the deadline.
  */
 
-/** The whole shutdown, steps and log flush included. Under Render's 30 s. */
+/** The whole shutdown, steps and flush included. Under Render's 30 s. */
 export const SHUTDOWN_TIMEOUT_MS = 25_000;
 
 /** How long the server waits for open connections before closing them. */
@@ -21,6 +22,20 @@ export const WORKER_DRAIN_TIMEOUT_MS = 20_000;
 
 /** The flush after the deadline has passed; the process exits either way. */
 const DEADLINE_FLUSH_TIMEOUT_MS = 1_000;
+
+/** How long the flush gives Sentry; past the deadline it is cut to the time above. */
+export const ERROR_REPORT_FLUSH_MS = 2_000;
+
+/**
+ * Sends what a process still holds before it exits: its logs, and what Sentry has queued,
+ * side by side, so neither one's failure loses the other (ADR-0103).
+ */
+export const flushLogsAndReports = async (): Promise<void> => {
+  await Promise.allSettled([
+    flushErrorReports(ERROR_REPORT_FLUSH_MS),
+    flushLogs(),
+  ]);
+};
 
 interface ShutdownOptions {
   /** Prefix for the log lines, e.g. "SERVER". */
@@ -40,7 +55,7 @@ export const createShutdown = ({
   steps,
   timeoutMs = SHUTDOWN_TIMEOUT_MS,
   exit = (code) => process.exit(code),
-  flush = flushLogs,
+  flush = flushLogsAndReports,
 }: ShutdownOptions) => {
   let running: Promise<void> | null = null;
   let exitCode = 0;
@@ -54,7 +69,7 @@ export const createShutdown = ({
         logger.error(`[${label}] Error during shutdown:`, error);
         exitCode = exitCode || 1;
       }
-      // A failed flush loses log lines, not the exit.
+      // A failed flush loses log lines and reports, not the exit.
       await flush().catch(() => undefined);
       return true;
     })().catch(() => {

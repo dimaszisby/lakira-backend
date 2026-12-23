@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { buildWiredAuthFeature } from "@/composition/auth.js";
 import type {
   EmailMessage,
@@ -12,7 +13,8 @@ import type {
 import { QUEUES } from "@/shared/application/messaging/job-routes.js";
 import { SendInFlightError } from "@/shared/application/errors/SendInFlightError.js";
 import { drainBackgroundTasks } from "@/utils/background-tasks.js";
-import { sequelize } from "@/infrastructure/db/models.js";
+import { models, sequelize } from "@/infrastructure/db/models.js";
+import { SequelizeMessageIdempotency } from "@/shared/infrastructure/queue/SequelizeMessageIdempotency.js";
 import { QueryTypes } from "sequelize";
 import { TEST_ORG_ID, createUserRow } from "../../helpers/db-fixtures.js";
 
@@ -64,15 +66,6 @@ const committedJob = async (job: Published) => {
   return rows.length;
 };
 
-/** Moves the job's claim an hour back, past the bound a dead sender is given (ADR-0108). */
-const ageJob = async (job: Published) => {
-  await sequelize.query(
-    `UPDATE processed_messages SET processed_at = NOW() - INTERVAL '1 hour'
-      WHERE message_id = :messageId`,
-    { replacements: { messageId: job.options.messageId } },
-  );
-};
-
 type Published = { payload: MessagePayload; options: PublishOptions };
 
 /**
@@ -115,6 +108,32 @@ const setup = () => {
     messageQueue: queue,
   });
   return { sender, queue, feature };
+};
+
+/** Invites an address of its own, as an owner of the test organization. */
+const invite = async (feature: ReturnType<typeof setup>["feature"]) => {
+  const inviter = await createUserRow();
+  await feature.inviteUserToOrganization.execute({
+    organizationId: TEST_ORG_ID,
+    email: `invitee-${inviter.id}@example.com`,
+    role: "member",
+    inviterUserId: inviter.id,
+    inviterRole: "owner",
+  });
+};
+
+/** Whether the link in an invite email names a pending invite, so it can be accepted. */
+const pendingInviteFor = async (message: EmailMessage) => {
+  const token = decodeURIComponent(
+    message.html.match(/token=([^"&<\s]+)/)?.[1] ?? "",
+  );
+  const count = await models.OrganizationInvite.count({
+    where: {
+      tokenHash: createHash("sha256").update(token).digest("hex"),
+      acceptedAt: null,
+    },
+  });
+  return count === 1;
 };
 
 describe("an email whose publish timed out after reaching the broker", () => {
@@ -195,17 +214,6 @@ describe("an email whose publish timed out after reaching the broker", () => {
         queue: QUEUES.AUTH_SEND_INVITE_EMAIL,
       });
 
-    const invite = async (feature: ReturnType<typeof setup>["feature"]) => {
-      const inviter = await createUserRow();
-      await feature.inviteUserToOrganization.execute({
-        organizationId: TEST_ORG_ID,
-        email: `invitee-${inviter.id}@example.com`,
-        role: "member",
-        inviterUserId: inviter.id,
-        inviterRole: "owner",
-      });
-    };
-
     it("is sent once when the fallback runs first", async () => {
       const { sender, queue, feature } = setup();
 
@@ -222,6 +230,23 @@ describe("an email whose publish timed out after reaching the broker", () => {
       await invite(feature);
 
       expect(sender.sent).toHaveLength(1);
+    });
+
+    // #376 Z60: the worker had sent the link when the fallback's own run failed, and the
+    // request then deleted the invite the link names.
+    it("keeps the link the worker sent when the fallback cannot run", async () => {
+      const { sender, queue, feature } = setup();
+      queue.beforeTimeout = async (job) => {
+        await worker(feature, job);
+        jest
+          .spyOn(SequelizeMessageIdempotency.prototype, "runOnce")
+          .mockRejectedValueOnce(new Error("connection lost"));
+      };
+
+      await expect(invite(feature)).rejects.toThrow("connection lost");
+
+      expect(sender.sent).toHaveLength(1);
+      expect(await pendingInviteFor(sender.sent[0])).toBe(true);
     });
   });
 
@@ -354,35 +379,22 @@ describe("an email whose publish timed out after reaching the broker", () => {
       expect(sender.sent).toHaveLength(1);
     });
 
-    // The request fails and deletes the invite nobody received (ADR-0070 D-03). The job's
-    // record is kept pending (review L1), so the worker's copy is retried while the bound
-    // runs, then runs, finds no invite and sends no dead link (ADR-0108); the inviter's
-    // retry replaces the invite.
-    it("fails the invite, deletes it, and the worker sends nothing", async () => {
+    // The request fails, and the invite stays: a re-invite replaces it (ADR-0093), so
+    // nothing has to delete it. Deleting it killed the link of any copy sent meanwhile
+    // (#376 Z60).
+    it("fails the invite's request, and sends the email once, from the worker", async () => {
       const { sender, queue, feature } = setup();
       sender.failNext = 1;
-      const inviter = await createUserRow();
-      const deliver = () =>
-        feature.sendInviteEmailHandler.handle(delivered(queue.published[0]), {
-          queue: QUEUES.AUTH_SEND_INVITE_EMAIL,
-        });
 
-      await expect(
-        feature.inviteUserToOrganization.execute({
-          organizationId: TEST_ORG_ID,
-          email: `invitee-${inviter.id}@example.com`,
-          role: "member",
-          inviterUserId: inviter.id,
-          inviterRole: "owner",
-        }),
-      ).rejects.toThrow("provider down");
-      expect(await committedJob(queue.published[0])).toBe(1);
-      await expect(deliver()).rejects.toBeInstanceOf(SendInFlightError);
+      await expect(invite(feature)).rejects.toThrow("provider down");
+      expect(await committedJob(queue.published[0])).toBe(0);
+      await feature.sendInviteEmailHandler.handle(
+        delivered(queue.published[0]),
+        { queue: QUEUES.AUTH_SEND_INVITE_EMAIL },
+      );
 
-      await ageJob(queue.published[0]);
-      await deliver();
-
-      expect(sender.sent).toHaveLength(0);
+      expect(sender.sent).toHaveLength(1);
+      expect(await pendingInviteFor(sender.sent[0])).toBe(true);
     });
 
     it("sends the email-change confirmation once, from the worker", async () => {
