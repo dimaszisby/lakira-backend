@@ -8,6 +8,11 @@ no P0 or P1 is open. Fixing J2 is what stands between this commit and GOLD. See 
 2026-12-22 below and [`audit-2026-12-22.md`](./audit-2026-12-22.md). The paragraphs that follow are
 the history of the verdict, oldest first.
 
+**2026-12-23 update (no new audit run):** a fix for J2 is merged (#449, ADR-0124) and no run has
+confirmed it. The scorecard's grades are defined, and OAuth is recorded as deferred and still Missing
+([`decisions.md`](./decisions.md) § ADR-013, #448). What is left before GOLD can be restated is a dated
+run that confirms the fix.
+
 **Status:** **GOLD WITH CAVEATS** — the N1+N2+F1 downgrade is **lifted as of 2026-08-23**.
 N1, N2, N3 and F1 all landed together (tenant-scoped cache keys per ADR-0035, production-unsafe
 env refusal per ADR-0036, both now Accepted). Of the original C1–C6 caveats, **C1 and C3 are closed** (`8adf7b8` and `75cfdaa`);
