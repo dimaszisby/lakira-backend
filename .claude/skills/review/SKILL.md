@@ -20,7 +20,7 @@ Perform a thorough code review of `$ARGUMENTS` (or all uncommitted changes if no
 - Use cases receive dependencies via constructor injection
 - No imports from banned paths (`src/services/`, `src/controllers/`, `src/routes/`)
 - Feature wired correctly in `feature.ts` with manual DI
-- Exports through `index.ts` only
+- `index.ts` exports router factories for `src/app.ts`; other features import `public.ts` or `contract.ts` only
 
 ### 2. Validation & Input Handling
 
@@ -34,7 +34,7 @@ Perform a thorough code review of `$ARGUMENTS` (or all uncommitted changes if no
 ### 3. Error Handling
 
 - Async handlers wrapped in `catchAsync()`
-- Known errors thrown as `AppError(message, statusCode)`
+- Known errors in `domain/`, `application/` and repositories thrown as `DomainError` subclasses (`NotFoundError`, `ConflictError`, …); `AppError(message, statusCode)` only in HTTP code and provider adapters
 - No bare `throw new Error()` in application/infrastructure code
 - HTTP status codes match semantics (201 create, 404 not found, 409 conflict)
 - `methodNotAllowed()` catch-all on every route path
@@ -50,7 +50,7 @@ Perform a thorough code review of `$ARGUMENTS` (or all uncommitted changes if no
 ### 5. Database & Persistence
 
 - Repository returns domain entities, never Sequelize models
-- Mapper handles `snake_case` ↔ `camelCase` translation
+- Mapper turns a row into a domain entity (a `toDomain…` function); the model's `underscored: true` handles `snake_case`
 - Migrations use transactions in both `up` and `down`
 - Model registered in `src/infrastructure/db/models.ts`
 

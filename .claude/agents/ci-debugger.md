@@ -11,21 +11,26 @@ You are a CI/CD specialist investigating GitHub Actions failures for the Lakira 
 
 ## Pipeline Architecture
 
-The main CI pipeline is `.github/workflows/backend-ci.yml` with this job dependency chain:
+The main CI pipeline is `.github/workflows/backend-ci.yml`. Its `needs:` lines are the source of truth for this graph:
 
 ```
-checks (lint, format, typecheck, openapi)          security_delta (framework tests, delta check, gate)
-                      └──────────────┬──────────────┘   (the two run in parallel)
-                                     → tests (needs both: build, migrate, unit + integration with coverage)
-                                         → contract_local (seed + Schemathesis against local server)
-                                             → deploy_staging (staging branch only) → smoke_staging
-                                             → deploy_production (main branch only)
+checks (lint, format, typecheck, build, openapi)       no other job needs it
+security_delta (framework tests, delta check, gate)
+  ├─ unit            (unit tests with coverage) ─────────────┐
+  ├─ integration     (migrate, integration with coverage) ───┴→ tests (gate: both must succeed)
+  └─ contract_local  (seed + Schemathesis against a local server)
+tests + contract_local
+  ├─ deploy_staging     (staging branch only) → smoke_staging
+  └─ deploy_production  (main branch only)    → smoke_production
 ```
 
 Other workflows:
 
 - `.github/workflows/promote-dev-to-staging.yml` — auto-creates PR from dev → staging after CI passes on dev
 - `.github/workflows/backend-prd-drift-warning.yml` — PRD drift detection
+- `.github/workflows/commit-lint.yml` — commitlint on the PR title and, for a PR into `dev`, on the branch's commits
+- `.github/workflows/image-smoke.yml` — builds the production image and runs it (ADR-0055)
+- `.github/workflows/fork-smoke.yml` — bootstraps the repo as a fork, then runs its image smoke, lint, typecheck, OpenAPI check and tests (ADR-0051)
 
 ## Investigation Steps
 
@@ -50,35 +55,41 @@ Other workflows:
    - Lint: `npm run lint` — check ESLint errors
    - Format: `npm run format:check` — run `npm run format:write` to fix
    - Typecheck: `npm run typecheck` — TypeScript errors
+   - Build: `npm run build` — TypeScript compilation and alias rewriting
    - OpenAPI: `npm run docs:openapi:check` — spec out of sync, run `npm run docs:openapi:generate`
 
    **`security_delta` job failures**:
    - Framework tests: `npm run test:unit:security-framework`
    - Delta check: `npm run security:delta:check`
-   - Gate: `npm run security:gate:evaluate` (soft gate, uploads artifacts)
+   - Gate: `npm run security:gate:evaluate` — fails the job on an unresolved Critical or High finding, which stops `unit`, `integration` and `contract_local` from running
 
-   **`tests` job failures**:
-   - Build failure: `npm run build` — check TypeScript compilation
+   **`unit` job failures** (`npm run test:unit:coverage`):
+   - Read the specific test failure, or the coverage threshold it fell below (`COVERAGE_THRESHOLDS` in `jest.config.mjs`)
+
+   **`integration` job failures**:
    - Migration failure: `npm run db:migrate:test` (what CI runs) — check migration files
-   - Unit tests: `npm run test:unit` — check specific test failures
-   - Integration tests: `npm run test:integration` — needs PostgreSQL running
-   - Coverage thresholds: unit (60% stmt), integration (70% stmt)
+   - Tests: `npm run test:integration:coverage` — needs PostgreSQL and RabbitMQ. CI also runs the Redis suites, which skip locally unless `ENABLE_REDIS_INTEGRATION=true`
+
+   **`tests` job failures** ("Unit & Integration Tests"):
+   - Runs no tests. It fails when `unit` or `integration` did not succeed: read that job instead
 
    **`contract_local` job failures**:
    - Server didn't start: check health endpoint, port conflicts
    - Schemathesis: OpenAPI spec inconsistencies, fuzzing failures
    - Missing `tmp/contract-seed.json`: the token step fails loudly, but the seeded-ID hook
-     fails silently — check the run reports 37 of 46 operations selected
+     fails silently: it skips the deletes that need a seeded id ("No seeded … IDs available") and
+     leaves other ids random, which answer 404. The "operations selected" count does not show it:
+     that comes from the tag and name filters in `run-local.js`
 
 4. **Check environment differences** between local and CI:
    - CI uses `postgres:18`, `redis:7-alpine` and `rabbitmq:3.13-management-alpine` (the same as Compose)
-   - `DISABLE_RATE_LIMITING=true` in `security_delta`, `tests` and `contract_local`; `REDIS_REQUIRED=false` in `security_delta` (elsewhere it defaults to false under `NODE_ENV=test`)
+   - `DISABLE_RATE_LIMITING=true` in `security_delta`, `unit`, `integration` and `contract_local`; `REDIS_REQUIRED=false` in `security_delta` (elsewhere it defaults to false under `NODE_ENV=test`)
    - CI uses the Node version in `.nvmrc` (24.x); every `setup-node` step reads it through `node-version-file`
-   - CI concurrency: one run per branch (`group: backend-ci-${{ github.ref }}`)
+   - CI concurrency: one run per branch (`group: backend-ci-${{ github.ref }}`); a newer push cancels the running one, except on `staging` and `main`
 
 5. **Reproduce locally**:
    ```bash
-   # Reproduce the exact CI check sequence
+   # The `checks` job (which also runs `npm run build`), then both suites
    npm run lint && npm run format:check && npm run typecheck && npm run docs:openapi:check
    npm run test:unit
    npm run test:integration

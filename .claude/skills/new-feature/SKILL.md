@@ -27,8 +27,8 @@ Create a complete feature module at `src/features/<audience>/$0/` following this
 
 4. **Create the infrastructure layer** (`<slice>/infrastructure/`):
    - `http/schema.zod.ts` — Zod schemas using base rules from `src/constants/zod/zod-rules.ts`, error messages from `ZodMessages` in `src/constants/zod/zod-messages.ts`, OpenAPI metadata via `.openapi()`
-   - `http/controller.ts` — use `catchAsync`, `pickValidated`, `successResponse` for success and `throw new AppError(...)` for failures (there is no `errorResponse()`), build feature via `buildXFeature()`
-   - `http/router.ts` — factory `createXRouter()`, middleware pipeline: `router.use(authMiddleware)` first, then per route any rate limiter → `requireJsonObjectBody()` → `validate(schema)` → handler, then `methodNotAllowed()` catch-alls (see `.claude/rules/api-design.md`)
+   - `http/controller.ts` — use `catchAsync`, `pickValidated`, `successResponse` for success and `throw new AppError(...)` for failures (there is no `errorResponse()`); it receives the built feature as an argument and builds nothing (step 5)
+   - `http/router.ts` — factory `createXRouter(feature)`, middleware pipeline: `router.use(authMiddleware)` first, then per route any rate limiter → `requireJsonObjectBody()` → `validate(schema)` → handler, then `methodNotAllowed()` catch-alls (see `.claude/rules/api-design.md`)
    - `http/dto.ts` — response DTOs if needed
    - `persistence/models/{name}.sequelize.ts` — Sequelize model; one model file per feature also exports `registerXModels(sequelize)` and `associateXModels(models)`, which `src/infrastructure/db/models.ts` calls
    - `persistence/repositories/{Name}RepositorySequelize.ts` — implements domain repository interface
@@ -41,7 +41,7 @@ Create a complete feature module at `src/features/<audience>/$0/` following this
    - the controller exports `createXController(feature: XFeature)`, returning its handlers; `createXRouter(feature)` builds it. No module-level feature slot, no `override*ForTest` hook (ADR-0072)
    - add the feature to `AppFeatures` and `buildWiredFeatures` in `src/composition/features.ts`
    - `public.ts` — the cross-feature surface other features may import (ADR-0044). It must not import routers or `feature.ts`
-   - add the `@/features/$0` path alias to `tsconfig.json` alongside the existing ones
+   - add the `@/features/$0` path alias in three places, alongside the existing ones: `tsconfig.json`, `moduleNameMapper` in `jest.config.mjs` (above the generic `@/` entries), and `FEATURE_ALIASES` in `scripts/resolve-build-aliases.mjs`, which rewrites it in the build
 
 6. **Register the feature**:
    - Register Sequelize model in `src/infrastructure/db/models.ts`
@@ -56,6 +56,6 @@ Create a complete feature module at `src/features/<audience>/$0/` following this
 - All imports use `.js` extensions (ESM)
 - Path alias: `@/*` for `src/*`, the only one (ADR-0092)
 - Domain layer has ZERO infrastructure imports
-- Use `AppError` for known errors, never raw `throw new Error()`
+- Throw a `DomainError` subclass in domain, application and repository code and `AppError` in HTTP code, never raw `throw new Error()`
 - Double quotes, semicolons, 2-space indent
 - Feature name in kebab-case for directory, PascalCase for classes

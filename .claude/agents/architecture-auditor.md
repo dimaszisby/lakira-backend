@@ -30,12 +30,12 @@ For each feature slice, read:
 - `application/use-cases/*.ts` — use case structure
 - `application/queries/*.ts` — query structure
 - `application/ports/*.ts` — port interfaces
-- `infrastructure/persistence/*.ts` — repository implementations and Sequelize models
+- `infrastructure/persistence/**/*.ts` — repository implementations and Sequelize models
 - `infrastructure/http/controller.ts` — controller design
 - `infrastructure/http/schema.zod.ts` — input validation
-- `infrastructure/mappers/*.ts` — mapper design
+- `infrastructure/**/mappers/*.ts` — mapper design
 - `feature.ts` — DI composition root
-- `index.ts` — router wiring, imported by `src/server.ts`
+- `index.ts` — router factories, imported by `src/app.ts`
 - `public.ts` — the cross-feature surface (ADR-0044)
 
 Build a **pattern fingerprint** for each feature: note which patterns it uses, how it wires dependencies, how it handles errors, and when it was likely written (infer from git log if helpful: `git log --oneline src/features/<audience>/<name>/`).
@@ -77,7 +77,7 @@ Evaluate the codebase against each of the following standards. For each standard
 **Bounded Context Isolation**
 
 - Features do not share domain entities — `auth` entities must not appear in `metric` domain code
-- Cross-feature communication only through `src/shared/` contracts or application-level orchestration
+- Cross-feature communication goes through the other feature's `contract.ts` (from domain and application) or `public.ts` (from infrastructure), a shared port in `src/shared/application/ports/`, or an adapter handed over in `src/composition/` (ADR-0056, ADR-0078)
 - Flag any direct import from one feature's `domain/` or `application/` into another feature's internal layers
 
 ---
@@ -93,7 +93,7 @@ Infrastructure → Application → Domain
 ```
 
 - Domain layer: zero imports from `infrastructure/`, `application/`, `sequelize`, `express`, `zod`, `jsonwebtoken`, or any npm package except pure utility types
-- Application layer: imports only from `domain/` and defines port interfaces; never instantiates infrastructure classes
+- Application layer: imports only from its own `domain/` and the `APPLICATION_IMPORTS` list in `eslint.config.mjs` (ADR-0058), and defines port interfaces; never instantiates infrastructure classes
 - Infrastructure layer: implements domain interfaces; the domain never imports from infrastructure
 - Flag every violation of this rule with the exact import line
 
@@ -108,7 +108,7 @@ Infrastructure → Application → Domain
 **Interface Adapters**
 
 - Controllers translate HTTP → application input, and application output → HTTP response
-- Controllers contain zero business logic — only shape translation and error mapping
+- Controllers contain zero business logic — only shape translation; mapping an error to a status is the global `errorHandler`'s job (Standard 6)
 - DTOs (`dto.ts`) define the response shape independently of the domain entity shape
 - Zod schemas (`schema.zod.ts`) validate at the HTTP boundary, not inside use cases
 
@@ -117,7 +117,7 @@ Infrastructure → Application → Domain
 ### Standard 3: Hexagonal Architecture / Ports & Adapters (Cockburn)
 
 - Every external concern the application needs (email, token generation, password hashing, caching, messaging) is represented as a **Port** (interface) in `application/ports/`
-- Every Port has exactly one Adapter (implementation) in `infrastructure/providers/`
+- Every Port has at least one Adapter (implementation), handed over in `feature.ts`, `src/composition/` or `src/app.ts`. It need not be a class in the same feature: `LoginAttemptsPort` is an object built in auth's `feature.ts`, and analytics provides `MetricTrendPort`. Several adapters are fine (`EmailSender` has Console, Mailpit and Resend, and a timeout wrapper)
 - The application never instantiates a concrete adapter directly — it receives one via constructor injection
 - Flag any use case or query that `import`s a concrete provider class instead of its port interface
 - The application core (domain + application layers) must be fully testable without infrastructure — if you can't construct a use case without spinning up Sequelize or Redis, the port abstraction is missing
@@ -126,7 +126,7 @@ Infrastructure → Application → Domain
 
 ### Standard 4: CQRS (Young / Fowler)
 
-- **Commands** (use-cases): change state, return nothing or a minimal ID/confirmation
+- **Commands** (use-cases): change state; they return `void`, the entity or entities they changed, or a small result type
 - **Queries**: return data, must not change state — no mutations, no `save()`, no `update()` calls
 - Queries are allowed to bypass the domain layer and read directly from persistence for performance — this is correct CQRS behavior, not a violation
 - Flag use cases that both read _and_ write state in a single `execute()` — these should be split
@@ -139,7 +139,7 @@ Infrastructure → Application → Domain
 
 - Repository interface lives in the domain layer (`domain/repositories/XRepository.ts`)
 - Implementation lives in infrastructure (`infrastructure/persistence/XRepositorySequelize.ts`)
-- Mapper (`infrastructure/mappers/XMapper.ts`) handles all `snake_case` ↔ `camelCase` and Sequelize model ↔ domain entity translation
+- Mapper (`XMapper`, in a `mappers/` directory under `infrastructure/`) turns a Sequelize row into a domain entity (a `toDomain…` function); the repository writes a row's fields itself and the model's `underscored: true` handles `snake_case`, so a missing `toPersistence` is not a deviation
 - No Sequelize `Model`, `Op`, `FindOptions`, or `WhereOptions` types appear in domain or application layers
 - No raw SQL strings in use cases, queries, or domain entities
 - Repository methods are named in domain terms (`findByEmail`, `findActiveByUser`) not persistence terms (`findOne`, `findAll`, `query`)
@@ -197,12 +197,12 @@ Check each of the following dimensions across all features:
 | Dimension                    | What to compare                                                                               |
 | ---------------------------- | --------------------------------------------------------------------------------------------- |
 | Error handling               | Does each feature throw the same error types? Are they caught and mapped consistently?        |
-| Controller response shape    | Do all features use `res.status(X).json({ data: ..., message: ... })` with the same envelope? |
+| Controller response shape    | Do all features answer through `successResponse()`, and leave each failure to `errorHandler`? |
 | Use case input/output types  | Same structure across features, or every feature invents its own convention?                  |
 | Port interface naming        | Consistent naming conventions for port methods?                                               |
 | Mapper completeness          | Does every feature have a mapper, or do some features skip it and inline ORM mapping?         |
 | DI wiring in feature.ts      | Same pattern in every feature.ts?                                                             |
-| Sequelize model definition   | Consistent field definition style, `@Table`, `@Column` usage?                                 |
+| Sequelize model definition   | Consistent `class X extends Model` with `X.init(...)`, and `underscored: true` on each model? |
 | Zod schema location          | All schemas in `schema.zod.ts` or scattered?                                                  |
 | DTO structure                | Consistent shape and naming across features?                                                  |
 | Query vs use-case separation | All features separate reads from writes, or do some mix them?                                 |
@@ -286,11 +286,8 @@ One paragraph narrative: the biggest architectural risk in the codebase right no
 For each feature, a one-line status:
 
 ```
-auth           ████████░░  8/10  — solid DDD structure, one port interface missing
-metric         ██████░░░░  6/10  — mapper bypassed in 2 methods, fat use case in UpdateMetric
-metric-log     ████░░░░░░  4/10  — controller calls repo directly in 1 route; CQRS not applied
-metric-cat     ███████░░░  7/10  — mostly clean; older entity style (no touch())
-analytics      █████░░░░░  5/10  — cross-feature import from auth internals detected
+<feature>      ████████░░  <n>/10 — <the main strength or the main deviation, with file:line>
+<feature>      ██████░░░░  <n>/10 — <…>
 ```
 
 ---

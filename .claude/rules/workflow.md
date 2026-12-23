@@ -4,7 +4,6 @@
 
 - Enter plan mode for ANY non-trivial task (3+ steps or architectural decisions)
 - If something goes sideways, STOP and re-plan immediately
-- Use plan mode for verification steps, not just building
 - Write detailed specs upfront to reduce ambiguity
 
 ## Task Flow
@@ -86,16 +85,20 @@ Do not present a plan for approval that fails it.
 
 ## Subagent Strategy
 
-- Use subagents liberally to keep main context window clean
-- Offload research, exploration, and parallel analysis to subagents
-- For complex problems, throw more compute at it via subagents
-- One task per subagent for focused execution
+Subagents multiply cost and time: each one re-establishes context, re-explores, and reports back,
+and you then re-read its report. Delegate only when the payoff clearly exceeds that.
+
+- Do use one for a large task that is independent and parallelizable, such as a wide multi-file
+  investigation, or when the user or a skill asks for a named agent
+- Do not use one for work you could finish in a handful of tool calls (a few file reads, a few
+  edits, a simple search), or to double-check your own work
+- Prefer one subagent to several; run several only for separate, sizeable tracks, sent in one message
+- Brief it precisely the first time, one task each, and do not redo its work when it reports back
 
 ## Self-Improvement Loop
 
 - After ANY correction from the user: update `.claude/lessons.md` with the pattern
 - Write rules for yourself that prevent the same mistake
-- Ruthlessly iterate on these lessons until mistake rate drops
 - Review `.claude/lessons.md` at session start for relevant project
 
 ## Gates are named, not asserted
@@ -129,8 +132,7 @@ what the image contains or how it starts and stops.
 The security gate is "soft" only in that Critical/High findings are what trip it — a tripped gate
 exits non-zero and stops the pipeline. See `.claude/rules/security.md`.
 
-Beyond the gates: diff behaviour against `dev` when relevant, check logs, and ask whether a staff
-engineer would approve this.
+Beyond the gates: diff behaviour against `dev` when relevant, and check logs.
 
 ## Review before docs
 
@@ -175,13 +177,6 @@ its issue; an issue that came from a row keeps the id in its body.
 open row, each todo that is not finished names its issue, and a todo dated after the freeze fails
 the unit gate (ADR-0085).
 
-## Demand Elegance (Balanced)
-
-- For non-trivial changes: pause and ask "is there a more elegant way?"
-- If a fix feels hacky: "Knowing everything I know now, implement the elegant solution"
-- Skip this for simple, obvious fixes — don't over-engineer
-- Challenge your own work before presenting it
-
 ## Autonomous Bug Fixing
 
 - When given a bug report: just fix it. Don't ask for hand-holding
@@ -223,5 +218,5 @@ Before writing any code, query the Graphify graph:
 ## Core Principles
 
 - **Simplicity First**: Make every change as simple as possible. Impact minimal code.
-- **No Laziness**: Find root causes. No temporary fixes. Senior developer standards.
+- **Root causes**: Fix the cause, not the symptom. No temporary fixes.
 - **Minimal Impact**: Only touch what's necessary. No side effects with new bugs.

@@ -24,10 +24,10 @@ features/<audience>/{name}/
 │   └── ports/           # Interfaces for external services (cache, token, hasher)
 ├── infrastructure/
 │   ├── http/            # router.ts, controller.ts, schema.zod.ts, dto.ts
-│   ├── persistence/     # repositories/, models/, mappers/ (ADR-0011; auth is still flat)
+│   ├── persistence/     # Repositories, models, mappers; nesting varies and is not a violation (ADR-0037, Rejected)
 │   └── providers/       # Port implementations
 ├── feature.ts           # buildXFeature() — manual DI composition root
-├── index.ts             # Router wiring, imported by src/server.ts
+├── index.ts             # Router factories, imported by src/app.ts only
 └── public.ts            # Cross-feature surface (ADR-0044) — no routers, no feature.ts
 ```
 
@@ -36,7 +36,7 @@ features/<audience>/{name}/
 ### Layer Isolation
 
 - Domain layer has ZERO imports from `infrastructure/`, `application/ports/` implementations, Sequelize, Express, or any framework
-- Application layer imports only from `domain/` and defines port interfaces — no infrastructure imports
+- Application layer imports only from its own feature's `domain/` and the `APPLICATION_IMPORTS` list in `eslint.config.mjs`, and defines port interfaces — no infrastructure imports
 - Infrastructure implements domain interfaces; never referenced by domain or application directly
 
 ### Import Boundaries (ESLint-enforced)
@@ -55,7 +55,7 @@ features/<audience>/{name}/
 
 - Repository interfaces in `domain/repositories/` — methods return domain entities, never Sequelize models
 - `XRepositorySequelize` in `infrastructure/persistence/` implements the interface
-- Mapper (`XMapper`) handles `snake_case` ↔ `camelCase` translation between persistence and domain
+- Mapper (`XMapper`) turns a row into a domain entity (a `toDomain…` function). It has no `toPersistence`: the repository writes a row's fields itself, and the model's `underscored: true` maps them to `snake_case` columns
 
 ### Entity Design
 
@@ -66,7 +66,7 @@ features/<audience>/{name}/
 
 ### Export Hygiene
 
-- `index.ts` exports only `buildXFeature` and `createXRouter` (no router instance); siblings import `public.ts`
+- `index.ts` exports the router factories (`createXRouter`) and re-exports from `public.ts` (no router instance, no `buildXFeature`, which `src/composition/` takes from `feature.ts`); siblings import `public.ts`
 - Nothing is constructed at module scope — no router, feature or middleware instance (ADR-0045)
 - Internal implementation details not re-exported
 - All import paths use `.js` extension (ESM convention)
@@ -74,7 +74,7 @@ features/<audience>/{name}/
 ### Feature Registration
 
 - Sequelize models registered in `src/infrastructure/db/models.ts`
-- Router mounted in `src/server.ts`
+- Router mounted in `src/app.ts` (`createApp`)
 
 ## Output Format
 

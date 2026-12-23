@@ -94,7 +94,7 @@ form's "Acceptance criteria" field, and its Definition of Ready is that field an
 approved. A decision such work settles goes in the pull request body, or in an ADR when it alters an
 interface, a data shape, a dependency or a security boundary.
 
-### Shared with lakira-frontend — four deliberate differences
+### Shared with lakira-frontend — three deliberate differences
 
 This kit format is shared with lakira-frontend: same documents, same mandatory sections, same
 `D-NN` numbering, same Definition of Ready, and the same `feat/` branch prefix. Three things differ
@@ -268,7 +268,7 @@ A pointer, not a summary of the other three files.
 # <Title>
 
 **Status:** <what phase, what is blocking>
-**Slug:** `<slug>` · **Branch:** `feat/<slug>`
+**Issue:** #N · **Slug:** `<slug>` · **Branch:** `<type>/N-<slug>`
 
 - [Plan](<slug>-plan.md) — goals, acceptance criteria, phases
 - [Checklist](<slug>-checklist.md) — work items, acceptance, gates
