@@ -41,6 +41,9 @@ npm run docs:openapi:generate
 
 A category cannot be Pass if any of those fail. See `audit-2026-05-01.md` Appendix B for the full re-audit recipe (branding scan, env-bypass scan, sequelize-leak scan, soft-delete consistency scan).
 
+Copy the grade definitions of [`decisions.md`](./decisions.md) § ADR-013 and the severity tags below into
+every grader's prompt, word for word. The checklist names the grades without defining them.
+
 When re-auditing, write the result to a new dated file (`audit-YYYY-MM-DD.md`) in this folder — do not overwrite the prior one. Diff the scorecards across runs to track progress.
 
 ## How to read the gap entries
@@ -58,7 +61,8 @@ Each non-item in `audit-2026-05-01.md` follows the same structure:
 
 - **P0** — blocks "fork-ready" status. Security holes, missing license, no `.env.example`, no README.
 - **P1** — should be fixed before recommending the base externally. Missing email verification, no Sentry hook, soft-delete drift, etc.
-- **P2** — nice-to-have. OAuth, feature flags, outbound webhooks, APM, etc.
+- **P2** — a defect with a real effect that a user, an operator or a fork can reach; or an optional capability the base leaves out, such as OAuth, feature flags, outbound webhooks or APM. It blocks "fork-ready" only through the scorecard (ADR-013).
+- **P3** — a narrower defect: accuracy, hygiene or hardening, or an effect so bounded that the capability still does what its name says.
 
 ## Fork-ready exit criteria
 

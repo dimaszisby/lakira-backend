@@ -225,3 +225,53 @@ Promoted to the architecture decision registry as **[ADR-0036](../../../explanat
 ## ADR-011 — Resolve the canonical-DDD-layout disagreement
 
 Promoted to the architecture decision registry as **[ADR-0037](../../../explanation/decisions/adr-0037-resolve-canonical-ddd-layout-disagreement.md)**. That file is authoritative; this entry is a pointer.
+
+## ADR-013 — What makes a checklist item Pass, Partial, Missing or N/A (Accepted 2026-12-23)
+
+**Context:** The checklist tells a grader to "mark Pass / Partial / Missing / N/A" and defines none of
+them, so each grader chose. The run of 2026-12-19 passed an authentication item with J2 (P2) open and
+marked another category's item Partial on J4 (P3). In the run of 2026-12-22 one grader lowered an item
+for an open P0 to P2 finding, and others for a P3 as well. With no code change, category 1 went from 83%
+to 75%, and the verdict from GOLD to NOT FORK-READY. The runs also called OAuth absent "by design", and
+no decision said so. Issue #448 put both questions to the owner.
+
+**Decision** (the owner's, 2026-12-23)**:** every grader, in every lane, uses these grades:
+
+| Grade   | When                                                                                                           |
+| ------- | -------------------------------------------------------------------------------------------------------------- |
+| Pass    | The capability does what the item names. Its open P3 findings are listed beside it and don't lower it          |
+| Partial | Part of the capability is missing, or an open P0, P1 or P2 finding defeats a control the item names            |
+| Missing | There is no such capability, including when it is left out on purpose                                          |
+| N/A     | A decision in this file says the item does not apply to this base. The item then leaves the score. None is N/A |
+
+The score stays (Pass + 0.5 × Partial) / items. A grader who marks an item Partial names the missing part
+or the finding. The grades turn on severity, so P2 and P3 are defined in [`README.md`](./README.md)
+§ Severity tags.
+
+**OAuth / social login is deferred on purpose, and stays Missing**, as the plan model and outbound
+webhooks do. It is `P2-1.4` in [`iteration-plan.md`](./iteration-plan.md); building it needs an issue
+and the owner's word.
+
+**Options considered:**
+
+- _Only a missing capability lowers an item._ Rejected: a P2 finding does not gate the verdict on its
+  own, so an open P2 security hole would change neither the score nor the verdict.
+- _Any open finding lowers an item, P3 included._ Rejected: a category would fall below 80% on accuracy
+  and hygiene findings while every capability in it works.
+- _OAuth as N/A._ Rejected: it loosens the gate. With five items, category 1 passes with two of them
+  Partial: the run of 2026-11-14 would have scored 80%, with a password reset that ended no session. It
+  would also raise the same question for the plan model and webhooks.
+
+**Consequences:**
+
+- Category 1 can score 83% at most, so one Partial item takes it to 75% and fails ADR-001 criterion 3.
+  That is intended: a base with a defeated sign-in or session control is not fork-ready.
+- It applies from the next dated run. The run of 2026-12-22 keeps its grades and its verdict.
+- On the next run a category can still move once with no code change, where a grader had lowered an item
+  for a P3 finding. That run says so.
+
+**Links:**
+
+- Issue #448; `audit-2026-12-22.md` §§ 1, 7 and 9
+- [`saas-reaudit-2026-12-22` D-08 and D-09](../../initiatives/saas-reaudit-2026-12-22/decisions.md)
+- § ADR-001 (the gate that reads the score), § ADR-012 (how a caveat closes)
