@@ -7,6 +7,11 @@
 - **Origin:** `D-01` in the open-work-to-issues kit —
   [`open-work-to-issues`](../../internal/initiatives/open-work-to-issues/decisions.md)
 
+> **Status note (2026-12-23).** Decision 2 is amended by
+> [ADR-0126](./adr-0126-claude-commits-and-opens-pull-requests.md): a normal bug is filed without
+> confirming it first, and an outage fix, or a CI fix on an open branch, does not start from an
+> issue.
+
 ---
 
 ## Context
