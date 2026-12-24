@@ -13,6 +13,7 @@ import {
   ERROR_REPORT_FLUSH_MS,
   closeHttpServer,
   createShutdown,
+  type StopKind,
 } from "@/utils/shutdown.js";
 import { LOOPBACK } from "../../helpers/request.js";
 
@@ -41,13 +42,10 @@ const loggerMock = (
 
 const never = () => new Promise<void>(() => undefined);
 
-type Steps = (exitCode: number) => Promise<void>;
+type Steps = (kind: StopKind) => Promise<void>;
 
 /** A shutdown whose exit and flush are recorded instead of run. */
-const build = (
-  steps: (exitCode: number) => Promise<void>,
-  timeoutMs = 1_000,
-) => {
+const build = (steps: Steps, timeoutMs = 1_000) => {
   const exit = jest.fn<(code: number) => void>();
   const flush = jest.fn<() => Promise<void>>(async () => undefined);
   const shutdown = createShutdown({
@@ -82,7 +80,7 @@ describe("createShutdown", () => {
     await shutdown("SIGTERM");
 
     expect(order).toEqual(["steps", "flush", "exit"]);
-    expect(steps).toHaveBeenCalledWith(0);
+    expect(steps).toHaveBeenCalledWith("clean");
     expect(exit).toHaveBeenCalledTimes(1);
     expect(exit).toHaveBeenCalledWith(0);
   });
@@ -99,7 +97,7 @@ describe("createShutdown", () => {
       exit,
     });
 
-    await shutdown("uncaughtException", 1);
+    await shutdown("uncaughtException", "crashed");
 
     expect(flushErrorReports).toHaveBeenCalledWith(ERROR_REPORT_FLUSH_MS);
     expect(flushLogs).toHaveBeenCalledTimes(1);
@@ -118,15 +116,24 @@ describe("createShutdown", () => {
     expect(exit).toHaveBeenCalledWith(0);
   });
 
-  it("hands the steps the code of the call that started them", async () => {
-    const steps = jest.fn<Steps>(async () => undefined);
-    const { shutdown, exit } = build(steps);
+  // #425 K64: one exit code stood for both, so losing Redis for good skipped the drain that
+  // only a crash should skip.
+  it.each<[StopKind, number]>([
+    ["clean", 0],
+    ["failed", 1],
+    ["crashed", 1],
+  ])(
+    "tells the steps the process stops %s, and exits %i",
+    async (kind, code) => {
+      const steps = jest.fn<Steps>(async () => undefined);
+      const { shutdown, exit } = build(steps);
 
-    await shutdown("Uncaught Exception", 1);
+      await shutdown("why", kind);
 
-    expect(steps).toHaveBeenCalledWith(1);
-    expect(exit).toHaveBeenCalledWith(1);
-  });
+      expect(steps.mock.calls).toEqual([[kind]]);
+      expect(exit).toHaveBeenCalledWith(code);
+    },
+  );
 
   it("returns the first call's promise to a second call, and runs the steps once", async () => {
     let finish!: () => void;
@@ -163,7 +170,7 @@ describe("createShutdown", () => {
     const { shutdown, exit } = build(steps);
 
     const first = shutdown("SIGTERM");
-    void shutdown("Uncaught Exception", 1);
+    void shutdown("Uncaught Exception", "crashed");
     finish();
     await first;
 

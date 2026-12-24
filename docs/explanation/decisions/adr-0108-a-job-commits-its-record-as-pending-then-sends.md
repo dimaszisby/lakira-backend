@@ -16,6 +16,17 @@
 - **Origin:** the owner chose, in the plan for #310 on 2026-12-04, a pending marker over a rule on
   the record's age alone, so that a worker crash between the commit and the send loses no email.
 
+> **Status note (2026-12-25).** "No email is lost" in Consequences holds for a job the broker has. It has
+> one exception and one manual case (#425, K65):
+>
+> - **An email with no copy on the broker is lost when its one send fails:** the queue is off, or the
+>   publish never reached the broker, and the API sends it itself. The API does not retry; that is accepted
+>   ([`known-gaps.md`](../../reference/known-gaps.md)). A send made after the response is reported to Sentry
+>   now, not only logged. The invite's request fails, and the email change's confirmation is logged: whoever
+>   asked can ask again.
+> - **A retry the broker refuses parks the job,** which is reported (`retry-publish-failed`). The email goes
+>   out once a person moves the job back from the parking queue.
+
 > **Status note (2026-12-23).** The invite fallback's `releaseOnFailure: false`, in Consequences, is
 > removed (#376, Z60). Its failed send releases the record, so a worker copy runs at once and sends
 > a link that works; before, the record stayed pending for good when no copy came.

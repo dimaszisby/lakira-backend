@@ -185,10 +185,11 @@ A third exit works the same way: with `REDIS_REQUIRED=true`, losing Redis for lo
 reconnect budget (~30s) logs
 
 ```
-[REDIS] Giving up: Redis is required and unreachable after the retry budget. Exiting.
+[REDIS] Giving up: Redis is required and unreachable after the retry budget. Shutting down.
 ```
 
-and exits `1`. Reconnect attempts appear as `[REDIS] Reconnecting to Redis...` warnings before it,
+and exits `1`. Unlike a crash, it finishes its work in progress first, so the exit can come up to 25
+seconds after that line. Reconnect attempts appear as `[REDIS] Reconnecting to Redis...` warnings before it,
 so the stream shows how long the outage ran. A short blip reconnects and produces no exit — if you
 see `Reconnecting` followed by `Connected`, nothing died.
 

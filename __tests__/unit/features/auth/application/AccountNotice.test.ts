@@ -261,20 +261,15 @@ describe("SendAccountNotice (AC-7, AC-10)", () => {
     );
   });
 
-  it("logs a failed send in process instead of throwing", async () => {
+  // #425 K65: the background task it runs in logs it and reports it.
+  it("lets a failed send in process reach its caller", async () => {
     const { sut, userRepo, emailSender } = build();
     userRepo.findById.mockResolvedValue(user());
     emailSender.send.mockRejectedValue(new Error("smtp down"));
-    const error = jest.spyOn(logger, "error").mockImplementation(() => logger);
 
     await expect(
       sut.execute({ userId: USER_ID, notice: "password_changed" }),
-    ).resolves.toBeUndefined();
-    expect(error).toHaveBeenCalledWith("Failed to send account notice", {
-      userId: USER_ID,
-      notice: "password_changed",
-      error: expect.any(Error),
-    });
+    ).rejects.toThrow("smtp down");
   });
 });
 

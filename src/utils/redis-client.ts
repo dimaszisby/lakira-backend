@@ -41,8 +41,8 @@ let givenUpHandler: (() => void) | undefined;
 
 /**
  * Registers what to run when Redis is required and the retry budget is spent:
- * the API hands in its shutdown. A process that registers nothing, the email
- * worker, keeps running. The last registration wins.
+ * the API and the email worker each hand in their shutdown. A process that
+ * registers nothing keeps running. The last registration wins.
  */
 export const onRedisGivenUp = (handler: () => void): void => {
   givenUpHandler = handler;
@@ -142,8 +142,7 @@ redisClient.on("error", (err: Error) => {
 
   // Exhausted, and required: the client has given up. The process stops through
   // its own shutdown, which drains, flushes the logs and exits within its
-  // deadline (ADR-0076). Exiting here skipped all of that, and took down the
-  // email worker, which uses no Redis (#319 Y67).
+  // deadline (ADR-0076). Exiting here skipped all of that (#319 Y67).
   if (givenUpHandler) {
     logger.error(
       "[REDIS] Giving up: Redis is required and unreachable after the retry budget. Shutting down.",

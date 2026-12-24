@@ -853,13 +853,24 @@ describe("Architecture enforcement", () => {
     const SRC = path.resolve(__dirname, "../../src");
 
     // #319 Y67: a required Redis gone for good stops each process through its
-    // own shutdown, never a bare exit from the Redis client.
+    // own shutdown, never a bare exit from the Redis client. Its work in progress is
+    // finished: only an error nothing caught is a crash, which skips that (#425 K64).
     it("hands Redis giving up to each entry point's shutdown", () => {
       const source = (file: string) =>
         fs.readFileSync(path.join(SRC, file), "utf-8");
       for (const entry of ["server.ts", "worker.ts"]) {
         expect(source(entry)).toMatch(
-          /onRedisGivenUp\(\(\) => \{\s*void shutdown\("redisUnavailable", 1\)/,
+          /onRedisGivenUp\(\(\) => \{\s*void shutdown\("redisUnavailable", "failed"\)/,
+        );
+        for (const event of ["uncaughtException", "unhandledRejection"]) {
+          expect(source(entry)).toMatch(
+            new RegExp(
+              `process\\.on\\("${event}"[^}]*void shutdown\\("[^"]+", "crashed"\\)`,
+            ),
+          );
+        }
+        expect(source(entry).match(/shutdown\([^)]*"crashed"\)/g)).toHaveLength(
+          2,
         );
         // #376: createShutdown's own flush sends Sentry's reports with the logs.
         expect(source(entry)).not.toMatch(/\bflush:/);
@@ -876,6 +887,7 @@ describe("Architecture enforcement", () => {
       expect(worker).toMatch(
         /buildWorkerShutdownSteps\(\(\) => \(\{[^}]*\bparkingMonitor,/,
       );
+      expect(read("server.ts")).toMatch(/steps: buildServerShutdownSteps\(/);
     });
 
     const IMPORT_SPECIFIER = /(?:from\s+|import\s*\(\s*|import\s+)"([^"]+)"/g;

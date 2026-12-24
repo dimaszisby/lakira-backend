@@ -19,6 +19,7 @@ import {
   QUEUES,
   ROUTING_KEYS,
 } from "@/shared/application/messaging/job-routes.js";
+import logger from "@/utils/logger.js";
 
 /** The worker's run of a job: prepared inside its transaction, then sent (ADR-0108). */
 const runJob = async (sut: any, arg: unknown, tx: unknown): Promise<void> => {
@@ -235,7 +236,9 @@ describe("RequestPasswordReset use case", () => {
     expect(emailSender.send).not.toHaveBeenCalled();
   });
 
-  it("does not throw when emailSender.send fails (logs and resolves)", async () => {
+  // #425 K65: the background task it runs in reports it. The log names the user, whom the
+  // task does not know.
+  it("logs a failed send by user id, and lets it reach its caller", async () => {
     const { sut, userRepo, tokenRepo, emailSender } = build();
     userRepo.findByEmail.mockResolvedValue(makeUser());
     userRepo.findByIdForUpdate.mockResolvedValue(makeUser());
@@ -249,11 +252,19 @@ describe("RequestPasswordReset use case", () => {
         createdAt: FROZEN_NOW,
       }),
     );
-    emailSender.send.mockRejectedValue(new Error("smtp down"));
+    const failure = new Error("smtp down");
+    emailSender.send.mockRejectedValue(failure);
+    const error = jest.spyOn(logger, "error").mockImplementation(() => logger);
 
-    await expect(
-      sut.execute({ email: "user@example.com" }),
-    ).resolves.toBeUndefined();
+    await expect(sut.execute({ email: "user@example.com" })).rejects.toBe(
+      failure,
+    );
+    expect(error.mock.calls).toEqual([
+      [
+        "Failed to send password reset email",
+        { userId: "user-1", error: failure },
+      ],
+    ]);
   });
 
   describe("with the queue on (ADR-0069)", () => {
@@ -362,7 +373,7 @@ describe("RequestPasswordReset use case", () => {
     });
 
     // ADR-0105: the job's record is released, so a copy that reached the broker is sent.
-    it("releases the job, and does not throw, when the fallback's send fails", async () => {
+    it("releases the job, and lets the failure reach its caller, when the fallback's send fails", async () => {
       const { sut, userRepo, tokenRepo, emailSender, queue, idempotency } =
         build({
           queueEnabled: true,
@@ -373,9 +384,9 @@ describe("RequestPasswordReset use case", () => {
       queue.publish.mockRejectedValueOnce(new Error("Timeout"));
       emailSender.send.mockRejectedValue(new Error("smtp down"));
 
-      await expect(
-        sut.execute({ email: "user@example.com" }),
-      ).resolves.toBeUndefined();
+      await expect(sut.execute({ email: "user@example.com" })).rejects.toThrow(
+        "smtp down",
+      );
       expect(idempotency.port.release).toHaveBeenCalledWith({
         messageId: queue.publish.mock.calls[0][2].messageId,
         queue: QUEUES.AUTH_SEND_PASSWORD_RESET_EMAIL,

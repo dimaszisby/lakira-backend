@@ -150,9 +150,10 @@ describe("Auth HTTP controller", () => {
       await drainBackgroundTasks();
 
       expect(response.status).toHaveBeenCalledWith(200);
-      expect(reportErrorMock).toHaveBeenCalledWith(failure, {
-        task: "password-reset-request",
-      });
+      // By the background task alone, and so once (#425 K65).
+      expect(reportErrorMock.mock.calls).toEqual([
+        [failure, { task: "password-reset-request" }],
+      ]);
       expect(JSON.stringify(reportErrorMock.mock.calls)).not.toContain(
         "user@example.com",
       );

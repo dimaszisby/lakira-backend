@@ -218,7 +218,9 @@ Lint enforces it (ADR-0076): `no-floating-promises` and `no-misused-promises` ar
 linted file. A promise is awaited, handed to `runInBackground`, given a `.catch` that handles the
 failure, or marked `void` with a comment saying why nothing awaits it. Shutdown itself goes through
 `createShutdown` (`src/utils/shutdown.ts`): it runs once, within one deadline, and ends by sending
-the logs and what Sentry holds, so an entry point passes no `flush` of its own (ADR-0103).
+the logs and what Sentry holds, so an entry point passes no `flush` of its own (ADR-0103). It is told how
+the process stops: `clean`, `failed` or `crashed`. Only `crashed`, an error nothing caught, skips the wait
+for work in progress; a required Redis gone for good is `failed` (ADR-0076).
 
 A handler that awaits work which sends an email runs it through `runInRequest(label, task)`, in the
 same file (ADR-0134). Shutdown cuts a connection still open at its bound while the handler runs on;
@@ -226,6 +228,8 @@ the drain waits for what is registered here, and nothing else. The invite and th
 
 - The label names the work in logs and in the drain-timeout warning; keep it stable.
 - `meta` is logged on failure. Ids only — never an email address or a token.
+- A failure is also reported to Sentry, tagged with the label alone, so the label is a fixed name, never
+  input. The task lets its failure out: one that catches it loses the report (#425).
 - The work is not durable: a crash loses it. Anything that must not be lost belongs on the queue.
 - The verification email is on the queue (ADR-0067): `ScheduleEmailVerification` publishes a job
   the worker sends, and falls back to `runInBackground` only when the queue is off or a publish

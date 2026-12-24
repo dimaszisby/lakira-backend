@@ -171,7 +171,8 @@ describe("RequestEmailVerification use case", () => {
     expect(emailSender.send).not.toHaveBeenCalled();
   });
 
-  it("does not throw when emailSender.send fails", async () => {
+  // #425 K65: the background task it runs in logs it and reports it.
+  it("lets a failed send reach its caller", async () => {
     const { sut, userRepo, tokenRepo, emailSender } = build();
     userRepo.findByIdForUpdate.mockResolvedValue(makeUser(null));
     tokenRepo.save.mockImplementation(async (data) =>
@@ -186,7 +187,9 @@ describe("RequestEmailVerification use case", () => {
     );
     emailSender.send.mockRejectedValue(new Error("smtp down"));
 
-    await expect(sut.execute({ userId: "user-1" })).resolves.toBeUndefined();
+    await expect(sut.execute({ userId: "user-1" })).rejects.toThrow(
+      "smtp down",
+    );
   });
 
   // durable-verification-email D-03: the queued job writes the token in the

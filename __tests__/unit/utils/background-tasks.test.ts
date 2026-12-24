@@ -16,6 +16,11 @@ jest.mock("@/utils/logger.js", () => ({
     e instanceof Error ? e.stack : undefined,
 }));
 
+const reportErrorMock = jest.fn();
+jest.mock("@/utils/error-report.js", () => ({
+  reportError: (...args: unknown[]) => reportErrorMock(...args),
+}));
+
 const loggerMock = (
   jest.requireMock("@/utils/logger.js") as {
     default: Record<"info" | "error" | "warn", jest.Mock>;
@@ -135,13 +140,28 @@ describe("background tasks", () => {
     );
   });
 
-  it("does not reject when the logger itself throws", async () => {
+  // #425 K65: a failure nobody waits for reached stdout only, a lost email's included.
+  it("reports a failed task to Sentry once, by its label and nothing else", async () => {
+    const failure = new Error("smtp down");
+    runInBackground("failing", () => Promise.reject(failure), {
+      userId: "user-1",
+    });
+    runInBackground("fine", async () => undefined);
+    await drainBackgroundTasks();
+
+    expect(reportErrorMock.mock.calls).toEqual([
+      [failure, { task: "failing" }],
+    ]);
+  });
+
+  it("does not reject when the logger itself throws, and still reports", async () => {
     loggerMock.error.mockImplementationOnce(() => {
       throw new Error("logger down");
     });
     runInBackground("failing", () => Promise.reject(new Error("smtp down")));
 
     await expect(drainBackgroundTasks()).resolves.toBe(0);
+    expect(reportErrorMock).toHaveBeenCalledTimes(1);
   });
 
   it("logs a synchronous throw once and does not throw to the caller", async () => {
@@ -193,6 +213,7 @@ describe("background tasks", () => {
 
       await expect(drainBackgroundTasks()).resolves.toBe(0);
       expect(loggerMock.error).not.toHaveBeenCalled();
+      expect(reportErrorMock).not.toHaveBeenCalled();
     });
 
     it("turns a synchronous throw into a rejection, and tracks nothing", async () => {
