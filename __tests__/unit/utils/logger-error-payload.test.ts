@@ -491,6 +491,29 @@ describe("logger: a database error's quoted values", () => {
     );
   });
 
+  // #389: Sequelize wraps every query error, so nothing logs one of these today.
+  it("are masked in the driver's own error, which has no original", () => {
+    const err = Object.assign(new Error(QUOTING_MESSAGE), {
+      name: "error",
+      code: "22P02",
+      table: "metrics",
+      detail: `Key (email)=(${EMAIL})`,
+    });
+    logger.error("task failed", err);
+    logger.error("task failed", { err });
+
+    const [direct, nested] = lines.slice(-2);
+    expect(direct + nested).not.toContain("victim");
+    expect(JSON.parse(direct)).toMatchObject({
+      message: expect.stringContaining('type uuid: "[value]"'),
+      db: { code: "22P02", table: "metrics" },
+    });
+    expect(JSON.parse(nested).err).toMatchObject({
+      message: 'invalid input syntax for type uuid: "[value]"',
+      db: { code: "22P02", table: "metrics" },
+    });
+  });
+
   it("leave an error that is not a database error as it was", () => {
     logger.error("task failed", new Error('bad option "verbose"'));
 

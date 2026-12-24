@@ -145,6 +145,11 @@ username, so nothing the inviter wrote reaches that address. A username is a han
 (`USERNAME_RULE`): registration checks it, and a profile save checks it only when the name changes
 (ADR-0101). Every other route leaves the gate to forks (ADR-0018).
 
+An organization keeps at least one owner. A role change and a removal take `countOwnersForUpdate`
+first in their transaction, which locks the owners' rows, and only then read the membership, so two
+owners who act on each other at once go one after the other (#389). A new path that demotes, removes
+or replaces an owner does the same.
+
 An organization switch needs both the access token and the session's refresh cookie: it rotates
 that cookie through `RotateRefreshToken`, in its family, into the new organization, refusing one
 that is not the caller's without revoking it, and ends no other session (ADR-0120). An access token
@@ -165,7 +170,8 @@ ADR-0032) the same way: `LoginUser` reserves each attempt through `LoginAttempts
 looks the address up, and past the limit refuses with a `TooManyAttemptsError`, answered 429 with
 `Retry-After`, so parallel guesses cannot outrun it (#386, ADR-0116). No controller counts an
 attempt: a new path that checks a password reserves through its port first. An unknown address is counted like a real one, and costs a bcrypt comparison against a dummy hash, so
-its answer takes as long as a wrong password's (ADR-0111). `LoginUser` clears the
+its answer takes as long as a wrong password's (ADR-0111). Registration and `POST /auth/change-email`
+do say that an address is in use, with a 409: a known gap, accepted for both (`SECURITY.md`, ADR-0099). `LoginUser` clears the
 count once the password is verified, before the membership check. A counter's key is created with
 its expiry (`SET … EX NX`) before it is counted, and a key found without one is given one, so a count
 never outlives its window (#317 Y5). Forgot-password answers before it looks the address up, and does
@@ -261,7 +267,8 @@ and unexpired, never `UPDATE … WHERE id` alone.
   attach context to an error to get it logged; pass it by name in a metadata object. A database
   error's message can quote a submitted value, so what it quotes becomes `"[value]"` in the
   message, the stack and Sentry (`src/utils/mask-quoted-values.ts`); the SQLSTATE and the
-  constraint, table and column names stay in `db`. That masking needs the error itself: pass
+  constraint, table and column names stay in `db`. It covers the driver's own error as well as
+  Sequelize's, and in Sentry a linked error that repeats the message (#389). That masking needs the error itself: pass
   `{ error }`, never `error.message` as a string, which it never sees, and put an error's text into
   a message only through `loggableErrorMessage` (log-and-ci-leaks D-01). `architecture.test.ts`
   fails on `x instanceof Error ? x.message` anywhere, and on a logger call whose arguments read

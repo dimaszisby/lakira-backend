@@ -52,11 +52,12 @@ This repository publishes its own readiness assessment rather than implying it h
 
 Security-relevant items already known and tracked — please do not re-report these:
 
-- The login lockout fails open when Redis is down, and a stranger can lock a victim's account by
-  failing logins for it.
+- The login lockout counts per instance, not across them, while Redis is down, and a stranger can
+  lock a victim's account by failing logins for it.
 - `hashEmail`, which names an address in logs and limiter keys, is unsalted.
 - Reads have no per-route rate limit; only the app-wide limit applies.
-- Registration answers differently for an address already in use.
+- Registration, and an email change from a signed-in account, answer differently for an address
+  already in use.
 - Access tokens carry no `iss` or `aud` claim.
 - Behind the frontend's proxy, every user shares the frontend server's per-IP rate-limit budget
   until the proxy forwards the browser's address.
