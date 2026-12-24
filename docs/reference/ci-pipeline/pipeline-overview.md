@@ -132,6 +132,10 @@ Later, you may add:
     fork's own Compose file, then runs `migrate:development`, `db:migrate:test` and `npm test`.
     It uses Compose rather than service containers on purpose: the credentials must flow from
     bootstrap through `.env` to `.env.test` (ADR-0051).
+  - `.github/workflows/staging-check.yml` — `Staging Check`, once a day at 20:17 UTC and by hand. Runs the smoke suite
+    against live staging and expects the `staging` branch's newest commit. A second job, which has no staging secret,
+    opens an issue while the check fails and closes it when it passes (ADR-0135). What a failure means and how to
+    recover: [`environments.md` § 5.2](../environments.md#52-when-staging-stops-working).
 
 - **Supporting scripts (recommended):**
   - `tests/contract/schemathesis/scripts/run-local.js`

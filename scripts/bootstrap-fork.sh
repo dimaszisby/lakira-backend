@@ -267,6 +267,8 @@ FILES_FULL=(
   "$REPO_ROOT/.github/workflows/backend-ci.yml"
   "$REPO_ROOT/.github/workflows/backend-prd-drift-warning.yml"
   "$REPO_ROOT/.github/workflows/promote-dev-to-staging.yml"
+  # Names the one repository it runs in, so it stays off until the owner is changed (#478).
+  "$REPO_ROOT/.github/workflows/staging-check.yml"
   # The security reporting links name the repository (tracker-as-code D-04).
   "$REPO_ROOT/.github/ISSUE_TEMPLATE/config.yml"
   "$REPO_ROOT/SECURITY.md"

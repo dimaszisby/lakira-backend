@@ -18,6 +18,10 @@
 > checks that it would (`refreshCookieReaches` in `tests/smoke/run-smoke.mjs`). The logout step
 > still sends the cookie by hand, as the Amended line says, since `fetch` keeps no jar.
 
+> **Status note (2026-12-24).** A third place reads the staging account's credentials and runs the suite: the daily
+> check, `staging-check.yml` ([ADR-0135](./adr-0135-staging-is-checked-every-day.md), #478). A replaced staging database has
+> no smoke account, so replacing one means creating the account again.
+
 ---
 
 ## Context

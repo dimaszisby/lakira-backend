@@ -9,9 +9,10 @@ healthy: release, readiness, health, and a protected route that refuses an anony
 a session exercises one user's round trip: log in, refresh with the cookie, read, write and clean
 up, log out, and see the logged-out cookie refused.
 
-CI runs it on every staging deploy (`smoke_staging`) and against staging before every production
-deploy, with the staging smoke account's credentials from the `STAGING_SMOKE_EMAIL` and
-`STAGING_SMOKE_PASSWORD` secrets. It runs against production after every production deploy
+CI runs it on every staging deploy (`smoke_staging`), against staging once a day
+(`staging-check.yml`, ADR-0135) and against staging before every production deploy, with the
+staging smoke account's credentials from the `STAGING_SMOKE_EMAIL` and `STAGING_SMOKE_PASSWORD`
+secrets. It runs against production after every production deploy
 (`smoke_production`, #319), with the production smoke account's credentials from
 `PRODUCTION_SMOKE_EMAIL` and `PRODUCTION_SMOKE_PASSWORD` and the base URL from
 `PRODUCTION_BASE_URL`. Run it by hand wherever CI does not.
@@ -22,8 +23,9 @@ The session logs in as a dedicated account rather than registering a fresh user 
 Registration is limited per IP ([ADR-0053](../../explanation/decisions/adr-0053-registration-rate-limited-per-ip.md)),
 sends an email, and would leave a user behind on every run.
 
-Create the account once, with an address you control and reserve for this, and keep the password
-in your password manager. It goes in the repo's GitHub secrets for the environment CI smokes
+Create the account once, and again whenever the environment's database is replaced
+([when staging stops working](../../reference/environments.md#52-when-staging-stops-working)), with
+an address you control and reserve for this, and keep the password in your password manager. It goes in the repo's GitHub secrets for the environment CI smokes
 (`gh secret set STAGING_SMOKE_EMAIL`, `gh secret set STAGING_SMOKE_PASSWORD`, each of which
 prompts for the value), and never in the repo, a `.env` file or a CI log. Logging in does not
 require the address to be verified.
