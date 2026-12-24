@@ -355,7 +355,7 @@ export const MetricLogCursorQueryParamsSchema = z.object({
     .openapi({
       ...queryParamMetadata(
         "q",
-        "Optional search term applied to log notes/metadata",
+        "Optional search by value: a number answers the logs with exactly that value, and any other text answers none",
       ),
       pattern: SEARCH_PATTERN,
     }),

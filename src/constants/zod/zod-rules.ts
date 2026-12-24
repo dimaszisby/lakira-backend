@@ -11,6 +11,7 @@ import {
   METRIC_UNIT_RULE,
 } from "@/shared/constants/metric-constraints.js";
 import { USERNAME_RULE } from "@/shared/constants/username-rule.js";
+import { parseQueryNumber } from "@/shared/utils/query-number.js";
 import {
   EMAIL_RULE,
   NEW_PASSWORD_RULE,
@@ -413,6 +414,26 @@ export const zQueryInteger = ({ min, max }: { min: number; max?: number }) => {
     max === undefined ? integer : integer.max(max),
   );
 };
+
+/**
+ * A query-string number that need not be whole: read by `parseQueryNumber`, then held to
+ * `min`. Anything it does not read, a blank or a repeated parameter included, keeps its type
+ * and is refused with one message (#416, ADR-0136). For the query string only, as
+ * `zQueryInteger` is, which stays the rule for a whole number.
+ */
+export const zQueryNumber = ({ min }: { min: number }) =>
+  z.preprocess(
+    (value) =>
+      typeof value === "string" ? (parseQueryNumber(value) ?? value) : value,
+    z
+      .number({
+        error: (issue) =>
+          issue.code === "invalid_type"
+            ? ZodMessages.common.queryNumber
+            : undefined,
+      })
+      .min(min),
+  );
 
 /**
  * A list's `after`: blank, absent or null means the first page; anything else

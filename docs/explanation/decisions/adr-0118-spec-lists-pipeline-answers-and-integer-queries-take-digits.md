@@ -5,6 +5,8 @@
 - **Related:** issue #374 (findings Z20 and Z23, dated run of 2026-11-29). Widens
   `openapi-contract-polish` D-03, which added 413 and 415 to the operations that take a body,
   and keeps the rule `getOpenApiDocumentation` already applies to 429 (caveat C3, V5).
+  Extended by [ADR-0136](./adr-0136-a-query-number-is-written-as-json-writes-one.md), which sets
+  the rule for a number that need not be whole.
 - **Origin:** the plan of #374, approved by the owner on 2026-12-15, who chose to document the
   pipeline's answers on each operation and the production HTTPS 403 once
 
