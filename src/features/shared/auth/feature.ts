@@ -44,6 +44,9 @@ import { IssueRefreshToken } from "./application/use-cases/IssueRefreshToken.js"
 import { RotateRefreshToken } from "./application/use-cases/RotateRefreshToken.js";
 import { RevokeRefreshTokenFamily } from "./application/use-cases/RevokeRefreshTokenFamily.js";
 import { SwitchOrganization } from "./application/use-cases/SwitchOrganization.js";
+import { ListSessions } from "./application/queries/ListSessions.js";
+import { EndSession } from "./application/use-cases/EndSession.js";
+import { EndOtherSessions } from "./application/use-cases/EndOtherSessions.js";
 import { InviteUserToOrganization } from "./application/use-cases/InviteUserToOrganization.js";
 import { AcceptInvite } from "./application/use-cases/AcceptInvite.js";
 import { RemoveMembership } from "./application/use-cases/RemoveMembership.js";
@@ -393,6 +396,25 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
     ),
     rotateRefreshToken,
     revokeRefreshTokenFamily,
+    listSessions: new ListSessions(
+      refreshTokenRepo,
+      repo,
+      tokenHasher,
+      sessionLimits,
+    ),
+    endSession: new EndSession(
+      refreshTokenRepo,
+      repo,
+      confirmCurrentPassword,
+      tx,
+    ),
+    endOtherSessions: new EndOtherSessions(
+      refreshTokenRepo,
+      repo,
+      tokenHasher,
+      confirmCurrentPassword,
+      tx,
+    ),
     inviteUserToOrganization,
     sendInviteEmailHandler: new SendInviteEmailHandler(
       inviteUserToOrganization,

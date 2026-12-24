@@ -110,6 +110,27 @@ Secret naming already used in docs:
   session has refreshed, which gives it a token from the new password (ADR-0109). A login that
   raced the change returns a cookie that answers `401` at its first refresh.
   A change or reset also emails the account's address that its password was changed (ADR-0099).
+- **Sessions** (ADR-0131, #469). `GET /api/v1/auth/sessions` lists the user's open sessions in every
+  organization as `data.sessions`, the caller's own first, then the most recently used, at most 100:
+  - `id` stays the same through every refresh and switch. A password change starts a new session.
+  - `startedAt` is the sign-in. `lastUsedAt` is the last sign-in, refresh or switch, so it can trail
+    real use by the access token's lifetime.
+  - `userAgent` is the raw header of that last use, or `null`: text the client chose, so show it as
+    text. **A server that refreshes for a browser must send the browser's `User-Agent`,** or the entry
+    names the server after the first refresh.
+  - `isCurrent` is true for the session of the refresh cookie the request carries, and false on every
+    entry without one.
+- `POST /api/v1/auth/sessions/{id}/end` ends one session, and
+  `POST /api/v1/auth/sessions/end-others` every one but the caller's, listed or not. Both take
+  `{ currentPassword }` and answer `200`. They share change-password's count of wrong current passwords:
+  a `400` on `currentPassword`, then `429` with `Retry-After`.
+  - An `id` that is unknown, already ended or another user's is a `404`: refresh the list.
+  - `end-others` needs the session's refresh cookie, which names the one that stays. Without the cookie
+    of an open session it answers `401` and ends nothing. It does not rotate the cookie.
+  - To end the user's own session use `/auth/logout`, which also clears the cookie. Ended by its `id`,
+    its next refresh answers `401`.
+  - An ended session cannot refresh or switch, but the access token it holds works until it expires, up
+    to 15 minutes, as after a logout or a password change. Say so where the user ends one.
 - Other auth routes: `/forgot-password`, `/reset-password`, `/verify-email`,
   `/resend-verification`, `/switch-org` (all under `/api/v1/auth`).
 - `GET /api/v1/organizations` lists the caller's organizations, each with `organizationId`,
@@ -141,8 +162,9 @@ Guidance for FE deployment surfaces (documentation-only, no backend code change 
 
 - The refresh token is an **httpOnly cookie** named `<app>_refresh` (`lakira_refresh` for this
   repo), `SameSite=Strict`, `Path=/api/v1/auth` (ADR-0096), `Secure` in staging and production. The
-  FE never reads it; it only needs to send `credentials: "include"` on `/auth/refresh` and
-  `/auth/logout`. No `Domain` attribute is set, so it is host-only.
+  FE never reads it; it only needs to send `credentials: "include"` on the operations whose contract
+  names the cookie: `/auth/refresh`, `/auth/logout`, `/auth/switch-org`, `/auth/sessions` and
+  `/auth/sessions/end-others`. No `Domain` attribute is set, so it is host-only.
 - `SameSite=Strict` means the FE and API must be same-site for the cookie to be sent. A
   cross-site setup (different registrable domains) will not refresh; do not weaken it to `None`
   without a CSRF defence (open finding F7).

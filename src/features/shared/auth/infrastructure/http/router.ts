@@ -26,6 +26,8 @@ import {
   confirmEmailChangeSchema,
   verifyEmailSchema,
   switchOrgSchema,
+  endSessionSchema,
+  endOtherSessionsSchema,
 } from "./schema.zod.js";
 import { methodNotAllowed } from "@/shared/middleware/method-guard.js";
 import { requireJsonObjectBody } from "@/shared/middleware/require-json-object.js";
@@ -132,6 +134,31 @@ export const createAuthRouter = (feature: AuthFeature) => {
     controller.switchOrg,
   );
 
+  // The caller's sessions (ADR-0131). Ending one asks for the current password, as a
+  // credential change does, and counts wrong ones with it.
+  router.get(
+    "/sessions",
+    authMiddleware,
+    userRateLimiter,
+    controller.listSessions,
+  );
+  router.post(
+    "/sessions/end-others",
+    authMiddleware,
+    userRateLimiter,
+    requireJsonObjectBody(),
+    validate(endOtherSessionsSchema),
+    controller.endOtherSessions,
+  );
+  router.post(
+    "/sessions/:id/end",
+    authMiddleware,
+    userRateLimiter,
+    requireJsonObjectBody(),
+    validate(endSessionSchema),
+    controller.endSession,
+  );
+
   router.all("/register", methodNotAllowed(["POST"]));
   router.all("/login", methodNotAllowed(["POST"]));
   router.all("/profile", methodNotAllowed(["GET", "PUT"]));
@@ -145,6 +172,9 @@ export const createAuthRouter = (feature: AuthFeature) => {
   router.all("/verify-email", methodNotAllowed(["POST"]));
   router.all("/resend-verification", methodNotAllowed(["POST"]));
   router.all("/switch-org", methodNotAllowed(["POST"]));
+  router.all("/sessions", methodNotAllowed(["GET"]));
+  router.all("/sessions/end-others", methodNotAllowed(["POST"]));
+  router.all("/sessions/:id/end", methodNotAllowed(["POST"]));
 
   return router;
 };

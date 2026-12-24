@@ -23,6 +23,8 @@ import {
   confirmEmailChangeBody,
   verifyEmailBody,
   switchOrgBody,
+  sessionIdParam,
+  endSessionBody,
 } from "./schema.zod.js";
 import { z } from "zod";
 
@@ -71,6 +73,10 @@ const pickForgotPassword = pickValidated(
 const pickResetPassword = pickValidated(z.object({ body: resetPasswordBody }));
 const pickVerifyEmail = pickValidated(z.object({ body: verifyEmailBody }));
 const pickSwitchOrg = pickValidated(z.object({ body: switchOrgBody }));
+const pickEndSession = pickValidated(
+  z.object({ params: sessionIdParam, body: endSessionBody }),
+);
+const pickEndOtherSessions = pickValidated(z.object({ body: endSessionBody }));
 
 const FORGOT_PASSWORD_RESPONSE =
   "If an account exists for that email, we've sent reset instructions.";
@@ -347,6 +353,53 @@ const switchOrg = (feature: AuthFeature) =>
     successResponse(res, 200, { token: result.accessToken });
   });
 
+const listSessions = (feature: AuthFeature) =>
+  catchAsync(async (req: AuthRequest, res: Response) => {
+    assertAuthenticated(req);
+    const sessions = await feature.listSessions.execute({
+      userId: req.user.id,
+      rawRefreshToken: refreshCookie(req),
+    });
+    successResponse(res, 200, { sessions });
+  });
+
+const endSession = (feature: AuthFeature) =>
+  catchAsync(async (req: AuthRequest, res: Response) => {
+    assertAuthenticated(req);
+    const {
+      params: { id: sessionId },
+      body: { currentPassword },
+    } = pickEndSession(req);
+
+    await feature.endSession.execute({
+      userId: req.user.id,
+      sessionId,
+      currentPassword,
+    });
+    successResponse(res, 200, null, "Session ended.");
+  });
+
+const endOtherSessions = (feature: AuthFeature) =>
+  catchAsync(async (req: AuthRequest, res: Response) => {
+    assertAuthenticated(req);
+    const {
+      body: { currentPassword },
+    } = pickEndOtherSessions(req);
+
+    // The session that stays: without it, every session would be an other (ADR-0131).
+    const rawRefreshToken = refreshCookie(req);
+    if (!rawRefreshToken) {
+      throw new AppError("Unauthorized: No refresh token provided", 401);
+    }
+
+    await feature.endOtherSessions.execute({
+      userId: req.user.id,
+      rawRefreshToken,
+      currentPassword,
+    });
+    successResponse(res, 200, null, "Other sessions ended.");
+  });
+
 /** Every handler, closed over the feature the router hands it (ADR-0072). */
 export const createAuthController = (feature: AuthFeature) => ({
   register: register(feature),
@@ -363,4 +416,7 @@ export const createAuthController = (feature: AuthFeature) => ({
   verifyEmail: verifyEmail(feature),
   resendVerification: resendVerification(feature),
   switchOrg: switchOrg(feature),
+  listSessions: listSessions(feature),
+  endSession: endSession(feature),
+  endOtherSessions: endOtherSessions(feature),
 });

@@ -130,6 +130,14 @@ A session ends after `REFRESH_TOKEN_TTL_DAYS` unused (14), or `SESSION_MAX_DAYS`
 verified a password starts a new family. A cleanup of old token rows deletes whole ended families,
 never the first rows of a live one.
 
+A user lists their open sessions and ends one, or all the others, with their current password
+(ADR-0131): `GET /auth/sessions`, `POST /auth/sessions/{id}/end`, `POST /auth/sessions/end-others`. A
+session's id is its family's, and the list returns no token, hash or address. The caller's own is the
+one of the refresh cookie, which is only looked up there. Ending several takes one `revokeFamily` per
+transaction, never one `UPDATE`, which misses a token a refresh is issuing. Another user's id answers
+the 404 of an unknown one. An ended session's access token lives out its TTL, as after every other
+ending.
+
 Inviting is the one route the base gates on a verified address: `POST /organizations/:id/invites`
 runs `requireVerifiedEmail` after `authMiddleware` and the per-user limiter, because it emails an
 address the caller names. The invite email names no organization, whose name is the inviter's

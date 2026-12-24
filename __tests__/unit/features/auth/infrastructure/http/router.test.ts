@@ -68,6 +68,9 @@ jest.mock("@/features/auth/infrastructure/http/controller.js", () => {
     verifyEmail: "verifyEmail",
     resendVerification: "resendVerification",
     switchOrg: "switchOrg",
+    listSessions: "listSessions",
+    endSession: "endSession",
+    endOtherSessions: "endOtherSessions",
   };
   return { createAuthController: jest.fn(() => handlers), handlers };
 });
@@ -140,11 +143,14 @@ describe("auth router", () => {
   // A limiter keyed by user runs after authMiddleware, which sets req.user;
   // ahead of it, every request was counted by IP (audit R10; kit
   // register-rate-limiter, D-06).
-  it.each<["put" | "post", string, string, string]>([
+  it.each<["get" | "put" | "post", string, string, string]>([
     ["put", "/profile", "userRateLimiter", "updateProfile"],
     ["post", "/change-password", "userRateLimiter", "changePassword"],
     ["post", "/change-email", "emailChangeRateLimiter", "changeEmail"],
     ["post", "/switch-org", "switchOrgRateLimiter", "switchOrg"],
+    ["get", "/sessions", "userRateLimiter", "listSessions"],
+    ["post", "/sessions/:id/end", "userRateLimiter", "endSession"],
+    ["post", "/sessions/end-others", "userRateLimiter", "endOtherSessions"],
   ])(
     "runs authMiddleware ahead of the limiter on %s %s",
     (method, path, limiter, handler) => {

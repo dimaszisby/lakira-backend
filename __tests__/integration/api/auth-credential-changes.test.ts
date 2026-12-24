@@ -1,4 +1,8 @@
-import { authHeader, buildUserPayload } from "../helpers/test-utils.js";
+import {
+  authHeader,
+  buildUserPayload,
+  sessionCookieOf,
+} from "../helpers/test-utils.js";
 import { appWith } from "../helpers/app-with.js";
 import { buildAuthFeature } from "@/features/auth/feature.js";
 import {
@@ -232,6 +236,52 @@ describe("Wrong current passwords are bounded per user (AC-4)", () => {
 
     // A typo in settings never blocks signing in.
     expect((await login(payload.email, payload.password)).status).toBe(200);
+  });
+
+  // #469, ADR-0131: ending a session asks for the same proof, so it spends the same count.
+  it("ending a session shares the count: 5 wrong ones over the routes block each", async () => {
+    const { payload, accessToken } = await registered();
+    const signedIn = await login(payload.email, payload.password);
+    const cookie = sessionCookieOf(signedIn);
+    const { body } = await api
+      .get("/api/v1/auth/sessions")
+      .set("Authorization", authHeader(accessToken))
+      .set("Cookie", cookie);
+    const [own, other] = body.data.sessions as { id: string }[];
+    const endOne = (currentPassword: string) =>
+      api
+        .post(`/api/v1/auth/sessions/${other!.id}/end`)
+        .set("Authorization", authHeader(accessToken))
+        .send({ currentPassword });
+    const endOthers = (currentPassword: string) =>
+      api
+        .post("/api/v1/auth/sessions/end-others")
+        .set("Authorization", authHeader(accessToken))
+        .set("Cookie", cookie)
+        .send({ currentPassword });
+    const change = (currentPassword: string) =>
+      changePassword(accessToken, {
+        currentPassword,
+        password: NEW_PASSWORD,
+        passwordConfirmation: NEW_PASSWORD,
+      });
+
+    for (const attempt of [endOne, endOthers, change, endOne, endOthers]) {
+      expect((await attempt("not-the-password")).status).toBe(400);
+    }
+
+    for (const attempt of [endOne, endOthers, change]) {
+      const blocked = await attempt(payload.password);
+      expect(blocked.status).toBe(429);
+      expect(blocked.headers["retry-after"]).toBe("900");
+    }
+    const after = await api
+      .get("/api/v1/auth/sessions")
+      .set("Authorization", authHeader(accessToken))
+      .set("Cookie", cookie);
+    expect(
+      (after.body.data.sessions as { id: string }[]).map((s) => s.id),
+    ).toEqual([own!.id, other!.id]);
   });
 
   it("parallel guesses cannot outrun the limit: at most 5 are judged", async () => {
