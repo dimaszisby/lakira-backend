@@ -27,7 +27,9 @@ The settings dates were read with `z.coerce.date()`, which is `new Date(value)`.
    `z.coerce.date()`.
 3. **The organization lists' cursor is `defineListCursor`**, as on the other lists, and the date in a cursor is held to the
    same range by the same function.
-4. **The spec refuses the text's year 0 with a pattern** on each request date, and its description gives the range in UTC.
+4. **The spec states the whole form as a pattern** on each request date (`requestDatePattern`), and its description gives
+   the range. Every date the pattern admits, the API accepts. The pattern also refuses `0001-01-01` with a `+` offset and
+   `9999-12-31` with a `-` one, some of which the API takes, since a pattern cannot compute the UTC date.
 
 | Settings date sent        | Before                                 | Now  |
 | ------------------------- | -------------------------------------- | ---- |
@@ -45,6 +47,8 @@ The settings dates were read with `z.coerce.date()`, which is `new Date(value)`.
   wrong, and the message would not name the field.
 - **Refuse the text `0000` only.** Rejected: `0001-01-01T00:00:00+14:00` still answered 500, and
   `9999-12-31T23:59:59-12:00` was stored in year 10000, which no page cursor holds.
+- **A pattern that only refuses year 0.** Rejected after the contract check failed on it: that check draws from the pattern
+  and not from `format`, and `""` fitted.
 - **A narrower range, such as 1900 to 2100.** Rejected: that is a product rule, and nobody asked for one.
 - **Take only a date and time in the settings,** as the spec's `format: date-time` says. Rejected: the settings hold days,
   and a client that sends one means its midnight in UTC.
@@ -62,5 +66,6 @@ The settings dates were read with `z.coerce.date()`, which is `new Date(value)`.
 - `__tests__/unit/constants/request-dates.test.ts`: the function, the three rules, both settings bodies and both analytics
   routes' schemas.
 - `__tests__/unit/features/auth/infrastructure/http/membership-cursor.test.ts`: what the organization lists' cursor refuses.
-- `__tests__/unit/openapi-request-rules.test.ts`: the pattern and the range on each request date in the spec.
+- `__tests__/unit/openapi-request-rules.test.ts`: each request date's pattern in the spec admits only what the route
+  accepts.
 - `__tests__/integration/api/request-dates.test.ts`: all of it over HTTP, and both ends of the range in five time zones.

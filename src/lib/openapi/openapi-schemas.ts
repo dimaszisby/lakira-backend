@@ -22,6 +22,7 @@ import {
 import { isIanaTimeZone, TZ_REGEX } from "@/utils/time-zone.js";
 import {
   REQUEST_DATE_RANGE,
+  requestDatePattern,
   zISODateTime,
   zNewPassword,
   zPassword,
@@ -44,13 +45,10 @@ const UUID_PATTERN =
   "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$";
 const UUID_REGEX = new RegExp(UUID_PATTERN);
 // zod's own `datetime()` rule, the one the analytics routes run: UTC with a `Z`, an
-// uppercase `T`, and no offset. Spelled with `[0-9]`, since the contract run generates
-// from it with Python's `re`, whose `\d` takes any Unicode digit (#371). With no offset, the
-// text's year is the UTC year, so refusing `0000` states the whole range (ADR-0137).
-const UTC_DATETIME_PATTERN = z.regexes
-  .datetime({ precision: null, offset: false, local: false })
-  .source.replaceAll("\\d", "[0-9]")
-  .replace("^", "^(?!0000)");
+// uppercase `T`, and no offset (#371), in the range every request date has (ADR-0137).
+const UTC_DATETIME_PATTERN = requestDatePattern(
+  z.regexes.datetime({ precision: null, offset: false, local: false }),
+);
 const CONTROL_CHARS_PATTERN = "^[^\\u0000-\\u001F\\u007F]*$";
 const CONTROL_CHARS_REGEX = new RegExp(CONTROL_CHARS_PATTERN);
 // What the display-option patch admits: the route trims the text, then refuses it empty or

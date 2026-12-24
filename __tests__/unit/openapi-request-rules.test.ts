@@ -1,9 +1,14 @@
 import fs from "fs";
 import path from "path";
+import { zDateOptional } from "@/constants/zod/zod-rules.js";
 import { getDashboardVizSchema } from "@/features/public/analytics/infrastructure/http/schema.zod.js";
 import { listMetricQueryDocSchema } from "@/features/public/metric/infrastructure/http/schema.zod.js";
 import { listCategoriesQuery } from "@/features/public/metric-category/infrastructure/http/schema.zod.js";
-import { listMetricLogsViaCursorSchema } from "@/features/public/metric-log/infrastructure/http/schema.zod.js";
+import {
+  aggregatedStatsQuery,
+  listMetricLogsViaCursorSchema,
+  metricLogBody,
+} from "@/features/public/metric-log/infrastructure/http/schema.zod.js";
 import {
   listMetricSettingsViaCursorSchema,
   settingsBody,
@@ -227,49 +232,113 @@ describe("request rules in the OpenAPI spec (#371)", () => {
   );
 });
 
-// #421 (ADR-0137). The pattern can refuse the text's year 0; that an offset can move a date out
-// of the range is in the description.
-describe("the other request dates' year range", () => {
-  const stats = (name: string) =>
+// #421 (ADR-0137). The contract run sends what the pattern admits, whatever the format says: a
+// pattern that only refused year 0 admitted "", which the API answers 400.
+describe("the other request dates' pattern", () => {
+  type Described = { schema: Schema; description?: string };
+  const METRIC_ID = "11111111-1111-4111-8111-111111111111";
+  const accepts =
     (
-      spec.paths["/metric-logs/stats"]!.get!.parameters! as (Parameter & {
-        schema: Schema;
-      })[]
-    ).find((p) => p.name === name)!;
-  const body = (name: string, field: string) =>
+      schema: { safeParse: (value: unknown) => { success: boolean } },
+      rest: Record<string, unknown> = {},
+    ) =>
+    (field: string, value: string) =>
+      schema.safeParse({ ...rest, [field]: value }).success;
+  const inBody = (name: string, field: string): Described[] =>
     [...walk(schemas[name]!)]
       .map((schema) => schema.properties?.[field])
-      .filter((schema) => schema?.description !== undefined);
+      .filter((schema) => schema?.description !== undefined)
+      .map((schema) => ({ schema: schema!, description: schema!.description }));
+  const inStats = (field: string): Described[] =>
+    (
+      spec.paths["/metric-logs/stats"]!.get!.parameters! as (Parameter &
+        Described)[]
+    ).filter((p) => p.name === field);
 
+  const DATE_TIMES = [
+    "2024-01-01T00:00:00Z",
+    "2024-01-01T00:00:00.123456Z",
+    "2024-02-29T23:59:59+07:00",
+    "2024-01-01T00:00:00-12:00",
+    "0001-01-01T00:00:00Z",
+    "9999-12-31T23:59:59.999Z",
+  ];
+  const DAYS = ["2024-01-01", "2024-02-29", "0001-01-01", "9999-12-31"];
+  const NEITHER = [
+    "",
+    " ",
+    "2024",
+    "2023-02-29",
+    "2023-02-29T00:00:00Z",
+    "2024-01-01T00:00:00",
+    "2024-01-01T24:00:00Z",
+    "2024-01-01t00:00:00z",
+    "2024-01-01T00:00:00Z\n",
+    "0000-06-01",
+    "0000-06-01T00:00:00Z",
+    "0001-01-01T00:00:00+14:00",
+    "9999-12-31T23:59:59-12:00",
+    "+012345-01-01T00:00:00Z",
+  ];
+
+  const log = { metricId: METRIC_ID, type: "manual", logValue: 1 };
+  const settings = { metricId: METRIC_ID };
   it.each([
-    ["CreateMetricLogRequest", "loggedAt"],
-    ["UpdateMetricLogRequest", "loggedAt"],
-    ["CreateMetricSettingsRequest", "startDate"],
-    ["CreateMetricSettingsRequest", "deadlineDate"],
-    ["UpdateMetricSettingsRequest", "startDate"],
-    ["UpdateMetricSettingsRequest", "deadlineDate"],
-  ])("states it on %s.%s", (name, field) => {
-    const found = body(name, field);
-    expect(found.length).toBeGreaterThan(0);
-    for (const schema of found) {
-      expect(schema!.format).toBe("date-time");
-      expect(schema!.description).toContain("Years 1 to 9999, in UTC");
-      expect(new RegExp(schema!.pattern!).test("0000-06-01T00:00:00Z")).toBe(
-        false,
-      );
-      expect(new RegExp(schema!.pattern!).test("0001-01-01T00:00:00Z")).toBe(
-        true,
-      );
-    }
-  });
-
-  it.each(["startDate", "endDate"])("states it on the stats' %s", (name) => {
-    const { description, schema } = stats(name);
-    expect(description).toContain("Years 1 to 9999, in UTC");
-    expect(new RegExp(schema.pattern!).test("0000-06-01T00:00:00Z")).toBe(
-      false,
-    );
-  });
+    {
+      name: "CreateMetricLogRequest.loggedAt",
+      field: "loggedAt",
+      found: inBody("CreateMetricLogRequest", "loggedAt"),
+      route: accepts(metricLogBody, log),
+      days: false,
+    },
+    {
+      name: "UpdateMetricLogRequest.loggedAt",
+      field: "loggedAt",
+      found: inBody("UpdateMetricLogRequest", "loggedAt"),
+      route: accepts(metricLogBody.partial()),
+      days: false,
+    },
+    ...["startDate", "endDate"].map((field) => ({
+      name: `the stats' ${field}`,
+      field,
+      found: inStats(field),
+      route: accepts(aggregatedStatsQuery, { metricId: METRIC_ID }),
+      days: false,
+    })),
+    ...["startDate", "deadlineDate"].flatMap((field) => [
+      {
+        name: `CreateMetricSettingsRequest.${field}`,
+        field,
+        found: inBody("CreateMetricSettingsRequest", field),
+        route: accepts(settingsBody, settings),
+        days: true,
+      },
+      {
+        // An update that sends one date sends the other.
+        name: `UpdateMetricSettingsRequest.${field}`,
+        field,
+        found: inBody("UpdateMetricSettingsRequest", field),
+        route: (_field: string, value: string) =>
+          zDateOptional.safeParse(value).success,
+        days: true,
+      },
+    ]),
+  ])(
+    "admits on $name only dates the route accepts, and gives the range",
+    ({ field, found, route, days }) => {
+      expect(found.length).toBeGreaterThan(0);
+      for (const { schema, description } of found) {
+        expect(schema.format).toBe("date-time");
+        expect(description).toContain("Years 1 to 9999, in UTC");
+        const pattern = new RegExp(schema.pattern!);
+        const admitted = [...DATE_TIMES, ...DAYS, ...NEITHER].filter((value) =>
+          pattern.test(value),
+        );
+        expect(admitted).toEqual([...DATE_TIMES, ...(days ? DAYS : [])]);
+        expect(admitted.filter((value) => !route(field, value))).toEqual([]);
+      }
+    },
+  );
 });
 
 describe("the analytics range's date-time pattern (#371)", () => {

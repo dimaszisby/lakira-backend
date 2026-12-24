@@ -42,9 +42,21 @@ export const zUUID = z
   .regex(UUID_REGEX, { message: ZodMessages.common.invalidUUID })
   .openapi({ format: "uuid", pattern: UUID_PATTERN });
 
-/** What the spec can say of the range by itself; the description says the rest: "in UTC". */
-const NOT_YEAR_ZERO_PATTERN = "^(?!0000)";
+const ISO_DATE_TIME = z.regexes.datetime({ precision: null, offset: true });
 export const REQUEST_DATE_RANGE = "Years 1 to 9999, in UTC.";
+
+/**
+ * The spec's pattern for a request date: one of zod's own forms, in the range. The contract run
+ * sends what a pattern admits, whatever `format` says, so it states the whole form. No date the
+ * API refuses fits it: year 0 does not, nor the first and last day with an offset that can move
+ * them out of the range. Spelled with `[0-9]`, since that run reads it with Python's `re`,
+ * whose `\d` takes any Unicode digit (#371).
+ */
+export const requestDatePattern = (...forms: RegExp[]): string => {
+  const outOfRange = "0000|0001-01-01T.*[+]|9999-12-31T.*-";
+  const either = forms.map(({ source }) => source.slice(1, -1)).join("|");
+  return `^(?!${outOfRange})(?:${either})$`.replaceAll("\\d", "[0-9]");
+};
 
 const inStorableRange = (text: string) => isStorableDate(new Date(text));
 
@@ -64,7 +76,7 @@ export const zISODateTime = z
   .refine(inStorableRange, OUT_OF_RANGE)
   .openapi({
     format: "date-time",
-    pattern: NOT_YEAR_ZERO_PATTERN,
+    pattern: requestDatePattern(ISO_DATE_TIME),
     description: REQUEST_DATE_RANGE,
   });
 
@@ -94,7 +106,7 @@ export const zDateOptional = z
   .openapi({
     type: "string",
     format: "date-time",
-    pattern: NOT_YEAR_ZERO_PATTERN,
+    pattern: requestDatePattern(z.regexes.date, ISO_DATE_TIME),
     example: "2023-01-01T00:00:00Z",
   });
 export const zISODate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
