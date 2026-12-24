@@ -8,6 +8,7 @@ export const ZodMessages = {
   common: {
     invalidUUID: "Invalid UUID",
     invalidDate: "Invalid date format",
+    dateOutOfRange: "Must be in years 1 to 9999, in UTC",
     positiveNumber: "Must be a positive number",
     searchQueryMin: "Search query must be at least 1 character",
     queryInteger: "Must be a whole number written in digits",

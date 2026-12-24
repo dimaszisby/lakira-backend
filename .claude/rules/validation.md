@@ -27,7 +27,9 @@ Atomic field validators use `z` prefix:
   name is built from `METRIC_CATEGORY_NAME_RULE`, which `MetricCategoryName` reads too (ADR-0110)
 - `zGoalEnabled`, `zGoalType`, `zGoalValue` — metric settings
 - `zPositiveFloat`, `zLogType` — metric log fields
-- `zDateOptional`, `zISODateTime`, `zISODate`, `zISOTime` — date/time
+- `zDateOptional`, `zISODateTime`, `zISODate`, `zISOTime` — date/time. A date in a request uses
+  `zISODateTime`, `zUTCDateTime` (`Z` only) or `zDateOptional` (a day too), which hold it to years 1
+  to 9999 in UTC: Postgres has no year 0. Never `z.coerce.date()`, which reads `5` as 1970 (ADR-0137)
 - `zQueryInteger({ min, max })` — an integer query parameter: digits only, then the bounds.
   Never `z.coerce.number()` for a query value, which reads `"0x10"` as 16; a JSON body field
   carries a number and keeps its own rule (ADR-0118)

@@ -12,6 +12,7 @@ import {
 } from "@/shared/constants/metric-constraints.js";
 import { USERNAME_RULE } from "@/shared/constants/username-rule.js";
 import { parseQueryNumber } from "@/shared/utils/query-number.js";
+import { isStorableDate } from "@/shared/utils/storable-date.js";
 import {
   EMAIL_RULE,
   NEW_PASSWORD_RULE,
@@ -40,20 +41,74 @@ export const zUUID = z
   .guid({ message: ZodMessages.common.invalidUUID })
   .regex(UUID_REGEX, { message: ZodMessages.common.invalidUUID })
   .openapi({ format: "uuid", pattern: UUID_PATTERN });
+
+const ISO_DATE_TIME = z.regexes.datetime({ precision: null, offset: true });
+export const REQUEST_DATE_RANGE = "Years 1 to 9999, in UTC.";
+
+/**
+ * The spec's pattern for a request date: one of zod's own forms, in the range. The contract run
+ * sends what a pattern admits, whatever `format` says, so it states the whole form. No date the
+ * API refuses fits it: year 0 does not, nor the first and last day with an offset that can move
+ * them out of the range. Spelled with `[0-9]`, since that run reads it with Python's `re`,
+ * whose `\d` takes any Unicode digit (#371).
+ */
+export const requestDatePattern = (...forms: RegExp[]): string => {
+  const outOfRange = "0000|0001-01-01T.*[+]|9999-12-31T.*-";
+  const either = forms.map(({ source }) => source.slice(1, -1)).join("|");
+  return `^(?!${outOfRange})(?:${either})$`.replaceAll("\\d", "[0-9]");
+};
+
+const inStorableRange = (text: string) => isStorableDate(new Date(text));
+
+/** `abort`, or the rules that compare two dates would run on a refused one. */
+const OUT_OF_RANGE = {
+  message: ZodMessages.common.dateOutOfRange,
+  abort: true,
+};
+
+/**
+ * An ISO 8601 date and time with an offset or `Z`, in years 1 to 9999 in UTC (ADR-0137).
+ * `abort` keeps a value of another form to one message.
+ */
+export const zISODateTime = z
+  .string()
+  .datetime({ offset: true, abort: true })
+  .refine(inStorableRange, OUT_OF_RANGE)
+  .openapi({
+    format: "date-time",
+    pattern: requestDatePattern(ISO_DATE_TIME),
+    description: REQUEST_DATE_RANGE,
+  });
+
+/** As `zISODateTime`, in UTC with a `Z` only: a bound of the analytics range. */
+export const zUTCDateTime = (invalid: string) =>
+  z
+    .string()
+    .datetime({ message: invalid, abort: true })
+    .refine(inStorableRange, OUT_OF_RANGE);
+
+/**
+ * A day (`2025-01-31`, midnight UTC) or a date and time with an offset, read as a `Date`; a
+ * blank is none. Never `z.coerce.date()`, which is `new Date(value)`: it reads 5 as 1970,
+ * 30 February as 2 March, and a text with no zone in the host's (ADR-0137).
+ */
 export const zDateOptional = z
   .preprocess(
     (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
-    z.coerce.date().optional(),
+    z
+      .union([z.iso.date(), z.iso.datetime({ offset: true })], {
+        message: ZodMessages.common.invalidDate,
+      })
+      .refine(inStorableRange, OUT_OF_RANGE)
+      .transform((text) => new Date(text))
+      .optional(),
   )
-  .refine((date) => date === undefined || !isNaN(date.getTime()), {
-    message: ZodMessages.common.invalidDate,
-  })
   .openapi({
     type: "string",
     format: "date-time",
+    pattern: requestDatePattern(z.regexes.date, ISO_DATE_TIME),
     example: "2023-01-01T00:00:00Z",
   });
-export const zISODateTime = z.string().datetime({ offset: true });
 export const zISODate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 export const zISOTime = z.string().regex(/^\d{2}:\d{2}:\d{2}$/);
 

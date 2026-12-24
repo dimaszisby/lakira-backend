@@ -21,6 +21,9 @@ import {
 } from "@/features/metric-log/infrastructure/http/schema.zod.js";
 import { isIanaTimeZone, TZ_REGEX } from "@/utils/time-zone.js";
 import {
+  REQUEST_DATE_RANGE,
+  requestDatePattern,
+  zISODateTime,
   zNewPassword,
   zPassword,
   zPasswordConfirmation,
@@ -42,11 +45,10 @@ const UUID_PATTERN =
   "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$";
 const UUID_REGEX = new RegExp(UUID_PATTERN);
 // zod's own `datetime()` rule, the one the analytics routes run: UTC with a `Z`, an
-// uppercase `T`, and no offset. Spelled with `[0-9]`, since the contract run generates
-// from it with Python's `re`, whose `\d` takes any Unicode digit (#371).
-const UTC_DATETIME_PATTERN = z.regexes
-  .datetime({ precision: null, offset: false, local: false })
-  .source.replaceAll("\\d", "[0-9]");
+// uppercase `T`, and no offset (#371), in the range every request date has (ADR-0137).
+const UTC_DATETIME_PATTERN = requestDatePattern(
+  z.regexes.datetime({ precision: null, offset: false, local: false }),
+);
 const CONTROL_CHARS_PATTERN = "^[^\\u0000-\\u001F\\u007F]*$";
 const CONTROL_CHARS_REGEX = new RegExp(CONTROL_CHARS_PATTERN);
 // What the display-option patch admits: the route trims the text, then refuses it empty or
@@ -196,16 +198,11 @@ export const MetricIdQuerySchema = z.object({
 
 // GET /metric-logs/stats (ADR-0079): the range is half-open, by when a value was logged.
 const statsBoundSchema = (name: string, description: string) =>
-  z
-    .string()
-    .datetime({ offset: true })
-    .optional()
-    .openapi({
-      ...queryParamMetadata(name, description),
-      format: "date-time",
-      example:
-        name === "startDate" ? "2025-01-01T00:00:00Z" : "2025-02-01T00:00:00Z",
-    });
+  zISODateTime.optional().openapi({
+    ...queryParamMetadata(name, `${description} ${REQUEST_DATE_RANGE}`),
+    example:
+      name === "startDate" ? "2025-01-01T00:00:00Z" : "2025-02-01T00:00:00Z",
+  });
 
 export const MetricLogStatsQuerySchema = MetricIdQuerySchema.extend({
   startDate: statsBoundSchema(
@@ -1433,7 +1430,7 @@ const VisualizationQueryRawSchema = z
           in: "query",
           required: false,
           description:
-            "Absolute start, a UTC date-time ending in `Z`: an offset such as `+07:00` is refused with 400. Send it with `end` and without `last`: a request with only one of `start` and `end` is refused with 400, and so is a range of more than `VIZ_MAX_BUCKETS` buckets of `bucket`.",
+            "Absolute start, a UTC date-time ending in `Z`, in years 1 to 9999: an offset such as `+07:00` is refused with 400. Send it with `end` and without `last`: a request with only one of `start` and `end` is refused with 400, and so is a range of more than `VIZ_MAX_BUCKETS` buckets of `bucket`.",
         },
       }),
     end: z
@@ -1447,7 +1444,7 @@ const VisualizationQueryRawSchema = z
           in: "query",
           required: false,
           description:
-            "Absolute end, a UTC date-time ending in `Z`, strictly after `start`. An `end` at or before `start` is refused with 400, and so is one sent without `start`.",
+            "Absolute end, a UTC date-time ending in `Z`, in years 1 to 9999, strictly after `start`. An `end` at or before `start` is refused with 400, and so is one sent without `start`.",
         },
       }),
     last: RelativeLastWindowSchema.openapi({

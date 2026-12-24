@@ -86,10 +86,12 @@ describe("metric-settings schemas", () => {
     const result = settingsBody.safeParse({
       ...baseSettings,
       timeFrameEnabled: true,
-      startDate: new Date("2025-01-10"),
-      deadlineDate: new Date("2025-01-05"),
+      startDate: "2025-01-10",
+      deadlineDate: "2025-01-05",
     });
-    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((i) => i.path.join("."))).toEqual([
+      "deadlineDate",
+    ]);
   });
 
   // zod 4 applies a default inside .optional(): an update that left the options out reset

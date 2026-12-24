@@ -175,6 +175,7 @@ promoted from kit `D-NN` entries again (ADR-0043 from `registration-session`, AD
 | [ADR-0134](./adr-0134-an-invite-is-saved-before-it-is-sent.md)                           | An invite is saved before it is sent, and shutdown waits for a request that is sending                                    | Accepted                                            | 2026-12-24 | issue #392                                        |
 | [ADR-0135](./adr-0135-staging-is-checked-every-day.md)                                   | Staging is checked every day, and a failure opens an issue                                                                | Accepted                                            | 2026-12-24 | issue #478                                        |
 | [ADR-0136](./adr-0136-a-query-number-is-written-as-json-writes-one.md)                   | A query number is written as JSON writes one, and a log search matches a value                                            | Accepted                                            | 2026-12-25 | issue #416                                        |
+| [ADR-0137](./adr-0137-a-request-date-is-iso-in-years-1-to-9999.md)                       | A request date is written in ISO 8601, and falls in years 1 to 9999                                                       | Accepted                                            | 2026-12-25 | issue #421                                        |
 
 ## Adding one
 
