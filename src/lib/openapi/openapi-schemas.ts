@@ -20,7 +20,12 @@ import {
   generateDummyMetricLogsBody,
 } from "@/features/metric-log/infrastructure/http/schema.zod.js";
 import { isIanaTimeZone, TZ_REGEX } from "@/utils/time-zone.js";
-import { zNewPassword, zUsername } from "@/constants/zod/zod-rules.js";
+import {
+  zNewPassword,
+  zPassword,
+  zPasswordConfirmation,
+  zUsername,
+} from "@/constants/zod/zod-rules.js";
 import { EMAIL_RULE } from "@/shared/constants/credential-rules.js";
 
 // openapi3-ts's `SchemaObject`, which the generator's metadata takes, has no `if`,
@@ -441,7 +446,8 @@ export const LoginRequestSchema = registerSchema(
   "LoginRequest",
   z.object({
     email: emailSchema("user@example.com"),
-    password: z.string().min(6).openapi({ example: "password123" }),
+    // The route's own rule, lower than a new password's (#467).
+    password: zPassword.openapi({ example: "password123" }),
   }),
 );
 
@@ -602,10 +608,9 @@ export const RegisterRequestSchema = registerSchema(
       email: emailSchema("newuser@example.com"),
       // The request schema's own rule (#317 Y10).
       password: zNewPassword.openapi({ example: "newpassword123" }),
-      passwordConfirmation: z
-        .string()
-        .min(6)
-        .openapi({ example: "newpassword123" }),
+      passwordConfirmation: zPasswordConfirmation.openapi({
+        example: "newpassword123",
+      }),
       isPublicProfile: z.boolean().optional().openapi({ example: true }),
     })
     .refine((data) => data.password === data.passwordConfirmation, {
@@ -641,10 +646,9 @@ export const ChangePasswordRequestSchema = registerSchema(
     .object({
       currentPassword: z.string().min(1).openapi({ example: "OldPass123!" }),
       password: zNewPassword.openapi({ example: "BrandNewPass123!" }),
-      passwordConfirmation: z
-        .string()
-        .min(6)
-        .openapi({ example: "BrandNewPass123!" }),
+      passwordConfirmation: zPasswordConfirmation.openapi({
+        example: "BrandNewPass123!",
+      }),
     })
     .refine((data) => data.password === data.passwordConfirmation, {
       message: "Passwords do not match",
@@ -685,10 +689,9 @@ export const ResetPasswordRequestSchema = registerSchema(
         example: "AbCdEf0123456789AbCdEf0123456789AbCdEf01",
       }),
       password: zNewPassword.openapi({ example: "BrandNewPass123!" }),
-      passwordConfirmation: z
-        .string()
-        .min(6)
-        .openapi({ example: "BrandNewPass123!" }),
+      passwordConfirmation: zPasswordConfirmation.openapi({
+        example: "BrandNewPass123!",
+      }),
     })
     .refine((data) => data.password === data.passwordConfirmation, {
       message: "Passwords do not match",

@@ -1,4 +1,9 @@
-import { zEmail, zNewPassword, zPassword } from "@/constants/zod/zod-rules.js";
+import {
+  zEmail,
+  zNewPassword,
+  zPassword,
+  zPasswordConfirmation,
+} from "@/constants/zod/zod-rules.js";
 import { zod3Messages } from "@/shared/utils/zod3-messages.js";
 import {
   EMAIL_RULE,
@@ -8,8 +13,8 @@ import {
 
 /**
  * #317 Y10 (kit D-04, ADR-0111): an email is at most 254 characters, and a new
- * password at most 72 bytes in UTF-8, bcrypt's limit. Login's password is not
- * capped.
+ * password at most 72 bytes in UTF-8, bcrypt's limit. A new password is at least
+ * 8 characters (#467, ADR-0129). Login's password is held to neither.
  */
 const issues = (rule: typeof zEmail | typeof zPassword, value: unknown) => {
   const result = rule.safeParse(value, { error: zod3Messages });
@@ -52,8 +57,21 @@ describe("credential rules", () => {
     ]);
   });
 
-  it("keeps the new password's minimum", () => {
-    expect(issues(zNewPassword, "abc")).toEqual([
+  it.each([
+    ["a new password", zNewPassword, "Password must be at least 8 characters"],
+    [
+      "its confirmation",
+      zPasswordConfirmation,
+      "Password confirmation must be at least 8 characters",
+    ],
+  ])("wants 8 characters of %s", (_label, rule, message) => {
+    expect(issues(rule, "a".repeat(7))).toEqual([message]);
+    expect(issues(rule, "a".repeat(8))).toEqual([]);
+  });
+
+  it("still takes a 6-character password at login, set before the minimum rose", () => {
+    expect(issues(zPassword, "a".repeat(6))).toEqual([]);
+    expect(issues(zPassword, "a".repeat(5))).toEqual([
       "Password must be at least 6 characters",
     ]);
   });

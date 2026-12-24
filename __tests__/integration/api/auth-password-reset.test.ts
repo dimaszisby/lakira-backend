@@ -347,8 +347,8 @@ describe("Password reset API", () => {
       installCapturingSender();
       const res = await api.post("/api/v1/auth/reset-password").send({
         token: "anything",
-        password: "abcdef",
-        passwordConfirmation: "ghijkl",
+        password: "abcdefgh",
+        passwordConfirmation: "ijklmnop",
       });
       expect(res.status).toBe(400);
     });

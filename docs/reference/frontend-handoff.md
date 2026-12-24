@@ -49,10 +49,11 @@ Secret naming already used in docs:
 ### Field limits the frontend mirrors
 
 - **An email** is at most 254 characters on every route that takes one; longer answers 400 on
-  `email`. **A new password** (register, change-password, reset-password) is 6 characters to 72
-  bytes in UTF-8, bcrypt's limit; longer answers 400 on `password`. A character outside ASCII is
-  two to four bytes, so cap the field by bytes, or at 18 characters of any kind. Login takes a
-  password of any length (ADR-0111, #317).
+  `email`. **A new password** (register, change-password, reset-password) is 8 characters to 72
+  bytes in UTF-8, bcrypt's limit; shorter or longer answers 400 on `password` (ADR-0129, #467). A
+  character outside ASCII is two to four bytes, so cap the field by bytes, or at 18 characters of
+  any kind. Login takes a password from 6 characters up, with no upper limit, so one set under the
+  older rules still signs in: do not hold the login form to the new-password rule (ADR-0111, #317).
 - **Forgot-password** answers 200 before it does anything, for every address; a reset email may
   arrive a moment after the answer (ADR-0111).
 - **A category's name** (`POST` and `PUT /metric-categories`) is trimmed, then must be 1 to 64

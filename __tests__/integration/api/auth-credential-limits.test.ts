@@ -1,3 +1,5 @@
+import { BcryptPasswordHasher } from "@/features/shared/auth/infrastructure/providers/BcryptPasswordHasher.js";
+import { createUserRow } from "../helpers/db-fixtures.js";
 import {
   api,
   authHeader,
@@ -101,4 +103,87 @@ describe("credential limits (#317 Y10)", () => {
 
     expect(res.status).toBe(401);
   });
+});
+
+/**
+ * #467 (ADR-0129): a new password is at least 8 characters. Login keeps its own,
+ * lower minimum, so a 6 or 7 character password set before still signs in.
+ */
+describe("the new password's minimum (#467)", () => {
+  const SHORT = "Abcde1!";
+  const MINIMUM = "Abcdef1!";
+
+  it("refuses 7 characters at registration and accepts 8", async () => {
+    const register = (password: string) =>
+      api
+        .post("/api/v1/auth/register")
+        .send(buildUserPayload({ password, passwordConfirmation: password }));
+
+    const refused = await register(SHORT);
+    expect(refused.status).toBe(400);
+    expect(refused.body.errors).toContainEqual(
+      expect.objectContaining({
+        field: "password",
+        message: "Password must be at least 8 characters",
+      }),
+    );
+
+    expect((await register(MINIMUM)).status).toBe(201);
+  });
+
+  it("refuses 7 characters on change-password and accepts 8", async () => {
+    const { token, payload } = await createTestUser();
+    const change = (password: string) =>
+      api
+        .post("/api/v1/auth/change-password")
+        .set("Authorization", authHeader(token))
+        .send({
+          currentPassword: payload.password,
+          password,
+          passwordConfirmation: password,
+        });
+
+    const refused = await change(SHORT);
+    expect(refused.status).toBe(400);
+    expect(fields(refused)).toContain("password");
+
+    expect((await change(MINIMUM)).status).toBe(200);
+  });
+
+  it("refuses 7 characters on reset-password", async () => {
+    const res = await api.post("/api/v1/auth/reset-password").send({
+      token: "any-token",
+      password: SHORT,
+      passwordConfirmation: SHORT,
+    });
+
+    expect(res.status).toBe(400);
+    expect(fields(res)).toContain("password");
+  });
+
+  it.each(["Abcd1!", SHORT])(
+    "signs in with %s, set before the minimum rose, and can replace it",
+    async (password) => {
+      const email = `short-${password.length}@example.com`;
+      await createUserRow({
+        email,
+        password: await new BcryptPasswordHasher().hash(password),
+      });
+
+      const login = await api
+        .post("/api/v1/auth/login")
+        .send({ email, password });
+      expect(login.status).toBe(200);
+
+      const change = await api
+        .post("/api/v1/auth/change-password")
+        .set("Authorization", authHeader(login.body.data.token))
+        .send({
+          currentPassword: password,
+          password: MINIMUM,
+          passwordConfirmation: MINIMUM,
+        });
+      expect(change.status).toBe(200);
+    },
+  );
 });
