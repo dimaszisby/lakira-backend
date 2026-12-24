@@ -5,7 +5,7 @@ import { successResponse } from "@/utils/response-formatter.js";
 import catchAsync from "@/utils/catch-async.js";
 import AppError from "@/utils/AppError.js";
 import logger from "@/utils/logger.js";
-import { runInBackground } from "@/utils/background-tasks.js";
+import { runInBackground, runInRequest } from "@/utils/background-tasks.js";
 import { reportError } from "@/utils/error-report.js";
 import { toUserResponseDTO } from "../../infrastructure/mappers/UserMapper.js";
 import type { AuthFeature } from "../../feature.js";
@@ -200,11 +200,12 @@ const changeEmail = (feature: AuthFeature) =>
       body: { currentPassword, email },
     } = pickChangeEmail(req);
 
-    await feature.requestEmailChange.execute({
-      userId: req.user.id,
-      currentPassword,
-      email,
-    });
+    const userId = req.user.id;
+    // It may send before it answers, so a shutdown waits for it, and for the notice to
+    // the old address, which is scheduled last (#392 Q60).
+    await runInRequest("email-change", () =>
+      feature.requestEmailChange.execute({ userId, currentPassword, email }),
+    );
 
     // Accepted, not done: the address changes once the new inbox confirms it (D-02).
     successResponse(

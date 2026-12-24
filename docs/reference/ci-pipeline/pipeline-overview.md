@@ -56,7 +56,7 @@ The main backend workflow is triggered on:
 
 Not a pull request into `staging` (ADR-0113). The promotion pull request, `dev` into `staging`,
 takes its required checks from the `dev` push run on the same commit, so a `dev` commit is tested
-once. Image Smoke, Fork Smoke and PRD Drift trigger the same way. A pull request into `staging` from
+once. Fork Smoke and PRD Drift trigger the same way. A pull request into `staging` from
 any other branch gets no run, and cannot merge until one is started by hand on its branch.
 
 Runs are grouped per ref. A newer push cancels the running one everywhere except `staging` and
@@ -85,20 +85,32 @@ The workflow (`name: Lakira Backend CI`) has these jobs:
 6. **contract_local** (needs `security_delta`) – Schemathesis against a locally started backend,
    on the `gate` profile: the spec's examples, then its coverage and fuzzing phases, with a fixed
    seed (#370). It starts its own server, so it does not wait for the tests
-7. **deploy_staging** (needs `tests` and `contract_local`) – Deploy backend to Render staging
-   (`staging` branch only)
-8. **smoke_staging** (needs `deploy_staging`) – Smoke suite against live staging, with a login
+7. **image_smoke** (`Build and smoke the production image`) – Runs `scripts/image-smoke.sh`, which
+   builds the production `Dockerfile` and checks the image by running it: non-root user, runtime
+   dependencies only, `NODE_ENV` defaulting to `production`, `/health` and `/ready` served in
+   production mode against its own TLS Postgres and Redis, and a clean stop on SIGTERM (ADR-0055).
+   It then starts the worker, `node dist/worker.js`, from the same image against its own RabbitMQ,
+   waits until every work queue has a consumer, and stops it cleanly (#319 Y63). It is the only
+   place CI builds the image; the image is not pushed or deployed. It waits for no other job
+8. **deploy_staging** (needs `checks`, `tests`, `contract_local` and `image_smoke`) – Deploy backend
+   to Render staging (`staging` branch only)
+9. **smoke_staging** (needs `deploy_staging`) – Smoke suite against live staging, with a login
    round trip as the staging smoke account (`staging` branch only; ADR-0095)
-9. **deploy_production** (needs `tests` and `contract_local`) – Deploy to production (`main` branch
-   only, behind the `production` environment's approval gate; no production service is provisioned
-   yet)
-10. **smoke_production** (needs `deploy_production`) – The smoke suite against production, with a
+10. **deploy_production** (needs the same four) – Deploy to production (`main` branch only, behind
+    the `production` environment's approval gate; no production service is provisioned yet)
+11. **smoke_production** (needs `deploy_production`) – The smoke suite against production, with a
     login round trip as production's own smoke account (`main` branch only; #319). It needs the
     `PRODUCTION_BASE_URL`, `PRODUCTION_SMOKE_EMAIL` and `PRODUCTION_SMOKE_PASSWORD` secrets
 
 Both deploy jobs post their hook with `curl --fail`, so a hook that answers an error fails the job,
 and append `&ref=${GITHUB_SHA}`, so Render deploys the run's own commit rather than the branch's
 head. The three `smoke_production` secrets are repository secrets: the job has no `environment:`.
+
+A deploy waited for the tests and the contract run alone until #392 (Q61). The rulesets kept a commit
+that failed `checks` from being promoted, but its deploy did not, and nothing held back an image that
+failed its smoke: that was a workflow of its own, `image-smoke.yml`, which no deploy can wait for.
+The promotion pull request opens when this workflow passes on `dev`, so it now waits for the image
+smoke too.
 
 `checks`, `security_delta`, then `unit`, `integration` and `contract_local` together: about four
 minutes on a pull request, from 12m25s before the split (run 39613579195; ADR-0081). Each suite runs
@@ -120,14 +132,6 @@ Later, you may add:
     fork's own Compose file, then runs `migrate:development`, `db:migrate:test` and `npm test`.
     It uses Compose rather than service containers on purpose: the credentials must flow from
     bootstrap through `.env` to `.env.test` (ADR-0051).
-  - `.github/workflows/image-smoke.yml` — `Image Smoke`, same triggers. Runs
-    `scripts/image-smoke.sh`, which builds the production `Dockerfile` and checks the image by
-    running it: non-root user, runtime dependencies only, `NODE_ENV` defaulting to `production`,
-    `/health` and `/ready` served in production mode against its own TLS Postgres and Redis, and a
-    clean stop on SIGTERM (ADR-0055). It then starts the worker, `node dist/worker.js`, from the
-    same image against its own RabbitMQ, waits until every work queue has a consumer, and stops it
-    cleanly (#319 Y63). It is the only place CI builds the image; the image is not pushed or
-    deployed.
 
 - **Supporting scripts (recommended):**
   - `tests/contract/schemathesis/scripts/run-local.js`

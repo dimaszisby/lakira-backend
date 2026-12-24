@@ -9,6 +9,8 @@ import { EmailVerificationTokenRepository } from "@/features/auth/domain/reposit
 import { EmailSender } from "@/features/auth/application/ports/EmailSender.js";
 import { AuthUser } from "@/features/auth/domain/entities/AuthUser.js";
 import { EmailVerificationToken } from "@/features/auth/domain/entities/EmailVerificationToken.js";
+import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
+import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 import { buildEmailVerificationEmail } from "@/features/auth/infrastructure/email/templates/email-verification.js";
 
 /** The worker's run of a job: prepared inside its transaction, then sent (ADR-0108). */
@@ -16,6 +18,8 @@ const runJob = async (sut: any, arg: unknown, tx: unknown): Promise<void> => {
   const message = await sut.prepareInTransaction(arg, tx);
   if (message) await sut.send(message);
 };
+
+const EXECUTE_TX = { id: "tx-execute" } as unknown as PersistenceTransaction;
 
 const FROZEN_NOW = new Date("2026-05-08T10:00:00.000Z");
 
@@ -52,10 +56,19 @@ const build = () => {
   const emailSender: jest.Mocked<EmailSender> = {
     send: jest.fn(),
   };
+  const committed: boolean[] = [];
+  const tx: TransactionPort = {
+    runInTransaction: async (fn) => {
+      const result = await fn(EXECUTE_TX);
+      committed.push(true);
+      return result;
+    },
+  };
   const sut = new RequestEmailVerification(
     userRepo,
     tokenRepo,
     emailSender,
+    tx,
     linkTokens,
     {
       frontendVerifyUrl: "https://app.example.com/verify-email",
@@ -63,7 +76,7 @@ const build = () => {
       now: () => FROZEN_NOW,
     },
   );
-  return { sut, userRepo, tokenRepo, emailSender };
+  return { sut, userRepo, tokenRepo, emailSender, committed };
 };
 
 const linkTokens = new LinkTokenCrypto();
@@ -76,7 +89,7 @@ describe("RequestEmailVerification use case", () => {
   it("revokes prior tokens, persists hashed token, and sends email when user is unverified", async () => {
     const { sut, userRepo, tokenRepo, emailSender } = build();
     const user = makeUser(null);
-    userRepo.findById.mockResolvedValue(user);
+    userRepo.findByIdForUpdate.mockResolvedValue(user);
     tokenRepo.save.mockImplementation(async (data) =>
       EmailVerificationToken.fromPersistence({
         id: "token-1",
@@ -90,14 +103,21 @@ describe("RequestEmailVerification use case", () => {
 
     await sut.execute({ userId: "user-1" });
 
-    // In process, no transaction is passed.
-    expect(userRepo.findById).toHaveBeenCalledWith("user-1", undefined);
+    // One transaction, the user's row locked first (#392 Q64).
+    expect(userRepo.findByIdForUpdate).toHaveBeenCalledWith(
+      "user-1",
+      EXECUTE_TX,
+    );
     expect(tokenRepo.revokeAllForUser).toHaveBeenCalledWith(
       user.id,
       FROZEN_NOW,
-      undefined,
+      EXECUTE_TX,
+    );
+    expect(userRepo.findByIdForUpdate.mock.invocationCallOrder[0]).toBeLessThan(
+      tokenRepo.revokeAllForUser.mock.invocationCallOrder[0],
     );
     expect(tokenRepo.save).toHaveBeenCalledTimes(1);
+    expect(tokenRepo.save.mock.calls[0][1]).toBe(EXECUTE_TX);
 
     const saved = tokenRepo.save.mock.calls[0][0];
     expect(saved.userId).toBe(user.id);
@@ -117,9 +137,23 @@ describe("RequestEmailVerification use case", () => {
     expect(linkToken).not.toBe(saved.tokenHash);
   });
 
+  // ADR-0105: no connection is held while the provider is waited on.
+  it("sends after its transaction commits", async () => {
+    const { sut, userRepo, emailSender, committed } = build();
+    userRepo.findByIdForUpdate.mockResolvedValue(makeUser(null));
+    const committedAtSend: number[] = [];
+    emailSender.send.mockImplementation(async () => {
+      committedAtSend.push(committed.length);
+    });
+
+    await sut.execute({ userId: "user-1" });
+
+    expect(committedAtSend).toEqual([1]);
+  });
+
   it("returns silently when user is not found", async () => {
     const { sut, userRepo, tokenRepo, emailSender } = build();
-    userRepo.findById.mockResolvedValue(null);
+    userRepo.findByIdForUpdate.mockResolvedValue(null);
 
     await expect(sut.execute({ userId: "missing" })).resolves.toBeUndefined();
 
@@ -129,7 +163,7 @@ describe("RequestEmailVerification use case", () => {
 
   it("returns silently when user is already verified", async () => {
     const { sut, userRepo, tokenRepo, emailSender } = build();
-    userRepo.findById.mockResolvedValue(makeUser(FROZEN_NOW));
+    userRepo.findByIdForUpdate.mockResolvedValue(makeUser(FROZEN_NOW));
 
     await sut.execute({ userId: "user-1" });
 
@@ -139,7 +173,7 @@ describe("RequestEmailVerification use case", () => {
 
   it("does not throw when emailSender.send fails", async () => {
     const { sut, userRepo, tokenRepo, emailSender } = build();
-    userRepo.findById.mockResolvedValue(makeUser(null));
+    userRepo.findByIdForUpdate.mockResolvedValue(makeUser(null));
     tokenRepo.save.mockImplementation(async (data) =>
       EmailVerificationToken.fromPersistence({
         id: "token-1",
@@ -173,13 +207,13 @@ describe("RequestEmailVerification use case", () => {
 
     it("writes through the transaction and sends", async () => {
       const { sut, userRepo, tokenRepo, emailSender } = build();
-      userRepo.findById.mockResolvedValue(makeUser(null));
+      userRepo.findByIdForUpdate.mockResolvedValue(makeUser(null));
       saveToken(tokenRepo);
 
       await runJob(sut, "user-1", TX);
 
       // One connection per job (worker-cancel-and-one-connection-per-job D-02).
-      expect(userRepo.findById).toHaveBeenCalledWith("user-1", TX);
+      expect(userRepo.findByIdForUpdate).toHaveBeenCalledWith("user-1", TX);
       expect(tokenRepo.revokeAllForUser).toHaveBeenCalledWith(
         "user-1",
         FROZEN_NOW,
@@ -191,7 +225,7 @@ describe("RequestEmailVerification use case", () => {
 
     it("throws when the send fails, after writing the token", async () => {
       const { sut, userRepo, tokenRepo, emailSender } = build();
-      userRepo.findById.mockResolvedValue(makeUser(null));
+      userRepo.findByIdForUpdate.mockResolvedValue(makeUser(null));
       saveToken(tokenRepo);
       emailSender.send.mockRejectedValue(new Error("smtp down"));
 
@@ -201,8 +235,8 @@ describe("RequestEmailVerification use case", () => {
 
     it("sends nothing to a missing or verified user", async () => {
       const { sut, userRepo, tokenRepo, emailSender } = build();
-      userRepo.findById.mockResolvedValueOnce(null);
-      userRepo.findById.mockResolvedValueOnce(makeUser(FROZEN_NOW));
+      userRepo.findByIdForUpdate.mockResolvedValueOnce(null);
+      userRepo.findByIdForUpdate.mockResolvedValueOnce(makeUser(FROZEN_NOW));
 
       await runJob(sut, "missing", TX);
       await runJob(sut, "user-1", TX);

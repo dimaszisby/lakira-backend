@@ -172,6 +172,7 @@ promoted from kit `D-NN` entries again (ADR-0043 from `registration-session`, AD
 | [ADR-0131](./adr-0131-a-user-lists-and-ends-their-own-sessions.md)                       | A user lists and ends their own sessions                                                                                  | Accepted                                            | 2026-12-24 | issue #469                                        |
 | [ADR-0132](./adr-0132-a-settings-update-keeps-the-display-options-it-is-not-sent.md)     | A settings update keeps the display options it is not sent                                                                | Accepted                                            | 2026-12-24 | issue #390                                        |
 | [ADR-0133](./adr-0133-metric-settings-are-judged-as-stored.md)                           | Metric settings are judged as they will be stored                                                                         | Accepted                                            | 2026-12-24 | issue #391                                        |
+| [ADR-0134](./adr-0134-an-invite-is-saved-before-it-is-sent.md)                           | An invite is saved before it is sent, and shutdown waits for a request that is sending                                    | Accepted                                            | 2026-12-24 | issue #392                                        |
 
 ## Adding one
 

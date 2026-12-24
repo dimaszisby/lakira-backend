@@ -10,6 +10,7 @@ import {
 import { appWith } from "../helpers/app-with.js";
 import { buildAuthFeature } from "@/features/shared/auth/feature.js";
 import type { EmailMessage } from "@/features/shared/auth/application/ports/EmailSender.js";
+import { TimeoutEmailSender } from "@/features/shared/auth/infrastructure/providers/TimeoutEmailSender.js";
 import { OrganizationInviteRepositorySequelize } from "@/features/shared/auth/infrastructure/persistence/OrganizationInviteRepositorySequelize.js";
 import { models, sequelize } from "@/infrastructure/db/models.js";
 import { createUserRow } from "../helpers/db-fixtures.js";
@@ -171,9 +172,9 @@ describe("Organization Membership API", () => {
         ).toBe("admin");
       });
 
-      // The replacement and its send share one transaction: a failed send leaves
-      // the earlier invite, and its link, as they were.
-      it("keeps the earlier invite and its link when the new send fails", async () => {
+      // ADR-0134: the replacement is saved, then sent. A send that fails leaves it, and
+      // the earlier link has stopped working; the inviter's retry sends one that works.
+      it("replaces the earlier invite even when the new send fails, and a retry sends its link", async () => {
         const owner = await createVerifiedTestUser();
         const orgId = decodeOrgId(owner.token);
         const invitee = buildUserPayload();
@@ -181,11 +182,13 @@ describe("Organization Membership API", () => {
           (await inviteAs(owner.token, orgId, invitee.email, "member")).status,
         ).toBe(201);
         const firstToken = emailCapture.lastToken();
+        let failing = true;
         api = appWith({
           auth: buildAuthFeature({
             emailSender: {
-              send: async () => {
-                throw new Error("injected send failure");
+              send: async (message) => {
+                if (failing) throw new Error("injected send failure");
+                await emailCapture.send(message);
               },
             },
           }),
@@ -198,22 +201,29 @@ describe("Organization Membership API", () => {
         const rows = await models.OrganizationInvite.findAll({
           where: { organizationId: orgId },
         });
-        expect(rows.map((row) => row.role)).toEqual(["member"]);
+        expect(rows.map((row) => row.role)).toEqual(["admin"]);
         const user = await createTestUser({
           email: invitee.email,
           username: invitee.username,
         });
-        const accept = await api
-          .post("/api/v1/invites/accept")
-          .set("Authorization", authHeader(user.token))
-          .send({ token: firstToken });
-        expect(accept.status).toBe(200);
+        const accept = (rawToken: string) =>
+          api
+            .post("/api/v1/invites/accept")
+            .set("Authorization", authHeader(user.token))
+            .send({ token: rawToken });
+        expect((await accept(firstToken)).status).toBe(400);
+
+        failing = false;
+        expect(
+          (await inviteAs(owner.token, orgId, invitee.email, "admin")).status,
+        ).toBe(201);
+        expect((await accept(emailCapture.lastToken())).status).toBe(200);
       });
     });
 
-    // durable-invite-email D-03, AC-5: with the queue off, the invite and the
-    // send share one transaction, so a failed send leaves nothing to answer 409.
-    it("leaves no invite when the send fails, so a retry succeeds", async () => {
+    // durable-invite-email AC-5: a failed send leaves nothing that answers the retry with
+    // a 409. The invite it saved stays (ADR-0134), and the retry replaces it.
+    it("keeps the invite when the send fails, and a retry replaces it", async () => {
       const { token } = await createVerifiedTestUser();
       const orgId = decodeOrgId(token);
       const email = buildUserPayload().email;
@@ -235,15 +245,61 @@ describe("Organization Membership API", () => {
           .set("Authorization", authHeader(token))
           .send({ email, role: "member" });
 
+      const invites = async () =>
+        (
+          await models.OrganizationInvite.findAll({
+            where: { organizationId: orgId },
+          })
+        ).map((row) => row.id);
+
       expect((await send()).status).toBe(500);
-      expect(
-        await models.OrganizationInvite.count({
-          where: { organizationId: orgId },
-        }),
-      ).toBe(0);
+      const kept = await invites();
+      expect(kept).toHaveLength(1);
 
       expect((await send()).status).toBe(201);
       expect(emailCapture.sent).toHaveLength(1);
+      const replaced = await invites();
+      expect(replaced).toHaveLength(1);
+      expect(replaced).not.toEqual(kept);
+    });
+
+    // #392 Q63: the send is given up at its bound, and the provider delivers it anyway.
+    it("accepts a link delivered after its send was given up", async () => {
+      const { token } = await createVerifiedTestUser();
+      const orgId = decodeOrgId(token);
+      const invitee = buildUserPayload();
+      let deliver!: () => void;
+      const provider = new Promise<void>((resolve) => (deliver = resolve));
+      let delivered!: Promise<void>;
+      api = appWith({
+        auth: buildAuthFeature({
+          emailSender: new TimeoutEmailSender(
+            {
+              send: (message) =>
+                (delivered = provider.then(() => emailCapture.send(message))),
+            },
+            20,
+          ),
+        }),
+      });
+
+      const res = await api
+        .post(`/api/v1/organizations/${orgId}/invites`)
+        .set("Authorization", authHeader(token))
+        .send({ email: invitee.email, role: "member" });
+      expect(res.status).toBe(500);
+      deliver();
+      await delivered;
+
+      const user = await createTestUser({
+        email: invitee.email,
+        username: invitee.username,
+      });
+      const accept = await api
+        .post("/api/v1/invites/accept")
+        .set("Authorization", authHeader(user.token))
+        .send({ token: emailCapture.lastToken() });
+      expect(accept.status).toBe(200);
     });
 
     it("returns 401 without auth", async () => {
@@ -289,10 +345,10 @@ describe("Organization Membership API", () => {
         expect(statuses[0]).toBe(201);
         expect([201, 409]).toContain(statuses[1]);
         expect(await invitesFor(orgId)).toHaveLength(1);
-        // With the queue off each request sends before it saves, holding no connection
-        // (ADR-0105), so both are emailed; a request that then loses at the index has sent
-        // a link that never works.
-        expect(emailCapture.sent).toHaveLength(2);
+        // Saved, then sent (ADR-0134): the one refused with 409 emails nothing.
+        expect(emailCapture.sent).toHaveLength(
+          statuses.filter((status) => status === 201).length,
+        );
       });
 
       it("AC-1: a save that skips the check is refused with the same 409", async () => {

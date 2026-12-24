@@ -12,8 +12,8 @@ import { TEST_ORG_ID, createUserRow } from "../../helpers/db-fixtures.js";
  * invite and the email change sent their email inside the transaction that wrote it, so each
  * request held a pooled connection for as long as the provider took. Twenty invites at once on
  * a pool of two answered 500s on the acquire timeout. Now no transaction is open during the
- * send: the email change commits its token first, so another connection already sees it; the
- * invite sends first and saves after, so a failed send leaves a pending invite as it was.
+ * send: each commits first, so another connection already sees what the link names. The
+ * invite was sent before it was saved until ADR-0134, which left a late link dead.
  */
 class ObservingSender implements EmailSender {
   sent: EmailMessage[] = [];
@@ -48,7 +48,7 @@ const idleInTransaction = () =>
   );
 
 describe("with the queue off, the API sends after its transaction commits (ADR-0105)", () => {
-  it.each(["invite", "email change"])(
+  it.each(["invite", "email change", "password reset", "verification"])(
     "holds no transaction open while the provider is called: %s",
     async (path) => {
       const open: number[] = [];
@@ -66,19 +66,23 @@ describe("with the queue off, the API sends after its transaction commits (ADR-0
           inviterUserId: user.id,
           inviterRole: "owner",
         });
-      } else {
+      } else if (path === "email change") {
         await feature.requestEmailChange.execute({
           userId: user.id,
           currentPassword: "Current1!",
           email: `moved-${user.id}@example.com`,
         });
+      } else if (path === "password reset") {
+        await feature.requestPasswordReset.execute({ email: user.email });
+      } else {
+        await feature.requestEmailVerification.execute({ userId: user.id });
       }
 
       expect(open[0]).toBe(0);
     },
   );
 
-  it("calls the provider before it writes the invite", async () => {
+  it("commits the invite before it calls the provider", async () => {
     const inviter = await createUserRow();
     const email = `invitee-${inviter.id}@example.com`;
     const seen: number[] = [];
@@ -100,8 +104,8 @@ describe("with the queue off, the API sends after its transaction commits (ADR-0
       inviterRole: "owner",
     });
 
-    // Nothing written yet, so nothing held; the invite is saved after the send.
-    expect(seen).toEqual([0]);
+    // Read through another connection: committed, so nothing is held.
+    expect(seen).toEqual([1]);
     expect(sender.sent).toHaveLength(1);
     expect(
       await count(
@@ -111,7 +115,7 @@ describe("with the queue off, the API sends after its transaction commits (ADR-0
     ).toBe(1);
   });
 
-  it("writes no invite when the send fails, and a retry sends it", async () => {
+  it("keeps the invite when the send fails, and a retry replaces it", async () => {
     const inviter = await createUserRow();
     const email = `invitee-${inviter.id}@example.com`;
     const sender = new ObservingSender(async () => undefined);
@@ -132,7 +136,7 @@ describe("with the queue off, the API sends after its transaction commits (ADR-0
       );
 
     await expect(invite()).rejects.toThrow("provider down");
-    expect(await pending()).toBe(0);
+    expect(await pending()).toBe(1);
 
     await expect(invite()).resolves.toBeUndefined();
     expect(await pending()).toBe(1);

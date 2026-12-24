@@ -210,6 +210,10 @@ failure, or marked `void` with a comment saying why nothing awaits it. Shutdown 
 `createShutdown` (`src/utils/shutdown.ts`): it runs once, within one deadline, and ends by sending
 the logs and what Sentry holds, so an entry point passes no `flush` of its own (ADR-0103).
 
+A handler that awaits work which sends an email runs it through `runInRequest(label, task)`, in the
+same file (ADR-0134). Shutdown cuts a connection still open at its bound while the handler runs on;
+the drain waits for what is registered here, and nothing else. The invite and the email change do.
+
 - The label names the work in logs and in the drain-timeout warning; keep it stable.
 - `meta` is logged on failure. Ids only — never an email address or a token.
 - The work is not durable: a crash loses it. Anything that must not be lost belongs on the queue.
@@ -234,7 +238,8 @@ the logs and what Sentry holds, so an entry point passes no `flush` of its own (
   waited on the provider inside a transaction held a pooled connection, and the rows it wrote, for
   the send: enough requests took the whole pool, and a job held up a password change for its user.
   A use case splits its job into `prepareInTransaction`, which writes through `tx` and returns the
-  message, and `send`. `runOnceThenSend` (`src/shared/application/messaging/`) commits the writes
+  message, and `send`; the writes always commit first, so a link that arrives, however late, names a
+  saved row (ADR-0134). `runOnceThenSend` (`src/shared/application/messaging/`) commits the writes
   and the job's record as pending, sends holding no connection, then marks the record complete;
   a failed send releases it. A worker's email handler calls `runQueuedSend`, which throws the
   retryable `SendInFlightError` for a copy that meets a send in flight, so the consumer retries it,

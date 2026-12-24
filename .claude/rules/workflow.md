@@ -153,7 +153,8 @@ one did, breaking a downstream repo's type generation. Run `npm run docs:openapi
 to check the committed spec without regenerating it.
 
 The image smoke builds the production image and runs it, in about two minutes, and needs Docker
-(ADR-0055). CI runs it on every push as `Image Smoke`; run it locally when the change can alter
+(ADR-0055). CI runs it with every other job of `backend-ci.yml`, as `Build and smoke the production
+image`, and a deploy waits for it; run it locally when the change can alter
 what the image contains or how it starts and stops.
 
 The security gate is "soft" only in that Critical/High findings are what trip it — a tripped gate

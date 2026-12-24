@@ -20,6 +20,9 @@
 > commit ([ADR-0113](./adr-0113-a-dev-commit-is-tested-once-on-its-push.md)), but the deploy does not wait on it. `Image Smoke` runs in a
 > workflow of its own, is not among the required checks `docs/reference/branch-protection.md`
 > lists for any branch, and stops neither.
+>
+> **Status note (2026-12-24).** It is no longer narrower (#392, Q61). Both deploy jobs need `checks`,
+> `tests`, `contract_local` and `image_smoke`, which is now a job of the same workflow.
 
 ---
 
