@@ -178,7 +178,7 @@ Always push fixes to the same branch; reruns are automatic once CI detects new c
 ## 8. Escalation & Support
 
 - **Docs**: `docs/how-to/testing/`, `docs/reference/ci-pipeline/`, `docs/internal/initiatives/**`.
-- **Owner**: Backend Platform (@dimaspramudya). Reach out for CI failures or infrastructure issues.
+- **Owner**: Backend Platform (the code owner in `.github/CODEOWNERS`). Reach out for CI failures or infrastructure issues.
 - **Incident logging**: If an issue reaches `main`/production, record it in `docs/internal/incidents/` with root cause and remediation steps.
 
 Consistently following these steps demonstrates production-grade discipline and builds a strong portfolio narrative around CI/CD ownership.

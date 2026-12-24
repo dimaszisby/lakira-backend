@@ -215,6 +215,73 @@ describe("Metric Settings API", () => {
     });
   });
 
+  // #390 Q24 (ADR-0132): a partial `displayOptions` reset the fields it left out to the
+  // defaults, and `showOnDashboard` to false behind them.
+  describe("a PUT with only some display options", () => {
+    const stored = {
+      showOnDashboard: false,
+      priority: 7,
+      chartType: "bar",
+      color: "#123456",
+    };
+    const put = (body: object) =>
+      api
+        .put(`/api/v1/metric-settings/${baseSettingsId}`)
+        .set("Authorization", authHeader(token))
+        .send(body);
+    const readBack = async () => {
+      const res = await api
+        .get(`/api/v1/metric-settings/${baseSettingsId}`)
+        .set("Authorization", authHeader(token));
+      expect(res.status).toBe(200);
+      return res.body.data.displayOptions;
+    };
+
+    it.each([
+      ["showOnDashboard", { showOnDashboard: true }],
+      ["priority", { priority: 5 }],
+      ["chartType", { chartType: "area" }],
+      ["color", { color: "#654321" }],
+      ["nothing", {}],
+    ])("changes %s and keeps the rest", async (_field, sent) => {
+      expect((await put({ displayOptions: stored })).status).toBe(200);
+
+      const res = await put({ displayOptions: sent });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.displayOptions).toEqual({ ...stored, ...sent });
+      expect(await readBack()).toEqual({ ...stored, ...sent });
+    });
+
+    it("keeps a metric on the dashboard when showOnDashboard is not sent", async () => {
+      const shown = { ...stored, showOnDashboard: true };
+      expect((await put({ displayOptions: shown })).status).toBe(200);
+
+      expect((await put({ displayOptions: { priority: 9 } })).status).toBe(200);
+
+      expect(await readBack()).toEqual({ ...shown, priority: 9 });
+    });
+  });
+
+  it("fills the display options a create does not send with the defaults", async () => {
+    await api
+      .delete(`/api/v1/metric-settings/${baseSettingsId}`)
+      .set("Authorization", authHeader(token));
+
+    const res = await api
+      .post("/api/v1/metric-settings")
+      .set("Authorization", authHeader(token))
+      .send({ metricId, displayOptions: { priority: 5 } });
+
+    expect(res.status).toBe(201);
+    expect(res.body.data.displayOptions).toEqual({
+      showOnDashboard: true,
+      priority: 5,
+      chartType: "line",
+      color: "#E897A3",
+    });
+  });
+
   it("enforces authentication", async () => {
     const res = await api.post("/api/v1/metric-settings").send({
       metricId,

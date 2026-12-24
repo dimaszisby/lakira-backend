@@ -96,6 +96,26 @@ describe("MetricSettings entity", () => {
     expect(snapshot.alertThresholds).toBeNull();
   });
 
+  // #390 Q24 (ADR-0132)
+  it.each([
+    [{ showOnDashboard: false }],
+    [{ priority: 5 }],
+    [{ chartType: "bar" }],
+    [{ color: "#000" }],
+    [{}],
+    [{ priority: 5, showOnDashboard: undefined, color: undefined }],
+  ])("keeps the display options an update does not send: %j", (sent) => {
+    const settings = makeSettings();
+    // Read before the call, which used to write showOnDashboard into what it was given.
+    const asSent = JSON.parse(JSON.stringify(sent));
+    const expected = { ...settings.snapshot().displayOptions, ...asSent };
+
+    settings.updateDetails({ displayOptions: sent });
+
+    expect(settings.snapshot().displayOptions).toStrictEqual(expected);
+    expect(JSON.parse(JSON.stringify(sent))).toEqual(asSent);
+  });
+
   it("updates display options and marks achievement", () => {
     const settings = makeSettings();
     settings.updateDisplayOptions({

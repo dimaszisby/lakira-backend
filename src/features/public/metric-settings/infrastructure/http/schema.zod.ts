@@ -13,7 +13,7 @@ import {
   zAlertThresholds,
   zAlertThresholdsOptional,
   zDisplayOptions,
-  zDisplayOptionsObject,
+  zDisplayOptionsUpdate,
   zStrictBooleanQuery,
   zListCursor,
   zQueryInteger,
@@ -69,7 +69,7 @@ const settingsUpdateShared = z
     deadlineDate: zDateOptionalNullable,
     alertEnabled: z.boolean().optional(),
     alertThresholds: zAlertThresholdsOptional.nullable(),
-    displayOptions: zDisplayOptionsObject.optional(),
+    displayOptions: zDisplayOptionsUpdate.optional(),
   })
   .strict();
 

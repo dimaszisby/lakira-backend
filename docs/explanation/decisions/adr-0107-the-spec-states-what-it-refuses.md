@@ -172,6 +172,11 @@ it, `not: {}` on the two properties and `additionalProperties: false`, are below
 
   It passes with the host at UTC, Asia/Jakarta and America/New_York.
 
+- **The same file, added 2026-12-24 (#390 Q21):** no pattern in the spec uses `\s`, `\S`, `\d`, `\w` or
+  their relatives, so decision 2 holds for every operation and not only the display pattern. The six search
+  parameters still used `\S`. Each now asks for one character that trimming keeps, and is checked against its
+  route on every BMP code point.
+
 - **`npm run contract:local:gate`** exits 0 with 1544 cases on 45 operations, in all three phases.
 
 ## Links

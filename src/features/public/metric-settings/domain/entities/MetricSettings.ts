@@ -37,10 +37,12 @@ export type UpdateMetricSettingsProps = Partial<
     | "deadlineDate"
     | "alertEnabled"
     | "alertThresholds"
-    | "displayOptions"
     | "isActive"
   >
->;
+> & {
+  /** Only the fields sent: one left out keeps its value (ADR-0132). */
+  displayOptions?: Partial<DisplayOptionsProps>;
+};
 
 export class MetricSettings {
   private constructor(private props: MetricSettingsProps) {}
@@ -70,12 +72,6 @@ export class MetricSettings {
   }
 
   updateDetails(update: UpdateMetricSettingsProps) {
-    if (update.displayOptions) {
-      update.displayOptions.showOnDashboard = Boolean(
-        update.displayOptions.showOnDashboard,
-      );
-    }
-
     if (update.goalEnabled === false) {
       update.goalType = null;
       update.goalValue = null;
@@ -111,13 +107,18 @@ export class MetricSettings {
       );
     }
 
+    const current = this.props.displayOptions;
+    const {
+      showOnDashboard = current.showOnDashboard,
+      priority = current.priority,
+      chartType = current.chartType,
+      color = current.color,
+    } = update.displayOptions ?? {};
+
     this.props = {
       ...this.props,
       ...update,
-      displayOptions: {
-        ...this.props.displayOptions,
-        ...update.displayOptions,
-      },
+      displayOptions: { showOnDashboard, priority, chartType, color },
     };
     this.touch();
   }

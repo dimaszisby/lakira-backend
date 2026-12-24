@@ -60,8 +60,11 @@ const CONTROL_CHARS = "\\u0000-\\u001F\\u007F";
 const KEPT_CHAR = `[^${CONTROL_CHARS}${TRIM_WHITESPACE}]`;
 const NOT_BLANK_TEXT_PATTERN = `^[${TRIM_WHITESPACE}]*${KEPT_CHAR}(?:[^${CONTROL_CHARS}]*${KEPT_CHAR})?[${TRIM_WHITESPACE}]*$`;
 const NOT_BLANK_TEXT_REGEX = new RegExp(NOT_BLANK_TEXT_PATTERN);
-const NON_WHITESPACE_PATTERN = "^.*\\S.*$";
-const NON_WHITESPACE_REGEX = /^.*\S.*$/;
+// What a list's search admits: the route trims it and refuses it empty, so one character that
+// trimming keeps is enough, wherever it sits. No `\S`, for the reason above, and no `.`, which
+// stops at a line break the route accepts (#390 Q21).
+const SEARCH_PATTERN = `[^${TRIM_WHITESPACE}]`;
+const SEARCH_REGEX = new RegExp(SEARCH_PATTERN);
 
 const emailSchema = (example: string) =>
   z
@@ -253,16 +256,16 @@ const cursorSearchParam = queryParamMetadata(
 const cursorSearchSchema = z
   .string()
   .min(1)
-  .regex(NON_WHITESPACE_REGEX)
+  .regex(SEARCH_REGEX)
   .openapi({
     ...cursorSearchParam,
-    pattern: NON_WHITESPACE_PATTERN,
+    pattern: SEARCH_PATTERN,
   });
 const nonWhitespaceSearchFieldSchema = z
   .string()
   .min(1)
-  .regex(NON_WHITESPACE_REGEX)
-  .openapi({ pattern: NON_WHITESPACE_PATTERN });
+  .regex(SEARCH_REGEX)
+  .openapi({ pattern: SEARCH_PATTERN });
 
 export const MetricCursorQueryParamsSchema = z.object({
   limit: z.number().int().min(1).max(100).optional().openapi(cursorLimitParam),
@@ -347,14 +350,14 @@ export const MetricLogCursorQueryParamsSchema = z.object({
   q: z
     .string()
     .min(1)
-    .regex(NON_WHITESPACE_REGEX)
+    .regex(SEARCH_REGEX)
     .optional()
     .openapi({
       ...queryParamMetadata(
         "q",
         "Optional search term applied to log notes/metadata",
       ),
-      pattern: NON_WHITESPACE_PATTERN,
+      pattern: SEARCH_PATTERN,
     }),
   after: z.string().optional().openapi(cursorAfterParam),
   includeTotal: z.boolean().optional().openapi(cursorIncludeTotalParam),
