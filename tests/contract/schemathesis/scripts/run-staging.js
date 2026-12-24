@@ -6,6 +6,7 @@ import fsSync from "node:fs";
 import { spawn } from "node:child_process";
 import logger from "../../../../scripts/logger.js";
 import { OPENAPI_SPEC_FILE } from "../../../../scripts/openapi-spec-path.js";
+import { selectionArgs } from "./select-operations.js";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, "../../../..");
@@ -90,6 +91,13 @@ async function main() {
     return;
   }
 
+  // Before anything is written or sent: an unknown operation stops the run here.
+  const selection = selectionArgs({
+    spec: JSON.parse(await fs.readFile(specPath, "utf-8")),
+    tags: buildTags(DEFAULT_TAGS),
+    endpoints: process.env.SCHEMATHESIS_STAGING_ENDPOINTS,
+  });
+
   const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
   const reportDir = path.join(schemathesisDir, "reports", "staging", timestamp);
   await fs.mkdir(reportDir, { recursive: true });
@@ -119,21 +127,8 @@ async function main() {
     harPath,
     "--header",
     `Authorization: Bearer ${token}`,
+    ...selection,
   ];
-
-  const tags = buildTags(DEFAULT_TAGS);
-  tags.forEach((tag) => {
-    args.push("--include-tag", tag);
-  });
-
-  if (process.env.SCHEMATHESIS_STAGING_ENDPOINTS) {
-    process.env.SCHEMATHESIS_STAGING_ENDPOINTS.split(",")
-      .map((value) => value.trim())
-      .filter(Boolean)
-      .forEach((endpoint) => {
-        args.push("--include-operation-id", endpoint);
-      });
-  }
 
   logger.info("[schemathesis:staging] Running Schemathesis with args:", args);
   logger.info(`[schemathesis:staging] Using Schemathesis CLI: ${cli}`);

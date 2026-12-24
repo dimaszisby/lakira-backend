@@ -96,14 +96,14 @@ graph LR
     helm --> trace["disallow TRACE"] --> cors["cors"]
     cors --> https["HTTPS required<br/><small>production only; 403; after /health, /ready</small>"]
     https --> rl["global rate limiter"]
-    rl --> json["express.json"] --> cookie["cookie-parser"] --> hpp["hpp"]
-    hpp --> route["feature router"] --> auth["authMiddleware<br/><small>per route</small>"]
+    rl --> json["express.json"] --> cookie["cookie-parser"]
+    cookie --> route["feature router"] --> auth["authMiddleware<br/><small>per route</small>"]
     auth --> zod["Zod validation"] --> ctrl["controller"] --> uc["use case"]
     uc --> err["error handler"] --> resp["response"]
 
     classDef sec fill:#8250df,stroke:#6639ac,color:#fff
     classDef app fill:#1f6feb,stroke:#1a4f8a,color:#fff
-    class helm,https,hpp,trace,cors,rl,auth sec
+    class helm,https,trace,cors,rl,auth sec
     class route,zod,ctrl,uc app
 ```
 

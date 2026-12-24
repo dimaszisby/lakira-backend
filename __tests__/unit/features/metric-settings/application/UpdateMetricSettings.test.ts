@@ -2,6 +2,7 @@ import { jest } from "@jest/globals";
 import {
   NotFoundError,
   UnauthorizedError,
+  ValidationError,
 } from "@/shared/domain/errors/DomainError.js";
 import { UpdateMetricSettings } from "@/features/metric-settings/application/use-cases/UpdateMetricSettings.js";
 import { MetricSettingsRepository } from "@/features/metric-settings/domain/repositories/MetricSettingsRepository.js";
@@ -48,6 +49,32 @@ describe("UpdateMetricSettings", () => {
     ).rejects.toBeInstanceOf(NotFoundError);
 
     expect(repo.save).not.toHaveBeenCalled();
+  });
+
+  // #423 K27 (ADR-0138): it was ignored, so a request that named another metric answered 200.
+  it("refuses another metric's id, and takes the settings' own in either case", async () => {
+    const { sut, repo, cache } = setup();
+    const entity = buildMetricSettings({
+      id: "settings-7",
+      metricId: "aaaaaaaa-0000-4000-8000-00000000000a",
+    });
+    repo.findById.mockResolvedValue(entity);
+    repo.save.mockResolvedValue(entity);
+    const update = (metricId: string) =>
+      sut.execute("user-1", TEST_ORG_ID, "settings-7", {
+        metricId,
+        alertEnabled: false,
+      });
+
+    await expect(
+      update("bbbbbbbb-0000-4000-8000-00000000000b"),
+    ).rejects.toBeInstanceOf(ValidationError);
+    expect(repo.save).not.toHaveBeenCalled();
+    expect(cache.invalidate).not.toHaveBeenCalled();
+
+    await update(entity.metricId);
+    await update(entity.metricId.toUpperCase());
+    expect(repo.save).toHaveBeenCalledTimes(2);
   });
 
   // dto-and-display-options-polish D-03 (audit T6): no request can carry isActive, and

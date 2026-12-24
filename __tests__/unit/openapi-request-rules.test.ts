@@ -480,6 +480,16 @@ describe("the contract hook's rewrites on the #371 operations", () => {
     expect(description).toContain("refused with 400");
   });
 
+  // #423 K27: judged by the stored metric, which no schema can read.
+  it("names ADR-0138 where a settings update is sent with its own metric", () => {
+    expect(HOOK).toMatch(
+      /ADR-0107, ADR-0138[\s\S]{0,160}body\["metricId"\] = PRIMARY_METRIC_ID/,
+    );
+    expect(
+      JSON.stringify(schemas.UpdateMetricSettingsRequest!.anyOf),
+    ).toContain("any other is refused with 400");
+  });
+
   it("no longer rewrites what the spec now refuses itself", () => {
     expect(HOOK).not.toContain('body.pop("password"');
     expect(HOOK).not.toContain('body.pop("email"');

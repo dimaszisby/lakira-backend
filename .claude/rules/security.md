@@ -25,11 +25,14 @@ Applied in this order by `mountHttpPipeline` (`src/shared/middleware/http-pipeli
 9. `express.json()` — body parsing. **Nothing above this line reads a request body**: a request
    is counted before it is parsed
 10. `cookie-parser` — needed for the refresh-token cookie
-11. `hpp()` — prevent HTTP parameter pollution
 
 A new global middleware is added in `mountHttpPipeline` and nowhere else; one that reads the body
-goes below the limiter. No other file under `src/` imports a body or cookie parser, `helmet`,
-`hpp` or `cors`, and `architecture.test.ts` fails on one that does.
+goes below the limiter. No other file under `src/` imports a body or cookie parser, `helmet`
+or `cors`, and `architecture.test.ts` fails on one that does.
+
+A query parameter sent twice stays a list, which the route's schema refuses with a 400 (ADR-0138,
+which removed `hpp`). So only the validation middleware reads `req.query`: a handler takes the
+validated query, and `architecture.test.ts` fails on one that reads the raw one.
 
 No middleware rewrites input. Text is stored as sent and encoded where it is rendered: React in
 the frontend, `escapeHtml` in each email template. A field that must not hold markup says so in its

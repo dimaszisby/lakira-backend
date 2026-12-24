@@ -1181,10 +1181,38 @@ describe("Architecture enforcement", () => {
         expect(EXPRESS_PARSER.test(pipeline)).toBe(true);
       });
 
+      // ADR-0138: nothing collapses a repeated parameter, so a handler that read the raw
+      // query would get a list where it expects a string. The schemas refuse one.
+      it("only the validation middleware reads the raw query", () => {
+        const RAW_QUERY =
+          /\b(req|request)\s*(\.\s*query\b|\[\s*["']query["']\s*\])|\{[^{}]*\bquery\b[^{}]*\}\s*=\s*(req|request)\b(?!\s*[.(])/;
+        const code = (text: string) =>
+          text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+
+        const readers = sources()
+          .filter(([, text]) => RAW_QUERY.test(code(text)))
+          .map(([file]) => file);
+
+        expect(readers.sort()).toEqual([
+          "shared/middleware/validated.ts",
+          "shared/middleware/validation.ts",
+        ]);
+        for (const read of [
+          "const { limit } = req.query;",
+          'req["query"]',
+          "const { params, query } = req;",
+        ]) {
+          expect(RAW_QUERY.test(read)).toBe(true);
+        }
+        expect(
+          RAW_QUERY.test("const { query } = pickValidated(schema)(req);"),
+        ).toBe(false);
+      });
+
       it("only the pipeline mounts the security middleware", () => {
         const offenders = sources()
           .filter(([file]) => file !== PIPELINE)
-          .filter(([, text]) => /from\s+["'](helmet|hpp|cors)["']/.test(text))
+          .filter(([, text]) => /from\s+["'](helmet|cors)["']/.test(text))
           .map(([file]) => file);
 
         expect(offenders).toEqual([]);

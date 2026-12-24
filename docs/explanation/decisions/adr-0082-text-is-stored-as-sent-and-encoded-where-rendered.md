@@ -17,6 +17,9 @@
 > and a new password at most 72 bytes, on register, change and reset (#398,
 > [ADR-0111](./adr-0111-credential-limits-and-equal-timing.md)).
 
+> **Status note (2026-12-25).** `hpp()` is removed too ([ADR-0138](./adr-0138-a-request-is-taken-as-sent-or-refused.md)), so
+> "the pipeline rewrites no input" now holds for the query string as well.
+
 ---
 
 ## Context

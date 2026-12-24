@@ -6,6 +6,7 @@ import fsSync from "node:fs";
 import { spawn } from "node:child_process";
 import logger from "../../../../scripts/logger.js";
 import { OPENAPI_SPEC_FILE } from "../../../../scripts/openapi-spec-path.js";
+import { selectionArgs } from "./select-operations.js";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, "../../../..");
@@ -31,7 +32,7 @@ const DEFAULT_TAGS =
   process.env.SCHEMATHESIS_LOCAL_ENDPOINT_TAGS ??
   "Auth,Analytics,Metrics,Metric Logs,Metric Settings,Metric Categories,Trends,Organizations";
 // Operations inside an included tag that the gate cannot fuzz meaningfully. Each is
-// passed as --exclude-name, and each carries its reason (fuzz-organization-routes kit).
+// excluded by name, and each carries its reason (fuzz-organization-routes kit).
 const EXCLUDED_OPERATIONS = [
   {
     name: "POST /invites/accept",
@@ -214,6 +215,14 @@ async function main() {
     return;
   }
 
+  // Before anything is written or sent: an unknown operation stops the run here.
+  const selection = selectionArgs({
+    spec: JSON.parse(await fs.readFile(specPath, "utf-8")),
+    tags: buildTags(DEFAULT_TAGS),
+    excluded: EXCLUDED_OPERATIONS.map(({ name }) => name),
+    endpoints: process.env.SCHEMATHESIS_LOCAL_ENDPOINTS,
+  });
+
   const healthUrl = `${baseUrl.replace(/\/$/, "")}/health`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), HEALTH_TIMEOUT_MS);
@@ -311,23 +320,7 @@ async function main() {
     );
   }
 
-  const tags = buildTags(DEFAULT_TAGS);
-  tags.forEach((tag) => {
-    args.push("--include-tag", tag);
-  });
-
-  EXCLUDED_OPERATIONS.forEach(({ name }) => {
-    args.push("--exclude-name", name);
-  });
-
-  if (process.env.SCHEMATHESIS_LOCAL_ENDPOINTS) {
-    process.env.SCHEMATHESIS_LOCAL_ENDPOINTS.split(",")
-      .map((value) => value.trim())
-      .filter(Boolean)
-      .forEach((endpoint) => {
-        args.push("--include-operation-id", endpoint);
-      });
-  }
+  args.push(...selection);
 
   logger.info(
     `[schemathesis:local] Profile "${profile}" resolved to mode=${mode}, phases=${phases}, workers=${workers}, maxExamples=${maxExamples}, maxFailures=${maxFailures ?? "unset"}, suppressHealthChecks=${suppressHealthChecks ?? "unset"}, seed=${seed ?? 'unset (Schemathesis will pick one and print it as "Seed: <value>" at the end of this run)'}.`,

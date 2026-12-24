@@ -14,7 +14,7 @@ You are a senior security engineer reviewing the Lakira Backend, an Express.js R
 - **Authentication**: JWT tokens via `authMiddleware` at `src/features/shared/auth/infrastructure/http/authMiddleware.ts`
 - **Password hashing**: Bcrypt via `PasswordHasher` port
 - **Input validation**: Zod schemas + `validate()` middleware + `requireJsonObjectBody()`
-- **HTTP security**: Helmet, hpp, TRACE disabled
+- **HTTP security**: Helmet, CORS, TRACE disabled
 - **Rate limiting**: Global (100/15min), User (50/15min), Analytics (30/1min) — Redis-backed in production
 - **Error handling**: domain, application and repository code throws `DomainError` subclasses, HTTP
   code and provider adapters throw `AppError`, and `errorHandler` (`src/shared/middleware/error.ts`)
@@ -56,7 +56,7 @@ For every file or change you review, check:
 
 - Parameterized queries via Sequelize (no raw SQL string concatenation)
 - XSS: no input rewriting; text is encoded where it is rendered (ADR-0082)
-- HTTP parameter pollution prevented via hpp
+- HTTP parameter pollution refused by the schemas: handlers read the validated query, never `req.query` (ADR-0138)
 
 ### Rate Limiting
 

@@ -266,13 +266,13 @@ own subtree (`node-forge`, `ip-address`, `jose`) and are gone with it. The other
 with non-newman consumers, and each of those consumers resolves the same patched version on its
 own once newman is not holding the tree down:
 
-| Dropped override | Other consumer                                 | Its range             | Resolves to |
-| ---------------- | ---------------------------------------------- | --------------------- | ----------- |
-| `handlebars`     | `ts-jest`                                      | `^4.7.8`              | 4.7.9       |
-| `lodash`         | `hpp`, `sequelize`, `sequelize-cli`, `wait-on` | `^4.17.x`             | 4.18.1      |
-| `underscore`     | `pg-hstore`                                    | `^1.13.1`             | 1.13.8      |
-| `flatted`        | `eslint` → `flat-cache`                        | `^3.2.9`              | 3.4.4       |
-| `qs`             | `express`, `body-parser`, `superagent`         | `~6.15.1` / `^6.14.1` | 6.15.3      |
+| Dropped override | Other consumer                          | Its range             | Resolves to |
+| ---------------- | --------------------------------------- | --------------------- | ----------- |
+| `handlebars`     | `ts-jest`                               | `^4.7.8`              | 4.7.9       |
+| `lodash`         | `sequelize`, `sequelize-cli`, `wait-on` | `^4.17.x`             | 4.18.1      |
+| `underscore`     | `pg-hstore`                             | `^1.13.1`             | 1.13.8      |
+| `flatted`        | `eslint` → `flat-cache`                 | `^3.2.9`              | 3.4.4       |
+| `qs`             | `express`, `body-parser`, `superagent`  | `~6.15.1` / `^6.14.1` | 6.15.3      |
 
 Verified empirically, not inferred: the overrides were removed, the tree reinstalled, and
 `npm audit` re-run. No finding returned. **`overrides` is now three entries** — `js-yaml`,

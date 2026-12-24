@@ -107,7 +107,7 @@ describe("metricDetailCacheKey", () => {
 
   it("gives `full` and every include named the same key", () => {
     expect(detailKey({ query: { include: "full" } })).toBe(
-      detailKey({ query: { include: "settings, logs,category" } }),
+      detailKey({ query: { include: "settings,logs,category" } }),
     );
   });
 

@@ -65,7 +65,11 @@ const settingsShared = z.object({
 
 const settingsUpdateShared = z
   .object({
-    metricId: zUUID.optional(),
+    // The use case refuses any metric but the settings' own (ADR-0138).
+    metricId: zUUID.optional().openapi({
+      description:
+        "The metric these settings belong to, which an update cannot change: any other is refused with 400. It need not be sent.",
+    }),
     timeFrameEnabled: z.boolean().optional(),
     startDate: zDateOptionalNullable,
     deadlineDate: zDateOptionalNullable,
