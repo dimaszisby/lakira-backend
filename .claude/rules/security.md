@@ -283,6 +283,8 @@ and unexpired, never `UPDATE … WHERE id` alone.
   `NODE_ENV` is `development` or `test` (ADR-0049). Email adapters never log the recipient.
 - `EMAIL_PROVIDER=mailpit` sends every email, tokens included, to a local catcher. Startup
   refuses it when `NODE_ENV=production` (ADR-0048); staging may use it.
+- A provider's error text never goes into an error or a log: it can repeat what it was sent. Keep its
+  code and status, as `ResendEmailSender` does, and check that its library prints nothing itself (#422)
 - Passwords hashed with bcrypt via `PasswordHasher` port
 
 ## Security CI Pipeline

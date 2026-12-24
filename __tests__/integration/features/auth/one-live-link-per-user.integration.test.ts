@@ -34,6 +34,10 @@ class RecordingEmailSender implements EmailSender {
 const sha256 = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 
+/** The hash of the token in the link a message carries. */
+const emailedHash = (message: EmailMessage) =>
+  sha256(decodeURIComponent(message.text.match(/[?&]token=([^&\s"]+)/)![1]));
+
 const job = (userId: string): IncomingMessage => ({
   content: Buffer.from(JSON.stringify({ userId })),
   properties: { messageId: randomUUID() },
@@ -155,15 +159,24 @@ describe("a user has one live link of a kind (#392 Q64)", () => {
       expect(sender.sent).toHaveLength(2);
       const live = await kind.liveHashes(user.id);
       expect(live).toHaveLength(1);
-      const emailed = sender.sent.map((message) =>
-        sha256(
-          decodeURIComponent(message.text.match(/[?&]token=([^&\s"]+)/)![1]),
-        ),
-      );
-      expect(emailed).toContain(live[0]);
+      expect(sender.sent.map(emailedHash)).toContain(live[0]);
     },
   );
 });
+
+const pendingEmailChange = async (user: Target) => {
+  const rawToken = randomUUID();
+  const newEmail = `moved-${user.id}@example.com`;
+  await models.EmailChangeToken.create({
+    userId: user.id,
+    newEmail,
+    oldEmail: user.email,
+    passwordVersion: 0,
+    tokenHash: sha256(rawToken),
+    expiresAt: inAnHour(),
+  });
+  return { rawToken, newEmail };
+};
 
 describe("a link is issued while an email change is confirmed (#415)", () => {
   it.each(PATHS)("neither deadlocks: %s, %s", async (...p) => {
@@ -171,16 +184,7 @@ describe("a link is issued while an email change is confirmed (#415)", () => {
     const user = await createUserRow();
     // A link both sides void: the row the cycle ran through.
     await kind.addLink(user.id);
-    const rawToken = randomUUID();
-    const newEmail = `moved-${user.id}@example.com`;
-    await models.EmailChangeToken.create({
-      userId: user.id,
-      newEmail,
-      oldEmail: user.email,
-      passwordVersion: 0,
-      tokenHash: sha256(rawToken),
-      expiresAt: inAnHour(),
-    });
+    const { rawToken, newEmail } = await pendingEmailChange(user);
     const gate = createGate();
     kind.holdFirstVoid(gate);
 
@@ -198,4 +202,49 @@ describe("a link is issued while an email change is confirmed (#415)", () => {
     // Sent to the old address, so the confirmation ends it (credential-changes D-11).
     expect(await kind.liveHashes(user.id)).toEqual([]);
   });
+});
+
+// #422 K2, the other order: the link is asked for while the confirmation is still open. Read
+// before the lock, the user's address is the one the account has just left, and a link issued
+// after the confirmation's void would reach it and work.
+describe("a link is asked for while an email change is being confirmed (#422)", () => {
+  const askDuringAConfirmation = async (
+    name: keyof typeof KINDS,
+    path: "inProcess" | "inTheWorker",
+  ) => {
+    const kind = KINDS[name];
+    const user = await createUserRow();
+    const { rawToken, newEmail } = await pendingEmailChange(user);
+    const gate = createGate();
+    kind.holdFirstVoid(gate);
+
+    const confirmed = feature.confirmEmailChange.execute({ token: rawToken });
+    await gate.reached;
+    const issued = kind[path](user);
+    await Promise.race([untilALockIsWaitedFor(), issued]);
+    gate.open();
+    await Promise.all([confirmed, issued]);
+
+    return { newEmail, live: await kind.liveHashes(user.id) };
+  };
+
+  it.each(["inProcess", "inTheWorker"] as const)(
+    "mails a reset link to the new address only: %s",
+    async (path) => {
+      const { newEmail, live } = await askDuringAConfirmation("reset", path);
+
+      expect(sender.sent.map((message) => message.to)).toEqual([newEmail]);
+      expect(live).toEqual(sender.sent.map(emailedHash));
+    },
+  );
+
+  it.each(["inProcess", "inTheWorker"] as const)(
+    "mails no verification link, the new address being verified: %s",
+    async (path) => {
+      const { live } = await askDuringAConfirmation("verification", path);
+
+      expect(sender.sent).toEqual([]);
+      expect(live).toEqual([]);
+    },
+  );
 });
