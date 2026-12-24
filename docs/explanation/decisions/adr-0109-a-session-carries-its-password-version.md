@@ -19,6 +19,12 @@
 > **Status note (2026-12-23).** A pending email change carries the version too
 > ([ADR-0125](./adr-0125-an-email-change-carries-its-password-version.md)).
 
+> **Status note (2026-12-25).** The third option below is still not taken: the gap it would narrow is finding K4 (#422), which
+> is accepted. Comparing `pv` in `authMiddleware` covers a password change or reset only: an access token also outlives a
+> logout, a session limit and a session ended from the list (ADR-0131). It also needs the frontend first. From reading its proxy, a
+> request in flight during the change would get a 401, fail to refresh with the cookie the change has just replaced, and
+> clear the new cookies, so the user's own password change would sign them out.
+
 ---
 
 ## Context

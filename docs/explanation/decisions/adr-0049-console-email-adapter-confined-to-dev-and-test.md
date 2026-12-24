@@ -10,6 +10,12 @@
 - **Origin:** `D-01`..`D-03` in the email-adapters-log-pii kit —
   [`email-adapters-log-pii`](../../internal/initiatives/email-adapters-log-pii/decisions.md)
 
+> **Status note (2026-12-25).** Decision 3 covers the provider's own text too (#422, K5 of the dated run of 2026-12-16).
+> Resend's error message can repeat what it was sent, the recipient included. `ResendEmailSender` put it in the error it
+> throws, which each caller and the worker log, and outside `NODE_ENV=production` the Resend library printed it with
+> `console.error`, staging included. The error now carries the provider's code and HTTP status only, and the library's
+> printing is off. Look for the full reason in the provider's own dashboard.
+
 ---
 
 ## Context
