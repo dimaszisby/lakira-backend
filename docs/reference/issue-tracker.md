@@ -52,6 +52,10 @@ New issues open from a form; blank issues are off (`.github/ISSUE_TEMPLATE/confi
 | Bug      | `type:bug`                     | What happened, what was expected, steps, the environment |
 | Decision | `type:decision`, `state:owner` | The question, the options, what it blocks                |
 
+One issue opens itself: "Staging is not working", while the daily staging check fails
+([ADR-0135](../explanation/decisions/adr-0135-staging-is-checked-every-day.md)). The next passing check closes it, so
+do not close it by hand.
+
 A security problem is never an issue: the form chooser links to private vulnerability reporting,
 as [`SECURITY.md`](../../SECURITY.md) says. Pull requests open with
 `.github/pull_request_template.md`, which asks for the gates by name.

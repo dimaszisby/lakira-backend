@@ -31,6 +31,7 @@ Other workflows:
 - `.github/workflows/backend-prd-drift-warning.yml` — PRD drift detection
 - `.github/workflows/commit-lint.yml` — commitlint on the PR title and, for a PR into `dev`, on the branch's commits
 - `.github/workflows/fork-smoke.yml` — bootstraps the repo as a fork, then runs its image smoke, lint, typecheck, OpenAPI check and tests (ADR-0051)
+- `.github/workflows/staging-check.yml` — signs in to staging once a day and opens an issue while that fails (ADR-0135); `docs/reference/environments.md` § 5.2 says what each failure means
 
 ## Investigation Steps
 

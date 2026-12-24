@@ -24,6 +24,7 @@ const FIXTURE_FILES = [
   "SECURITY.md",
   ".github/labels.json",
   "docs/reference/known-gaps.md",
+  ".github/workflows/staging-check.yml",
 ];
 
 const run = (dir: string, name: string): string =>
@@ -817,6 +818,32 @@ describeTemplate("bootstrap-fork.sh (SaaS-readiness C1)", () => {
         git(dir, "show", ":docs/reference/api/my-app-openapi.json"),
       ).toContain('"title": "My App API"');
     });
+  });
+
+  // #478: the check names the repository it runs in, so a fork's stays off, rather than
+  // failing every day, until its owner puts their own account in.
+  it("renames the repository in the daily staging check, and leaves the owner", () => {
+    const dir = bootstrap("my-app");
+    dirs.push(dir);
+    const text = fs.readFileSync(
+      path.join(dir, ".github/workflows/staging-check.yml"),
+      "utf-8",
+    );
+
+    const upstream = fs.readFileSync(
+      path.join(ROOT, ".github/workflows/staging-check.yml"),
+      "utf-8",
+    );
+    const guards = (yaml: string) =>
+      yaml.match(/github\.repository == '[^']+'/g) ?? [];
+
+    expect(guards(upstream)).toHaveLength(2);
+    expect(guards(text)).toEqual(
+      guards(upstream).map((guard) =>
+        guard.replace("/lakira-backend'", "/my-app'"),
+      ),
+    );
+    expect(text).not.toContain("lakira");
   });
 
   // The app title-cases a name by splitting on "-", so an empty part would put

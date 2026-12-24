@@ -218,6 +218,9 @@ investigate. Which flow depends on the bug (ADR-0126):
 | Staging or production down   | Give the owner the one smallest change that restores service, and stop. Once they agree, it takes the usual route: a PR into `dev`, the required checks, then promotion. Afterwards: an issue for the cause, a full review, and a record in `docs/internal/incidents/` |
 | Security hole                | Tell the owner and track it in a private advisory (`SECURITY.md`), never in an issue: this repository is public. The branch, the commits and the PR name the advisory and don't explain how to exploit it. The plan needs approval                                     |
 
+An open issue named "Staging is not working" means that staging is down: the daily check opened it, and closes it again
+(ADR-0135). The recovery steps are in `docs/reference/environments.md` § 5.2.
+
 ## Tracking Progress
 
 The ordering lives in **Task Flow** above; this is how the artifacts are kept current while the work

@@ -173,10 +173,11 @@ promoted from kit `D-NN` entries again (ADR-0043 from `registration-session`, AD
 | [ADR-0132](./adr-0132-a-settings-update-keeps-the-display-options-it-is-not-sent.md)     | A settings update keeps the display options it is not sent                                                                | Accepted                                            | 2026-12-24 | issue #390                                        |
 | [ADR-0133](./adr-0133-metric-settings-are-judged-as-stored.md)                           | Metric settings are judged as they will be stored                                                                         | Accepted                                            | 2026-12-24 | issue #391                                        |
 | [ADR-0134](./adr-0134-an-invite-is-saved-before-it-is-sent.md)                           | An invite is saved before it is sent, and shutdown waits for a request that is sending                                    | Accepted                                            | 2026-12-24 | issue #392                                        |
+| [ADR-0135](./adr-0135-staging-is-checked-every-day.md)                                   | Staging is checked every day, and a failure opens an issue                                                                | Accepted                                            | 2026-12-24 | issue #478                                        |
 
 ## Adding one
 
-Take the next free number — **ADR-0134** as of 2026-12-24 — copy the shape of an existing record, and write `Status: Accepted` in the pull request that
+Take the next free number — **ADR-0136** as of 2026-12-24 — copy the shape of an existing record, and write `Status: Accepted` in the pull request that
 makes it, once the owner has approved it; `Proposed` only while it waits for that (ADR-0085).
 Flip to `Accepted` in the same PR that implements it — a registry full of stale `Proposed` entries
 is worse than no registry, because readers cannot tell intent from fact.

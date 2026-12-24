@@ -96,6 +96,9 @@ The script covers file contents. These are yours:
   - `SECURITY.md`: the security link and the frontend's. If your frontend is not named
     `<short-name>-frontend`, correct that too
   - `docs/reference/known-gaps.md`: the link to the issue tracker
+  - `.github/workflows/staging-check.yml`: the daily check of staging runs only in the repository it
+    names. Leave it until you have a staging environment and the `STAGING_BASE_URL`,
+    `STAGING_SMOKE_EMAIL` and `STAGING_SMOKE_PASSWORD` secrets, then change it in both jobs
 
 - **The issue tracker is files, not settings.** Turn on private vulnerability reporting in your
   repository's settings, and run `npm run labels:sync -- --apply` once, since a fork copies
