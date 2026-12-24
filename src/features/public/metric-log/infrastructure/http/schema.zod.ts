@@ -143,8 +143,8 @@ export const getAggregatedStatsSchema = z.object({
 });
 
 export const generateDummyMetricLogsBody = z.object({
-  // A body field, so a JSON number: the query rule does not apply (#374 Z23).
-  count: z.coerce.number().int().min(1).max(MAX_DUMMY_METRIC_LOGS).default(50),
+  // A body field, so a JSON number, never a string or a boolean read as one (ADR-0138).
+  count: z.number().int().min(1).max(MAX_DUMMY_METRIC_LOGS).default(50),
 });
 
 export const generateDummyMetricLogsSchema = z.object({

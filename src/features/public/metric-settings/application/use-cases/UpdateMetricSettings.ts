@@ -1,6 +1,7 @@
 import {
   NotFoundError,
   UnauthorizedError,
+  ValidationError,
 } from "@/shared/domain/errors/DomainError.js";
 import {
   MetricSettings,
@@ -13,12 +14,14 @@ import { CacheInvalidationPort } from "../ports/CacheInvalidationPort.js";
  * What a settings update may carry. The entity's own update props, except that the
  * two dates may arrive as the strings a request carries; `execute` turns them into
  * dates. `isActive` is not one: no request can send it (dto-and-display-options-polish
- * D-03).
+ * D-03). `metricId` changes nothing: it may only name the metric the settings already
+ * belong to (ADR-0138).
  */
 export type UpdateMetricSettingsInput = Omit<
   UpdateMetricSettingsProps,
   "startDate" | "deadlineDate" | "isActive"
 > & {
+  metricId?: string;
   startDate?: Date | string | null;
   deadlineDate?: Date | string | null;
 };
@@ -42,6 +45,15 @@ export class UpdateMetricSettings {
       settingsId,
     );
     if (!settings) throw new NotFoundError("Metric Settings not found");
+    // A UUID means the same in either case, and the stored one is lower case.
+    if (
+      payload.metricId !== undefined &&
+      payload.metricId.toLowerCase() !== settings.metricId.toLowerCase()
+    ) {
+      throw new ValidationError(
+        "metricId must be the metric these settings belong to.",
+      );
+    }
 
     const update: UpdateMetricSettingsProps = {};
     if (payload.goalEnabled !== undefined)

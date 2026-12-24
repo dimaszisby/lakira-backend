@@ -16,6 +16,6 @@ export const metricDetailIncludes = (
 ): MetricDetailInclude[] => {
   if (!include || include === "flat") return [];
   if (include === "full") return [...INCLUDES];
-  const named = new Set(include.split(",").map((token) => token.trim()));
+  const named = new Set(include.split(","));
   return INCLUDES.filter((relation) => named.has(relation));
 };

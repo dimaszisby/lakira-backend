@@ -31,8 +31,8 @@ Atomic field validators use `z` prefix:
   `zISODateTime`, `zUTCDateTime` (`Z` only) or `zDateOptional` (a day too), which hold it to years 1
   to 9999 in UTC: Postgres has no year 0. Never `z.coerce.date()`, which reads `5` as 1970 (ADR-0137)
 - `zQueryInteger({ min, max })` — an integer query parameter: digits only, then the bounds.
-  Never `z.coerce.number()` for a query value, which reads `"0x10"` as 16; a JSON body field
-  carries a number and keeps its own rule (ADR-0118)
+  Never `z.coerce.number()`, which reads `"0x10"` as 16 and `true` as 1: a JSON body field carries a
+  number, so it is `z.number()` (ADR-0118, ADR-0138)
 - `zQueryNumber({ min })` — a query parameter whose number need not be whole, written as JSON writes
   one (`1e-7` included). Test a filter with `!== undefined`, never for truth: `0` is a value (ADR-0136)
 

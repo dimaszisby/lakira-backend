@@ -715,6 +715,10 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
 
     if method in ("PUT", "PATCH") and _is_path(case, "/metric-settings/{id}"):
         body = case.body if isinstance(case.body, dict) else {}
+        # Only the settings' own metric is taken, which the spec can state only in prose
+        # (ADR-0107, ADR-0138). `requests-match-the-spec.test.ts` covers another one.
+        if "metricId" in body:
+            body["metricId"] = PRIMARY_METRIC_ID
         _order_settings_dates(body)
         _pair_settings_flags(body)
         _set_case_body(case, body)

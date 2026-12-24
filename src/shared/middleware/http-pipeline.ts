@@ -2,7 +2,6 @@ import express, { type Application, type RequestHandler } from "express";
 import cookieParser from "cookie-parser";
 import cors from "cors";
 import helmet from "helmet";
-import hpp from "hpp";
 import { accessLogMiddleware } from "./access-log.js";
 import { disallowTraceMethod } from "./method-guard.js";
 import { requestIdMiddleware } from "./request-id.js";
@@ -86,7 +85,7 @@ export const mountHttpPipeline = (
   // Cookie parser — before routes so req.cookies is populated
   app.use(cookieParser());
 
-  // No input sanitiser: text is stored as sent and encoded where it is rendered
-  // (ADR-0082).
-  app.use(hpp()); // Prevent HTTP Parameter Pollution
+  // Nothing rewrites input. Text is stored as sent and encoded where it is rendered
+  // (ADR-0082), and a query parameter sent twice stays a list, which the route's schema
+  // refuses with a 400 (ADR-0138).
 };

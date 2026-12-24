@@ -23,6 +23,10 @@
 > `src/app.ts` calls `mountHttpPipeline`, once, before it mounts any router, and `src/server.ts`
 > calls `createApp`. The order and the one-function rule are unchanged (audit 2026-10-20, X46).
 
+> **Status note (2026-12-25).** Row 12, `hpp`, is gone: it replaced a repeated query parameter with its last value, which the
+> route's schema now refuses ([ADR-0138](./adr-0138-a-request-is-taken-as-sent-or-refused.md)). The order of the rest is
+> unchanged.
+
 ---
 
 ## Context

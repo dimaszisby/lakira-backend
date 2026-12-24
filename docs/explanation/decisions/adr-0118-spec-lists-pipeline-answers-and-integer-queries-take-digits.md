@@ -10,6 +10,10 @@
 - **Origin:** the plan of #374, approved by the owner on 2026-12-15, who chose to document the
   pipeline's answers on each operation and the production HTTPS 403 once
 
+> **Status note (2026-12-25).** Two statements below changed with [ADR-0138](./adr-0138-a-request-is-taken-as-sent-or-refused.md)
+> (#423). Decision 3's "a repeated parameter included" was not true over HTTP until then: `hpp()` reduced it to its last value
+> before the schema saw it. And the dummy-data `count` fields no longer keep `z.coerce.number()`: they are `z.number().int()`.
+
 ---
 
 ## Context

@@ -34,7 +34,7 @@ Read every modified file top to bottom. Map which features, layers, and APIs wer
 - Auth routes use `authMiddleware` + `assertAuthenticated(req)` correctly
 - Sensitive fields (password, token, secret) never logged or returned in responses
 - Rate limiting applied to sensitive endpoints (auth, analytics)
-- `hpp` middleware in place on the global stack, and no middleware rewriting input (ADR-0082)
+- No middleware rewriting input (ADR-0082), and no handler reading the raw `req.query` (ADR-0138)
 
 ## Step 4: Code quality
 
