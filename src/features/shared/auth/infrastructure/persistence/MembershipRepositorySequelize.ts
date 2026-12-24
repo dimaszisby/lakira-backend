@@ -8,10 +8,7 @@ import {
   type WhereOptions,
 } from "sequelize";
 import { models } from "@/infrastructure/db/models.js";
-import {
-  Membership,
-  MembershipRole,
-} from "../../domain/entities/Membership.js";
+import { Membership } from "../../domain/entities/Membership.js";
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 import {
   CreateMembershipDTO,
@@ -84,8 +81,13 @@ const findPage = async (
 };
 
 export class MembershipRepositorySequelize implements MembershipRepository {
-  async findById(id: string): Promise<Membership | null> {
-    const row = await models.Membership.findByPk(id);
+  async findById(
+    id: string,
+    tx?: PersistenceTransaction,
+  ): Promise<Membership | null> {
+    const row = await models.Membership.findByPk(id, {
+      transaction: tx as Transaction | undefined,
+    });
     return row ? toDomain(row) : null;
   }
 
@@ -162,28 +164,40 @@ export class MembershipRepositorySequelize implements MembershipRepository {
     return toDomain(created);
   }
 
-  async save(membership: Membership): Promise<Membership> {
-    const row = await models.Membership.findByPk(membership.id);
-    if (!row) throw new Error("Membership not found");
-    await row.update({
-      role: membership.role,
+  async save(
+    membership: Membership,
+    tx?: PersistenceTransaction,
+  ): Promise<Membership> {
+    const transaction = tx as Transaction | undefined;
+    const row = await models.Membership.findByPk(membership.id, {
+      transaction,
     });
-    await row.reload();
+    if (!row) throw new Error("Membership not found");
+    await row.update({ role: membership.role }, { transaction });
+    await row.reload({ transaction });
     return toDomain(row);
   }
 
-  async countByOrgAndRole(
+  async countOwnersForUpdate(
     organizationId: string,
-    role: MembershipRole,
+    tx: PersistenceTransaction,
   ): Promise<number> {
-    return models.Membership.count({
-      where: { organizationId, role, status: "active" },
+    // A row whose role changed while this waited is checked again, and left out.
+    const owners = await models.Membership.findAll({
+      attributes: ["id"],
+      where: { organizationId, role: "owner", status: "active" },
+      // One order for every caller, so two of them cannot deadlock.
+      order: [["id", "ASC"]],
+      lock: Transaction.LOCK.UPDATE,
+      transaction: tx as Transaction,
     });
+    return owners.length;
   }
 
-  async delete(id: string): Promise<void> {
-    const row = await models.Membership.findByPk(id);
+  async delete(id: string, tx?: PersistenceTransaction): Promise<void> {
+    const transaction = tx as Transaction | undefined;
+    const row = await models.Membership.findByPk(id, { transaction });
     if (!row) throw new Error("Membership not found");
-    await row.destroy();
+    await row.destroy({ transaction });
   }
 }

@@ -1,5 +1,6 @@
-import { describe, it, expect } from "@jest/globals";
+import { describe, it, expect, jest } from "@jest/globals";
 import * as Sentry from "@sentry/node";
+import { DatabaseError } from "sequelize";
 import {
   SENTRY_DATA_COLLECTION,
   SENTRY_SCRUB_HOOKS,
@@ -22,7 +23,8 @@ function build(hooks: Hooks = SENTRY_SCRUB_HOOKS) {
   const decoder = new TextDecoder();
   const client = new Sentry.NodeClient({
     dsn: "https://public@sentry.example/1",
-    integrations: [],
+    // The app keeps this default: it sends an error's `cause` beside the error.
+    integrations: [Sentry.linkedErrorsIntegration()],
     stackParser: Sentry.defaultStackParser,
     tracesSampleRate: 1,
     traceLifecycle: "stream",
@@ -132,6 +134,53 @@ describe("SENTRY_SCRUB_HOOKS through the SDK", () => {
     expect(sent()).toContain('"name":"SELECT"');
     expect(sent()).not.toContain("alice@example.com");
     expect(sent()).not.toContain("db.query.text");
+  });
+});
+
+// #389, Q6. Postgres quotes a submitted value in some messages. Sequelize wraps every
+// query error, so the app sends the first of these; the others are how the same message
+// arrives when something reports the driver's error, or repeats it. The driver's own
+// class, so an upgrade that renames its errors fails here.
+describe("a database error that quotes a submitted value", () => {
+  const { DatabaseError: PgError } = jest.requireActual<{
+    DatabaseError: new (message: string, length: number, name: string) => Error;
+  }>("pg");
+  const RAW = 'invalid input syntax for type uuid: "alice-secret"';
+  const MASKED = 'invalid input syntax for type uuid: \\"[value]\\"';
+  const raw = () => new PgError(RAW, 1, "error");
+  const wrapped = () =>
+    new DatabaseError(raw() as ConstructorParameters<typeof DatabaseError>[0]);
+
+  const sentFor = async (error: Error) => {
+    const { client, scope, sent } = build();
+    client.captureException(error, { originalException: error }, scope);
+    await client.flush(2_000);
+    return sent();
+  };
+
+  it.each<[string, () => Error]>([
+    ["Sequelize's own", wrapped],
+    ["the driver's own", raw],
+    ["as a cause", () => new Error("Import failed", { cause: raw() })],
+    ["in an AggregateError", () => new AggregateError([raw()], "Two failed")],
+    [
+      "repeated by the error that wraps it",
+      () => new Error(`Import failed: ${RAW}`, { cause: wrapped() }),
+    ],
+  ])("%s: the value never leaves", async (_name, make) => {
+    const body = await sentFor(make());
+
+    expect(body).toContain(MASKED);
+    expect(body).not.toContain("alice-secret");
+  });
+
+  it("leaves what another error quotes, beside a database error too", async () => {
+    const body = await sentFor(
+      new Error('bad option "verbose"', { cause: raw() }),
+    );
+
+    expect(body).toContain('bad option \\"verbose\\"');
+    expect(body).not.toContain("alice-secret");
   });
 });
 

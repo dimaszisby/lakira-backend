@@ -427,8 +427,8 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
       tx,
       linkTokens,
     ),
-    removeMembership: new RemoveMembership(membershipRepo),
-    changeMemberRole: new ChangeMemberRole(membershipRepo),
+    removeMembership: new RemoveMembership(membershipRepo, tx),
+    changeMemberRole: new ChangeMemberRole(membershipRepo, tx),
     listOrganizationMembers: new ListOrganizationMembers(membershipRepo, repo),
     listUserOrganizations: new ListUserOrganizations(membershipRepo, orgRepo),
   };

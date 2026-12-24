@@ -16,6 +16,14 @@
 > [ADR-0125](./adr-0125-an-email-change-carries-its-password-version.md): a pending change carries the
 > password version it was asked for with, and a confirmation refuses one that is not the user's.
 
+> **Status note (2026-12-24).** The 409 of decision 1 tells the caller that an address has an account
+> (finding Q2 of the dated run of 2026-12-04). It is accepted (#389). `POST /auth/register` gives the
+> same answer to anyone, with no account, so closing this route alone would leave the easier one open.
+> What it adds is speed: registration allows 10 tries an hour per IP address, and this route 5 an hour
+> per account, so a caller with many accounts reaches the app-wide limit, about 400 an hour per IP.
+> Each needs a session and that account's password, and a try at a free address emails it. Closing
+> it belongs with closing registration.
+
 ---
 
 ## Context

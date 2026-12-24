@@ -84,7 +84,7 @@ const build = () => {
     findPageByOrganization: jest.fn(),
     create: jest.fn(),
     save: jest.fn(),
-    countByOrgAndRole: jest.fn(),
+    countOwnersForUpdate: jest.fn(),
     delete: jest.fn(),
   };
   const hasher: jest.Mocked<PasswordHasher> = {

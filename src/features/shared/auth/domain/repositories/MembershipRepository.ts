@@ -27,7 +27,7 @@ export type MembershipPage = {
 };
 
 export interface MembershipRepository {
-  findById(id: string): Promise<Membership | null>;
+  findById(id: string, tx?: PersistenceTransaction): Promise<Membership | null>;
   findByUserAndOrg(
     userId: string,
     organizationId: string,
@@ -49,14 +49,22 @@ export interface MembershipRepository {
     organizationId: string,
     page: MembershipPageRequest,
   ): Promise<MembershipPage>;
-  countByOrgAndRole(
+  /**
+   * How many active owners an organization has, holding their rows until `tx` ends.
+   * Taken before the membership is read, so two owners who demote or remove each other
+   * at once go one after the other, and the second sees what the first did (#389).
+   */
+  countOwnersForUpdate(
     organizationId: string,
-    role: MembershipRole,
+    tx: PersistenceTransaction,
   ): Promise<number>;
   create(
     data: CreateMembershipDTO,
     tx?: PersistenceTransaction,
   ): Promise<Membership>;
-  save(membership: Membership): Promise<Membership>;
-  delete(id: string): Promise<void>;
+  save(
+    membership: Membership,
+    tx?: PersistenceTransaction,
+  ): Promise<Membership>;
+  delete(id: string, tx?: PersistenceTransaction): Promise<void>;
 }

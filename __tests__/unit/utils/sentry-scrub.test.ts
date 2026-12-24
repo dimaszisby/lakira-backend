@@ -197,6 +197,32 @@ describe("scrubSentryEvent: the places an address can ride in", () => {
     expect(event.exception!.values![1].value).toBe('bad option "verbose"');
   });
 
+  // #389: masking the shorter message first would leave the longer one unfound, and
+  // the rest of what it quotes in place.
+  it("masks a database message that holds another one, and a copy of it", () => {
+    const event = scrubSentryEvent({
+      exception: {
+        values: [
+          { type: "error", value: 'invalid uuid: "first"' },
+          {
+            type: "SequelizeDatabaseError",
+            value: 'invalid uuid: "first" in "second"',
+          },
+          {
+            type: "Error",
+            value: 'Import failed: invalid uuid: "first" in "second"',
+          },
+        ],
+      },
+    });
+
+    expect(event.exception!.values!.map(({ value }) => value)).toEqual([
+      'invalid uuid: "[value]"',
+      'invalid uuid: "[value]"',
+      'Import failed: invalid uuid: "[value]"',
+    ]);
+  });
+
   it("cleans breadcrumb messages and masks and trims their data", () => {
     const event = scrubSentryEvent({
       breadcrumbs: [
