@@ -31,8 +31,10 @@ goes below the limiter. No other file under `src/` imports a body or cookie pars
 or `cors`, and `architecture.test.ts` fails on one that does.
 
 A query parameter sent twice stays a list, which the route's schema refuses with a 400 (ADR-0138,
-which removed `hpp`). So only the validation middleware reads `req.query`: a handler takes the
-validated query, and `architecture.test.ts` fails on one that reads the raw one.
+which removed `hpp`). So only the validation middleware reads `req.query`, and `req.params` (#424 K43): a
+handler takes the validated ones, and `architecture.test.ts` fails on one that reads a raw one. `req.body`
+is read by two more, ahead of validation: the limiters, for the address they count, and
+`requireJsonObjectBody`.
 
 No middleware rewrites input. Text is stored as sent and encoded where it is rendered: React in
 the frontend, `escapeHtml` in each email template. A field that must not hold markup says so in its

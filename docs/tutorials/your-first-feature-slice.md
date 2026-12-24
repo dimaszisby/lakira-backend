@@ -6,7 +6,7 @@ open for any change in this codebase.
 Assumes you finished [Getting started](./getting-started.md) and have the API running.
 
 We will use `src/features/public/metric-category/` — the smallest slice that still has every
-layer, at 28 files.
+layer, at 34 files.
 
 ## The shape
 
@@ -20,7 +20,7 @@ metric-category/
 ├── application/                orchestration
 │   ├── use-cases/              CreateCategory, UpdateCategory, DeleteCategory
 │   ├── queries/                ListCategories, GetCategory
-│   └── ports/                  CachePort
+│   └── ports/                  CachePort, MetricCacheInvalidationPort
 ├── infrastructure/             the outside world
 │   ├── http/                   router · schema.zod · controller · dto
 │   ├── persistence/            Sequelize model + repository implementation
@@ -58,7 +58,7 @@ export class CreateCategory {
 
   async execute({ userId, organizationId, name, color, icon }: Input) {
     if (await this.repo.existsByName(userId, organizationId, name)) {
-      throw new AppError("Category already exists", 409);
+      throw new ConflictError("Category already exists");
     }
     const category = await this.repo.create(userId, organizationId, {
       name,
@@ -89,18 +89,20 @@ implemented. The only file that knows Sequelize exists.
 **6. `feature.ts`** — where the halves meet:
 
 ```ts
-export const buildMetricCategoryFeature = (overrides = {}) => {
+export const buildMetricCategoryFeature = ({ metricCache }, overrides = {}) => {
   const repo = overrides.repo ?? new MetricCategoryRepositorySequelize();
   const cache = overrides.cache ?? new MetricCategoryCacheRedis();
   return {
     createCategory: new CreateCategory(repo, cache),
+    updateCategory: new UpdateCategory(repo, cache, metricCache),
     // …
   };
 };
 ```
 
-Manual dependency injection — no container, no decorators. `overrides` is the seam tests use to
-inject fakes.
+Manual dependency injection — no container, no decorators. `metricCache` belongs to the metric
+feature, whose answers show a category: `src/composition/features.ts` passes it in, so neither feature
+imports the other (ADR-0023). `overrides` is the seam tests use to inject fakes.
 
 ## Now add an endpoint
 

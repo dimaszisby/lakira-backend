@@ -1,3 +1,5 @@
+import { jest } from "@jest/globals";
+import { models } from "@/infrastructure/db/models.js";
 import {
   api,
   authHeader,
@@ -198,5 +200,93 @@ describe("Metric API", () => {
     expect(res.body.status).toBe("success");
     expect(Array.isArray(res.body.data)).toBe(true);
     expect(res.body.data[0]).toHaveProperty("value");
+  });
+
+  // #424 K43: the handler read the raw id; it takes the validated one now.
+  it("refuses a trends id that is not a UUID", async () => {
+    const res = await api
+      .get("/api/v1/metrics/not-an-id/trends")
+      .set("Authorization", authHeader(token));
+
+    expect(res.status).toBe(400);
+    expect(res.body.errors).toEqual([
+      { field: "metricId", message: "Invalid uuid" },
+    ]);
+  });
+
+  it("answers 404 for a metric that does not exist, its trends included", async () => {
+    for (const path of [UNKNOWN_METRIC_ID, `${UNKNOWN_METRIC_ID}/trends`]) {
+      const res = await api
+        .get(`/api/v1/metrics/${path}`)
+        .set("Authorization", authHeader(token));
+
+      expect(res.status).toBe(404);
+      expect(res.body.message).toBe("Metric not found");
+    }
+  });
+
+  // #424 K42: a dummy metric had no settings row, which every real metric is created with,
+  // so it was missing from the dashboard and from every other query that joins the two.
+  describe("POST /metrics/dummy", () => {
+    const generate = (count: number) =>
+      api
+        .post("/api/v1/metrics/dummy")
+        .set("Authorization", authHeader(token))
+        .send({ count });
+    const settingsOf = async (metricIds: string[]) =>
+      (
+        await models.MetricSettings.findAll({ where: { metricId: metricIds } })
+      ).map((row) => {
+        const { id, metricId, createdAt, updatedAt, ...defaults } = row.get({
+          plain: true,
+        });
+        return defaults;
+      });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    it("gives each metric the settings a created one gets", async () => {
+      const { metric: created } = await createMetric(token, { categoryId });
+
+      const res = await generate(3);
+
+      expect(res.status).toBe(201);
+      const ids = res.body.data.map((metric: { id: string }) => metric.id);
+      const [expected] = await settingsOf([created.id]);
+      expect(await settingsOf(ids)).toEqual([expected, expected, expected]);
+    });
+
+    it("shows them on the dashboard", async () => {
+      const { body } = await generate(3);
+
+      const res = await api
+        .get("/api/v1/analytics/dashboard")
+        .set("Authorization", authHeader(token));
+
+      expect(res.status).toBe(200);
+      expect(
+        res.body.data.items
+          .map((item: { metricId: string }) => item.metricId)
+          .sort(),
+      ).toEqual(body.data.map((metric: { id: string }) => metric.id).sort());
+    });
+
+    it("leaves no metric and no settings when the settings fail", async () => {
+      const before = [
+        await models.Metric.count(),
+        await models.MetricSettings.count(),
+      ];
+      const insert = jest
+        .spyOn(models.MetricSettings, "bulkCreate")
+        .mockRejectedValueOnce(new Error("no room"));
+
+      expect((await generate(5)).status).toBe(500);
+
+      expect(insert).toHaveBeenCalledTimes(1);
+      expect([
+        await models.Metric.count(),
+        await models.MetricSettings.count(),
+      ]).toEqual(before);
+    });
   });
 });

@@ -7,7 +7,7 @@ import {
 
 /**
  * ADR-0044 decision 6: every boundary rule must be seen to reject before it is trusted. The
- * cases live in four files so Jest's workers can run them side by side (#286, ADR-0094);
+ * cases live in five files so Jest's workers can run them side by side (#286, ADR-0094);
  * the helpers are in __tests__/helpers/eslint-boundary-cases.ts.
  */
 describe("feature boundaries in ESLint (ADR-0044)", () => {
@@ -124,7 +124,7 @@ describe("feature boundaries in ESLint (ADR-0044)", () => {
         { spec: "@/features/metric_x/domain/x.js", rejected: true },
         { spec: "@/features/metric2/domain/x.js", rejected: true },
       ]);
-      expectCases("src/utils/logger.ts", [
+      expectCases("src/utils/response-formatter.ts", [
         ...ODD,
         { spec: "@/shared/utils/error-envelope.js", rejected: false },
       ]);
@@ -161,7 +161,7 @@ describe("feature boundaries in ESLint (ADR-0044)", () => {
     it.each([
       "src/server.ts",
       "src/worker.ts",
-      "src/constants/zod/zod-messages.ts",
+      "src/constants/zod/zod-rules.ts",
     ])(
       "keeps %s out of every feature",
       (file) => {

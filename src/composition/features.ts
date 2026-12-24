@@ -53,6 +53,7 @@ export const buildWiredFeatures = ({
   messageQueue,
 }: { messageQueue?: MessageQueuePort } = {}): AppFeatures => {
   const metricAccess = new MetricAccessSequelize();
+  const metricCache = new MetricCacheRedis();
   return {
     auth: buildWiredAuthFeature({ messageQueue }),
     analytics: buildAnalyticsFeature({ metricAccess }),
@@ -60,12 +61,13 @@ export const buildWiredFeatures = ({
     metric: buildMetricFeature({
       settings: new DefaultMetricSettingsSequelize(),
     }),
-    metricCategory: buildMetricCategoryFeature(),
+    // A category write clears the metric caches: a metric shows its category (#424).
+    metricCategory: buildMetricCategoryFeature({ metricCache }),
     metricLog: buildWiredMetricLogFeature({ messageQueue, metricAccess }),
     // A settings write clears the metric caches too: the list carries the goal type (#314).
     metricSettings: buildMetricSettingsFeature({
       metricAccess,
-      metricCache: new MetricCacheRedis(),
+      metricCache,
     }),
   };
 };

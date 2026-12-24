@@ -21,7 +21,7 @@ import {
 } from "sequelize";
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 import type { MetricSettingsAttributes } from "./models/metric-settings.sequelize.js";
-import { metricSettingsCursor } from "../http/metric-settings-cursor.js";
+import { metricSettingsCursor } from "../metric-settings-cursor.js";
 
 type MetricSettingsListCursor = NonNullable<
   ReturnType<typeof metricSettingsCursor.decode>
@@ -84,6 +84,17 @@ export class MetricSettingsRepositorySequelize implements MetricSettingsReposito
       }
       throw err;
     }
+  }
+
+  async createMany(
+    data: CreateMetricSettingsDTO[],
+    tx?: PersistenceTransaction,
+  ): Promise<void> {
+    // `validate`: a bulk insert skips the model's validators unless it is asked.
+    await models.MetricSettings.bulkCreate(data, {
+      validate: true,
+      transaction: tx as Transaction | undefined,
+    });
   }
 
   async findByMetricId(

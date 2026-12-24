@@ -1,6 +1,7 @@
 import { NotFoundError } from "@/shared/domain/errors/DomainError.js";
 import { models } from "@/infrastructure/db/models.js";
-import { InstanceError, Op, Sequelize, Transaction } from "sequelize";
+import { reloadRow } from "@/shared/infrastructure/persistence/reload-row.js";
+import { Op, Sequelize, Transaction } from "sequelize";
 import {
   CreateMetricDTO,
   MetricRepository,
@@ -136,14 +137,7 @@ export class MetricRepositorySequelize implements MetricRepository {
       originalMetricId: snapshot.originalMetricId ?? null,
       isPublic: snapshot.isPublic,
     });
-    try {
-      await instance.reload();
-    } catch (error) {
-      if (error instanceof InstanceError) {
-        throw new NotFoundError("Metric not found");
-      }
-      throw error;
-    }
+    await reloadRow(instance, "Metric not found");
 
     return toDomain({
       id: instance.id,

@@ -8,6 +8,11 @@ import {
   Transaction,
 } from "sequelize";
 import { models } from "@/infrastructure/db/models.js";
+import { NotFoundError } from "@/shared/domain/errors/DomainError.js";
+import {
+  METRIC_CATEGORY_COLOR_RULE,
+  METRIC_CATEGORY_ICON_RULE,
+} from "@/shared/constants/metric-constraints.js";
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 import { MetricCategoryRepository } from "../../../domain/repositories/MetricCategoryRepository.js";
 import {
@@ -21,7 +26,7 @@ import {
   MetricCategoryRow,
   toDomain,
 } from "../../mappers/MetricCategoryMapper.js";
-import { metricCategoryCursor } from "../../http/metric-category-cursor.js";
+import { metricCategoryCursor } from "../../metric-category-cursor.js";
 
 type MetricCategoryListCursor = NonNullable<
   ReturnType<typeof metricCategoryCursor.decode>
@@ -82,8 +87,8 @@ export class MetricCategoryRepositorySequelize implements MetricCategoryReposito
         userId,
         organizationId,
         name: data.name,
-        color: data.color ?? "#E897A3",
-        icon: data.icon ?? "📁",
+        color: data.color ?? METRIC_CATEGORY_COLOR_RULE.default,
+        icon: data.icon ?? METRIC_CATEGORY_ICON_RULE.default,
       },
       { transaction },
     );
@@ -109,14 +114,16 @@ export class MetricCategoryRepositorySequelize implements MetricCategoryReposito
     const row = await models.MetricCategory.findOne({
       where: { id, userId, organizationId, deletedAt: null },
     });
-    if (!row) throw new Error("Category not found");
+    if (!row) throw new NotFoundError("Metric Category not found");
     await row.update(patch);
 
     const fresh = (await models.MetricCategory.findByPk(id, {
       attributes: baseAttrs(),
       raw: true,
       nest: true,
-    })) as MetricCategoryRow;
+    })) as MetricCategoryRow | null;
+    // Deleted by another request since the write (#424 K44).
+    if (!fresh) throw new NotFoundError("Metric Category not found");
 
     return toDomain(fresh);
   }

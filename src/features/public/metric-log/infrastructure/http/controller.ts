@@ -1,5 +1,4 @@
 import { Response } from "express";
-import AppError from "@/utils/AppError.js";
 import { successResponse } from "@/utils/response-formatter.js";
 import catchAsync from "@/utils/catch-async.js";
 import { AuthRequest } from "@/types/request.context.js";
@@ -74,17 +73,13 @@ const getLogById = (feature: MetricLogFeature) =>
     assertAuthenticated(req);
 
     const { params, query } = pickValidated(getMetricLogByIdSchema)(req);
-    const { metricId } = query;
 
     const logDomain = await feature.getLog.execute({
       userId: req.user.id,
       organizationId: req.user.organizationId,
       logId: params.id,
+      metricId: query.metricId,
     });
-
-    if (logDomain.metricId !== metricId) {
-      throw new AppError("Log not found for the specified metric", 404);
-    }
 
     successResponse(res, 200, toMetricLogResponseDTO(logDomain));
   });

@@ -108,8 +108,8 @@ There is no `errorResponse()` helper: throw, and let `errorHandler` answer.
   keys are in `…/metric-log/infrastructure/http/cache-keys.ts`; a single resource's key names
   every value the handler checks it against, as the single-log key names its metric
 - A list's `after` cursor is declared once, with `defineListCursor`
-  (`src/shared/utils/list-cursor.ts`), in the list's `infrastructure/http/<list>-cursor.ts`: its
-  sorts, the fields a cursor carries and their kinds, and the field each sort pages by. The schema
+  (`src/shared/utils/list-cursor.ts`), in the list's `infrastructure/<list>-cursor.ts`, beside `http/`
+  and `persistence/`, which both read it (ADR-0139): its sorts, the fields a cursor carries and their kinds, and the field each sort pages by. The schema
   takes `after` through `zListCursor(codec)`, which answers 400 "Invalid cursor" for anything the
   codec does not decode, and the repository decodes the string with the same codec. A bare
   `JSON.parse` of a cursor put a hand-made id or date into the SQL and answered 500 (ADR-0112)
@@ -124,6 +124,10 @@ There is no `errorResponse()` helper: throw, and let `errorHandler` answer.
 - One cache layer per route: do not wrap a route in `cacheMiddleware` when its repository already
   caches (metric-category's list, through `CachedMetricCategoryRepository`). Writes invalidate the
   list namespace as `cursor:<feature>:v*:<user>:org:<org>:*`
+- A write clears every cached answer that shows what it changed, another feature's included, through
+  a port that `src/composition/` fills. A category update or delete clears the user's metric lists
+  and details with its own (#424 K45), as a settings or log write clears its metric's. The dashboard
+  needs no clear for a metric, its settings or its category: its key carries when each was written
 - A cache never changes an answer (ADR-0123). Every cache call goes through
   `src/shared/cache/redis-cache.ts`, which gives each command 500 ms and never throws: a failure is
   a miss, or nothing stored or deleted. A computed answer is stored after it is returned, through

@@ -16,6 +16,10 @@ export const hasInvalidControlChars = (
   return false;
 };
 
+// Sequelize writes a NUL byte into the SQL as the two characters "\\0", so the
+// row would hold something other than what was sent (#388 review M1).
+export const hasNulByte = (value: string) => value.includes("\u0000");
+
 export const hasUnpairedSurrogates = (value: string) =>
   /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u.test(
     value,

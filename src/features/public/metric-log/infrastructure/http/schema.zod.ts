@@ -10,7 +10,10 @@ import {
   zQueryNumber,
 } from "@/constants/zod/zod-rules.js";
 import { z } from "zod";
-import { metricLogCursor, METRIC_LOG_LIST_SORTS } from "./metric-log-cursor.js";
+import {
+  metricLogCursor,
+  METRIC_LOG_LIST_SORTS,
+} from "../metric-log-cursor.js";
 import { ZodMessages } from "@/constants/zod/zod-messages.js";
 import { METRIC_LOG_VALUE_RULE } from "@/shared/constants/metric-constraints.js";
 import { MAX_DUMMY_METRIC_LOGS } from "../../application/use-cases/GenerateDummyMetricLogs.js";

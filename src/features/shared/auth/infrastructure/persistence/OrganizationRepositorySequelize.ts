@@ -1,5 +1,7 @@
 import { Op, Transaction } from "sequelize";
 import { models } from "@/infrastructure/db/models.js";
+import { NotFoundError } from "@/shared/domain/errors/DomainError.js";
+import { reloadRow } from "@/shared/infrastructure/persistence/reload-row.js";
 import { Organization } from "../../domain/entities/Organization.js";
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 import {
@@ -65,13 +67,13 @@ export class OrganizationRepositorySequelize implements OrganizationRepository {
 
   async save(organization: Organization): Promise<Organization> {
     const row = await models.Organization.findByPk(organization.id);
-    if (!row) throw new Error("Organization not found");
+    if (!row) throw new NotFoundError("Organization not found");
     await row.update({
       name: organization.name,
       slug: organization.slug,
       deletedAt: organization.deletedAt,
     });
-    await row.reload();
+    await reloadRow(row, "Organization not found");
     return toDomain(row);
   }
 }

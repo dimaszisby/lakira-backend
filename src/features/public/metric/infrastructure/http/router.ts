@@ -1,5 +1,4 @@
 import { Router } from "express";
-import { z } from "zod";
 import { createMetricController } from "./controller.js";
 import { authMiddleware } from "@/features/auth/public.js";
 import { cacheMiddleware } from "@/shared/middleware/cache.js";
@@ -12,6 +11,7 @@ import {
   getMetricSchema,
   generateDummyMetricsSchema,
   getAllMetricsViaCursorSchema,
+  getMetricTrendSchema,
 } from "./schema.zod.js";
 import { env } from "@/config/envManager.js";
 import { methodNotAllowed } from "@/shared/middleware/method-guard.js";
@@ -62,10 +62,9 @@ export const createMetricRouter = (
     controller.deleteMetric,
   );
 
-  const trendParams = { params: z.object({ metricId: z.string().guid() }) };
   router.get(
     "/:metricId/trends",
-    validate(trendParams),
+    validate(getMetricTrendSchema),
     controller.handleMetricTrend,
   );
 

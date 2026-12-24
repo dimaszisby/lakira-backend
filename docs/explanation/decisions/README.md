@@ -177,10 +177,11 @@ promoted from kit `D-NN` entries again (ADR-0043 from `registration-session`, AD
 | [ADR-0136](./adr-0136-a-query-number-is-written-as-json-writes-one.md)                   | A query number is written as JSON writes one, and a log search matches a value                                            | Accepted                                            | 2026-12-25 | issue #416                                        |
 | [ADR-0137](./adr-0137-a-request-date-is-iso-in-years-1-to-9999.md)                       | A request date is written in ISO 8601, and falls in years 1 to 9999                                                       | Accepted                                            | 2026-12-25 | issue #421                                        |
 | [ADR-0138](./adr-0138-a-request-is-taken-as-sent-or-refused.md)                          | A request is taken as it was sent, or refused                                                                             | Accepted                                            | 2026-12-25 | issue #423                                        |
+| [ADR-0139](./adr-0139-each-boundary-rule-is-proved-by-name.md)                           | Each boundary rule is proved by name, and covers the files the inner layers may import                                    | Accepted                                            | 2026-12-25 | issue #424                                        |
 
 ## Adding one
 
-Take the next free number — **ADR-0139** as of 2026-12-25 — copy the shape of an existing record, and write `Status: Accepted` in the pull request that
+Take the next free number — **ADR-0140** as of 2026-12-25 — copy the shape of an existing record, and write `Status: Accepted` in the pull request that
 makes it, once the owner has approved it; `Proposed` only while it waits for that (ADR-0085).
 Flip to `Accepted` in the same PR that implements it — a registry full of stale `Proposed` entries
 is worse than no registry, because readers cannot tell intent from fact.

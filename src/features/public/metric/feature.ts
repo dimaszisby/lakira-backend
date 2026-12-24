@@ -44,7 +44,7 @@ export const buildMetricFeature = (
     deleteMetric: new DeleteMetric(repo, cache),
     getMetricDetail: new GetMetricDetail(readRepo),
     listMetrics: new ListMetrics(readRepo),
-    generateDummyMetrics: new GenerateDummyMetrics(repo, cache, tx),
+    generateDummyMetrics: new GenerateDummyMetrics(repo, settings, cache, tx),
   };
 };
 
