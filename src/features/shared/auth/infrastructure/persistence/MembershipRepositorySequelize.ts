@@ -8,6 +8,8 @@ import {
   type WhereOptions,
 } from "sequelize";
 import { models } from "@/infrastructure/db/models.js";
+import { NotFoundError } from "@/shared/domain/errors/DomainError.js";
+import { reloadRow } from "@/shared/infrastructure/persistence/reload-row.js";
 import { Membership } from "../../domain/entities/Membership.js";
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 import {
@@ -172,9 +174,9 @@ export class MembershipRepositorySequelize implements MembershipRepository {
     const row = await models.Membership.findByPk(membership.id, {
       transaction,
     });
-    if (!row) throw new Error("Membership not found");
+    if (!row) throw new NotFoundError("Membership not found");
     await row.update({ role: membership.role }, { transaction });
-    await row.reload({ transaction });
+    await reloadRow(row, "Membership not found", transaction);
     return toDomain(row);
   }
 
@@ -197,7 +199,7 @@ export class MembershipRepositorySequelize implements MembershipRepository {
   async delete(id: string, tx?: PersistenceTransaction): Promise<void> {
     const transaction = tx as Transaction | undefined;
     const row = await models.Membership.findByPk(id, { transaction });
-    if (!row) throw new Error("Membership not found");
+    if (!row) throw new NotFoundError("Membership not found");
     await row.destroy({ transaction });
   }
 }

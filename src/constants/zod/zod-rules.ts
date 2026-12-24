@@ -21,6 +21,7 @@ import {
 import {
   getUnicodeLength,
   hasInvalidControlChars,
+  hasNulByte,
   hasUnpairedSurrogates,
 } from "@/shared/utils/text-validation.js";
 
@@ -228,15 +229,15 @@ export const zMetricCategoryName = z
     minLength: METRIC_CATEGORY_NAME_RULE.min,
     maxLength: METRIC_CATEGORY_NAME_RULE.max,
   });
-// Sequelize writes a NUL byte into the SQL as the two characters "\\0", so the
-// row would hold something other than what was sent (#388 review M1).
-const hasNoNulByte = (value: string) => !value.includes("\u0000");
+const hasNoNulByte = (value: string) => !hasNulByte(value);
 // The spec says so too, so the contract run never sends one as valid
 // (ADR-0104); the fuzzer found the gap on PUT /metric-categories/{id}.
 const NO_NUL_BYTE_PATTERN = "^[^\\u0000]*$";
 export const zMetricCategoryColor = z
   .string()
-  .min(1, { message: ZodMessages.metricCategory.colorRequired })
+  .min(METRIC_CATEGORY_COLOR_RULE.min, {
+    message: ZodMessages.metricCategory.colorRequired,
+  })
   .max(METRIC_CATEGORY_COLOR_RULE.max, {
     message: ZodMessages.metricCategory.colorTooLong,
   })
@@ -246,7 +247,9 @@ export const zMetricCategoryColor = z
   .openapi({ pattern: NO_NUL_BYTE_PATTERN });
 export const zMetricCategoryIcon = z
   .string()
-  .min(1, { message: ZodMessages.metricCategory.iconRequired })
+  .min(METRIC_CATEGORY_ICON_RULE.min, {
+    message: ZodMessages.metricCategory.iconRequired,
+  })
   .max(METRIC_CATEGORY_ICON_RULE.max, {
     message: ZodMessages.metricCategory.iconTooLong,
   })

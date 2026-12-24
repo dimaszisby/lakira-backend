@@ -159,6 +159,15 @@ const PERSISTENCE_HTTP_ERROR = {
     "AppError carries an HTTP statusCode, which a repository must not choose. Throw a DomainError subclass (NotFoundError, ConflictError) from @/shared/domain/errors/DomainError.js, or a plain Error for a broken invariant. See .claude/rules/architecture.md § Dependency Rules.",
 };
 
+// #424 K46: four repositories took their list's cursor codec from the HTTP adapter's folder.
+// The two adapters serve the same use cases and neither knows the other: what both need sits
+// in infrastructure/, beside them. The leading slash leaves node's own `http` package alone.
+const PERSISTENCE_HTTP_ADAPTER = {
+  regex: "/http(?:/|$)",
+  message:
+    "Persistence must not import the HTTP adapter. Put what both need in the feature's infrastructure/ folder, beside http/ and persistence/, as a list's cursor is. See .claude/rules/architecture.md § Dependency Rules (ADR-0139).",
+};
+
 // The application layer depends on domain and ports only. The models barrel is
 // infrastructure, and importing it is an ORM write from the wrong layer.
 const APPLICATION_LAYER_ORM = {
@@ -229,15 +238,59 @@ const APPLICATION_IMPORTS = [
 ];
 // A relative specifier passes this pattern and is left to the local rule, which knows where it
 // lands.
-const onlyFrom = (layer, allowed) => ({
+const onlyFrom = (allowed, message) => ({
   regex: `^(?!(?:\\.{1,2}/|${allowed.join("|")}))`,
-  message: `The ${layer} layer imports only what its list in eslint.config.mjs allows (${layer.toUpperCase()}_IMPORTS): its own layer, the shared kernel, and a short named list. A package or module that is not on it belongs behind a port (ADR-0058, ADR-0074). Add to the list only with a reason.`,
+  message,
 });
-const DOMAIN_LAYER_ALLOWLIST = onlyFrom("domain", DOMAIN_IMPORTS);
-const APPLICATION_LAYER_ALLOWLIST = onlyFrom(
+const layerAllowlist = (layer, allowed) =>
+  onlyFrom(
+    allowed,
+    `The ${layer} layer imports only what its list in eslint.config.mjs allows (${layer.toUpperCase()}_IMPORTS): its own layer, the shared kernel, and a short named list. A package or module that is not on it belongs behind a port (ADR-0058, ADR-0074). Add to the list only with a reason.`,
+  );
+const DOMAIN_LAYER_ALLOWLIST = layerAllowlist("domain", DOMAIN_IMPORTS);
+const APPLICATION_LAYER_ALLOWLIST = layerAllowlist(
   "application",
   APPLICATION_IMPORTS,
 );
+
+// ADR-0139 (#424 K41): each single file on the two lists is held to a list of its own, or it
+// would bring into an inner layer whatever it imports. One is held to the domain's list
+// unless it is named here, with exactly what it imports today; a new entry needs a reason.
+// It reads the lists, so a file added to one is held from the start.
+const LEAF_MODULE_IMPORTS = {
+  // It writes the log, and names the request it belongs to.
+  "@/utils/logger": [
+    "winston$",
+    "@/config/app-name\\.js$",
+    "@/config/sensitive-keys\\.js$",
+    "@/shared/middleware/request-id\\.js$",
+    "@/utils/mask-quoted-values\\.js$",
+  ],
+  "@/utils/client-ip": ["node:net$"],
+  // The one place process.env is read, checked by the schema beside it.
+  "@/config/envManager": [
+    "zod$",
+    "@/config/sensitive-keys\\.js$",
+    "@/config/zodEnv\\.js$",
+  ],
+  // The name is package.json's.
+  "@/config/app-name": ["node:fs$", "node:path$"],
+};
+const LEAF_MODULES = APPLICATION_IMPORTS.flatMap((entry) => {
+  const file = /^(@\/.+)\\\.js\$$/.exec(entry)?.[1];
+  return file
+    ? [{ file, allowed: LEAF_MODULE_IMPORTS[file] ?? DOMAIN_IMPORTS }]
+    : [];
+});
+for (const file of Object.keys(LEAF_MODULE_IMPORTS)) {
+  if (!LEAF_MODULES.some((leaf) => leaf.file === file)) {
+    throw new Error(
+      `LEAF_MODULE_IMPORTS names ${file}, which is on neither inner layer's list.`,
+    );
+  }
+}
+const LEAF_MODULE_MESSAGE =
+  "The domain or the application layer may import this file, so it imports only what its own list in eslint.config.mjs allows (LEAF_MODULE_IMPORTS, or DOMAIN_IMPORTS when it has none). Add to the list only with a reason (ADR-0139).";
 
 // ADR-0074 (D-03): one spelling per module. An aliased path with a `.` or `..` segment or
 // a doubled slash, or one written from the repository root, named a feature the patterns
@@ -397,6 +450,11 @@ const NO_UNCHECKED_IMPORT_FORMS = [
 // It reads static `import` and `export … from`; the forms it cannot read are refused below.
 const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), "src");
 const toPosix = (p) => p.split(path.sep).join("/");
+const LISTS = {
+  domain: "the domain layer's list (DOMAIN_IMPORTS)",
+  application: "the application layer's list (APPLICATION_IMPORTS)",
+  leaf: "this file's own list (LEAF_MODULE_IMPORTS)",
+};
 const RELATIVE_IMPORTS_ON_THE_LIST = {
   meta: {
     type: "problem",
@@ -404,7 +462,7 @@ const RELATIVE_IMPORTS_ON_THE_LIST = {
       {
         type: "object",
         properties: {
-          layer: { type: "string" },
+          layer: { enum: Object.keys(LISTS) },
           allowed: { type: "array", items: { type: "string" } },
           ownLayers: { type: "array", items: { type: "string" } },
         },
@@ -418,7 +476,7 @@ const RELATIVE_IMPORTS_ON_THE_LIST = {
       ownFeature:
         "This relative path lands on {{target}}, outside the parts of this feature the {{layer}} layer may import ({{ownLayers}}). Declare a port or a domain type instead (ADR-0058, ADR-0078).",
       notListed:
-        "This relative path lands on {{target}}, which is not on the {{layer}} layer's list in eslint.config.mjs ({{list}}_IMPORTS). A relative path is held to the same list as an aliased one (ADR-0074, ADR-0078).",
+        "This relative path lands on {{target}}, which is not on {{list}} in eslint.config.mjs. A relative path is held to the same list as an aliased one (ADR-0074, ADR-0078).",
     },
   },
   create(context) {
@@ -441,7 +499,7 @@ const RELATIVE_IMPORTS_ON_THE_LIST = {
           data: {
             target: `@/${target}`,
             layer,
-            list: layer.toUpperCase(),
+            list: LISTS[layer],
             ownLayers: ownLayers.join(", "),
           },
         });
@@ -619,6 +677,7 @@ export default [
             FEATURE_DEEP_IMPORTS,
             SIBLING_COMPOSITION_ROOT,
             PERSISTENCE_HTTP_ERROR,
+            PERSISTENCE_HTTP_ADAPTER,
           ],
         },
       ],
@@ -636,6 +695,7 @@ export default [
             FEATURE_DEEP_IMPORTS_EXCEPT_MODELS,
             SIBLING_COMPOSITION_ROOT,
             PERSISTENCE_HTTP_ERROR,
+            PERSISTENCE_HTTP_ADAPTER,
           ],
         },
       ],
@@ -769,6 +829,27 @@ export default [
       ),
     },
   },
+  // The single files on the inner layers' lists (ADR-0139).
+  ...LEAF_MODULES.map(({ file, allowed }) => ({
+    files: [`${file.replace("@/", "src/")}.${EXT}`],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            ...BASE_IMPORT_PATTERNS,
+            NO_FEATURE_IMPORT,
+            onlyFrom(allowed, LEAF_MODULE_MESSAGE),
+          ],
+        },
+      ],
+      "boundaries/relative-imports-on-the-list": relativeImportsOnTheList(
+        "leaf",
+        allowed,
+        [],
+      ),
+    },
+  })),
   // The boundary rules cannot be bypassed by a form they do not read.
   {
     files: [`src/**/*.${EXT}`],

@@ -43,7 +43,8 @@ function build(exists: boolean) {
     delete: jest.fn(async () => undefined),
     delByPattern: jest.fn(async () => undefined),
   };
-  const sut = new UpdateCategory(repo as any, cache as any);
+  const metricCache = { invalidateAllMetrics: jest.fn(async () => undefined) };
+  const sut = new UpdateCategory(repo as any, cache as any, metricCache);
   return { sut, repo };
 }
 

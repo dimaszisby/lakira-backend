@@ -21,3 +21,9 @@ export const metricEntryPattern = (
   userId: string,
   metricId: string,
 ): string => `metric:${organizationId}:${userId}:${metricId}:*`;
+
+/** Every metric's entries, for a write that shows in all of them (#424 K45). */
+export const allMetricEntriesPattern = (
+  organizationId: string,
+  userId: string,
+): string => `metric:${organizationId}:${userId}:*`;

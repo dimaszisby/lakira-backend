@@ -1,8 +1,8 @@
 import { defineListCursor, sortField } from "@/shared/utils/list-cursor.js";
-import { metricCursor } from "@/features/public/metric/infrastructure/http/metric-cursor.js";
-import { metricLogCursor } from "@/features/public/metric-log/infrastructure/http/metric-log-cursor.js";
-import { metricCategoryCursor } from "@/features/public/metric-category/infrastructure/http/metric-category-cursor.js";
-import { metricSettingsCursor } from "@/features/public/metric-settings/infrastructure/http/metric-settings-cursor.js";
+import { metricCursor } from "@/features/public/metric/infrastructure/metric-cursor.js";
+import { metricLogCursor } from "@/features/public/metric-log/infrastructure/metric-log-cursor.js";
+import { metricCategoryCursor } from "@/features/public/metric-category/infrastructure/metric-category-cursor.js";
+import { metricSettingsCursor } from "@/features/public/metric-settings/infrastructure/metric-settings-cursor.js";
 
 // #317 Y12, Q20 (ADR-0112): a list cursor decodes only to the shape its list
 // wrote, so nothing the client made up reaches the SQL.

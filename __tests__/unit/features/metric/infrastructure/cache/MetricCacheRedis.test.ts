@@ -108,4 +108,29 @@ describe("MetricCacheRedis", () => {
 
     expect(logCacheInvalidation).not.toHaveBeenCalled();
   });
+
+  // #424 K45: a category shows in every list page and every detail of its metrics.
+  describe("invalidateAllMetrics", () => {
+    it("clears the user's lists and every metric's entries, in one organization", async () => {
+      await cache.invalidateAllMetrics("user-9", "org-9");
+
+      expect(deleteCacheByPattern.mock.calls.map(([key]) => key)).toEqual([
+        "cursor:metrics:v*:user-9:org:org-9:*",
+        "metric:org-9:user-9:*",
+      ]);
+      expect(logCacheInvalidation).toHaveBeenCalledWith("metric-cache", {
+        userId: "user-9",
+        organizationId: "org-9",
+        metricId: "*",
+      });
+    });
+
+    it("does nothing while redis is not ready", async () => {
+      redisClient.isReady = false;
+
+      await cache.invalidateAllMetrics("user-9", "org-9");
+
+      expect(deleteCacheByPattern).not.toHaveBeenCalled();
+    });
+  });
 });

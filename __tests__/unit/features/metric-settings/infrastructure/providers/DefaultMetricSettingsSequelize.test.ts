@@ -32,4 +32,27 @@ describe("DefaultMetricSettingsSequelize", () => {
       tx,
     );
   });
+
+  // #424 K42: a dummy batch, in one statement.
+  it("creates a batch's default settings in one call", async () => {
+    const createMany = jest.fn<MetricSettingsRepository["createMany"]>();
+    const repo = { createMany } as unknown as MetricSettingsRepository;
+    const tx = { id: "tx-1" } as unknown as PersistenceTransaction;
+
+    await new DefaultMetricSettingsSequelize(repo).createDefaults(
+      ["metric-1", "metric-2"],
+      "org-1",
+      tx,
+    );
+
+    expect(createMany.mock.calls).toEqual([
+      [
+        [
+          defaultMetricSettings("metric-1", "org-1"),
+          defaultMetricSettings("metric-2", "org-1"),
+        ],
+        tx,
+      ],
+    ]);
+  });
 });

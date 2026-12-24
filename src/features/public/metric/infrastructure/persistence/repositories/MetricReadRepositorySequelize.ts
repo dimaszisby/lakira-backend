@@ -28,7 +28,7 @@ import {
   FindOptions,
 } from "sequelize";
 import type { Metric as MetricModel } from "../models/metric.sequelize.js";
-import { metricCursor } from "../../http/metric-cursor.js";
+import { metricCursor } from "../../metric-cursor.js";
 
 type MetricListCursor = NonNullable<ReturnType<typeof metricCursor.decode>>;
 

@@ -12,7 +12,7 @@ import {
 
 /**
  * ADR-0044 decision 6: every boundary rule must be seen to reject before it is trusted. The
- * cases live in four files so Jest's workers can run them side by side (#286, ADR-0094);
+ * cases live in five files so Jest's workers can run them side by side (#286, ADR-0094);
  * the helpers are in __tests__/helpers/eslint-boundary-cases.ts.
  */
 describe("feature boundaries in ESLint (ADR-0044)", () => {

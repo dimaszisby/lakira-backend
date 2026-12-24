@@ -7,6 +7,10 @@
   (`membership-cursor.ts`, `api-tooling-residuals` D-09) to every list. Extended by
   [ADR-0137](./adr-0137-a-request-date-is-iso-in-years-1-to-9999.md): the organization lists use this codec too
 
+> **Status note (2026-12-25).** The cursor files moved from `infrastructure/http/` to `infrastructure/`
+> ([ADR-0139](./adr-0139-each-boundary-rule-is-proved-by-name.md), #424 K46): the repository reads a cursor too, and
+> persistence no longer imports from `http/`. The paths below are updated; nothing else changed.
+
 ---
 
 ## Context
@@ -20,7 +24,7 @@ four. Nothing in a query schema looked at the value.
 ## Decision
 
 1. **Each list declares its cursor once,** with `defineListCursor`
-   (`src/shared/utils/list-cursor.ts`), in `infrastructure/http/<list>-cursor.ts`: the sorts the
+   (`src/shared/utils/list-cursor.ts`), in `infrastructure/<list>-cursor.ts`: the sorts the
    list takes (its schema's enum comes from there), the fields a cursor may carry with their kind
    (`date`, `number`, `string`, `boolean`), and the field each sort pages by.
 2. **`decode` returns null** unless the value is unpadded base64url, 1 to 4096 characters, of a
@@ -64,4 +68,4 @@ four. Nothing in a query schema looked at the value.
 ## Links
 
 - `src/shared/utils/list-cursor.ts`; `zListCursor` in `src/constants/zod/zod-rules.ts`
-- `src/features/public/metric/infrastructure/http/metric-cursor.ts` and its three siblings
+- `src/features/public/metric/infrastructure/metric-cursor.ts` and its three siblings

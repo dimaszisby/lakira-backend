@@ -752,6 +752,44 @@ describe("Architecture enforcement", () => {
     });
   });
 
+  // #424 K44: five repositories threw a plain Error for a row that was gone, so a request
+  // that lost a race with a delete was answered 500. A missing row is a NotFoundError; a
+  // plain Error is for a rule this code must never break, and each one is listed. Model
+  // validators throw plain ones too, which Sequelize turns into a ValidationError.
+  describe("persistence throws a plain Error only for a broken invariant", () => {
+    const persistenceFiles = featureDirs
+      .flatMap((dir) =>
+        getAllSourceFiles(path.join(dir, "infrastructure/persistence")),
+      )
+      .filter((file) => !file.includes(`${path.sep}models${path.sep}`));
+
+    it("finds persistence files to check", () => {
+      expect(persistenceFiles.length).toBeGreaterThan(15);
+    });
+
+    it("throws no other", () => {
+      const thrown = persistenceFiles.flatMap((file) =>
+        [
+          ...fs
+            .readFileSync(file, "utf-8")
+            .matchAll(/\bnew\s+Error\s*\(\s*(["'`])(.*?)\1/gs),
+        ].map(([, , message]) => `${path.basename(file)}: ${message}`),
+      );
+      const calls = persistenceFiles.flatMap((file) =>
+        [...fs.readFileSync(file, "utf-8").matchAll(/\bnew\s+Error\s*\(/g)].map(
+          () => path.basename(file),
+        ),
+      );
+
+      expect(thrown.sort()).toEqual([
+        "MetricReadMapper.ts: Metric is missing the required userId. This indicates a data integrity issue.",
+        "UserRepositorySequelize.ts: A password is saved only inside a transaction.",
+      ]);
+      // One whose message is not a literal would be missing above.
+      expect(calls).toHaveLength(thrown.length);
+    });
+  });
+
   // boundary-rule-residuals D-09 (audit R11): the alias was declared four times, and
   // the domain repositories took it from an application port.
   describe("the transaction type is declared once", () => {
@@ -1182,30 +1220,46 @@ describe("Architecture enforcement", () => {
       });
 
       // ADR-0138: nothing collapses a repeated parameter, so a handler that read the raw
-      // query would get a list where it expects a string. The schemas refuse one.
-      it("only the validation middleware reads the raw query", () => {
-        const RAW_QUERY =
-          /\b(req|request)\s*(\.\s*query\b|\[\s*["']query["']\s*\])|\{[^{}]*\bquery\b[^{}]*\}\s*=\s*(req|request)\b(?!\s*[.(])/;
+      // query would get a list where it expects a string. The schemas refuse one. #424 K43:
+      // the trends handler read its raw path id, so params and the body are held the same way.
+      it.each([
+        ["query", []],
+        ["params", []],
+        // Both run ahead of validation: one counts by the address in the body, the other
+        // refuses a body that is no object.
+        [
+          "body",
+          [
+            "shared/middleware/rate-limiter.ts",
+            "shared/middleware/require-json-object.ts",
+          ],
+        ],
+      ])("only the middleware reads the raw %s", (part, others) => {
+        const RAW = new RegExp(
+          `\\b(req|request)\\s*(\\.\\s*${part}\\b|\\[\\s*["']${part}["']\\s*\\])` +
+            `|\\{[^{}]*\\b${part}\\b[^{}]*\\}\\s*=\\s*(req|request)\\b(?!\\s*[.(])`,
+        );
         const code = (text: string) =>
           text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 
         const readers = sources()
-          .filter(([, text]) => RAW_QUERY.test(code(text)))
+          .filter(([, text]) => RAW.test(code(text)))
           .map(([file]) => file);
 
         expect(readers.sort()).toEqual([
+          ...others,
           "shared/middleware/validated.ts",
           "shared/middleware/validation.ts",
         ]);
         for (const read of [
-          "const { limit } = req.query;",
-          'req["query"]',
-          "const { params, query } = req;",
+          `const { limit } = req.${part};`,
+          `req["${part}"]`,
+          `const { other, ${part} } = req;`,
         ]) {
-          expect(RAW_QUERY.test(read)).toBe(true);
+          expect(RAW.test(read)).toBe(true);
         }
         expect(
-          RAW_QUERY.test("const { query } = pickValidated(schema)(req);"),
+          RAW.test(`const { ${part} } = pickValidated(schema)(req);`),
         ).toBe(false);
       });
 

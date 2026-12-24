@@ -237,6 +237,20 @@ describe("Metric Log API", () => {
     expect(res.body.status).toBe("fail");
   });
 
+  // #424 K43: the rule moved from the handler to the query, and answers as it did.
+  it("returns 404 for another metric's log", async () => {
+    const { log } = await createMetricLog(token, metricId);
+    const { metric: other } = await createMetric(token);
+
+    const res = await api
+      .get(`/api/v1/metric-logs/${log.id}`)
+      .set("Authorization", authHeader(token))
+      .query({ metricId: other.id });
+
+    expect(res.status).toBe(404);
+    expect(res.body.message).toBe("Log not found for the specified metric");
+  });
+
   it("validates log payloads", async () => {
     const res = await api
       .post("/api/v1/metric-logs")

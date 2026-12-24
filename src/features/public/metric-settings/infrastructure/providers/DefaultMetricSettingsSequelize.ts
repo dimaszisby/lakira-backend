@@ -23,4 +23,15 @@ export class DefaultMetricSettingsSequelize {
   ): Promise<void> {
     await this.repo.create(defaultMetricSettings(metricId, organizationId), tx);
   }
+
+  async createDefaults(
+    metricIds: string[],
+    organizationId: string,
+    tx?: PersistenceTransaction,
+  ): Promise<void> {
+    await this.repo.createMany(
+      metricIds.map((id) => defaultMetricSettings(id, organizationId)),
+      tx,
+    );
+  }
 }

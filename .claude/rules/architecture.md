@@ -46,7 +46,9 @@ features/{name}/
   `src/shared/middleware/error.ts` maps the kind to a status. Lint refuses an `AppError`
   import in `domain/` and `application/`, in features and in `src/shared` (ADR-0068), and in
   any `infrastructure/persistence/`: a repository throws `NotFoundError` or `ConflictError` too,
-  and a plain `Error` for a broken invariant (#375 Z42). Code that
+  and a plain `Error` for a broken invariant (#375 Z42), which `architecture.test.ts` lists. A row
+  that is gone is a `NotFoundError`, also when it goes between the write and the read after it:
+  reload through `reloadRow` (`src/shared/infrastructure/persistence/`, #424 K44). Code that
   reacts to an error reads its kind, never a status
 - Both are lint-enforced (ADR-0058, ADR-0074), in every file under `src/` whatever its
   extension. `domain/` and `application/` import **only from a list** in `eslint.config.mjs`
@@ -57,7 +59,9 @@ features/{name}/
   the file's own layer, the application into its feature's domain, or onto the list. An import
   with an `infrastructure` path segment is rejected too, relative ones included. A new entry on a
   list needs a reason. `src/shared/{domain,application}` and `src/types/domain`
-  take the same lists, and `src/shared/constants` takes the domain's (#320 Y42). What to use instead:
+  take the same lists, and `src/shared/constants` takes the domain's (#320 Y42). Each single file on
+  a list, such as the logger, takes the domain's too, unless `LEAF_MODULE_IMPORTS` names what it
+  imports (ADR-0139). What to use instead:
   - a use case declares its own input type; it does not take a DTO type from `infrastructure/http/`
   - a queue handler takes `IncomingMessage` from `@/shared/application/ports/MessageHandlerPort.js`
   - exchange and routing-key names come from `@/shared/application/messaging/job-routes.js`
@@ -85,7 +89,11 @@ features/{name}/
   time (`x["con" + "structor"]`) cannot be read by a lint rule, so they are a tripwire, not a
   proof, and review is the rest. A file that truly needs a lazy import gets a named exemption in
   `eslint.config.mjs`
-- **Infrastructure layer** implements domain interfaces and wires to frameworks. A token for
+- **Infrastructure layer** implements domain interfaces and wires to frameworks. `persistence/`
+  imports nothing from `http/`: what both need sits beside them in `infrastructure/`, as a list's
+  cursor does (ADR-0139). A handler reads its input through `pickValidated`, never `req.params`,
+  `req.query` or `req.body`, and holds no rule about a resource: a query or use case throws the
+  `NotFoundError` (#424 K43). A token for
   an emailed link is minted and hashed through the `TokenHasher` port (`LinkTokenCrypto`), as a
   refresh token is (`RefreshTokenCrypto`); `architecture.test.ts` fails on `createHash` or
   `randomBytes` in an `application/` (#375 Z43)
@@ -134,7 +142,8 @@ The application runs as two processes, `src/server.ts` and `src/worker.ts`. When
 an adapter that another feature provides, it is wired once in `src/composition/`
 (`buildWiredMetricLogFeature`), and both entry points call that function. The same holds for a
 feature only the server uses: a `feature.ts` imports no other feature. What composition must supply
-is the factory's first parameter, `deps` (`{ metricAccess }`; metric's is `{ settings }`), ahead
+is the factory's first parameter, `deps` (`{ metricAccess }`; metric's is `{ settings }`,
+metric-category's `{ metricCache }`), ahead
 of the optional overrides (`metric-access-wiring` D-01, D-03); `architecture.test.ts` fails on a
 `feature.ts` that imports another feature.
 
@@ -175,7 +184,8 @@ Three surfaces per feature (ADR-0045, ADR-0078):
   feature's `index.ts`, bare alias or `feature.ts`, and anything under its `domain/`,
   `application/` or `infrastructure/`. Both spellings are checked: the short alias (`@/features/metric/...`) and the
   full path (`@/features/public/metric/...`). `__tests__/unit/feature-boundaries.lint.test.ts`
-  proves each rule rejects, and `architecture.test.ts` catches a relative import that crosses into
+  proves each rule rejects, `feature-boundaries.by-rule.lint.test.ts` proves it by name in every
+  kind of file (ADR-0139), and `architecture.test.ts` catches a relative import that crosses into
   another feature.
 - **A port belongs to the feature that consumes it** (ADR-0023), so a contract carries no port.
   If a feature needs something from another, it declares the interface in its own

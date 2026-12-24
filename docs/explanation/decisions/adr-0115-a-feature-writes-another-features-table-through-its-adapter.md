@@ -9,6 +9,9 @@
   [ADR-0044](./adr-0044-feature-boundaries-and-their-frozen-exceptions.md).
 - **Origin:** the plan of #320 PR 1, approved by the owner on 2026-12-14
 
+> **Status note (2026-12-25).** The dummy-metric generator uses this adapter too (#424 K42). It wrote no settings row, so its
+> metrics were missing from the dashboard. `createDefaults` writes a batch's rows in one statement.
+
 ---
 
 ## Context

@@ -2,7 +2,7 @@ import { z } from "zod";
 import {
   metricSettingsCursor,
   METRIC_SETTINGS_LIST_SORTS,
-} from "./metric-settings-cursor.js";
+} from "../metric-settings-cursor.js";
 import {
   zUUID,
   REQUEST_DATE_RANGE,

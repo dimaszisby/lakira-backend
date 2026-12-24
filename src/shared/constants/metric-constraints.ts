@@ -25,11 +25,17 @@ export const METRIC_CATEGORY_NAME_RULE = {
   max: 64,
 };
 
-// Color and icon are bounded by their VARCHAR(255) columns, nothing stricter.
+// Color and icon are bounded by their VARCHAR(255) columns, nothing stricter: no format
+// (ADR-0110). Read by the request schema and by the value objects, so the two cannot drift
+// (#424 K40). `default` is what a category created without one gets.
 export const METRIC_CATEGORY_COLOR_RULE = {
+  min: 1,
   max: 255,
+  default: "#E897A3",
 };
 
 export const METRIC_CATEGORY_ICON_RULE = {
+  min: 1,
   max: 255,
+  default: "📁",
 };

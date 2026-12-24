@@ -2,7 +2,7 @@ import { z } from "zod";
 import {
   metricCategoryCursor,
   METRIC_CATEGORY_LIST_SORTS,
-} from "./metric-category-cursor.js";
+} from "../metric-category-cursor.js";
 import { ZodMessages } from "@/constants/zod/zod-messages.js";
 import {
   zMetricCategoryName,

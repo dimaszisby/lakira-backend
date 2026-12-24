@@ -1,5 +1,7 @@
 import { Op, Transaction } from "sequelize";
 import { models } from "@/infrastructure/db/models.js";
+import { NotFoundError } from "@/shared/domain/errors/DomainError.js";
+import { reloadRow } from "@/shared/infrastructure/persistence/reload-row.js";
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 import { AuthUser } from "../../domain/entities/AuthUser.js";
 import {
@@ -103,7 +105,7 @@ export class UserRepositorySequelize implements UserRepository {
       throw new Error("A password is saved only inside a transaction.");
     }
     const row = await models.User.findByPk(user.id, { transaction });
-    if (!row) throw new Error("User not found");
+    if (!row) throw new NotFoundError("User not found");
     // Only what the use case changed: a field it merely read may have been
     // changed since by another request, and writing it would undo that
     // (credential-changes D-11).
@@ -139,7 +141,7 @@ export class UserRepositorySequelize implements UserRepository {
         transaction,
       });
     }
-    await row.reload({ transaction });
+    await reloadRow(row, "User not found", transaction);
     return toDomain(row);
   }
 }

@@ -8,7 +8,7 @@ import type {
   SortParam,
 } from "../../../application/ports/MetricLogQueryPort.js";
 import { Op, OrderItem, WhereOptions } from "sequelize";
-import { metricLogCursor } from "../../http/metric-log-cursor.js";
+import { metricLogCursor } from "../../metric-log-cursor.js";
 import { parseQueryNumber } from "@/shared/utils/query-number.js";
 
 type MetricLogListCursor = NonNullable<

@@ -26,6 +26,11 @@ export interface MetricSettingsRepository {
     data: CreateMetricSettingsDTO,
     tx?: PersistenceTransaction,
   ): Promise<MetricSettings>;
+  /** One statement for a batch of new metrics' rows (#424 K42). */
+  createMany(
+    data: CreateMetricSettingsDTO[],
+    tx?: PersistenceTransaction,
+  ): Promise<void>;
   findByMetricId(
     organizationId: string,
     metricId: string,

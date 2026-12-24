@@ -16,6 +16,7 @@ const TEST_ORG_ID = "org-test-id";
 const setup = () => {
   const repo: RepoMock = {
     create: jest.fn(),
+    createMany: jest.fn<MetricSettingsRepository["createMany"]>(),
     findByMetricId: jest.fn(),
     findById: jest.fn(),
     save: jest.fn(),

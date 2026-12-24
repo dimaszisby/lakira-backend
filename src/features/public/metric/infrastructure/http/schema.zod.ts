@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { metricCursor, METRIC_LIST_SORTS } from "./metric-cursor.js";
+import { metricCursor, METRIC_LIST_SORTS } from "../metric-cursor.js";
 import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
 import {
   zUUID,
@@ -50,6 +50,7 @@ const FilterSchema = z
 
 /** ===== Base pieces ===== */
 export const metricParams = z.object({ id: zUUID });
+export const metricTrendParams = z.object({ metricId: z.string().guid() });
 
 export const metricBody = z.object({
   categoryId: zMetricCategoryId.optional(),
@@ -158,6 +159,7 @@ export const getMetricSchema = z.object({
   query: metricDetailQuery,
 });
 export const deleteMetricSchema = z.object({ params: metricParams });
+export const getMetricTrendSchema = { params: metricTrendParams };
 export const getAllMetricsSchema = z.object({ query: listMetricsQuery });
 export const getAllMetricsViaCursorSchema = z.object({
   query: listMetricQueryViaCursor,

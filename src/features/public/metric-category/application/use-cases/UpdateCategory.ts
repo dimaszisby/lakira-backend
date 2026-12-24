@@ -5,7 +5,8 @@ import {
 } from "@/shared/domain/errors/DomainError.js";
 import { MetricCategoryRepository } from "../../domain/repositories/MetricCategoryRepository.js";
 import { CachePort } from "../ports/CachePort.js";
-import { categoryEntryKey, categoryListPattern } from "../cache.constants.js";
+import type { MetricCacheInvalidationPort } from "../ports/MetricCacheInvalidationPort.js";
+import { clearCategoryCaches } from "../clear-category-caches.js";
 
 type Input = {
   userId: string;
@@ -20,6 +21,7 @@ export class UpdateCategory {
   constructor(
     private repo: MetricCategoryRepository,
     private cache: CachePort,
+    private metricCache: MetricCacheInvalidationPort,
   ) {}
 
   async execute({
@@ -57,16 +59,10 @@ export class UpdateCategory {
       icon,
     });
 
-    if (this.cache.isEnabled()) {
-      await this.cache.delByPattern(
-        categoryListPattern(userId, organizationId),
-      );
-      // The key its GET writes; this once left out the organization, so nothing
-      // matched (api-tooling-residuals D-03, register row B-90).
-      await this.cache.delete(
-        categoryEntryKey(organizationId, userId, categoryId),
-      );
-    }
+    await clearCategoryCaches(
+      { cache: this.cache, metricCache: this.metricCache },
+      { userId, organizationId, categoryId },
+    );
 
     return updated;
   }

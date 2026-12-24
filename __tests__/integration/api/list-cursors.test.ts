@@ -1,7 +1,7 @@
-import { METRIC_LIST_SORTS } from "@/features/public/metric/infrastructure/http/metric-cursor.js";
-import { METRIC_LOG_LIST_SORTS } from "@/features/public/metric-log/infrastructure/http/metric-log-cursor.js";
-import { METRIC_CATEGORY_LIST_SORTS } from "@/features/public/metric-category/infrastructure/http/metric-category-cursor.js";
-import { METRIC_SETTINGS_LIST_SORTS } from "@/features/public/metric-settings/infrastructure/http/metric-settings-cursor.js";
+import { METRIC_LIST_SORTS } from "@/features/public/metric/infrastructure/metric-cursor.js";
+import { METRIC_LOG_LIST_SORTS } from "@/features/public/metric-log/infrastructure/metric-log-cursor.js";
+import { METRIC_CATEGORY_LIST_SORTS } from "@/features/public/metric-category/infrastructure/metric-category-cursor.js";
+import { METRIC_SETTINGS_LIST_SORTS } from "@/features/public/metric-settings/infrastructure/metric-settings-cursor.js";
 import {
   api,
   authHeader,

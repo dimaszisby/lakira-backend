@@ -1,4 +1,7 @@
-import { ForbiddenError } from "@/shared/domain/errors/DomainError.js";
+import {
+  ForbiddenError,
+  NotFoundError,
+} from "@/shared/domain/errors/DomainError.js";
 import type {
   IncludeKey,
   MetricDetailQuery,
@@ -17,7 +20,7 @@ export class GetMetricDetail {
     metricId,
     includes = [],
     logsLimit = 20,
-  }: Input): Promise<MetricDomainExtended | null> {
+  }: Input): Promise<MetricDomainExtended> {
     const metric = await this.repo.findDetailedMetric({
       userId,
       organizationId,
@@ -26,7 +29,7 @@ export class GetMetricDetail {
       logsLimit,
     });
 
-    if (!metric) return null;
+    if (!metric) throw new NotFoundError("Metric not found");
     if (!metric.isPublic && metric.userId !== userId) {
       throw new ForbiddenError("Unauthorized");
     }

@@ -8,7 +8,7 @@ import {
 
 /**
  * ADR-0044 decision 6: every boundary rule must be seen to reject before it is trusted. The
- * cases live in four files so Jest's workers can run them side by side (#286, ADR-0094);
+ * cases live in five files so Jest's workers can run them side by side (#286, ADR-0094);
  * the helpers are in __tests__/helpers/eslint-boundary-cases.ts.
  */
 describe("feature boundaries in ESLint (ADR-0044)", () => {
@@ -32,8 +32,10 @@ describe("feature boundaries in ESLint (ADR-0044)", () => {
       "../../../../../utils/AppError.js",
       "../../../../../utils/AppError",
     ];
-    const spellings = (rejected: boolean): Case[] =>
-      APP_ERROR_SPELLINGS.map((spec) => ({ spec, rejected }));
+    const spellings = (
+      rejected: boolean,
+      rule: Case["rule"] = "innerHttpError",
+    ): Case[] => APP_ERROR_SPELLINGS.map((spec) => ({ spec, rejected, rule }));
 
     it("rejects every spelling from a feature's domain file", () => {
       expectCases(FEATURE_DOMAIN_FILE, spellings(true));
@@ -62,7 +64,9 @@ describe("feature boundaries in ESLint (ADR-0044)", () => {
       (file) => {
         expectCases(
           file,
-          spellings(true).filter(({ spec }) => !spec.startsWith("@utils/")),
+          spellings(true, "persistenceHttpError").filter(
+            ({ spec }) => !spec.startsWith("@utils/"),
+          ),
         );
       },
       60_000,
