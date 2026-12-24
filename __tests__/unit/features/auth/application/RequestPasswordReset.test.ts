@@ -11,6 +11,7 @@ import { AuthUser } from "@/features/auth/domain/entities/AuthUser.js";
 import { PasswordResetToken } from "@/features/auth/domain/entities/PasswordResetToken.js";
 import { buildPasswordResetEmail } from "@/features/auth/infrastructure/email/templates/password-reset.js";
 import type { MessageQueuePort } from "@/shared/application/ports/MessageQueuePort.js";
+import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 import type { MessageIdempotencyPort } from "@/shared/application/ports/MessageIdempotencyPort.js";
 import {
@@ -88,12 +89,23 @@ const build = ({ queueEnabled = false } = {}) => {
     publish: jest.fn(async () => undefined),
     close: jest.fn(async () => undefined),
   };
+  const committed: boolean[] = [];
+  const tx: TransactionPort = {
+    runInTransaction: jest.fn(
+      async <T>(fn: (t: PersistenceTransaction) => Promise<T>) => {
+        const result = await fn(TX);
+        committed.push(true);
+        return result;
+      },
+    ) as TransactionPort["runInTransaction"],
+  };
   const sut = new RequestPasswordReset(
     userRepo,
     tokenRepo,
     emailSender,
     queue,
     idempotency.port,
+    tx,
     linkTokens,
     {
       frontendResetUrl: "https://app.example.com/reset-password",
@@ -101,7 +113,15 @@ const build = ({ queueEnabled = false } = {}) => {
       now: () => FROZEN_NOW,
     },
   );
-  return { sut, userRepo, tokenRepo, emailSender, queue, idempotency };
+  return {
+    sut,
+    userRepo,
+    tokenRepo,
+    emailSender,
+    queue,
+    idempotency,
+    committed,
+  };
 };
 
 const savedToken = async (data: {
@@ -125,6 +145,7 @@ describe("RequestPasswordReset use case", () => {
     const { sut, userRepo, tokenRepo, emailSender } = build();
     const user = makeUser();
     userRepo.findByEmail.mockResolvedValue(user);
+    userRepo.findByIdForUpdate.mockResolvedValue(user);
     tokenRepo.create.mockImplementation(async (data) =>
       PasswordResetToken.fromPersistence({
         id: "token-1",
@@ -139,13 +160,18 @@ describe("RequestPasswordReset use case", () => {
     await sut.execute({ email: "User@Example.COM " });
 
     expect(userRepo.findByEmail).toHaveBeenCalledWith("user@example.com");
-    // In the request, with the queue off: no transaction.
+    // One transaction, the user's row locked first (#392 Q64).
+    expect(userRepo.findByIdForUpdate).toHaveBeenCalledWith(user.id, TX);
     expect(tokenRepo.invalidateAllForUser).toHaveBeenCalledWith(
       user.id,
       FROZEN_NOW,
-      undefined,
+      TX,
+    );
+    expect(userRepo.findByIdForUpdate.mock.invocationCallOrder[0]).toBeLessThan(
+      tokenRepo.invalidateAllForUser.mock.invocationCallOrder[0],
     );
     expect(tokenRepo.create).toHaveBeenCalledTimes(1);
+    expect(tokenRepo.create.mock.calls[0][1]).toBe(TX);
 
     const created = tokenRepo.create.mock.calls[0][0];
     expect(created.userId).toBe(user.id);
@@ -182,9 +208,37 @@ describe("RequestPasswordReset use case", () => {
     expect(emailSender.send).not.toHaveBeenCalled();
   });
 
+  // ADR-0105: no connection is held while the provider is waited on.
+  it("sends after its transaction commits, with the queue off", async () => {
+    const { sut, userRepo, tokenRepo, emailSender, committed } = build();
+    userRepo.findByEmail.mockResolvedValue(makeUser());
+    userRepo.findByIdForUpdate.mockResolvedValue(makeUser());
+    tokenRepo.create.mockImplementation(savedToken);
+    const committedAtSend: number[] = [];
+    emailSender.send.mockImplementation(async () => {
+      committedAtSend.push(committed.length);
+    });
+
+    await sut.execute({ email: "user@example.com" });
+
+    expect(committedAtSend).toEqual([1]);
+  });
+
+  it("sends nothing when the user is gone once its row is locked", async () => {
+    const { sut, userRepo, tokenRepo, emailSender } = build();
+    userRepo.findByEmail.mockResolvedValue(makeUser());
+    userRepo.findByIdForUpdate.mockResolvedValue(null);
+
+    await sut.execute({ email: "user@example.com" });
+
+    expect(tokenRepo.create).not.toHaveBeenCalled();
+    expect(emailSender.send).not.toHaveBeenCalled();
+  });
+
   it("does not throw when emailSender.send fails (logs and resolves)", async () => {
     const { sut, userRepo, tokenRepo, emailSender } = build();
     userRepo.findByEmail.mockResolvedValue(makeUser());
+    userRepo.findByIdForUpdate.mockResolvedValue(makeUser());
     tokenRepo.create.mockImplementation(async (data) =>
       PasswordResetToken.fromPersistence({
         id: "token-1",
@@ -240,7 +294,7 @@ describe("RequestPasswordReset use case", () => {
       });
       userRepo.findByEmail.mockResolvedValue(makeUser());
       // The fallback is the job, which reads the user by id (queue-failure-paths D-03).
-      userRepo.findById.mockResolvedValue(makeUser());
+      userRepo.findByIdForUpdate.mockResolvedValue(makeUser());
       tokenRepo.create.mockImplementation(savedToken);
       queue.publish.mockRejectedValueOnce(new Error("Timeout"));
 
@@ -257,7 +311,7 @@ describe("RequestPasswordReset use case", () => {
       const { sut, userRepo, tokenRepo, emailSender, queue, idempotency } =
         build({ queueEnabled: true });
       userRepo.findByEmail.mockResolvedValue(makeUser());
-      userRepo.findById.mockResolvedValue(makeUser());
+      userRepo.findByIdForUpdate.mockResolvedValue(makeUser());
       tokenRepo.create.mockImplementation(savedToken);
       queue.publish.mockRejectedValueOnce(new Error("Timeout"));
 
@@ -280,7 +334,7 @@ describe("RequestPasswordReset use case", () => {
       const { sut, userRepo, tokenRepo, emailSender, queue, idempotency } =
         build({ queueEnabled: true });
       userRepo.findByEmail.mockResolvedValue(makeUser());
-      userRepo.findById.mockResolvedValue(makeUser());
+      userRepo.findByIdForUpdate.mockResolvedValue(makeUser());
       tokenRepo.create.mockImplementation(savedToken);
       queue.publish.mockRejectedValueOnce(new Error("Timeout"));
       const committedAtSend: boolean[] = [];
@@ -314,7 +368,7 @@ describe("RequestPasswordReset use case", () => {
           queueEnabled: true,
         });
       userRepo.findByEmail.mockResolvedValue(makeUser());
-      userRepo.findById.mockResolvedValue(makeUser());
+      userRepo.findByIdForUpdate.mockResolvedValue(makeUser());
       tokenRepo.create.mockImplementation(savedToken);
       queue.publish.mockRejectedValueOnce(new Error("Timeout"));
       emailSender.send.mockRejectedValue(new Error("smtp down"));
@@ -335,14 +389,14 @@ describe("RequestPasswordReset use case", () => {
     it("writes both token calls through the transaction and sends", async () => {
       const { sut, userRepo, tokenRepo, emailSender } = build();
       const user = makeUser();
-      userRepo.findById.mockResolvedValue(user);
+      userRepo.findByIdForUpdate.mockResolvedValue(user);
       tokenRepo.create.mockImplementation(savedToken);
 
       await runJob(sut, user.id, tx);
 
       // One connection per job: the read goes through the job's transaction
       // (worker-cancel-and-one-connection-per-job D-02).
-      expect(userRepo.findById).toHaveBeenCalledWith(user.id, tx);
+      expect(userRepo.findByIdForUpdate).toHaveBeenCalledWith(user.id, tx);
       expect(tokenRepo.invalidateAllForUser).toHaveBeenCalledWith(
         user.id,
         FROZEN_NOW,
@@ -356,7 +410,7 @@ describe("RequestPasswordReset use case", () => {
     // D-02: the throw is what rolls the token back and retries the job.
     it("throws when the send fails", async () => {
       const { sut, userRepo, tokenRepo, emailSender } = build();
-      userRepo.findById.mockResolvedValue(makeUser());
+      userRepo.findByIdForUpdate.mockResolvedValue(makeUser());
       tokenRepo.create.mockImplementation(savedToken);
       emailSender.send.mockRejectedValue(new Error("smtp down"));
 
@@ -365,7 +419,7 @@ describe("RequestPasswordReset use case", () => {
 
     it("does nothing when the user no longer exists", async () => {
       const { sut, userRepo, tokenRepo, emailSender } = build();
-      userRepo.findById.mockResolvedValue(null);
+      userRepo.findByIdForUpdate.mockResolvedValue(null);
 
       await runJob(sut, "user-1", tx);
 

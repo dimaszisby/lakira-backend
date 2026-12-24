@@ -9,6 +9,7 @@ import type {
 } from "../../../application/ports/MetricLogQueryPort.js";
 import { Op, OrderItem, WhereOptions } from "sequelize";
 import { metricLogCursor } from "../../http/metric-log-cursor.js";
+import { parseQueryNumber } from "@/shared/utils/query-number.js";
 
 type MetricLogListCursor = NonNullable<
   ReturnType<typeof metricLogCursor.decode>
@@ -29,8 +30,28 @@ export class MetricLogQueryRepositorySequelize implements MetricLogQueryPort {
 
     const { field, dir } = normalizeSort(sort);
     const pageSize = clampLimit(limit);
+    const request = {
+      sort,
+      limit: pageSize,
+      ...(q ? { q } : {}),
+      ...(filter ? { filter } : {}),
+    };
+
+    // A log holds no text, so the search looks for a value: one that is not a number
+    // matches no log. It used to match every log (#416, ADR-0136).
+    const search = q?.trim();
+    const searchedValue = search ? parseQueryNumber(search) : undefined;
+    if (search && searchedValue === undefined) {
+      return {
+        items: [],
+        nextCursor: undefined,
+        ...request,
+        ...(includeTotal ? { totalCount: 0 } : {}),
+      };
+    }
+
     const include = includeForOwnership(userId, organizationId);
-    const baseWhere = buildWhere(filter, q);
+    const baseWhere = buildWhere(filter, searchedValue);
 
     const totalCount = includeTotal
       ? await models.MetricLog.count({ where: baseWhere, include })
@@ -76,10 +97,7 @@ export class MetricLogQueryRepositorySequelize implements MetricLogQueryPort {
     return {
       items: domainItems,
       nextCursor,
-      sort,
-      limit: pageSize,
-      ...(q ? { q } : {}),
-      ...(filter ? { filter } : {}),
+      ...request,
       ...(includeTotal ? { totalCount } : {}),
     };
   }
@@ -113,15 +131,14 @@ function normalizeSort(sort: SortParam): { field: SortField; dir: Dir } {
 
 function buildWhere(
   filter?: { logValue?: number; metricId?: string },
-  q?: string,
+  searchedValue?: number,
 ) {
   const and: Array<Record<string, unknown>> = [];
   if (filter?.metricId) and.push({ metricId: filter.metricId });
-  if (filter?.logValue) and.push({ logValue: filter.logValue });
-  if (q && q.trim()) {
-    const numeric = Number(q);
-    if (!Number.isNaN(numeric)) and.push({ logValue: { [Op.eq]: numeric } });
-  }
+  // Not a truthiness check: 0 is a value.
+  if (filter?.logValue !== undefined) and.push({ logValue: filter.logValue });
+  if (searchedValue !== undefined)
+    and.push({ logValue: { [Op.eq]: searchedValue } });
   return and.length ? { [Op.and]: and } : {};
 }
 

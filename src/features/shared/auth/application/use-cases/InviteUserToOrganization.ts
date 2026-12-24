@@ -70,10 +70,9 @@ export class InviteUserToOrganization {
   /**
    * A pending invite for the address is replaced: deleted in the transaction that
    * saves the new one, so its link stops working and the newer role wins (#249,
-   * ADR-0093). Hands the email to the worker when the queue is on (ADR-0070).
-   * Otherwise the email is sent holding no connection, then the replacement is saved,
-   * so a failed send leaves the earlier invite as it was (ADR-0105, which amends
-   * ADR-0070's D-03).
+   * ADR-0093). The email goes out only after that commit, so a link that arrives names a
+   * saved invite, however late (ADR-0134): from the worker when the queue is on
+   * (ADR-0070), otherwise in the request, holding no connection (ADR-0105).
    */
   async execute(input: InviteUserToOrganizationInput): Promise<void> {
     if (input.inviterRole !== "owner" && input.inviterRole !== "admin") {
@@ -113,20 +112,20 @@ export class InviteUserToOrganization {
       return this.inviteRepo.save(data, tx);
     };
 
+    const invite = await this.tx.runInTransaction(replace);
+
+    // If a send in the request fails, here or in the fallback below, the request fails and
+    // the invite stays: the worker, or a provider slower than the send's bound, may still
+    // deliver its link, and the inviter's retry replaces it (ADR-0093, ADR-0134). Deleting
+    // it, or saving it only after the send, left that link dead (#376 Z60, #392 Q63).
     if (!this.queue.isEnabled()) {
-      // Sent first, holding no connection, then saved (ADR-0105). A failed send writes
-      // nothing, so a pending invite it would replace keeps working, link and all (#249).
-      // If the save then fails (the database, or a racing invite's 409), the link sent
-      // never works; the inviter's retry sends one that does.
       await this.emailSender.send(this.message(email, rawToken));
-      await this.tx.runInTransaction(replace);
       return;
     }
 
-    // Saved with the hash of a token nobody sees; the sender mints the one it
-    // emails (D-02). The replaced invite's job, if it still waits, finds no
-    // invite and sends nothing.
-    const invite = await this.tx.runInTransaction(replace);
+    // With the queue on, nobody sees the token saved above: the sender mints the one it
+    // emails (D-02). The replaced invite's job, if it still waits, finds no invite and
+    // sends nothing.
     const job: InviteEmailJob = { inviteId: invite.id };
     const messageId = randomUUID();
     try {
@@ -145,9 +144,6 @@ export class InviteUserToOrganization {
       );
     }
 
-    // If this send fails, the request fails and the invite stays: the worker, or a provider
-    // slower than the send's bound, may still deliver its link, and the inviter's retry
-    // replaces it (ADR-0093). Deleting it here left that link dead (#376 Z60).
     await runUnpublishedSend(
       this.idempotency,
       { messageId, queue: QUEUES.AUTH_SEND_INVITE_EMAIL },

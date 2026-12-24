@@ -31,6 +31,8 @@ Atomic field validators use `z` prefix:
 - `zQueryInteger({ min, max })` — an integer query parameter: digits only, then the bounds.
   Never `z.coerce.number()` for a query value, which reads `"0x10"` as 16; a JSON body field
   carries a number and keeps its own rule (ADR-0118)
+- `zQueryNumber({ min })` — a query parameter whose number need not be whole, written as JSON writes
+  one (`1e-7` included). Test a filter with `!== undefined`, never for truth: `0` is a value (ADR-0136)
 
 Composite request schemas use descriptive names (no `z` prefix):
 

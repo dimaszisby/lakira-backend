@@ -237,11 +237,6 @@ GitHub secrets for staging deploy:
   logs in as (ADR-0095). Required: without them the staging smoke and the production gate fail.
 - (Optional) `RENDER_API_KEY` / `RENDER_SERVICE_ID` – if you move from deploy hooks to Render API/CLI deployments.
 
-When the free Postgres expires (it did on 2026-08-23 and again by 2026-11-07), the migration step
-fails with `Connection terminated unexpectedly`. Create a new instance, put its internal URL on the
-web service and its external URL in `STAGING_DATABASE_URL` (`gh secret set STAGING_DATABASE_URL`
-prompts for it), then re-run the failed job. CI applies every migration to the empty database.
-
 Staging verification:
 
 - `npm run test:smoke` reads `SMOKE_BASE_URL` (falling back to `STAGING_BASE_URL`), and
@@ -254,6 +249,65 @@ Seed / fixture policy:
 - Use synthetic data only.
 - Seed a dedicated test account (e.g. `staging-tester@lakira.app`) for contract tests.
 - Run seeds as part of staging DB migrations or a separate one-off script.
+
+### 5.2 When staging stops working
+
+`staging-check.yml` signs in to staging every day at 20:17 UTC. While that fails, an issue named "Staging is not working"
+is open ([ADR-0135](../explanation/decisions/adr-0135-staging-is-checked-every-day.md)). Its run says which step failed:
+
+| What failed                                                                 | What it usually means                                  | Start at |
+| --------------------------------------------------------------------------- | ------------------------------------------------------ | -------- |
+| `Target never became reachable`                                             | The database expired, or the web service is stopped    | Step 1   |
+| "Run DB migrations", in a deploy, with `Connection terminated unexpectedly` | The database expired, or `STAGING_DATABASE_URL` is old | Step 1   |
+| `readiness`                                                                 | The database or Redis is not answering; it says which  | Step 1   |
+| `session: log in`, got 500                                                  | The database has no tables                             | Step 4   |
+| `deployed release matches expected commit`                                  | The last promotion was not deployed                    | Step 4   |
+| `session: log in`, got 401                                                  | The smoke account is missing, or its password differs  | Step 5   |
+| `session: log in`, got 429                                                  | Too many attempts; wait 15 minutes                     | Step 6   |
+
+**The usual cause is the free Postgres.** Render ends a free one 30 days after it is created, and deletes it 14 days
+later. It was replaced on 2026-08-23, 2026-11-07 and 2026-12-24, so this one ends around **2027-01-23**. Update that date
+when you replace it. A paid instance does not expire.
+
+1. **Look at the database on Render.** If it expired, create a new one: PostgreSQL 18, in Singapore, the web service's
+   region. Render allows one free database at a time, so delete the old one first. If it is running, go on to step 2:
+   setting the same URLs again does no harm.
+2. **Put its internal URL on the web service,** in `STAGING_DATABASE_URL`, or in `DATABASE_URL` if that is the one set.
+   Remove `DB_USER`, `DB_PASSWORD` and `DB_NAME` if they are there: they win over the URL. Saving a setting can make
+   Render deploy by itself; that does not finish the job, step 4 does.
+3. **Put its external URL in the GitHub secret.** The command asks for the value. The external host ends in
+   `.singapore-postgres.render.com`; the internal one has no domain.
+
+   ```bash
+   gh secret set STAGING_DATABASE_URL
+   ```
+
+4. **Re-run the failed staging run.** It migrates, deploys and smokes. **A deploy that Render starts is not enough:** it
+   runs no migration, and `/health` and `/ready` then answer 200 on a database with no tables.
+
+   ```bash
+   gh run list --workflow backend-ci.yml --branch staging --limit 1
+   gh run rerun <run id> --failed
+   ```
+
+   GitHub refuses to re-run a run older than 30 days, and a run that passed has nothing to re-run. Start a new one
+   instead, which runs every check first:
+
+   ```bash
+   gh workflow run backend-ci.yml --ref staging
+   ```
+
+5. **Create the smoke account again.** A new database has none, so the smoke fails at its log-in until you do. Follow
+   ["a smoke account, once per environment"](../how-to/ci-cd/run-the-pre-production-smoke-sequence.md#before-you-start-a-smoke-account-once-per-environment),
+   with the address and password that `STAGING_SMOKE_EMAIL` and `STAGING_SMOKE_PASSWORD` hold. If they are lost, choose
+   new ones and set both secrets.
+6. **Run the check.** It closes the issue when it passes:
+
+   ```bash
+   gh workflow run staging-check.yml
+   ```
+
+To see the alert work while staging is healthy, start the check with `-f drill=true`, then run it again without.
 
 ---
 

@@ -8,6 +8,11 @@
 - **Origin:** `D-01` to `D-05` in the drainable-background-work kit —
   [`drainable-background-work`](../../internal/initiatives/drainable-background-work/decisions.md)
 
+> **Status note (2026-12-24).** Extended by
+> [ADR-0134](./adr-0134-an-invite-is-saved-before-it-is-sent.md) (#392, Q60): a request that sends
+> an email before it answers goes through `runInRequest`, in the same file, and the drain waits for
+> it too. Shutdown cut its connection and then closed the database while it was still sending.
+
 > **Status note (2026-10-20).** The shutdown gap in § Consequences is closed by
 > [ADR-0076](./adr-0076-promises-are-awaited-and-shutdown-has-a-deadline.md): `server.close()`
 > is bounded at 5 s, the whole shutdown at 25 s, and a second call joins the first. The drain

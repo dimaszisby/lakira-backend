@@ -7,10 +7,12 @@ import {
   zStrictBooleanQuery,
   zListCursor,
   zQueryInteger,
+  zQueryNumber,
 } from "@/constants/zod/zod-rules.js";
 import { z } from "zod";
 import { metricLogCursor, METRIC_LOG_LIST_SORTS } from "./metric-log-cursor.js";
 import { ZodMessages } from "@/constants/zod/zod-messages.js";
+import { METRIC_LOG_VALUE_RULE } from "@/shared/constants/metric-constraints.js";
 import { MAX_DUMMY_METRIC_LOGS } from "../../application/use-cases/GenerateDummyMetricLogs.js";
 
 extendZodWithOpenApi(z);
@@ -27,26 +29,11 @@ const normalizedSearchParam = z
     ZodMessages.common.searchQueryMin,
   );
 
-const coerceNonNegativeNumber = z.preprocess((value) => {
-  if (typeof value === "number") return value;
-
-  if (Array.isArray(value)) {
-    value = value[0];
-  }
-
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    if (!trimmed.length) return undefined;
-    const parsed = Number(trimmed);
-    return Number.isFinite(parsed) ? parsed : value;
-  }
-
-  return value;
-}, z.number().min(0));
+const zLogValueFilter = zQueryNumber({ min: METRIC_LOG_VALUE_RULE.min });
 
 const filterObject = z
   .object({
-    logValue: coerceNonNegativeNumber.optional(),
+    logValue: zLogValueFilter.optional(),
     metricId: zUUID.optional(),
   })
   .partial()
@@ -54,7 +41,7 @@ const filterObject = z
 
 const FilterSchema = z
   .object({
-    ["filter[logValue]"]: coerceNonNegativeNumber.optional(),
+    ["filter[logValue]"]: zLogValueFilter.optional(),
     ["filter[metricId]"]: z.preprocess(
       (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
       zUUID.optional(),

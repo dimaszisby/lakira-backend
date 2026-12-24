@@ -1,0 +1,91 @@
+# Signs in to staging once a day, and opens one issue while that fails (#478, ADR-0135).
+# Staging is otherwise tested only by a deploy: its free database expired in December 2026
+# and nothing said so for two weeks. What a failure means and how to recover:
+# docs/reference/environments.md, "When staging stops working".
+#
+# A schedule runs this file from the default branch, dev. GitHub turns the schedules of a
+# public repository off after 60 days without activity in it.
+
+name: Staging Check
+
+on:
+  schedule:
+    # 03:17 in Jakarta, when no promotion is being merged: a deploy in progress fails the
+    # release check until it lands. Off the hour, when GitHub's scheduler is busiest.
+    - cron: "17 20 * * *"
+  workflow_dispatch:
+    inputs:
+      drill:
+        description: Fail on purpose, to see the issue open. The next normal run closes it.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-check
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    name: Smoke Tests (Staging, Daily)
+    # A fork has no staging until its owner makes one, so its check stays off until this
+    # names its repository.
+    if: github.repository == 'dimaszisby/lakira-backend'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      # The suite that matches what is deployed is staging's own, not dev's.
+      - name: Checkout the staging branch
+        uses: actions/checkout@v4
+        with:
+          ref: staging
+
+      - name: Install dependencies
+        uses: ./.github/actions/install-deps
+
+      # The same suite, account and secrets as smoke_staging in backend-ci.yml. Expecting
+      # the branch's newest commit also catches a promotion that was never deployed.
+      - name: Run smoke tests (staging)
+        env:
+          SMOKE_BASE_URL: ${{ secrets.STAGING_BASE_URL }}
+          SMOKE_EMAIL: ${{ secrets.STAGING_SMOKE_EMAIL }}
+          SMOKE_PASSWORD: ${{ secrets.STAGING_SMOKE_PASSWORD }}
+        run: SMOKE_EXPECTED_RELEASE="$(git rev-parse HEAD)" npm run test:smoke
+
+      - name: Fail on purpose (drill)
+        if: inputs.drill
+        run: |
+          echo "::error::A drill: staging passed, and this run was asked to fail."
+          exit 1
+
+  # Apart from the smoke, so the job that may write issues is given no staging secret.
+  report:
+    name: Open or close the staging issue
+    needs: smoke
+    # !cancelled(): without it a failed smoke skips this job. A smoke that timed out still
+    # reports; a run cancelled by hand does not.
+    if: ${{ !cancelled() && github.repository == 'dimaszisby/lakira-backend' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        uses: ./.github/actions/install-deps
+
+      - name: Open or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.smoke.result }}
+          DRILL: ${{ inputs.drill }}
+        run: |
+          if [ "$DRILL" = "true" ]; then set -- --drill; fi
+          npx tsx scripts/github/staging-alert.ts --result "$RESULT" --apply "$@"

@@ -13,8 +13,8 @@ const read = (file: string): string =>
 const CI = "backend-ci.yml";
 
 /** The lines of one top-level job: from `  <name>:` to the next job or the file's end. */
-const jobBlock = (name: string): string => {
-  const lines = read(CI).split("\n");
+const jobBlock = (name: string, file: string = CI): string => {
+  const lines = read(file).split("\n");
   const start = lines.findIndex((line) => line === `  ${name}:`);
   if (start === -1) return "";
   const rest = lines.slice(start + 1);
@@ -39,6 +39,12 @@ const triggerBranches = (text: string, trigger: string): string[] => {
   }
   return branches;
 };
+
+const STAGING_CHECK = "staging-check.yml";
+
+/** The steps of a job, each from its `- name:` line to the next. */
+const steps = (job: string): string[] =>
+  job.split(/^(?= {6}- name: )/m).filter((part) => /^ {6}- name: /.test(part));
 
 describe("CI workflows (#319)", () => {
   // Y65: a second push to a deploying branch must not cancel a migration or a deploy
@@ -66,6 +72,34 @@ describe("CI workflows (#319)", () => {
       );
     },
   );
+
+  // #392 Q61: the rulesets gate a merge, but nothing gated the push that follows it. A
+  // deploy waited for the tests and the contract run, and not for lint, the build, the
+  // spec check or the image it is about to run.
+  it.each(["deploy_staging", "deploy_production"])(
+    "%s waits for every check of its own run",
+    (job) => {
+      const needs = /^ {4}needs: \[([^\]]*)\]$/m.exec(jobBlock(job))?.[1] ?? "";
+      expect(
+        needs
+          .split(",")
+          .map((name) => name.trim())
+          .sort(),
+      ).toEqual(["checks", "contract_local", "image_smoke", "tests"]);
+      // `always()` or `!cancelled()` would deploy past a failed check.
+      expect(jobBlock(job)).toMatch(
+        /^ {4}if: github\.ref == 'refs\/heads\/(staging|main)'$/m,
+      );
+    },
+  );
+
+  it("smokes the production image in the same workflow, on every run", () => {
+    const job = jobBlock("image_smoke");
+    expect(job).toContain("run: bash scripts/image-smoke.sh");
+    expect(job).toContain("APP_RELEASE: ${{ github.sha }}");
+    expect(job).not.toMatch(/^ {4}(if|needs|continue-on-error):/m);
+    expect(job).not.toContain("continue-on-error");
+  });
 
   // Y65: production is smoked after its deploy, as staging is.
   it("smokes production after the production deploy", () => {
@@ -104,5 +138,82 @@ describe("CI workflows (#319)", () => {
       "github.event.workflow_run.conclusion == 'success'",
     );
     expect(promote).toContain("github.event.workflow_run.head_branch == 'dev'");
+  });
+});
+
+// #478, ADR-0135: staging was down for two weeks and only a deploy would have said so.
+describe("the daily staging check (#478)", () => {
+  const smoke = () => jobBlock("smoke", STAGING_CHECK);
+  const report = () => jobBlock("report", STAGING_CHECK);
+
+  it("runs once a day, and by hand", () => {
+    const text = read(STAGING_CHECK);
+    expect(text).toMatch(/^ {4}- cron: "\d{1,2} \d{1,2} \* \* \*"$/m);
+    expect(text).toMatch(/^ {2}workflow_dispatch:$/m);
+    // A pull request's or a push's run would open an issue about staging.
+    expect(text).not.toMatch(/^ {2}(push|pull_request|pull_request_target):/m);
+  });
+
+  // A schedule runs on dev. The suite that matches what is deployed is staging's own.
+  it("tests the staging branch, and expects its newest commit", () => {
+    expect(smoke()).toMatch(
+      /uses: actions\/checkout@v4\n {8}with:\n {10}ref: staging\n/,
+    );
+    expect(smoke()).toContain(
+      'run: SMOKE_EXPECTED_RELEASE="$(git rev-parse HEAD)" npm run test:smoke',
+    );
+    expect(smoke()).not.toContain("github.sha");
+    expect(smoke()).not.toContain("continue-on-error");
+  });
+
+  it("gives the staging secrets to the smoke step alone", () => {
+    const withSecrets = steps(smoke()).filter((step) =>
+      step.includes("secrets."),
+    );
+    expect(withSecrets).toHaveLength(1);
+    for (const line of [
+      "SMOKE_BASE_URL: ${{ secrets.STAGING_BASE_URL }}",
+      "SMOKE_EMAIL: ${{ secrets.STAGING_SMOKE_EMAIL }}",
+      "SMOKE_PASSWORD: ${{ secrets.STAGING_SMOKE_PASSWORD }}",
+    ]) {
+      expect(withSecrets[0]).toContain(line);
+    }
+    expect(read(STAGING_CHECK).match(/secrets\./g)).toHaveLength(3);
+  });
+
+  it("lets only the report write issues", () => {
+    const text = read(STAGING_CHECK);
+    expect(text).toMatch(/^permissions:\n {2}contents: read\n\n/m);
+    expect(text.match(/: write/g)).toHaveLength(1);
+    expect(report()).toMatch(
+      /^ {4}permissions:\n {6}contents: read\n {6}issues: write\n/m,
+    );
+  });
+
+  // Without !cancelled() the report is skipped when the smoke fails, which is when it
+  // is needed.
+  it("reports whatever the smoke ended with", () => {
+    expect(report()).toMatch(/^ {4}needs: smoke$/m);
+    expect(report()).toContain("!cancelled() &&");
+    expect(report()).toContain("RESULT: ${{ needs.smoke.result }}");
+    expect(report()).toContain("staging-alert.ts");
+    expect(report()).toContain("--apply");
+  });
+
+  it("can fail on purpose, only when asked by hand", () => {
+    const drill = steps(smoke()).filter((step) => /drill/i.test(step));
+    expect(drill).toHaveLength(1);
+    expect(drill[0]).toMatch(/^ {8}if: inputs\.drill$/m);
+    expect(drill[0]).toMatch(/^ {10}exit 1$/m);
+    expect(read(STAGING_CHECK)).toMatch(/^ {8}default: false$/m);
+  });
+
+  // A fork has no staging of its own yet; without this its check fails every day.
+  it("runs only in the repository it names", () => {
+    for (const job of [smoke(), report()]) {
+      expect(job).toMatch(
+        /^ {4}if: .*github\.repository == '[\w.-]+\/[\w.-]+'/m,
+      );
+    }
   });
 });

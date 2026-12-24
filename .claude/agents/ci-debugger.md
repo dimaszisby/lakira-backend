@@ -14,12 +14,13 @@ You are a CI/CD specialist investigating GitHub Actions failures for the Lakira 
 The main CI pipeline is `.github/workflows/backend-ci.yml`. Its `needs:` lines are the source of truth for this graph:
 
 ```
-checks (lint, format, typecheck, build, openapi)       no other job needs it
+checks (lint, format, typecheck, build, openapi)
+image_smoke (builds the production image and runs it, ADR-0055)
 security_delta (framework tests, delta check, gate)
   ├─ unit            (unit tests with coverage) ─────────────┐
   ├─ integration     (migrate, integration with coverage) ───┴→ tests (gate: both must succeed)
   └─ contract_local  (seed + Schemathesis against a local server)
-tests + contract_local
+checks + tests + contract_local + image_smoke
   ├─ deploy_staging     (staging branch only) → smoke_staging
   └─ deploy_production  (main branch only)    → smoke_production
 ```
@@ -29,8 +30,8 @@ Other workflows:
 - `.github/workflows/promote-dev-to-staging.yml` — auto-creates PR from dev → staging after CI passes on dev
 - `.github/workflows/backend-prd-drift-warning.yml` — PRD drift detection
 - `.github/workflows/commit-lint.yml` — commitlint on the PR title and, for a PR into `dev`, on the branch's commits
-- `.github/workflows/image-smoke.yml` — builds the production image and runs it (ADR-0055)
 - `.github/workflows/fork-smoke.yml` — bootstraps the repo as a fork, then runs its image smoke, lint, typecheck, OpenAPI check and tests (ADR-0051)
+- `.github/workflows/staging-check.yml` — signs in to staging once a day and opens an issue while that fails (ADR-0135); `docs/reference/environments.md` § 5.2 says what each failure means
 
 ## Investigation Steps
 

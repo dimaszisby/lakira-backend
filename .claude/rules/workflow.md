@@ -153,7 +153,8 @@ one did, breaking a downstream repo's type generation. Run `npm run docs:openapi
 to check the committed spec without regenerating it.
 
 The image smoke builds the production image and runs it, in about two minutes, and needs Docker
-(ADR-0055). CI runs it on every push as `Image Smoke`; run it locally when the change can alter
+(ADR-0055). CI runs it with every other job of `backend-ci.yml`, as `Build and smoke the production
+image`, and a deploy waits for it; run it locally when the change can alter
 what the image contains or how it starts and stops.
 
 The security gate is "soft" only in that Critical/High findings are what trip it — a tripped gate
@@ -216,6 +217,9 @@ investigate. Which flow depends on the bug (ADR-0126):
 | Failing CI on an open branch | Fix it on that branch, no new issue. A failure the branch did not cause, such as a flaky test, is a normal bug                                                                                                                                                         |
 | Staging or production down   | Give the owner the one smallest change that restores service, and stop. Once they agree, it takes the usual route: a PR into `dev`, the required checks, then promotion. Afterwards: an issue for the cause, a full review, and a record in `docs/internal/incidents/` |
 | Security hole                | Tell the owner and track it in a private advisory (`SECURITY.md`), never in an issue: this repository is public. The branch, the commits and the PR name the advisory and don't explain how to exploit it. The plan needs approval                                     |
+
+An open issue named "Staging is not working" means that staging is down: the daily check opened it, and closes it again
+(ADR-0135). The recovery steps are in `docs/reference/environments.md` § 5.2.
 
 ## Tracking Progress
 

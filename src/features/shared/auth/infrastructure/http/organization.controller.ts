@@ -2,6 +2,7 @@ import { Response } from "express";
 import { successResponse } from "@/utils/response-formatter.js";
 import catchAsync from "@/utils/catch-async.js";
 import AppError from "@/utils/AppError.js";
+import { runInRequest } from "@/utils/background-tasks.js";
 import { AuthRequest } from "@/types/request.context.js";
 import { assertAuthenticated } from "@/utils/auth-guards.js";
 import { assertHasOrgRole } from "./assertHasOrgRole.js";
@@ -48,13 +49,18 @@ const createInvite = (feature: OrgFeature) =>
     }
     assertHasOrgRole(req, "owner", "admin");
 
-    await feature.inviteUserToOrganization.execute({
-      organizationId,
-      email,
-      role,
-      inviterUserId: req.user.id,
-      inviterRole: req.membership.role,
-    });
+    const inviterUserId = req.user.id;
+    const inviterRole = req.membership.role;
+    // It may send before it answers, so a shutdown waits for it (#392 Q60).
+    await runInRequest("invite-email", () =>
+      feature.inviteUserToOrganization.execute({
+        organizationId,
+        email,
+        role,
+        inviterUserId,
+        inviterRole,
+      }),
+    );
 
     successResponse(res, 201, null, "Invitation sent successfully");
   });

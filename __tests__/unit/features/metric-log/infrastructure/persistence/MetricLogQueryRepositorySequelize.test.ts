@@ -152,4 +152,68 @@ describe("MetricLogQueryRepositorySequelize", () => {
     expect(cursorWhere[Op.or]).toBeDefined();
     expect(metricLogModel.count).not.toHaveBeenCalled();
   });
+
+  // #416: `0` was dropped as falsy, and the list answered every log.
+  it("filters and searches for logs of value 0", async () => {
+    metricLogModel.findAll.mockResolvedValue([]);
+    metricLogModel.count.mockResolvedValue(0);
+
+    await repo.listLogs({
+      userId: "user-1",
+      organizationId: TEST_ORG_ID,
+      limit: 20,
+      sort: "-createdAt",
+      filter: { logValue: 0 },
+      q: "0",
+      includeTotal: true,
+    });
+
+    const expected = [{ logValue: 0 }, { logValue: { [Op.eq]: 0 } }];
+    expect(metricLogModel.findAll.mock.calls[0][0].where[Op.and]).toEqual(
+      expected,
+    );
+    expect(metricLogModel.count.mock.calls[0][0].where[Op.and]).toEqual(
+      expected,
+    );
+  });
+
+  // #416 (ADR-0136): `Number(q)` read "0x10" as 16, and text matched every log.
+  it.each(["morning", "0x10", "Infinity", "1e400"])(
+    "answers an empty page to a search for %j, without a query",
+    async (q) => {
+      const result = await repo.listLogs({
+        userId: "user-1",
+        organizationId: TEST_ORG_ID,
+        limit: 20,
+        sort: "-createdAt",
+        filter: { metricId: "metric-1" },
+        q,
+        includeTotal: true,
+      });
+
+      expect(result).toEqual({
+        items: [],
+        nextCursor: undefined,
+        sort: "-createdAt",
+        limit: 20,
+        q,
+        filter: { metricId: "metric-1" },
+        totalCount: 0,
+      });
+      expect(metricLogModel.findAll).not.toHaveBeenCalled();
+      expect(metricLogModel.count).not.toHaveBeenCalled();
+    },
+  );
+
+  it("leaves the total out of an empty search that did not ask for it", async () => {
+    const result = await repo.listLogs({
+      userId: "user-1",
+      organizationId: TEST_ORG_ID,
+      limit: 20,
+      sort: "-createdAt",
+      q: "morning",
+    });
+
+    expect(result).not.toHaveProperty("totalCount");
+  });
 });

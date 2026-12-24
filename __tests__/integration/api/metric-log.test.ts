@@ -55,6 +55,72 @@ describe("Metric Log API", () => {
     expect(res.body.data).toHaveProperty("totalCount");
   });
 
+  // #416 (ADR-0136): the filter and the search read a number as `Number()` does, and the
+  // filter dropped 0 as falsy.
+  describe("filtering and searching by value", () => {
+    const list = (query: string) =>
+      api
+        .get(`/api/v1/metric-logs?includeTotal=true&${query}`)
+        .set("Authorization", authHeader(token));
+
+    const valuesOf = async (query: string) => {
+      const res = await list(query);
+      expect(res.status).toBe(200);
+      const values = res.body.data.items.map(
+        (item: { logValue: number }) => item.logValue,
+      );
+      expect(res.body.data.totalCount).toBe(values.length);
+      return values.sort((a: number, b: number) => a - b);
+    };
+
+    beforeEach(async () => {
+      for (const logValue of [0, 0.0000001, 10, 16]) {
+        await createMetricLog(token, metricId, { logValue });
+      }
+    });
+
+    it.each([
+      ["filter[logValue]=0", [0]],
+      ["filter[logValue]=16", [16]],
+      ["filter[logValue]=10.0", [10]],
+      ["filter[logValue]=1e-7", [0.0000001]],
+      ["filter[logValue]=11", []],
+      ["q=0", [0]],
+      ["q=16", [16]],
+      ["q=%2016%20", [16]],
+      ["q=0x10", []],
+      ["q=morning", []],
+    ])("answers %s with the logs of that value", async (query, expected) => {
+      expect(await valuesOf(query)).toEqual(expected);
+    });
+
+    it.each([
+      "filter[logValue]=0x10",
+      "filter[logValue]=%2016%20",
+      "filter[logValue]=",
+      "filter[logValue]=abc",
+      "filter[logValue]=10&filter[logValue]=16",
+      "filter[logValue][]=10",
+      "filter[logValue]=-1",
+      "filter[logValue]=1e400",
+    ])("refuses %s", async (query) => {
+      const res = await list(query);
+      expect(res.status).toBe(400);
+      expect(res.body.errors).toHaveLength(1);
+      expect(res.body.errors[0].field).toBe("query.filter.logValue");
+    });
+
+    // The edges of a double: each is a number to the spec, so none may answer 500.
+    it.each(["5e-324", "1.7976931348623157e308", "-0"])(
+      "answers %s as a filter and as a search",
+      async (value) => {
+        const expected = value === "-0" ? [0] : [];
+        expect(await valuesOf(`filter[logValue]=${value}`)).toEqual(expected);
+        expect(await valuesOf(`q=${value}`)).toEqual(expected);
+      },
+    );
+  });
+
   it("fetches a log by id with metric validation", async () => {
     const { log } = await createMetricLog(token, metricId, { logValue: 25 });
     const res = await api

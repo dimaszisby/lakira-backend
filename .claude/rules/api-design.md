@@ -117,7 +117,7 @@ There is no `errorResponse()` helper: throw, and let `errorHandler` answer.
   `true` or `false`. `z.coerce.boolean()` reads `"false"` as true; never use it for a query value
 - An integer query parameter (`limit`, `page`) is `zQueryInteger({ min, max })`: digits only.
   `z.coerce.number()` reads `"0x10"` as 16 and `"1e1"` as 10; never use it for a query value
-  (ADR-0118)
+  (ADR-0118). A number that need not be whole (`filter[logValue]`) is `zQueryNumber({ min })` (ADR-0136)
 - `cacheMiddleware` stores a response only when its status is 200, because a hit is always
   replayed as a 200. Errors are never cached (audit S1: a 404 was stored and came back as a 200).
   Do not put it on a route whose success status is anything else
