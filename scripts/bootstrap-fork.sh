@@ -7,11 +7,15 @@
 #
 # What it does:
 #   1. Replaces "lakira-backend" with <new-name> in package.json,
-#      package-lock.json, .env.example, CI workflows, SECURITY.md and the issue
-#      forms' security link, and renames the
+#      package-lock.json, .env.example, CI workflows, SECURITY.md, the issue
+#      forms' security link and the tracker link in
+#      docs/reference/known-gaps.md, and renames the
 #      generated OpenAPI spec to <new-name>-openapi.json to match: the spec's
 #      path comes from the package name (scripts/openapi-spec-path.js).
-#      "lakira-frontend" in .github/labels.json becomes <short-name>-frontend.
+#      "lakira-frontend" in .github/labels.json and SECURITY.md becomes
+#      <short-name>-frontend. The GitHub owner in those links and in
+#      .github/CODEOWNERS is not known here: fork-and-rebrand.md, step 3, lists
+#      the files to change.
 #   2. Replaces "lakira" with the short name (the name less a trailing
 #      "-backend", as src/config/app-name.ts derives it) in DB names and CI DB
 #      refs. The running app's queue names come from src/config/app-name.ts, not
@@ -266,15 +270,19 @@ FILES_FULL=(
   # The security reporting links name the repository (tracker-as-code D-04).
   "$REPO_ROOT/.github/ISSUE_TEMPLATE/config.yml"
   "$REPO_ROOT/SECURITY.md"
+  "$REPO_ROOT/docs/reference/known-gaps.md"
 )
 
 for f in "${FILES_FULL[@]}"; do
   do_sed "s/lakira-backend/$NEW_NAME/g" "$f"
 done
 
-# The tracker's label for work waiting on the frontend names the template's
-# frontend; a fork's is named after its own short name (#318).
-do_sed "s/lakira-frontend/${SHORT_NAME}-frontend/g" "$REPO_ROOT/.github/labels.json"
+# The tracker's label for work waiting on the frontend, and the link to the
+# frontend in SECURITY.md, name the template's; a fork's is named after its own
+# short name (#318, #390 Q22).
+for f in "$REPO_ROOT/.github/labels.json" "$REPO_ROOT/SECURITY.md"; do
+  do_sed "s/lakira-frontend/${SHORT_NAME}-frontend/g" "$f"
+done
 
 # ---------------------------------------------------------------------------
 # 1b. Rename the generated OpenAPI spec to match

@@ -23,6 +23,7 @@ const FIXTURE_FILES = [
   ".github/ISSUE_TEMPLATE/config.yml",
   "SECURITY.md",
   ".github/labels.json",
+  "docs/reference/known-gaps.md",
 ];
 
 const run = (dir: string, name: string): string =>
@@ -1092,6 +1093,73 @@ describeTemplate("bootstrap-fork.sh: the security reporting links", () => {
       expect(read(dir, file)).not.toContain("lakira-backend");
     },
   );
+
+  // #390 Q22, #423 K26: a fork sent its readers to the upstream frontend and tracker.
+  it("points SECURITY.md at the fork's frontend and known-gaps.md at its tracker", () => {
+    const dir = bootstrap("my-app");
+    dirs.push(dir);
+
+    const security = read(dir, "SECURITY.md");
+    expect(security).toMatch(
+      /\[`my-app-frontend`\]\(https:\/\/github\.com\/[^/]+\/my-app-frontend\)/,
+    );
+    expect(security).not.toContain("lakira-frontend");
+    const gaps = read(dir, "docs/reference/known-gaps.md");
+    expect(gaps).toContain("/my-app/issues");
+    expect(gaps).not.toContain("lakira-backend");
+  });
+});
+
+// #390 Q22, #445 H20, #423 K26. The script cannot know a fork's GitHub owner, so the
+// tutorial lists the files to change by hand. This keeps the list complete.
+describeTemplate("the owner's handle in the tree", () => {
+  const TUTORIAL = "docs/tutorials/fork-and-rebrand.md";
+  // Working material and dated records: the first is deleted on fork, and neither is edited.
+  const RECORDS = ["docs/internal/", "docs/explanation/decisions/"];
+  // Read inside the tests: a skipped describe still runs its body, and a fork may have no
+  // Git checkout to list.
+  const naming = (handle: string) =>
+    execFileSync("git", ["ls-files", "-z"], { cwd: ROOT, encoding: "utf-8" })
+      .split("\0")
+      .filter((file) => file && !RECORDS.some((dir) => file.startsWith(dir)))
+      .filter((file) => fs.existsSync(path.join(ROOT, file)))
+      .filter((file) =>
+        fs.readFileSync(path.join(ROOT, file), "utf-8").includes(handle),
+      )
+      .sort();
+  // Spelled in two halves, so this file does not match itself.
+  const OWNER = ["dimas", "zisby"].join("");
+  const NOT_A_COLLABORATOR = ["dimas", "pramudya"].join("");
+
+  it("gives every CODEOWNERS rule the repository's owner", () => {
+    const rules = fs
+      .readFileSync(path.join(ROOT, ".github/CODEOWNERS"), "utf-8")
+      .split("\n")
+      .filter((line) => line.trim() && !line.startsWith("#"));
+    expect(rules.length).toBeGreaterThan(0);
+    for (const rule of rules) {
+      expect(rule.split(/\s+/).slice(1)).toEqual([`@${OWNER}`]);
+    }
+  });
+
+  it("names no account without write access", () => {
+    expect(naming(NOT_A_COLLABORATOR)).toEqual([]);
+  });
+
+  it("is listed file by file in the fork tutorial's step 3", () => {
+    const text = fs.readFileSync(path.join(ROOT, TUTORIAL), "utf-8");
+    const item = text
+      .split(/\n(?=- \*\*|\n#)/)
+      .find((part) => part.startsWith("- **Your GitHub owner"));
+    const listed = [...(item ?? "").matchAll(/^ {2}- `([^`]+)`/gm)].map(
+      (match) => match[1],
+    );
+    // The two pages that give the instruction name the handle in it.
+    const instructions = [TUTORIAL, "docs/reference/issue-tracker.md"];
+    expect(listed.sort()).toEqual(
+      naming(OWNER).filter((file) => !instructions.includes(file)),
+    );
+  });
 });
 
 // #318 (audit 2026-11-14 § 6: Y23, B-52 rest, the frontend label).

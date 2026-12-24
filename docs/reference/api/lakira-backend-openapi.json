@@ -1880,26 +1880,23 @@
                 "type": "object",
                 "properties": {
                   "showOnDashboard": {
-                    "type": "boolean",
-                    "default": true
+                    "type": "boolean"
                   },
                   "priority": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 1000,
-                    "default": 1
+                    "maximum": 1000
                   },
                   "chartType": {
                     "type": "string",
-                    "pattern": "^[^\\u0000-\\u001F\\u007F]*$",
-                    "default": "line"
+                    "pattern": "^[^\\u0000-\\u001F\\u007F]*$"
                   },
                   "color": {
                     "type": "string",
-                    "pattern": "^[^\\u0000-\\u001F\\u007F]*$",
-                    "default": "#E897A3"
+                    "pattern": "^[^\\u0000-\\u001F\\u007F]*$"
                   }
-                }
+                },
+                "description": "Only the fields sent change. A field left out keeps its stored value."
               },
               "goalEnabled": {
                 "type": "boolean",
@@ -1950,26 +1947,23 @@
                 "type": "object",
                 "properties": {
                   "showOnDashboard": {
-                    "type": "boolean",
-                    "default": true
+                    "type": "boolean"
                   },
                   "priority": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 1000,
-                    "default": 1
+                    "maximum": 1000
                   },
                   "chartType": {
                     "type": "string",
-                    "pattern": "^[^\\u0000-\\u001F\\u007F]*$",
-                    "default": "line"
+                    "pattern": "^[^\\u0000-\\u001F\\u007F]*$"
                   },
                   "color": {
                     "type": "string",
-                    "pattern": "^[^\\u0000-\\u001F\\u007F]*$",
-                    "default": "#E897A3"
+                    "pattern": "^[^\\u0000-\\u001F\\u007F]*$"
                   }
-                }
+                },
+                "description": "Only the fields sent change. A field left out keeps its stored value."
               },
               "goalEnabled": {
                 "type": "boolean",
@@ -4106,7 +4100,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "pattern": "^.*\\S.*$"
+              "pattern": "[^\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
             },
             "required": false,
             "name": "q",
@@ -4138,7 +4132,7 @@
                 "name": {
                   "type": "string",
                   "minLength": 1,
-                  "pattern": "^.*\\S.*$"
+                  "pattern": "[^\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
                 }
               }
             },
@@ -4508,7 +4502,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "pattern": "^.*\\S.*$"
+              "pattern": "[^\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
             },
             "required": false,
             "name": "q",
@@ -4540,7 +4534,7 @@
                 "name": {
                   "type": "string",
                   "minLength": 1,
-                  "pattern": "^.*\\S.*$"
+                  "pattern": "[^\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
                 },
                 "categoryId": {
                   "$ref": "#/components/schemas/Uuid"
@@ -4955,7 +4949,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "pattern": "^.*\\S.*$"
+              "pattern": "[^\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
             },
             "required": false,
             "name": "q",
@@ -5682,7 +5676,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "pattern": "^.*\\S.*$"
+              "pattern": "[^\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
             },
             "required": false,
             "name": "q",

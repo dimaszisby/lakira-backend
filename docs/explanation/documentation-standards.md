@@ -255,9 +255,9 @@ Use the snippets below as copy/paste starters.
 ### Metrics Tracker Template
 
 ```md
-| Metric        | Target | Baseline            | Current             | Owner          | Next Action / Link           |
-| ------------- | ------ | ------------------- | ------------------- | -------------- | ---------------------------- |
-| Lint duration | < 2m   | 3m 10s (2025-01-05) | 2m 45s (2025-02-10) | @dimaspramudya | Optimize ESLint cache (#123) |
+| Metric        | Target | Baseline            | Current             | Owner        | Next Action / Link           |
+| ------------- | ------ | ------------------- | ------------------- | ------------ | ---------------------------- |
+| Lint duration | < 2m   | 3m 10s (2025-01-05) | 2m 45s (2025-02-10) | @your-handle | Optimize ESLint cache (#123) |
 ```
 
 Adhering to this guide ensures each future topic—static checks, observability, feature migrations—ships with the same high-quality documentation kit showcased in `docs/internal/initiatives/tests-overhaul/`, reinforcing both team DX and portfolio polish.

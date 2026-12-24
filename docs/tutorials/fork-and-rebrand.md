@@ -39,7 +39,7 @@ What it does:
 
 |                                  |                                                                                                                                                          |
 | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `lakira-backend` → `my-app`      | `package.json`, `package-lock.json`, `.env.example`, CI workflows                                                                                        |
+| `lakira-backend` → `my-app`      | `package.json`, `package-lock.json`, `.env.example`, CI workflows, and the links in `SECURITY.md`, the issue form and `known-gaps.md`                    |
 | Renames the OpenAPI spec         | `docs/reference/api/lakira-backend-openapi.json` → `my-app-openapi.json`, and the docs that name it; the scripts take the filename from the package name |
 | `lakira` → `my-app` (short name) | database names and CI database references                                                                                                                |
 | `lakira_` → `my_app_`            | database users and names in `.env.example`, `.env.test.example` and the test-database init SQL                                                           |
@@ -87,11 +87,19 @@ The script covers file contents. These are yours:
   Redis also refuses input that looks like an HTTP request, so a web page cannot talk to it
   through your browser. Give every service real credentials wherever it is deployed; startup
   refuses `guest` on the broker when `NODE_ENV=production` (ADR-0036).
-- **The issue tracker is files, not settings.** The script renames the repository in
-  `SECURITY.md` and in the issue forms' security link (`.github/ISSUE_TEMPLATE/config.yml`), but
-  the owner in both is still `dimaszisby`: change it to yours. Then turn on private vulnerability
-  reporting in your repository's settings, and run `npm run labels:sync -- --apply` once, since a
-  fork copies `.github/` but not the labels ([`issue-tracker.md`](../reference/issue-tracker.md)).
+- **Your GitHub owner.** The script renames the repository and the frontend in the links below, but
+  it cannot know whose account they are under. Change `dimaszisby` to your own account or
+  organization in each of these files:
+  - `.github/CODEOWNERS`: GitHub asks the owner named there to review a change to those paths, and
+    ignores an account with no write access to your repository
+  - `.github/ISSUE_TEMPLATE/config.yml`: the security link
+  - `SECURITY.md`: the security link and the frontend's. If your frontend is not named
+    `<short-name>-frontend`, correct that too
+  - `docs/reference/known-gaps.md`: the link to the issue tracker
+
+- **The issue tracker is files, not settings.** Turn on private vulnerability reporting in your
+  repository's settings, and run `npm run labels:sync -- --apply` once, since a fork copies
+  `.github/` but not the labels ([`issue-tracker.md`](../reference/issue-tracker.md)).
 
 ### Rotating a password in place
 
@@ -169,11 +177,9 @@ read it in the upstream repository; its live status is
 verdict is **GOLD**: no P0 or P1 is open, the session-handling finding that held the base back is
 confirmed closed, and all six caveats hold closed. Read its open P2 findings before you ship. The
 production deploy gate cannot be passed by a pull-request merge, and there is no metrics or tracing
-beyond Sentry. Bootstrap leaves `.github/CODEOWNERS` and the frontend link in `SECURITY.md`
-pointing at the upstream project; change them by hand. The script generates `JWT_SECRET`, the database
-password and the broker login, not a Redis password (step 3). Bootstrap also leaves a few Markdown
-files that `npm run format:check` refuses: run `npx prettier --write` on the files it names. Other
-open findings are P3 hardening.
+beyond Sentry. The script generates `JWT_SECRET`, the database password and the broker login, not a
+Redis password (step 3). It leaves a few Markdown files that `npm run format:check` refuses: run
+`npx prettier --write` on the files it names. Other open findings are P3 hardening.
 
 The two findings that used to sit here are **closed**:
 

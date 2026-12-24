@@ -170,10 +170,11 @@ promoted from kit `D-NN` entries again (ADR-0043 from `registration-session`, AD
 | [ADR-0129](./adr-0129-a-new-password-is-at-least-8-characters.md)                        | A new password is at least 8 characters (amends ADR-0111)                                                                 | Accepted                                            | 2026-12-24 | issue #467                                        |
 | [ADR-0130](./adr-0130-a-session-ends-after-14-days-unused-or-30-in-total.md)             | A session ends after 14 days unused, or 30 days in total (amends ADR-0019)                                                | Accepted                                            | 2026-12-24 | issue #468                                        |
 | [ADR-0131](./adr-0131-a-user-lists-and-ends-their-own-sessions.md)                       | A user lists and ends their own sessions                                                                                  | Accepted                                            | 2026-12-24 | issue #469                                        |
+| [ADR-0132](./adr-0132-a-settings-update-keeps-the-display-options-it-is-not-sent.md)     | A settings update keeps the display options it is not sent                                                                | Accepted                                            | 2026-12-24 | issue #390                                        |
 
 ## Adding one
 
-Take the next free number — **ADR-0132** as of 2026-12-24 — copy the shape of an existing record, and write `Status: Accepted` in the pull request that
+Take the next free number — **ADR-0133** as of 2026-12-24 — copy the shape of an existing record, and write `Status: Accepted` in the pull request that
 makes it, once the owner has approved it; `Proposed` only while it waits for that (ADR-0085).
 Flip to `Accepted` in the same PR that implements it — a registry full of stale `Proposed` entries
 is worse than no registry, because readers cannot tell intent from fact.

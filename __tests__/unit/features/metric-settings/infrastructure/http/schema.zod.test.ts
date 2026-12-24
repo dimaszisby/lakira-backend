@@ -103,8 +103,37 @@ describe("metric-settings schemas", () => {
     expect(settingsBodyPartial.safeParse({}).success).toBe(false);
   });
 
-  it("fills the unsent fields of displayOptions an update sends", () => {
-    const parsed = settingsBodyPartial.parse({
+  // #390 Q24 (ADR-0132): each unsent field came back as its default, and the update reset it.
+  it.each([
+    { showOnDashboard: false },
+    { priority: 5 },
+    { chartType: "bar" },
+    { color: "#123456" },
+    {},
+  ])("adds nothing to the displayOptions an update sends: %j", (sent) => {
+    const parsed = settingsBodyPartial.parse({ displayOptions: sent });
+    expect(parsed).toEqual({ displayOptions: sent });
+  });
+
+  it("keeps the rules of displayOptions on an update", () => {
+    for (const displayOptions of [
+      { priority: 0 },
+      { priority: 1001 },
+      { priority: 1.5 },
+      { priority: null },
+      { showOnDashboard: "true" },
+      { chartType: "a\u0000b" },
+      { color: "\uD800" },
+    ]) {
+      expect(settingsBodyPartial.safeParse({ displayOptions }).success).toBe(
+        false,
+      );
+    }
+  });
+
+  it("fills the displayOptions a create leaves out", () => {
+    const parsed = settingsBody.parse({
+      ...baseSettings,
       displayOptions: { priority: 5 },
     });
     expect(parsed.displayOptions).toEqual({
