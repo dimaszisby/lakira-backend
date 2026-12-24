@@ -28,7 +28,7 @@ Detailed rules are in `.claude/rules/`:
 ## Architecture
 
 Feature-Slice DDD with manual dependency injection. Entry point: `src/server.ts`. Path alias: `@/*` → `src/*`, the only prefix (ADR-0092); `tsconfig.json` also maps a short
-`@/features/<name>` for each of the six features, which the build rewrites from its own table.
+`@/features/<name>` for each of the six features, the one list, which Jest and the build read.
 
 ## Documentation
 

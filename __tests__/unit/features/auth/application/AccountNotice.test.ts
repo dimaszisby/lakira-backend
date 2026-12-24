@@ -6,13 +6,22 @@ import { UserRepository } from "@/features/auth/domain/repositories/UserReposito
 import { EmailChangeTokenRepository } from "@/features/auth/domain/repositories/EmailChangeTokenRepository.js";
 import { EmailChangeToken } from "@/features/auth/domain/entities/EmailChangeToken.js";
 import { AuthUser } from "@/features/auth/domain/entities/AuthUser.js";
-import type { EmailSender } from "@/features/auth/application/ports/EmailSender.js";
+import type {
+  EmailMessage,
+  EmailSender,
+} from "@/features/auth/application/ports/EmailSender.js";
 import type { MessageQueuePort } from "@/shared/application/ports/MessageQueuePort.js";
-import type { MessageIdempotencyPort } from "@/shared/application/ports/MessageIdempotencyPort.js";
+import type {
+  IdempotencyOutcome,
+  MessageIdempotencyPort,
+} from "@/shared/application/ports/MessageIdempotencyPort.js";
+import type { RunInBackground } from "@/shared/application/ports/BackgroundTaskPort.js";
+import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 import type { IncomingMessage } from "@/shared/application/ports/MessageHandlerPort.js";
 import { isTerminalMessageError } from "@/shared/application/errors/TerminalMessageError.js";
 import {
   EXCHANGES,
+  QUEUES,
   ROUTING_KEYS,
 } from "@/shared/application/messaging/job-routes.js";
 import logger from "@/utils/logger.js";
@@ -53,19 +62,48 @@ const user = () =>
   });
 
 describe("ScheduleAccountNotice (credential-changes D-05)", () => {
-  const build = (enabled = true) => {
+  const build = (enabled = true, outcome: IdempotencyOutcome = "processed") => {
     const queue = {
       isEnabled: jest.fn(() => enabled),
       publish: jest.fn<MessageQueuePort["publish"]>(),
       close: jest.fn(),
     } as unknown as jest.Mocked<MessageQueuePort>;
-    const deps = { sendInProcess: jest.fn(), sendJobInProcess: jest.fn() };
-    return { sut: new ScheduleAccountNotice(queue, deps), queue, deps };
+    const idempotency: jest.Mocked<MessageIdempotencyPort> = {
+      runOnce: jest.fn(async (_key, work) => {
+        if (outcome === "processed") await work(TX);
+        return outcome;
+      }),
+      complete: jest.fn(async () => undefined),
+      release: jest.fn(async () => undefined),
+    };
+    const notice = {
+      execute: jest.fn<SendAccountNotice["execute"]>(async () => undefined),
+      prepareInTransaction: jest.fn<SendAccountNotice["prepareInTransaction"]>(
+        async () => MESSAGE,
+      ),
+      send: jest.fn<SendAccountNotice["send"]>(async () => undefined),
+    };
+    // The tasks handed over, unstarted: nothing here is awaited by the request.
+    const tasks: (() => Promise<unknown>)[] = [];
+    const runInBackground = jest.fn<RunInBackground>((_label, task) => {
+      tasks.push(task);
+    });
+    const sut = new ScheduleAccountNotice(
+      queue,
+      notice as unknown as SendAccountNotice,
+      idempotency,
+      runInBackground,
+    );
+    return { sut, queue, idempotency, notice, runInBackground, tasks };
   };
+  const TX = { id: "tx" } as unknown as PersistenceTransaction;
+  const MESSAGE = { to: "a@example.com" } as EmailMessage;
   const job = { userId: USER_ID, notice: "password_changed" as const };
 
+  afterEach(() => jest.restoreAllMocks());
+
   it("publishes ids only", async () => {
-    const { sut, queue, deps } = build();
+    const { sut, queue, runInBackground } = build();
 
     await sut.execute(job);
 
@@ -73,28 +111,72 @@ describe("ScheduleAccountNotice (credential-changes D-05)", () => {
       routingKey: ROUTING_KEYS.AUTH_SEND_ACCOUNT_NOTICE,
       messageId: expect.any(String),
     });
-    expect(deps.sendInProcess).not.toHaveBeenCalled();
+    expect(runInBackground).not.toHaveBeenCalled();
   });
 
-  it("sends in process with the queue off", async () => {
-    const { sut, queue, deps } = build(false);
+  it("sends in the background with the queue off", async () => {
+    const { sut, queue, idempotency, notice, runInBackground, tasks } =
+      build(false);
 
     await sut.execute(job);
 
     expect(queue.publish).not.toHaveBeenCalled();
-    expect(deps.sendInProcess).toHaveBeenCalledWith(job);
+    expect(runInBackground).toHaveBeenCalledWith(
+      "account-notice:password_changed",
+      expect.any(Function),
+      { userId: USER_ID },
+    );
+    expect(notice.execute).not.toHaveBeenCalled();
+    await tasks[0]!();
+    expect(notice.execute.mock.calls).toEqual([[job]]);
+    expect(idempotency.runOnce).not.toHaveBeenCalled();
   });
 
-  it("runs the job in process under the id it tried, after a failed publish (ADR-0080)", async () => {
-    const { sut, queue, deps } = build();
+  it("runs the job in the background under the id it tried, after a failed publish (ADR-0080)", async () => {
+    const { sut, queue, idempotency, notice, runInBackground, tasks } = build();
     queue.publish.mockRejectedValue(new Error("unroutable"));
     jest.spyOn(logger, "warn").mockImplementation(() => logger);
 
     await expect(sut.execute(job)).resolves.toBeUndefined();
 
+    expect(runInBackground).toHaveBeenCalledWith(
+      "account-notice:password_changed",
+      expect.any(Function),
+      { userId: USER_ID },
+    );
+    await tasks[0]!();
     const { messageId } = queue.publish.mock.calls[0][2];
-    expect(deps.sendJobInProcess).toHaveBeenCalledWith({ ...job, messageId });
+    expect(idempotency.runOnce).toHaveBeenCalledWith(
+      { messageId, queue: QUEUES.AUTH_SEND_ACCOUNT_NOTICE },
+      expect.any(Function),
+      { pending: true },
+    );
+    expect(notice.prepareInTransaction).toHaveBeenCalledWith(job, TX);
+    expect(notice.send.mock.calls).toEqual([[MESSAGE]]);
+    expect(notice.execute).not.toHaveBeenCalled();
   });
+
+  it.each<[IdempotencyOutcome]>([["duplicate"], ["in-flight"]])(
+    "sends nothing after a failed publish when the worker has the job: %s",
+    async (outcome) => {
+      const { sut, queue, notice, tasks } = build(true, outcome);
+      queue.publish.mockRejectedValue(new Error("unroutable"));
+      jest.spyOn(logger, "warn").mockImplementation(() => logger);
+      const info = jest.spyOn(logger, "info").mockImplementation(() => logger);
+
+      await sut.execute(job);
+      await tasks[0]!();
+
+      expect(notice.send).not.toHaveBeenCalled();
+      expect(info).toHaveBeenCalledWith(
+        "[RABBITMQ] Account notice sent, or being sent, by the worker.",
+        {
+          userId: USER_ID,
+          messageId: queue.publish.mock.calls[0][2].messageId,
+        },
+      );
+    },
+  );
 });
 
 describe("SendAccountNotice (AC-7, AC-10)", () => {

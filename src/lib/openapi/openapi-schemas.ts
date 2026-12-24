@@ -1069,8 +1069,9 @@ export const MetricSettingsSchema = registerSchema(
 
 // The settings bodies' rules between fields, which the generator cannot read from a
 // refine, stated as JSON Schema so a client and the contract run see them (ADR-0107,
-// #371). That `deadlineDate` follows `startDate` compares two values, which a schema
-// cannot state, so the descriptions say it.
+// #371). That `deadlineDate` follows `startDate` compares two values, and a goal or alert
+// value sent without its flag is judged by the stored one (ADR-0133). A schema can state
+// neither, so the descriptions say them.
 //
 // No `allOf` here holds more than one schema. Schemathesis 4.4.4's coverage phase
 // re-canonicalises such an `allOf` and, with an `if` in it, recurses until Hypothesis
@@ -1123,7 +1124,7 @@ const UPDATE_SETTINGS_RULES = schemaRules({
 export const CreateMetricSettingsRequestSchema = registerSchema(
   "CreateMetricSettingsRequest",
   settingsBody.openapi({
-    description: `With \`timeFrameEnabled\` true, \`startDate\` and \`deadlineDate\` are required and not null. ${DEADLINE_AFTER_START}`,
+    description: `With \`timeFrameEnabled\` true, \`startDate\` and \`deadlineDate\` are required and not null. ${DEADLINE_AFTER_START} While \`goalEnabled\`, \`timeFrameEnabled\` or \`alertEnabled\` is false or not sent, the values it governs are stored as null, whatever is sent. With \`alertEnabled\` true, a null \`alertThresholds\` is stored as 80.`,
     ...CREATE_SETTINGS_RULES,
     example: {
       metricId: "55555555-eeee-4eee-8eee-000000000005",
@@ -1145,7 +1146,7 @@ export const UpdateMetricSettingsRequestSchema = registerSchema(
   "UpdateMetricSettingsRequest",
   settingsBodyPartial.openapi({
     description:
-      "Send at least one field. With `timeFrameEnabled` true, or with either date and no `timeFrameEnabled`, `startDate` and `deadlineDate` are both required and not null, and `deadlineDate` must fall on a later UTC day than `startDate` (otherwise 400); each date is stored as its UTC day. With `timeFrameEnabled` false, both dates are cleared, whatever is sent. With `alertEnabled` true, `alertThresholds` is required and not null.",
+      "Send at least one field. With `timeFrameEnabled` true, or with either date and no `timeFrameEnabled`, `startDate` and `deadlineDate` are both required and not null, and `deadlineDate` must fall on a later UTC day than `startDate` (otherwise 400); each date is stored as its UTC day. With `timeFrameEnabled` false, both dates are cleared, whatever is sent. With `alertEnabled` true, `alertThresholds` is required and not null. With `goalEnabled` or `alertEnabled` false, the values it governs are cleared, whatever is sent. When that flag is not sent, the stored one decides: while it is false, a `goalType`, `goalValue` or `alertThresholds` that is not null is refused with 400, and while it is true, a null one is.",
     ...UPDATE_SETTINGS_RULES,
     example: {
       goalEnabled: true,

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { MetricCategory } from "../entities/MetricCategory.js";
 import { MetricCategoryName } from "../value-objects/MetricCategoryName.js";
 import { MetricCategoryColor } from "../value-objects/MetricCategoryColor.js";
@@ -24,9 +25,11 @@ const FALLBACK_ICONS = ["📚", "💡", "💪", "🌱", "🌟", "🧠", "💤"];
 
 export class MetricCategoryFactory {
   generate(seed: MetricCategorySeed) {
+    // Eight random characters: names are unique per user, and a number below 1000 left a
+    // large batch holding one twice (#391 Q48).
     const name =
       seed.name ??
-      `${FALLBACK_NAMES[Math.floor(Math.random() * FALLBACK_NAMES.length)]} ${Math.floor(Math.random() * 1000)}`;
+      `${FALLBACK_NAMES[Math.floor(Math.random() * FALLBACK_NAMES.length)]} ${randomUUID().slice(0, 8)}`;
     const color =
       seed.color ??
       FALLBACK_COLORS[Math.floor(Math.random() * FALLBACK_COLORS.length)];

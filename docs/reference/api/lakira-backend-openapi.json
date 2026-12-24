@@ -1809,7 +1809,7 @@
             "required": ["metricId"]
           }
         ],
-        "description": "With `timeFrameEnabled` true, `startDate` and `deadlineDate` are required and not null. Both dates are stored as their UTC calendar day, and `deadlineDate` must fall on a later day than `startDate` whenever both are sent; one on or before that day is refused with 400.",
+        "description": "With `timeFrameEnabled` true, `startDate` and `deadlineDate` are required and not null. Both dates are stored as their UTC calendar day, and `deadlineDate` must fall on a later day than `startDate` whenever both are sent; one on or before that day is refused with 400. While `goalEnabled`, `timeFrameEnabled` or `alertEnabled` is false or not sent, the values it governs are stored as null, whatever is sent. With `alertEnabled` true, a null `alertThresholds` is stored as 80.",
         "if": {
           "properties": {
             "timeFrameEnabled": {
@@ -1989,7 +1989,7 @@
           }
         ],
         "minProperties": 1,
-        "description": "Send at least one field. With `timeFrameEnabled` true, or with either date and no `timeFrameEnabled`, `startDate` and `deadlineDate` are both required and not null, and `deadlineDate` must fall on a later UTC day than `startDate` (otherwise 400); each date is stored as its UTC day. With `timeFrameEnabled` false, both dates are cleared, whatever is sent. With `alertEnabled` true, `alertThresholds` is required and not null.",
+        "description": "Send at least one field. With `timeFrameEnabled` true, or with either date and no `timeFrameEnabled`, `startDate` and `deadlineDate` are both required and not null, and `deadlineDate` must fall on a later UTC day than `startDate` (otherwise 400); each date is stored as its UTC day. With `timeFrameEnabled` false, both dates are cleared, whatever is sent. With `alertEnabled` true, `alertThresholds` is required and not null. With `goalEnabled` or `alertEnabled` false, the values it governs are cleared, whatever is sent. When that flag is not sent, the stored one decides: while it is false, a `goalType`, `goalValue` or `alertThresholds` that is not null is refused with 400, and while it is true, a null one is.",
         "if": {
           "properties": {
             "timeFrameEnabled": {

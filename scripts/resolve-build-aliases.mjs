@@ -7,23 +7,15 @@
 
 import path from "path";
 import { promises as fs } from "fs";
-import { existsSync } from "fs";
+import { statSync } from "fs";
+import { featureAliases } from "./feature-aliases.mjs";
+
 const DIST_ROOT = path.resolve(process.cwd(), "dist");
 const JS_EXTENSIONS = new Set([".js", ".mjs", ".cjs"]);
 const ALIAS_PREFIX = "@/";
 
-// Per-feature audience aliases.  Each entry maps an old "@/features/<name>/"
-// prefix to the new dist-relative path after the audience-scoped move.
-// Entries are checked before the generic "@/" fallback, so they take priority.
-const FEATURE_ALIASES = new Map([
-  // populated phase-by-phase during the audience restructure
-  ["@/features/auth/", "features/shared/auth/"],
-  ["@/features/metric/", "features/public/metric/"],
-  ["@/features/metric-category/", "features/public/metric-category/"],
-  ["@/features/metric-settings/", "features/public/metric-settings/"],
-  ["@/features/metric-log/", "features/public/metric-log/"],
-  ["@/features/analytics/", "features/public/analytics/"],
-]);
+// The features' short aliases, from tsconfig.json. Checked before the generic "@/".
+const FEATURE_ALIASES = featureAliases();
 
 const patterns = [
   {
@@ -85,41 +77,26 @@ async function collectJsFiles(dir) {
 }
 
 function resolveAlias(specifier, fromFile) {
-  // Check audience-scoped feature aliases before the generic @/ fallback.
-  for (const [prefix, distRelTarget] of FEATURE_ALIASES) {
-    if (specifier.startsWith(prefix)) {
-      const relPath = distRelTarget + specifier.slice(prefix.length);
-      const candidates = [
-        path.resolve(DIST_ROOT, relPath),
-        path.resolve(DIST_ROOT, `${relPath}.js`),
-        path.resolve(DIST_ROOT, relPath, "index.js"),
-      ];
-      const targetPath = candidates.find((c) => existsSync(c));
-      if (!targetPath) {
-        throw new Error(
-          `[alias-resolver] Unable to resolve "${specifier}" from ${fromFile}`,
-        );
-      }
-      const relative = path.relative(path.dirname(fromFile), targetPath);
-      return (relative.startsWith(".") ? relative : `./${relative}`).replace(
-        /\\/g,
-        "/",
-      );
-    }
-  }
-
   if (!specifier.startsWith(ALIAS_PREFIX)) {
     return specifier;
   }
 
-  const relPath = specifier.slice(ALIAS_PREFIX.length);
+  const feature = FEATURE_ALIASES.find(
+    ({ alias }) => specifier === alias || specifier.startsWith(`${alias}/`),
+  );
+  const relPath = feature
+    ? feature.dir + specifier.slice(feature.alias.length)
+    : specifier.slice(ALIAS_PREFIX.length);
   const candidates = [
     path.resolve(DIST_ROOT, relPath),
     path.resolve(DIST_ROOT, `${relPath}.js`),
     path.resolve(DIST_ROOT, relPath, "index.js"),
   ];
 
-  const targetPath = candidates.find((candidate) => existsSync(candidate));
+  // A file: Node refuses to import a directory, so one is reached by its index.js.
+  const targetPath = candidates.find((candidate) =>
+    statSync(candidate, { throwIfNoEntry: false })?.isFile(),
+  );
 
   if (!targetPath) {
     throw new Error(

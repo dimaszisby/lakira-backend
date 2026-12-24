@@ -18,8 +18,8 @@
 - Use the path alias `@/*` for `src/*` (`@/utils/...`, `@/config/...`). It is the only prefix:
   the build rewrites no other, so `@utils/*` and `@config/*` were removed and lint refuses them
   (ADR-0092). Under it, `tsconfig.json` maps a short `@/features/<name>` for each feature to its
-  audience directory (`@/features/metric/...` is `@/features/public/metric/...`), and
-  `scripts/resolve-build-aliases.mjs` rewrites those from a table of its own
+  audience directory (`@/features/metric/...` is `@/features/public/metric/...`). That is the one
+  list of them: Jest and the build read it through `scripts/feature-aliases.mjs`
 
 ## Naming Conventions
 

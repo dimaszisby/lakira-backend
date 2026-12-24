@@ -241,10 +241,12 @@ the logs and what Sentry holds, so an entry point passes no `flush` of its own (
   uncounted, instead of acking it; a copy that finds the record pending past
   `EMAIL_JOB_STALE_AFTER_MS` takes the job over, its sender taken for dead.
 - A failed publish may still have reached the broker, so a fallback after one is the job itself:
-  `runOnceThenSend` (`src/shared/application/messaging/`) under the `messageId` it tried to
+  `runUnpublishedSend` (`src/shared/application/messaging/`) under the `messageId` it tried to
   publish and the job's queue (`QUEUES` in `job-routes.ts`), so whichever of it and the worker runs
   second sends nothing; a copy the worker takes during the fallback's send is retried, and is sent
-  if that send fails (ADR-0108). Only the jobs listed in `architecture.test.ts` call `runOnce`
+  if that send fails (ADR-0108). The email's own use case calls it, never `feature.ts`, which only
+  wires; one that sends after the response is handed `runInBackground` (`RunInBackground` port).
+  Only the jobs listed in `architecture.test.ts` call `runOnce`
   themselves, every worker email handler calls `runQueuedSend`, and only `runOnceThenSend` calls
   `complete` and `release`. An unroutable
   publish rejects, and a channel the broker refuses makes the publisher report itself off, so the

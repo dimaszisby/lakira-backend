@@ -5,8 +5,10 @@ import {
   WhereOptions,
   FindAttributeOptions,
   ProjectionAlias,
+  Transaction,
 } from "sequelize";
 import { models } from "@/infrastructure/db/models.js";
+import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 import { MetricCategoryRepository } from "../../../domain/repositories/MetricCategoryRepository.js";
 import {
   ListQuery,
@@ -72,20 +74,26 @@ export class MetricCategoryRepositorySequelize implements MetricCategoryReposito
     userId: string,
     organizationId: string,
     data: { name: string; color?: string; icon?: string },
+    tx?: PersistenceTransaction,
   ) {
-    const created = await models.MetricCategory.create({
-      userId,
-      organizationId,
-      name: data.name,
-      color: data.color ?? "#E897A3",
-      icon: data.icon ?? "📁",
-    });
+    const transaction = tx as Transaction | undefined;
+    const created = await models.MetricCategory.create(
+      {
+        userId,
+        organizationId,
+        name: data.name,
+        color: data.color ?? "#E897A3",
+        icon: data.icon ?? "📁",
+      },
+      { transaction },
+    );
 
     // reload as raw row with metricCount
     const fresh = (await models.MetricCategory.findByPk(created.id, {
       attributes: baseAttrs(),
       raw: true,
       nest: true,
+      transaction,
     })) as MetricCategoryRow;
 
     // metricCount isn't on a new row; default to 0

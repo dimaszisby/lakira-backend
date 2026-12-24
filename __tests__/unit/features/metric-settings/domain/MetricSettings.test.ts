@@ -1,7 +1,12 @@
-import { MetricSettings } from "@/features/metric-settings/domain/entities/MetricSettings.js";
+import {
+  MetricSettings,
+  type MetricSettingsProps,
+  type UpdateMetricSettingsProps,
+} from "@/features/metric-settings/domain/entities/MetricSettings.js";
+import { defaultMetricSettings } from "@/features/metric-settings/domain/default-settings.js";
 import { ValidationError } from "@/shared/domain/errors/DomainError.js";
 
-const makeSettings = () =>
+const makeSettings = (overrides: Partial<MetricSettingsProps> = {}) =>
   MetricSettings.fromPersistence({
     id: "settings-1",
     metricId: "metric-1",
@@ -23,7 +28,52 @@ const makeSettings = () =>
     },
     createdAt: new Date("2024-01-01T00:00:00Z"),
     updatedAt: new Date("2024-01-01T00:00:00Z"),
+    ...overrides,
   });
+
+const START = new Date("2024-05-01T00:00:00Z");
+const DEADLINE = new Date("2024-06-01T00:00:00Z");
+const LATER = new Date("2024-07-01T00:00:00Z");
+
+const ALL_ON = {
+  goalEnabled: true,
+  goalType: "cumulative",
+  goalValue: 100,
+  timeFrameEnabled: true,
+  startDate: START,
+  deadlineDate: DEADLINE,
+  alertEnabled: true,
+  alertThresholds: 80,
+} as const;
+const ALL_OFF = {
+  goalEnabled: false,
+  goalType: null,
+  goalValue: null,
+  timeFrameEnabled: false,
+  startDate: null,
+  deadlineDate: null,
+  alertEnabled: false,
+  alertThresholds: null,
+} as const;
+
+/** The fields the three flags govern. */
+const groupsOf = (props: object) =>
+  Object.fromEntries(
+    Object.keys(ALL_ON).map((key) => [
+      key,
+      (props as Record<string, unknown>)[key],
+    ]),
+  );
+
+const refusalOf = (run: () => unknown): ValidationError => {
+  try {
+    run();
+  } catch (error) {
+    expect(error).toBeInstanceOf(ValidationError);
+    return error as ValidationError;
+  }
+  throw new Error("expected a refusal");
+};
 
 describe("MetricSettings entity", () => {
   it("updates details when invariants satisfied", () => {
@@ -114,6 +164,213 @@ describe("MetricSettings entity", () => {
 
     expect(settings.snapshot().displayOptions).toStrictEqual(expected);
     expect(JSON.parse(JSON.stringify(sent))).toEqual(asSent);
+  });
+
+  // #391 Q42 (ADR-0133): each rule judged the fields sent, so a value could be stored
+  // under a flag that was off, and a flag that was on could lose its value.
+  describe("judges an update as the row it leaves", () => {
+    it.each<[string, UpdateMetricSettingsProps, object]>([
+      ["a goal value", { goalValue: 5 }, { goalValue: 5 }],
+      ["a goal type", { goalType: "incremental" }, { goalType: "incremental" }],
+      ["a threshold", { alertThresholds: 50 }, { alertThresholds: 50 }],
+      ["a threshold of 0", { alertThresholds: 0 }, { alertThresholds: 0 }],
+      [
+        "both dates",
+        { startDate: DEADLINE, deadlineDate: LATER },
+        { startDate: DEADLINE, deadlineDate: LATER },
+      ],
+    ])("stores %s sent without the flag that is on", (_what, sent, changed) => {
+      const settings = makeSettings(ALL_ON);
+
+      settings.updateDetails(sent);
+
+      expect(groupsOf(settings.snapshot())).toEqual({ ...ALL_ON, ...changed });
+    });
+
+    it.each<[string, string, UpdateMetricSettingsProps]>([
+      ["goalValue", "goalEnabled", { goalValue: 5 }],
+      ["goalType", "goalEnabled", { goalType: "cumulative" }],
+      ["goalType", "goalEnabled", { goalType: "cumulative", goalValue: 5 }],
+      ["goalValue", "goalEnabled", { goalType: null, goalValue: 5 }],
+      ["alertThresholds", "alertEnabled", { alertThresholds: 50 }],
+      ["alertThresholds", "alertEnabled", { alertThresholds: 0 }],
+    ])("refuses %s while %s is off and not sent: %j", (field, flag, sent) => {
+      const settings = makeSettings();
+
+      const refusal = refusalOf(() => settings.updateDetails(sent));
+
+      expect(refusal.field).toBe(field);
+      expect(refusal.message).toContain(`${flag}: true`);
+      expect(settings.snapshot()).toEqual(makeSettings().snapshot());
+    });
+
+    it.each<[string, string, UpdateMetricSettingsProps]>([
+      ["goalValue", "goalEnabled", { goalValue: null }],
+      ["goalType", "goalEnabled", { goalType: null }],
+      ["goalType", "goalEnabled", { goalType: null, goalValue: 5 }],
+      ["alertThresholds", "alertEnabled", { alertThresholds: null }],
+    ])("refuses an empty %s while %s is on: %j", (field, flag, sent) => {
+      const settings = makeSettings(ALL_ON);
+
+      const refusal = refusalOf(() => settings.updateDetails(sent));
+
+      expect(refusal.field).toBe(field);
+      expect(refusal.message).toContain(`${flag}: false`);
+      expect(settings.snapshot()).toEqual(makeSettings(ALL_ON).snapshot());
+    });
+
+    it.each<[UpdateMetricSettingsProps]>([
+      [{ goalValue: null }],
+      [{ goalType: null, goalValue: null }],
+      [{ alertThresholds: null }],
+      [{ goalValue: undefined, alertThresholds: undefined }],
+    ])("lets a null through for what is off: %j", (sent) => {
+      const settings = makeSettings();
+
+      settings.updateDetails(sent);
+
+      expect(groupsOf(settings.snapshot())).toEqual(ALL_OFF);
+    });
+
+    it.each<[UpdateMetricSettingsProps, object]>([
+      [
+        { goalEnabled: false, goalType: "cumulative", goalValue: 5 },
+        { goalEnabled: false, goalType: null, goalValue: null },
+      ],
+      [
+        { alertEnabled: false, alertThresholds: 50 },
+        { alertEnabled: false, alertThresholds: null },
+      ],
+      [
+        { timeFrameEnabled: false, startDate: START, deadlineDate: DEADLINE },
+        { timeFrameEnabled: false, startDate: null, deadlineDate: null },
+      ],
+    ])("clears what a flag sent as false governs: %j", (sent, changed) => {
+      const settings = makeSettings(ALL_ON);
+
+      settings.updateDetails(sent);
+
+      expect(groupsOf(settings.snapshot())).toEqual({ ...ALL_ON, ...changed });
+    });
+
+    it.each<[string, UpdateMetricSettingsProps]>([
+      ["goalType", { goalEnabled: true, goalValue: 5 }],
+      ["goalValue", { goalEnabled: true, goalType: "cumulative" }],
+      ["alertThresholds", { alertEnabled: true }],
+      ["startDate", { timeFrameEnabled: true, deadlineDate: LATER }],
+      ["deadlineDate", { timeFrameEnabled: true, startDate: START }],
+      ["deadlineDate", { startDate: START }],
+    ])(
+      "takes the values of a flag sent as true from the request: no %s",
+      (_missing, sent) => {
+        // Stored ones do not stand in, as the spec says.
+        const settings = makeSettings(ALL_ON);
+
+        refusalOf(() => settings.updateDetails(sent));
+
+        expect(settings.snapshot()).toEqual(makeSettings(ALL_ON).snapshot());
+      },
+    );
+
+    it("turns the time frame on for dates sent without the flag", () => {
+      const settings = makeSettings();
+
+      settings.updateDetails({ startDate: START, deadlineDate: DEADLINE });
+
+      expect(groupsOf(settings.snapshot())).toEqual({
+        ...ALL_OFF,
+        timeFrameEnabled: true,
+        startDate: START,
+        deadlineDate: DEADLINE,
+      });
+    });
+
+    // Rows written before the rule: the metric feature once stored a threshold with
+    // alerts off (#320 Y44), and an update could empty a goal that was on.
+    const CONTRADICTORY = {
+      ...ALL_OFF,
+      goalEnabled: true,
+      goalType: "cumulative",
+      alertThresholds: 80,
+    } as const;
+
+    it("leaves a contradiction the update does not touch", () => {
+      const settings = makeSettings(CONTRADICTORY);
+
+      settings.updateDetails({ displayOptions: { priority: 5 } });
+
+      expect(groupsOf(settings.snapshot())).toEqual(CONTRADICTORY);
+      expect(settings.snapshot().displayOptions.priority).toBe(5);
+    });
+
+    it("corrects a contradiction the update touches, or refuses to keep it", () => {
+      const settings = makeSettings(CONTRADICTORY);
+
+      const refusal = refusalOf(() =>
+        settings.updateDetails({ goalType: "incremental" }),
+      );
+      expect(refusal.field).toBe("goalValue");
+
+      settings.updateDetails({ goalValue: 5, alertThresholds: null });
+      expect(groupsOf(settings.snapshot())).toEqual({
+        ...CONTRADICTORY,
+        goalValue: 5,
+        alertThresholds: null,
+      });
+    });
+
+    it("writes nothing into the update it is given", () => {
+      const sent: UpdateMetricSettingsProps = {
+        goalEnabled: false,
+        goalValue: 5,
+        alertEnabled: false,
+        alertThresholds: 50,
+        timeFrameEnabled: false,
+        startDate: START,
+      };
+      const copy = { ...sent };
+
+      makeSettings(ALL_ON).updateDetails(sent);
+
+      expect(sent).toStrictEqual(copy);
+    });
+  });
+
+  // #391 Q42: a create skipped the entity, and stored whatever came with a flag off.
+  describe("forCreate", () => {
+    const values = (overrides: object) => ({
+      ...defaultMetricSettings("metric-1", "org-1"),
+      ...overrides,
+    });
+
+    it("stores what is off as empty", () => {
+      expect(
+        MetricSettings.forCreate(
+          values({
+            goalType: "cumulative",
+            goalValue: 5,
+            startDate: START,
+            deadlineDate: DEADLINE,
+            alertThresholds: 80,
+          }),
+        ),
+      ).toEqual(values({}));
+    });
+
+    it("keeps what is on, and everything outside the three groups", () => {
+      const sent = values({ ...ALL_ON, isActive: false });
+
+      expect(MetricSettings.forCreate(sent)).toEqual(sent);
+    });
+
+    it.each([
+      [{ goalEnabled: true, goalType: "cumulative" }],
+      [{ timeFrameEnabled: true, startDate: START }],
+      [{ timeFrameEnabled: true, startDate: LATER, deadlineDate: START }],
+      [{ alertEnabled: true }],
+    ])("refuses a flag without its values: %j", (sent) => {
+      refusalOf(() => MetricSettings.forCreate(values(sent)));
+    });
   });
 
   it("updates display options and marks achievement", () => {

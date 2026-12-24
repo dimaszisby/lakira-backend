@@ -342,6 +342,17 @@ def _order_settings_dates(body: Dict[str, Any]) -> None:
         body["deadlineDate"] = _to_iso(next_day + timedelta(days=1))
 
 
+def _pair_settings_flags(body: Dict[str, Any]) -> None:
+    # A goal or alert value sent without its flag is judged by the stored flag, which the
+    # spec can state only in prose (ADR-0107, ADR-0133): sent here with the flag it fits.
+    # `metric-settings.test.ts` covers a value sent alone.
+    goal = [body.get(key) for key in ("goalType", "goalValue") if key in body]
+    if goal and "goalEnabled" not in body:
+        body["goalEnabled"] = len(goal) == 2 and None not in goal
+    if "alertThresholds" in body and "alertEnabled" not in body:
+        body["alertEnabled"] = body["alertThresholds"] is not None
+
+
 def _coerce_bucket(value: Any) -> str:
     if isinstance(value, (list, tuple)) and value:
         value = value[0]
@@ -705,6 +716,7 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
     if method in ("PUT", "PATCH") and _is_path(case, "/metric-settings/{id}"):
         body = case.body if isinstance(case.body, dict) else {}
         _order_settings_dates(body)
+        _pair_settings_flags(body)
         _set_case_body(case, body)
 
     # change-password and reset-password refuse a confirmation that differs from the password,
