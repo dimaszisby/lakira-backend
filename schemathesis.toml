@@ -38,6 +38,8 @@ expected-statuses = ["2xx", "400", "401", "403", "404"]
 include-name = [
   "POST /auth/change-password",
   "POST /auth/change-email",
+  "POST /auth/sessions/{id}/end",
+  "POST /auth/sessions/end-others",
 ]
 
 [operations.checks.positive_data_acceptance]

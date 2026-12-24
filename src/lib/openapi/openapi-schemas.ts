@@ -486,6 +486,56 @@ export const SwitchOrgRequestSchema = registerSchema(
   }),
 );
 
+// `id` is the session's own through every refresh and organization switch: its token
+// family's, never a token's.
+export const SessionSchema = registerSchema(
+  "Session",
+  z.object({
+    id: UuidSchema,
+    startedAt: z.string().datetime().openapi({
+      description:
+        "When it was signed in to, or when the password was last changed from it",
+      example: "2026-12-20T08:15:00.000Z",
+    }),
+    lastUsedAt: z
+      .string()
+      .datetime()
+      .openapi({
+        description:
+          "Its last sign-in, refresh or organization switch. A call made with an access token does " +
+          "not move it, so it can trail the last call by the access token's lifetime",
+        example: "2026-12-24T09:30:00.000Z",
+      }),
+    userAgent: z
+      .string()
+      .nullable()
+      .openapi({
+        description:
+          "The `User-Agent` sent with that last use, or null. Text the client chose: show it as " +
+          "text, never as markup",
+        example: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)",
+      }),
+    isCurrent: z.boolean().openapi({
+      description:
+        "True for the session of the refresh cookie the request carried; false on every entry " +
+        "without one",
+      example: true,
+    }),
+  }),
+);
+
+export const SessionListResponseSchema = registerSchema(
+  "SessionListResponse",
+  successEnvelope(z.object({ sessions: z.array(SessionSchema).max(100) })),
+);
+
+export const EndSessionRequestSchema = registerSchema(
+  "EndSessionRequest",
+  z.object({
+    currentPassword: z.string().min(1).openapi({ example: "OldPass123!" }),
+  }),
+);
+
 export const CreateInviteRequestSchema = registerSchema(
   "CreateInviteRequest",
   z.object({

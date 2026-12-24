@@ -1,6 +1,15 @@
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 import { RefreshToken } from "../entities/RefreshToken.js";
 
+export type LiveSessionsQuery = {
+  /** The user's current one: a token of an older password no longer refreshes (ADR-0109). */
+  passwordVersion: number;
+  now: Date;
+  limit: number;
+  /** Comes first, and so is never cut by `limit`. */
+  firstFamilyId?: string | null;
+};
+
 export interface RefreshTokenRepository {
   save(token: RefreshToken, tx?: PersistenceTransaction): Promise<void>;
   /**
@@ -18,6 +27,21 @@ export interface RefreshTokenRepository {
    * tokens of a live one. The family must exist.
    */
   familyStartedAt(familyId: string, tx: PersistenceTransaction): Promise<Date>;
+  /** `familyStartedAt` of several families, by family id. */
+  familiesStartedAt(familyIds: string[]): Promise<Map<string, Date>>;
+  /**
+   * The newest token of each of the user's sessions, most recent first, that is not
+   * revoked, expired or from an old password. The caller still judges today's limits,
+   * which a token stored under older ones can be past (ADR-0130).
+   */
+  findLiveByUser(
+    userId: string,
+    query: LiveSessionsQuery,
+  ): Promise<RefreshToken[]>;
+  /** Every family of the user's that holds a token neither revoked nor expired. */
+  findOpenFamilyIds(userId: string, now: Date): Promise<string[]>;
+  /** Whether the family is this user's and has not ended. */
+  isFamilyOpen(familyId: string, userId: string): Promise<boolean>;
   /**
    * Ends the family: takes its lock, then revokes every live token, one a rotation
    * issued while this waited included (ADR-0124). The lock is held until `tx` ends,

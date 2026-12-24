@@ -523,6 +523,73 @@
         },
         "required": ["organizationId"]
       },
+      "Session": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was signed in to, or when the password was last changed from it",
+            "example": "2026-12-20T08:15:00.000Z"
+          },
+          "lastUsedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Its last sign-in, refresh or organization switch. A call made with an access token does not move it, so it can trail the last call by the access token's lifetime",
+            "example": "2026-12-24T09:30:00.000Z"
+          },
+          "userAgent": {
+            "type": ["string", "null"],
+            "description": "The `User-Agent` sent with that last use, or null. Text the client chose: show it as text, never as markup",
+            "example": "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)"
+          },
+          "isCurrent": {
+            "type": "boolean",
+            "description": "True for the session of the refresh cookie the request carried; false on every entry without one",
+            "example": true
+          }
+        },
+        "required": ["id", "startedAt", "lastUsedAt", "userAgent", "isCurrent"]
+      },
+      "SessionListResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SuccessResponse"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "data": {
+                "type": "object",
+                "properties": {
+                  "sessions": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Session"
+                    },
+                    "maxItems": 100
+                  }
+                },
+                "required": ["sessions"]
+              }
+            }
+          }
+        ]
+      },
+      "EndSessionRequest": {
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "type": "string",
+            "minLength": 1,
+            "example": "OldPass123!"
+          }
+        },
+        "required": ["currentPassword"]
+      },
       "CreateInviteRequest": {
         "type": "object",
         "properties": {
@@ -3303,6 +3370,218 @@
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequestsError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
+    },
+    "/auth/sessions": {
+      "get": {
+        "tags": ["Auth"],
+        "summary": "List the caller's sessions",
+        "description": "The caller's open sessions, one per sign-in, across all their organizations: not ended, past neither session limit, and signed in to with the current password. The caller's own comes first, then the most recently used, at most 100. The `lakira_refresh` HttpOnly cookie only says which one is the caller's; without it `isCurrent` is false on every entry.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{86}$",
+              "description": "Opaque refresh token of the caller's session; without it, no entry is marked as theirs; 86 base64url characters",
+              "example": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "required": false,
+            "description": "Opaque refresh token of the caller's session; without it, no entry is marked as theirs; 86 base64url characters",
+            "name": "lakira_refresh",
+            "in": "cookie"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The caller's sessions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequestError"
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLargeError"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaTypeError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequestsError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
+    },
+    "/auth/sessions/{id}/end": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "End one of the caller's sessions",
+        "description": "Asks for the current password, as `POST /auth/change-password` does, and shares its per-user count of wrong ones. An id that is unknown, another user's, or of a session already ended answers 404. An ended session cannot refresh or switch organization: its refresh cookie answers 401. An access token already issued to it stays valid until it expires. To end the session making the request, `POST /auth/logout` also clears its cookie.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            },
+            "required": true,
+            "description": "A UUID identifier for the resource",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndSessionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Session ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequestError"
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFoundError"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLargeError"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaTypeError"
+          },
+          "429": {
+            "description": "Too many wrong current passwords for this user (5 within 15 minutes, shared with `POST /auth/change-password` and `POST /auth/change-email`), or too many requests (RATE_LIMIT_USER_MAX per 15 minutes)",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitError"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
+    },
+    "/auth/sessions/end-others": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "End every session but the caller's",
+        "description": "Asks for the current password, as `POST /auth/change-password` does, and shares its per-user count of wrong ones. Needs the caller's `lakira_refresh` HttpOnly cookie, which names the session that stays: without the cookie of an open session of the caller's it answers 401 and ends nothing. The cookie is not rotated. An ended session cannot refresh or switch organization: its refresh cookie answers 401. An access token already issued to it stays valid until it expires.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{86}$",
+              "description": "Opaque refresh token of the session that stays; 86 base64url characters",
+              "example": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "required": true,
+            "description": "Opaque refresh token of the session that stays; 86 base64url characters",
+            "name": "lakira_refresh",
+            "in": "cookie"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndSessionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Every other session ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequestError"
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLargeError"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaTypeError"
+          },
+          "429": {
+            "description": "Too many wrong current passwords for this user (5 within 15 minutes, shared with `POST /auth/change-password` and `POST /auth/change-email`), or too many requests (RATE_LIMIT_USER_MAX per 15 minutes)",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitError"
+                }
+              }
+            }
           },
           "500": {
             "$ref": "#/components/responses/InternalServerError"

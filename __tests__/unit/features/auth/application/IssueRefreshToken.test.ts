@@ -19,6 +19,10 @@ const build = () => {
     familyStartedAt: jest.fn(),
     revokeFamily: jest.fn(),
     revokeAllForUser: jest.fn(),
+    familiesStartedAt: jest.fn(),
+    findLiveByUser: jest.fn(),
+    findOpenFamilyIds: jest.fn(),
+    isFamilyOpen: jest.fn(),
   };
   const tokenHasher: jest.Mocked<TokenHasher> = {
     generate: jest
