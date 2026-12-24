@@ -350,6 +350,18 @@ describe("the contract hook's rewrites on the #371 operations", () => {
     }
   });
 
+  // #391 Q42: judged by the stored flag, which no schema can read.
+  it("names ADR-0133 where a settings value is sent with the flag it fits", () => {
+    const body = HOOK.split("def _pair_settings_flags(")[1]!.split(
+      "\ndef ",
+    )[0]!;
+    expect(body).toContain("ADR-0107, ADR-0133");
+
+    const { description } = schemas.UpdateMetricSettingsRequest!;
+    expect(description).toContain("the stored one decides");
+    expect(description).toContain("refused with 400");
+  });
+
   it("no longer rewrites what the spec now refuses itself", () => {
     expect(HOOK).not.toContain('body.pop("password"');
     expect(HOOK).not.toContain('body.pop("email"');

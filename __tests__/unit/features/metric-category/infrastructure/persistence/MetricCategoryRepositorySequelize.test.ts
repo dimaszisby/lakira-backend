@@ -135,21 +135,29 @@ describe("MetricCategoryRepositorySequelize", () => {
         buildRow({ id: "cat-1", name: "Deep Work", metricCount: 0 }),
       );
 
-      const created = await repo.create("user-1", "org-1", {
-        name: "Deep Work",
-      });
+      const transaction = { id: "tx" };
+      const created = await repo.create(
+        "user-1",
+        "org-1",
+        { name: "Deep Work" },
+        transaction as any,
+      );
 
-      expect(metricCategoryModel.create).toHaveBeenCalledWith({
-        userId: "user-1",
-        organizationId: "org-1",
-        name: "Deep Work",
-        color: "#E897A3",
-        icon: "📁",
-      });
+      expect(metricCategoryModel.create).toHaveBeenCalledWith(
+        {
+          userId: "user-1",
+          organizationId: "org-1",
+          name: "Deep Work",
+          color: "#E897A3",
+          icon: "📁",
+        },
+        { transaction },
+      );
       expect(metricCategoryModel.findByPk).toHaveBeenCalledWith("cat-1", {
         attributes: expect.objectContaining({ include: expect.any(Array) }),
         raw: true,
         nest: true,
+        transaction,
       });
       expect(created.id).toBe("cat-1");
       expect(created.metricCount).toBe(0);

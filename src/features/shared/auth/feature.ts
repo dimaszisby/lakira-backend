@@ -1,8 +1,5 @@
 import { env } from "@/config/envManager.js";
 import { redisClient } from "@/utils/redis-client.js";
-import logger from "@/utils/logger.js";
-import { QUEUES } from "@/shared/application/messaging/job-routes.js";
-import { runOnceThenSend } from "@/shared/application/messaging/run-once-then-send.js";
 import {
   reserveLoginAttempt,
   resetLockout,
@@ -188,33 +185,9 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
   // sent in this process after the response, as before (ADR-0067).
   const scheduleEmailVerification = new ScheduleEmailVerification(
     messageQueue,
-    {
-      sendInProcess: ({ userId, reason }) =>
-        runInBackground(
-          `verification-email:${reason}`,
-          () => requestEmailVerification.execute({ userId }),
-          { userId },
-        ),
-      sendJobInProcess: ({ userId, reason, messageId }) =>
-        runInBackground(
-          `verification-email:${reason}`,
-          async () => {
-            const outcome = await runOnceThenSend(
-              idempotency,
-              { messageId, queue: QUEUES.AUTH_SEND_VERIFICATION_EMAIL },
-              (tx) => requestEmailVerification.prepareInTransaction(userId, tx),
-              (message) => requestEmailVerification.send(message),
-            );
-            if (outcome !== "processed") {
-              logger.info(
-                "[RABBITMQ] Verification email sent, or being sent, by the worker.",
-                { userId, messageId },
-              );
-            }
-          },
-          { userId },
-        ),
-    },
+    requestEmailVerification,
+    idempotency,
+    runInBackground,
   );
 
   // Account notices go to the worker as the verification email does; otherwise,
@@ -228,36 +201,12 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
       buildPasswordChanged: buildPasswordChangedEmail,
     },
   );
-  const scheduleAccountNotice = new ScheduleAccountNotice(messageQueue, {
-    sendInProcess: (job) =>
-      runInBackground(
-        `account-notice:${job.notice}`,
-        () => sendAccountNotice.execute(job),
-        { userId: job.userId },
-      ),
-    sendJobInProcess: ({ messageId, ...job }) =>
-      runInBackground(
-        `account-notice:${job.notice}`,
-        async () => {
-          const outcome = await runOnceThenSend(
-            idempotency,
-            { messageId, queue: QUEUES.AUTH_SEND_ACCOUNT_NOTICE },
-            (tx) => sendAccountNotice.prepareInTransaction(job, tx),
-            (message) => sendAccountNotice.send(message),
-          );
-          if (outcome !== "processed") {
-            logger.info(
-              "[RABBITMQ] Account notice sent, or being sent, by the worker.",
-              {
-                userId: job.userId,
-                messageId,
-              },
-            );
-          }
-        },
-        { userId: job.userId },
-      ),
-  });
+  const scheduleAccountNotice = new ScheduleAccountNotice(
+    messageQueue,
+    sendAccountNotice,
+    idempotency,
+    runInBackground,
+  );
   // One proof for every credential route (credential-changes D-01).
   const confirmCurrentPassword = new ConfirmCurrentPassword(
     hasher,

@@ -41,7 +41,7 @@ Create a complete feature module at `src/features/<audience>/$0/` following this
    - the controller exports `createXController(feature: XFeature)`, returning its handlers; `createXRouter(feature)` builds it. No module-level feature slot, no `override*ForTest` hook (ADR-0072)
    - add the feature to `AppFeatures` and `buildWiredFeatures` in `src/composition/features.ts`
    - `public.ts` — the cross-feature surface other features may import (ADR-0044). It must not import routers or `feature.ts`
-   - add the `@/features/$0` path alias in three places, alongside the existing ones: `tsconfig.json`, `moduleNameMapper` in `jest.config.mjs` (above the generic `@/` entries), and `FEATURE_ALIASES` in `scripts/resolve-build-aliases.mjs`, which rewrites it in the build
+   - add the `@/features/$0` path alias to `tsconfig.json`, alongside the existing ones: both the bare form and the `/*` form. Jest and the build read it from there (`scripts/feature-aliases.mjs`), and `__tests__/unit/feature-aliases.test.ts` fails while a feature is missing
 
 6. **Register the feature**:
    - Register Sequelize model in `src/infrastructure/db/models.ts`

@@ -122,4 +122,20 @@ describe("CreateMetricSettings", () => {
       "metric-99",
     );
   });
+
+  // #391 Q42 (ADR-0133): the request schema fills a threshold of 80 in, alerts on or off.
+  it("stores no threshold with alerts off, and the default one with alerts on", async () => {
+    const { sut, repo } = setup();
+    repo.findByMetricId.mockResolvedValue(null);
+    repo.create.mockResolvedValue(buildMetricSettings());
+    const input = { userId: "u", organizationId: "o", metricId: "m" };
+
+    await sut.execute({ ...input, alertThresholds: 80 });
+    await sut.execute({ ...input, alertEnabled: true, alertThresholds: null });
+
+    expect(repo.create.mock.calls.map(([row]) => row)).toEqual([
+      expect.objectContaining({ alertEnabled: false, alertThresholds: null }),
+      expect.objectContaining({ alertEnabled: true, alertThresholds: 80 }),
+    ]);
+  });
 });

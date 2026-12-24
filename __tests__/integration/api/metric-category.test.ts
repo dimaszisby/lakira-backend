@@ -1,3 +1,4 @@
+import { jest } from "@jest/globals";
 import {
   api,
   authHeader,
@@ -6,6 +7,8 @@ import {
   createTestUser,
   uniqueName,
 } from "../helpers/test-utils.js";
+import { models } from "@/infrastructure/db/models.js";
+import { MetricCategoryFactory } from "@/features/metric-category/domain/services/MetricCategoryFactory.js";
 
 describe("Metric Category API", () => {
   let token: string;
@@ -252,5 +255,45 @@ describe("Metric Category API", () => {
     expect(res.status).toBe(200);
     expect(res.body.data.icon).toBe("🔥");
     expect(res.body.data.color).toBe("#00FF00");
+  });
+
+  // #391 Q48: each category was committed on its own, so a name taken halfway answered 409
+  // and kept the ones before it.
+  describe("dummy categories", () => {
+    const names = async () =>
+      (await models.MetricCategory.findAll({ attributes: ["name"] })).map(
+        (row) => row.name,
+      );
+    const generate = (count: number) =>
+      api
+        .post("/api/v1/metric-categories/dummy")
+        .set("Authorization", authHeader(token))
+        .send({ count });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    it("creates the whole batch", async () => {
+      const res = await generate(25);
+
+      expect(res.status).toBe(201);
+      expect(res.body.data).toHaveLength(25);
+      expect(await names()).toHaveLength(25);
+    });
+
+    it("creates none of the batch when one name is taken", async () => {
+      await createCategory(token, { name: "Taken" });
+      const factory = new MetricCategoryFactory();
+      const made = ["First", "Second", "taken", "Fourth"].map((name) =>
+        factory.generate({ userId: "user-1", name }),
+      );
+      jest
+        .spyOn(MetricCategoryFactory.prototype, "generate")
+        .mockImplementation(() => made.shift()!);
+
+      const res = await generate(4);
+
+      expect(res.status).toBe(409);
+      expect(await names()).toEqual(["Taken"]);
+    });
   });
 });

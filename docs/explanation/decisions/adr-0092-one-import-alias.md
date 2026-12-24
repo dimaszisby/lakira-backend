@@ -17,6 +17,11 @@
 > `__tests__/unit/feature-boundaries.relative-paths.lint.test.ts` ("rejects every @utils and @config
 > path", "maps neither @utils nor @config"), not `feature-boundaries.lint.test.ts`.
 
+> **Status note (2026-12-24).** `tsconfig.json` is the one list of the short aliases (#391 Q46). Jest's mapper and
+> `scripts/resolve-build-aliases.mjs` had a hand-written copy each; both now read it through
+> `scripts/feature-aliases.mjs`, and `__tests__/unit/feature-aliases.test.ts` checks it against the folders in
+> `src/features/`.
+
 ---
 
 ## Context

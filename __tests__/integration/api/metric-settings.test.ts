@@ -4,6 +4,7 @@ import {
   createMetric,
   createTestUser,
 } from "../helpers/test-utils.js";
+import { models } from "@/infrastructure/db/models.js";
 
 const today = () => new Date().toISOString().split("T")[0];
 const tomorrow = () =>
@@ -260,6 +261,143 @@ describe("Metric Settings API", () => {
       expect((await put({ displayOptions: { priority: 9 } })).status).toBe(200);
 
       expect(await readBack()).toEqual({ ...shown, priority: 9 });
+    });
+  });
+
+  // #391 Q42 (ADR-0133): the goal, the time frame and the alert are judged as the row
+  // will hold them, not by the fields one request sends.
+  describe("a flag and the values it governs", () => {
+    const ON = {
+      goalEnabled: true,
+      goalType: "cumulative",
+      goalValue: 100,
+      timeFrameEnabled: true,
+      startDate: "2026-01-01T00:00:00.000Z",
+      deadlineDate: "2026-02-01T00:00:00.000Z",
+      alertEnabled: true,
+      alertThresholds: 70,
+    };
+    const OFF = {
+      goalEnabled: false,
+      goalType: null,
+      goalValue: null,
+      timeFrameEnabled: false,
+      startDate: null,
+      deadlineDate: null,
+      alertEnabled: false,
+      alertThresholds: null,
+    };
+    const put = (body: object) =>
+      api
+        .put(`/api/v1/metric-settings/${baseSettingsId}`)
+        .set("Authorization", authHeader(token))
+        .send(body);
+    const stored = async () => {
+      const res = await api
+        .get(`/api/v1/metric-settings/${baseSettingsId}`)
+        .set("Authorization", authHeader(token));
+      expect(res.status).toBe(200);
+      return Object.fromEntries(
+        Object.keys(ON).map((key) => [key, res.body.data[key]]),
+      );
+    };
+
+    it.each([
+      [{ goalValue: 5 }, "goalValue"],
+      [{ goalType: "incremental" }, "goalType"],
+      [{ alertThresholds: 50 }, "alertThresholds"],
+    ])(
+      "refuses %j while its flag is off, and stores nothing",
+      async (body, field) => {
+        const res = await put({ ...body, displayOptions: { priority: 9 } });
+
+        expect(res.status).toBe(400);
+        expect(res.body.errors).toEqual([
+          { field, message: expect.stringContaining("Enabled: true") },
+        ]);
+        expect(await stored()).toEqual(OFF);
+      },
+    );
+
+    it.each([
+      [{ goalValue: null }, "goalValue"],
+      [{ goalType: null }, "goalType"],
+      [{ alertThresholds: null }, "alertThresholds"],
+    ])(
+      "refuses %j while its flag is on, and keeps the row",
+      async (body, field) => {
+        expect((await put(ON)).status).toBe(200);
+
+        const res = await put(body);
+
+        expect(res.status).toBe(400);
+        expect(res.body.errors).toEqual([
+          { field, message: expect.stringContaining("Enabled: false") },
+        ]);
+        expect(await stored()).toEqual(ON);
+      },
+    );
+
+    it.each([
+      [{ goalValue: 5 }],
+      [{ goalType: "incremental" }],
+      [{ alertThresholds: 50 }],
+    ])("stores %j while its flag is on", async (body) => {
+      expect((await put(ON)).status).toBe(200);
+
+      expect((await put(body)).status).toBe(200);
+
+      expect(await stored()).toEqual({ ...ON, ...body });
+    });
+
+    it("clears every value whose flag is sent as false", async () => {
+      expect((await put(ON)).status).toBe(200);
+
+      const res = await put({
+        ...ON,
+        goalEnabled: false,
+        timeFrameEnabled: false,
+        alertEnabled: false,
+      });
+
+      expect(res.status).toBe(200);
+      expect(await stored()).toEqual(OFF);
+    });
+
+    it("takes an unrelated update on a row stored with a contradiction", async () => {
+      await models.MetricSettings.update(
+        { goalEnabled: true, goalType: null, alertThresholds: 80 },
+        { where: { id: baseSettingsId } },
+      );
+
+      const res = await put({ displayOptions: { priority: 9 } });
+
+      expect(res.status).toBe(200);
+      expect(await stored()).toEqual({
+        ...OFF,
+        goalEnabled: true,
+        alertThresholds: 80,
+      });
+    });
+
+    it("stores what a create leaves off as empty", async () => {
+      await api
+        .delete(`/api/v1/metric-settings/${baseSettingsId}`)
+        .set("Authorization", authHeader(token));
+
+      const res = await api
+        .post("/api/v1/metric-settings")
+        .set("Authorization", authHeader(token))
+        .send({
+          metricId,
+          goalType: "cumulative",
+          goalValue: 5,
+          startDate: ON.startDate,
+          deadlineDate: ON.deadlineDate,
+        });
+
+      expect(res.status).toBe(201);
+      expect(res.body.data).toMatchObject(OFF);
     });
   });
 

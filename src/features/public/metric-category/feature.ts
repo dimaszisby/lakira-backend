@@ -10,10 +10,13 @@ import { GetCategory } from "./application/queries/GetCategory.js";
 import { MetricCategoryFactory } from "./domain/services/MetricCategoryFactory.js";
 import type { MetricCategoryRepository } from "./domain/repositories/MetricCategoryRepository.js";
 import type { CachePort } from "./application/ports/CachePort.js";
+import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
+import { SequelizeTransactionPort } from "@/shared/infrastructure/persistence/SequelizeTransactionPort.js";
 
 export type MetricCategoryFeatureOverrides = {
   repo?: MetricCategoryRepository;
   cache?: CachePort;
+  tx?: TransactionPort;
 };
 
 export const buildMetricCategoryFeature = (
@@ -22,6 +25,7 @@ export const buildMetricCategoryFeature = (
   const repo = overrides.repo ?? new MetricCategoryRepositorySequelize();
   const cache = overrides.cache ?? new MetricCategoryCacheRedis();
   const factory = new MetricCategoryFactory();
+  const tx = overrides.tx ?? new SequelizeTransactionPort();
 
   return {
     createCategory: new CreateCategory(repo, cache),
@@ -31,7 +35,12 @@ export const buildMetricCategoryFeature = (
     getCategory: new GetCategory(repo),
     updateCategory: new UpdateCategory(repo, cache),
     deleteCategory: new DeleteCategory(repo, cache),
-    generateDummyCategories: new GenerateDummyCategories(repo, cache, factory),
+    generateDummyCategories: new GenerateDummyCategories(
+      repo,
+      cache,
+      factory,
+      tx,
+    ),
   };
 };
 

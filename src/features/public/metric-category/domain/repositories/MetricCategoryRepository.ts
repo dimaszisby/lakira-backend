@@ -1,5 +1,6 @@
 import { MetricCategory } from "../entities/MetricCategory.js";
 import { ListQuery, ListResult } from "../types.js";
+import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 
 export interface MetricCategoryRepository {
   findById(
@@ -16,10 +17,12 @@ export interface MetricCategoryRepository {
 
   list(query: ListQuery): Promise<ListResult<MetricCategory>>;
 
+  /** `tx`: a caller's transaction, for a batch that is stored whole or not at all. */
   create(
     userId: string,
     organizationId: string,
     data: { name: string; color?: string; icon?: string },
+    tx?: PersistenceTransaction,
   ): Promise<MetricCategory>;
 
   update(

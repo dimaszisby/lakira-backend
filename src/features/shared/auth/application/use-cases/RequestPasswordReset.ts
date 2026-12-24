@@ -6,7 +6,7 @@ import {
   ROUTING_KEYS,
 } from "@/shared/application/messaging/job-routes.js";
 import type { MessageIdempotencyPort } from "@/shared/application/ports/MessageIdempotencyPort.js";
-import { runOnceThenSend } from "@/shared/application/messaging/run-once-then-send.js";
+import { runUnpublishedSend } from "@/shared/application/messaging/run-once-then-send.js";
 import type { MessageQueuePort } from "@/shared/application/ports/MessageQueuePort.js";
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 import type { AuthUser } from "../../domain/entities/AuthUser.js";
@@ -84,30 +84,19 @@ export class RequestPasswordReset {
     await this.sendInRequest(user);
   }
 
-  /**
-   * A publish that failed may still have reached the broker, so the fallback is the job
-   * itself, recorded under the id it was published with: whichever of this and the worker runs
-   * second sends nothing (queue-failure-paths D-03, ADR-0080; audit 2026-10-20 X68). It sends
-   * after the commit, holding no connection, and a failed send leaves the job to the worker
-   * (ADR-0105).
-   */
+  /** After a failed publish. A failed send is logged and left to the worker (ADR-0105). */
   private async sendJobInRequest(
     userId: string,
     messageId: string,
   ): Promise<void> {
     try {
-      const outcome = await runOnceThenSend(
+      await runUnpublishedSend(
         this.idempotency,
         { messageId, queue: QUEUES.AUTH_SEND_PASSWORD_RESET_EMAIL },
+        { email: "Password reset email", meta: { userId } },
         (tx) => this.prepareInTransaction(userId, tx),
         (message) => this.emailSender.send(message),
       );
-      if (outcome !== "processed") {
-        logger.info(
-          "[RABBITMQ] Password reset email sent, or being sent, by the worker.",
-          { userId, messageId },
-        );
-      }
     } catch (error) {
       logger.error("Failed to send password reset email", {
         userId,

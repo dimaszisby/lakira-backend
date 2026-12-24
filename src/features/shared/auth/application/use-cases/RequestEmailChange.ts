@@ -6,7 +6,7 @@ import {
   ROUTING_KEYS,
 } from "@/shared/application/messaging/job-routes.js";
 import type { MessageIdempotencyPort } from "@/shared/application/ports/MessageIdempotencyPort.js";
-import { runOnceThenSend } from "@/shared/application/messaging/run-once-then-send.js";
+import { runUnpublishedSend } from "@/shared/application/messaging/run-once-then-send.js";
 import type { MessageQueuePort } from "@/shared/application/ports/MessageQueuePort.js";
 import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
@@ -155,20 +155,15 @@ export class RequestEmailChange {
     }
 
     // After the commit too; a failed send leaves the job to the worker (ADR-0105).
-    await this.sendInRequest(requestId, async () => {
-      const outcome = await runOnceThenSend(
+    await this.sendInRequest(requestId, () =>
+      runUnpublishedSend(
         this.idempotency,
         { messageId, queue: QUEUES.AUTH_SEND_EMAIL_CHANGE_EMAIL },
+        { email: "Email change confirmation", meta: { requestId } },
         (tx) => this.prepareInTransaction(requestId, tx),
         (message) => this.emailSender.send(message),
-      );
-      if (outcome !== "processed") {
-        logger.info(
-          "[RABBITMQ] Email change confirmation sent, or being sent, by the worker.",
-          { requestId, messageId },
-        );
-      }
-    });
+      ),
+    );
   }
 
   /** In the request: a failed send is logged, not retried; asking again sends another. */

@@ -4,6 +4,7 @@ import { MetricCategory } from "../../domain/entities/MetricCategory.js";
 import type { CachePort } from "../../application/ports/CachePort.js";
 import { buildCursorCacheKey } from "@/shared/cache/keys.js";
 import { runInBackground } from "@/utils/background-tasks.js";
+import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 import { cacheEntryName } from "@/utils/cache-entry-name.js";
 import {
   METRIC_CATEGORY_CURSOR_FEATURE,
@@ -52,8 +53,9 @@ export class CachedMetricCategoryRepository implements MetricCategoryRepository 
     userId: string,
     organizationId: string,
     data: { name: string; color?: string; icon?: string },
+    tx?: PersistenceTransaction,
   ) {
-    return this.inner.create(userId, organizationId, data);
+    return this.inner.create(userId, organizationId, data, tx);
   }
 
   update(

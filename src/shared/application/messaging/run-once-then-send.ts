@@ -98,6 +98,30 @@ export async function runQueuedSend<Message>(
 }
 
 /**
+ * For the API, after a publish that failed: the job itself, in this process, under the id it
+ * was published with. The publish may still have reached the broker, so whichever of this and
+ * the worker runs second sends nothing (queue-failure-paths D-03, ADR-0080; audit 2026-10-20
+ * X68). It sends after the commit, holding no connection, and a failed send is rethrown and
+ * leaves the job to the worker (ADR-0105). `email` and `meta`, ids only, name the job in the
+ * log line that says the worker has it.
+ */
+export async function runUnpublishedSend<Message>(
+  idempotency: MessageIdempotencyPort,
+  key: IdempotencyKey,
+  { email, meta }: { email: string; meta: Record<string, unknown> },
+  prepare: (tx: PersistenceTransaction) => Promise<Message | null>,
+  send: (message: Message) => Promise<void>,
+): Promise<void> {
+  const outcome = await runOnceThenSend(idempotency, key, prepare, send);
+  if (outcome !== "processed") {
+    logger.info(`[RABBITMQ] ${email} sent, or being sent, by the worker.`, {
+      ...meta,
+      messageId: key.messageId,
+    });
+  }
+}
+
+/**
  * A failed completion is logged by key: the email went out, and a later copy that finds
  * the record still pending past the bound sends it once more (ADR-0108).
  */
