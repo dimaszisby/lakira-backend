@@ -3,6 +3,7 @@ import {
   drainBackgroundTasks,
   pendingBackgroundTaskCount,
   runInBackground,
+  runInRequest,
 } from "@/utils/background-tasks.js";
 
 jest.mock("@/utils/logger.js", () => ({
@@ -158,5 +159,66 @@ describe("background tasks", () => {
         error: expect.objectContaining({ message: "boom" }),
       }),
     );
+  });
+
+  // #392 Q60: a request whose connection shutdown cut is still sending its email.
+  describe("runInRequest", () => {
+    it("gives the caller the task's result, and is waited for until then", async () => {
+      const work = deferred();
+      const result = runInRequest("sending", async () => {
+        await work.promise;
+        return "sent";
+      });
+      let drained = false;
+      const drain = drainBackgroundTasks().then(() => {
+        drained = true;
+      });
+      await flushMicrotasks();
+
+      expect(pendingBackgroundTaskCount()).toBe(1);
+      expect(drained).toBe(false);
+
+      work.resolve();
+      await expect(result).resolves.toBe("sent");
+      await drain;
+      expect(pendingBackgroundTaskCount()).toBe(0);
+    });
+
+    it("gives the caller the task's error, which it does not log", async () => {
+      const failure = new Error("provider down");
+
+      await expect(
+        runInRequest("sending", () => Promise.reject(failure)),
+      ).rejects.toBe(failure);
+
+      await expect(drainBackgroundTasks()).resolves.toBe(0);
+      expect(loggerMock.error).not.toHaveBeenCalled();
+    });
+
+    it("turns a synchronous throw into a rejection, and tracks nothing", async () => {
+      const failure = new Error("no such feature");
+
+      await expect(
+        runInRequest("sending", () => {
+          throw failure;
+        }),
+      ).rejects.toBe(failure);
+
+      expect(pendingBackgroundTaskCount()).toBe(0);
+    });
+
+    it("is named by a drain that gives up on it", async () => {
+      const work = deferred();
+      const result = runInRequest("invite-email", () => work.promise);
+
+      await expect(drainBackgroundTasks(20)).resolves.toBe(1);
+      expect(loggerMock.warn).toHaveBeenCalledWith(
+        expect.stringContaining("invite-email"),
+        { pending: ["invite-email"] },
+      );
+
+      work.resolve();
+      await result;
+    });
   });
 });

@@ -12,6 +12,13 @@
 - **Origin:** the plan of #373, approved by the owner on 2026-12-15, who chose the invite budget
   over accepting it and asked for verify-email to be made atomic too
 
+> **Status note (2026-12-24).** Two requests at once no longer leave two live links (#392, Q64):
+> `RequestPasswordReset` and `RequestEmailVerification` take the user's row lock first, in the transaction
+> that voids the earlier links and adds the new one, with the queue on or off. A transaction alone did
+> not stop it, since neither request sees what the other has not committed. The lock also puts the user's
+> row before that user's links on every path. A confirmed email change took them in the other order, and
+> could deadlock with an email job (#415). Decision 2 stays: a reset still voids every link.
+
 ---
 
 ## Context

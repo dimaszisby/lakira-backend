@@ -8,6 +8,7 @@ import {
 import type { MessageIdempotencyPort } from "@/shared/application/ports/MessageIdempotencyPort.js";
 import { runUnpublishedSend } from "@/shared/application/messaging/run-once-then-send.js";
 import type { MessageQueuePort } from "@/shared/application/ports/MessageQueuePort.js";
+import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 import type { AuthUser } from "../../domain/entities/AuthUser.js";
 import { UserRepository } from "../../domain/repositories/UserRepository.js";
@@ -45,6 +46,7 @@ export class RequestPasswordReset {
     private emailSender: EmailSender,
     private queue: MessageQueuePort,
     private idempotency: MessageIdempotencyPort,
+    private tx: TransactionPort,
     private linkTokens: TokenHasher,
     private deps: RequestPasswordResetDeps,
   ) {}
@@ -81,7 +83,7 @@ export class RequestPasswordReset {
       return;
     }
 
-    await this.sendInRequest(user);
+    await this.sendInRequest(user.id);
   }
 
   /** After a failed publish. A failed send is logged and left to the worker (ADR-0105). */
@@ -110,24 +112,31 @@ export class RequestPasswordReset {
     return this.emailSender.send(message);
   }
 
-  /** The job's token writes, through `tx`, and the email, unsent; null with no user. */
+  /**
+   * The token writes, through `tx`, and the email, unsent; null with no user. The user's
+   * row is locked first, so of two requests at once the second voids the first one's link
+   * (#392 Q64), and the row is taken before the links, as every other path takes them (#415).
+   */
   async prepareInTransaction(
     userId: string,
     tx: PersistenceTransaction,
   ): Promise<EmailMessage | null> {
-    const user = await this.userRepo.findById(userId, tx);
+    const user = await this.userRepo.findByIdForUpdate(userId, tx);
     if (!user) return null;
     return this.issue(user, tx);
   }
 
-  /** In the request: a failed send is logged, not retried. */
-  private async sendInRequest(user: AuthUser): Promise<void> {
-    const message = await this.issue(user);
+  /** In this process, after the commit: a failed send is logged, not retried. */
+  private async sendInRequest(userId: string): Promise<void> {
+    const message = await this.tx.runInTransaction((tx) =>
+      this.prepareInTransaction(userId, tx),
+    );
+    if (!message) return;
     try {
       await this.emailSender.send(message);
     } catch (error) {
       logger.error("Failed to send password reset email", {
-        userId: user.id,
+        userId,
         error,
       });
     }
@@ -136,7 +145,7 @@ export class RequestPasswordReset {
   /** Invalidates the user's earlier tokens and mints one. */
   private async issue(
     user: AuthUser,
-    tx?: PersistenceTransaction,
+    tx: PersistenceTransaction,
   ): Promise<EmailMessage> {
     const now = this.deps.now ? this.deps.now() : new Date();
     const ttlMinutes = this.deps.ttlMinutes ?? RESET_TOKEN_TTL_MINUTES;

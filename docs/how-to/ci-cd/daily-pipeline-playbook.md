@@ -29,12 +29,15 @@ This guide explains how Lakira Backend’s automation works and what a junior de
    - Seeds fixtures, boots the built server, runs Schemathesis against the spec on the `gate`
      profile: the spec's examples, then its coverage and fuzzing phases, with a fixed seed (#370).
      It runs alongside the test suites.
-5. **Deploy (`deploy_staging` → `smoke_staging` on `staging`; `deploy_production` on `main`)**, each
-   needing `tests` and `contract_local`
+5. **Image smoke (job: `image_smoke`)**
+   - `scripts/image-smoke.sh` builds the production image and runs it, the API and the worker
+     (ADR-0055). Locally: `npm run docker:smoke`
+6. **Deploy (`deploy_staging` → `smoke_staging` on `staging`; `deploy_production` on `main`)**, each
+   needing `checks`, `tests`, `contract_local` and `image_smoke` (#392)
 
-`checks` and `security_delta` run in parallel; the test jobs and `contract_local` wait for
-`security_delta` only. Lint and typecheck still gate merging through the rulesets. A failure in any
-job blocks the jobs that need it.
+`checks`, `security_delta` and `image_smoke` run in parallel; the test jobs and `contract_local` wait
+for `security_delta` only. A failure in any job blocks the jobs that need it, so nothing deploys
+unless every one of them passed.
 
 ## 1.1 Security Gate Quick Reference
 

@@ -10,6 +10,10 @@
 - **Origin:** `D-01` and `D-02` in the build-image-in-ci kit —
   [`build-image-in-ci`](../../internal/initiatives/build-image-in-ci/decisions.md)
 
+> **Status note (2026-12-24).** The image smoke is a job of `backend-ci.yml`, `image_smoke`, and
+> `image-smoke.yml` is gone (#392, Q61). Both deploy jobs wait for it, and for `checks`, which a job can do only
+> within its own workflow. The triggers, the script and the check's name are the same.
+
 ---
 
 ## Context
@@ -88,4 +92,4 @@ ADR-0042 makes this image the deploy artefact. It has to be proven before that w
 
 - Kit: `docs/internal/initiatives/build-image-in-ci/`
 - Script: `scripts/image-smoke.sh`
-- Workflow: `.github/workflows/image-smoke.yml`
+- Workflow: `.github/workflows/backend-ci.yml`, job `image_smoke` (`image-smoke.yml` until 2026-12-24)

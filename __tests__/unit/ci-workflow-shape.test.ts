@@ -67,6 +67,34 @@ describe("CI workflows (#319)", () => {
     },
   );
 
+  // #392 Q61: the rulesets gate a merge, but nothing gated the push that follows it. A
+  // deploy waited for the tests and the contract run, and not for lint, the build, the
+  // spec check or the image it is about to run.
+  it.each(["deploy_staging", "deploy_production"])(
+    "%s waits for every check of its own run",
+    (job) => {
+      const needs = /^ {4}needs: \[([^\]]*)\]$/m.exec(jobBlock(job))?.[1] ?? "";
+      expect(
+        needs
+          .split(",")
+          .map((name) => name.trim())
+          .sort(),
+      ).toEqual(["checks", "contract_local", "image_smoke", "tests"]);
+      // `always()` or `!cancelled()` would deploy past a failed check.
+      expect(jobBlock(job)).toMatch(
+        /^ {4}if: github\.ref == 'refs\/heads\/(staging|main)'$/m,
+      );
+    },
+  );
+
+  it("smokes the production image in the same workflow, on every run", () => {
+    const job = jobBlock("image_smoke");
+    expect(job).toContain("run: bash scripts/image-smoke.sh");
+    expect(job).toContain("APP_RELEASE: ${{ github.sha }}");
+    expect(job).not.toMatch(/^ {4}(if|needs|continue-on-error):/m);
+    expect(job).not.toContain("continue-on-error");
+  });
+
   // Y65: production is smoked after its deploy, as staging is.
   it("smokes production after the production deploy", () => {
     const job = jobBlock("smoke_production");

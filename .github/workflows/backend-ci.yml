@@ -417,11 +417,40 @@ jobs:
           name: schemathesis-contract-local
           path: tests/contract/schemathesis/reports/local
 
+  # Image smoke (ADR-0055). Builds the production Dockerfile and runs scripts/image-smoke.sh
+  # against it: the image must run as a non-root user, carry runtime dependencies only,
+  # default to NODE_ENV=production (ADR-0050), serve /health and /ready in production mode,
+  # and stop cleanly on SIGTERM. The worker, dist/worker.js, must consume every work queue
+  # of a real broker and stop cleanly too (#319 Y63).
+  #
+  # Nothing else in CI builds this image. A runtime stage that could not install its
+  # dependencies sat on dev from bba4e6c until cb99f50 found it by hand
+  # (audit-2026-09-29 § 6, R6). It was a workflow of its own until #392 Q61: a deploy can
+  # wait only for a job of the same workflow.
+  image_smoke:
+    name: Build and smoke the production image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # The script needs only Docker and curl, so there is no npm ci here. It starts
+      # its own Postgres, Redis and RabbitMQ, and prints the app's and the worker's logs on
+      # failure.
+      - name: Build and smoke
+        env:
+          APP_RELEASE: ${{ github.sha }}
+        run: bash scripts/image-smoke.sh
+
   deploy_staging:
     name: Deploy Backend to Staging
     runs-on: ubuntu-latest
-    # Both, by name: contract_local no longer waits for the tests.
-    needs: [tests, contract_local]
+    # Every check, by name: none of the four waits for another (#392 Q61).
+    needs: [checks, tests, contract_local, image_smoke]
     if: github.ref == 'refs/heads/staging'
     timeout-minutes: 15
     env:
@@ -494,8 +523,8 @@ jobs:
   deploy_production:
     name: Deploy Backend to Production
     runs-on: ubuntu-latest
-    # Both, by name: contract_local no longer waits for the tests.
-    needs: [tests, contract_local]
+    # Every check, by name, as for staging (#392 Q61).
+    needs: [checks, tests, contract_local, image_smoke]
     if: github.ref == 'refs/heads/main'
     environment: production # Manual approval gate via GitHub environment protection rules
     timeout-minutes: 20

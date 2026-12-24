@@ -1,6 +1,7 @@
 import logger from "@/utils/logger.js";
 import { UserRepository } from "../../domain/repositories/UserRepository.js";
 import { EmailVerificationTokenRepository } from "../../domain/repositories/EmailVerificationTokenRepository.js";
+import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 import { EmailSender, type EmailMessage } from "../ports/EmailSender.js";
 import type { TokenHasher } from "../ports/TokenHasher.js";
@@ -30,13 +31,16 @@ export class RequestEmailVerification {
     private userRepo: UserRepository,
     private tokenRepo: EmailVerificationTokenRepository,
     private emailSender: EmailSender,
+    private tx: TransactionPort,
     private linkTokens: TokenHasher,
     private deps: RequestEmailVerificationDeps,
   ) {}
 
-  /** In process: a failed send is logged, not retried. */
+  /** In process, after the commit: a failed send is logged, not retried. */
   async execute(input: RequestEmailVerificationInput): Promise<void> {
-    const email = await this.issue(input.userId);
+    const email = await this.tx.runInTransaction((tx) =>
+      this.prepareInTransaction(input.userId, tx),
+    );
     if (!email) return;
 
     try {
@@ -49,28 +53,23 @@ export class RequestEmailVerification {
     }
   }
 
-  /**
-   * The job's writes, through `tx`, and the email they owe, unsent; null when none is
-   * owed. The API's fallback sends it after the commit (ADR-0105).
-   */
-  prepareInTransaction(
-    userId: string,
-    tx: PersistenceTransaction,
-  ): Promise<EmailMessage | null> {
-    return this.issue(userId, tx);
-  }
-
   /** Sends a message `prepareInTransaction` built. */
   send(message: EmailMessage): Promise<void> {
     return this.emailSender.send(message);
   }
 
-  /** Revokes the user's earlier tokens and mints one; null when no email is owed. */
-  private async issue(
+  /**
+   * Revokes the user's earlier tokens and mints one, through `tx`, and builds the email
+   * they owe, unsent; null when none is owed. Every caller sends it after the commit
+   * (ADR-0105). The user's row is locked first, so of two requests at once the second
+   * revokes the first one's link (#392 Q64), and the row is taken before the links, as
+   * every other path takes them (#415).
+   */
+  async prepareInTransaction(
     userId: string,
-    tx?: PersistenceTransaction,
+    tx: PersistenceTransaction,
   ): Promise<EmailMessage | null> {
-    const user = await this.userRepo.findById(userId, tx);
+    const user = await this.userRepo.findByIdForUpdate(userId, tx);
     if (!user) return null;
 
     if (user.emailVerifiedAt !== null) return null;

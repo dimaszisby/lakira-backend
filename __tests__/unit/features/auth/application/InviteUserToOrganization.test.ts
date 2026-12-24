@@ -307,31 +307,35 @@ describe("InviteUserToOrganization", () => {
   });
 
   // Two invites for one address racing: the second save loses at the index,
-  // the repository answers 409, and no email goes out. Since #249 that race is
-  // the only 409.
-  // With the queue on, the save comes first. With it off, the send does (ADR-0105), so a
-  // racing invite refused here has already been emailed a link that never works.
-  it("sends no email when save reports a pending invite, with the queue on", async () => {
-    const { sut, inviteRepo, orgRepo, emailSender, queue } = build({
-      queueEnabled: true,
-    });
-    orgRepo.findById.mockResolvedValue(makeOrg());
-    inviteRepo.save.mockRejectedValue(
-      new AppError("An invitation is already pending for this email", 409),
-    );
+  // the repository answers 409, and no email goes out: the save comes first, with the
+  // queue on or off (ADR-0134). Since #249 that race is the only 409.
+  it.each([
+    ["on", true],
+    ["off", false],
+  ])(
+    "sends no email when save reports a pending invite, with the queue %s",
+    async (_, queueEnabled) => {
+      const { sut, inviteRepo, orgRepo, emailSender, queue } = build({
+        queueEnabled,
+      });
+      orgRepo.findById.mockResolvedValue(makeOrg());
+      inviteRepo.save.mockRejectedValue(
+        new AppError("An invitation is already pending for this email", 409),
+      );
 
-    await expect(
-      sut.execute({
-        organizationId: "org-1",
-        email: "invited@example.com",
-        role: "member",
-        inviterUserId: "user-1",
-        inviterRole: "owner",
-      }),
-    ).rejects.toMatchObject({ statusCode: 409 });
-    expect(emailSender.send).not.toHaveBeenCalled();
-    expect(queue.publish).not.toHaveBeenCalled();
-  });
+      await expect(
+        sut.execute({
+          organizationId: "org-1",
+          email: "invited@example.com",
+          role: "member",
+          inviterUserId: "user-1",
+          inviterRole: "owner",
+        }),
+      ).rejects.toMatchObject({ statusCode: 409 });
+      expect(emailSender.send).not.toHaveBeenCalled();
+      expect(queue.publish).not.toHaveBeenCalled();
+    },
+  );
 
   it("stores SHA-256 hash, not raw token", async () => {
     const { sut, inviteRepo, orgRepo, emailSender } = build();
@@ -351,8 +355,9 @@ describe("InviteUserToOrganization", () => {
     expect(savedData.tokenHash).toMatch(/^[0-9a-f]{64}$/);
   });
 
-  // ADR-0105: a failed send writes nothing, so a pending invite it would replace stays.
-  it("writes nothing and throws when the send fails with the queue off", async () => {
+  // ADR-0134: the invite stays, because a provider slower than the send's bound may still
+  // deliver its link (#392 Q63); the inviter's retry replaces it.
+  it("keeps the saved invite and throws when the send fails with the queue off", async () => {
     const { sut, inviteRepo, orgRepo, emailSender } = build();
     orgRepo.findById.mockResolvedValue(makeOrg());
     inviteRepo.save.mockResolvedValue(makePendingInvite());
@@ -367,12 +372,14 @@ describe("InviteUserToOrganization", () => {
         inviterRole: "owner",
       }),
     ).rejects.toThrow("SMTP down");
-    expect(inviteRepo.deletePendingByEmailAndOrg).not.toHaveBeenCalled();
-    expect(inviteRepo.save).not.toHaveBeenCalled();
+    expect(inviteRepo.save).toHaveBeenCalledTimes(1);
+    // Once, before the save: nothing deletes the invite after the failure.
+    expect(inviteRepo.deletePendingByEmailAndOrg).toHaveBeenCalledTimes(1);
   });
 
   // ADR-0105 (X62): a request holds no connection while it waits on the provider.
-  it("sends before it opens a transaction, with the queue off", async () => {
+  // ADR-0134: and what it sends is already saved.
+  it("sends after its transaction commits, with the queue off", async () => {
     const { sut, inviteRepo, orgRepo, emailSender, buildEmailMock, events } =
       build();
     orgRepo.findById.mockResolvedValue(makeOrg());
@@ -381,7 +388,7 @@ describe("InviteUserToOrganization", () => {
     await sut.execute(input);
 
     expect(inviteRepo.save.mock.calls[0][1]).toBe(TX);
-    expect(events).toEqual(["send", "commit"]);
+    expect(events).toEqual(["commit", "send"]);
     expect(emailSender.send).toHaveBeenCalledTimes(1);
     // The saved hash is the emailed token's.
     expect(inviteRepo.save.mock.calls[0][0].tokenHash).toBe(

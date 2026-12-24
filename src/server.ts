@@ -133,7 +133,8 @@ const shutdown = createShutdown({
       await closeHttpServer(server);
     }
 
-    // Let work started after a response finish while its connections are open
+    // Let work started after a response, and a request still sending an email (#392 Q60),
+    // finish while its connections are open
     // Not after a crash: the process state is unknown, so exit promptly.
     if (exitCode === 0) {
       const pendingTasks = pendingBackgroundTaskCount();

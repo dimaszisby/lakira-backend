@@ -23,6 +23,12 @@
 > releases its record like every other, since it no longer deletes the invite
 > ([ADR-0070](./adr-0070-the-invite-email-is-a-queued-job.md), note of the same day).
 > `releaseOnFailure` is removed.
+>
+> **Status note (2026-12-24).** Decision 4 is reversed by
+> [ADR-0134](./adr-0134-an-invite-is-saved-before-it-is-sent.md) (#392, Q63): a queue-off invite is
+> saved, then sent, like every other email here. Sending first left a link delivered after the send's bound,
+> or during a shutdown, dead for good. The consequence about an invite whose save fails after its send is gone
+> with it. The other decisions stand.
 
 ---
 

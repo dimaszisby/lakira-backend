@@ -168,6 +168,7 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
     repo,
     emailVerificationTokenRepo,
     emailSender,
+    tx,
     linkTokens,
     {
       frontendVerifyUrl: env.FRONTEND_VERIFY_URL,
@@ -238,6 +239,7 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
     emailSender,
     messageQueue,
     idempotency,
+    tx,
     linkTokens,
     {
       frontendResetUrl: env.FRONTEND_RESET_URL,
@@ -245,8 +247,8 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
     },
   );
 
-  // Queued when the server passes a queue; otherwise the invite and the send
-  // share one transaction (ADR-0070).
+  // Queued when the server passes a queue; otherwise, and when a publish fails, sent in
+  // the request. Either way the invite is saved first (ADR-0070, ADR-0134).
   const inviteUserToOrganization = new InviteUserToOrganization(
     inviteRepo,
     orgRepo,

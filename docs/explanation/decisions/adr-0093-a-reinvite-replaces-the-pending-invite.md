@@ -12,6 +12,12 @@
   invite in one conditional update, in the transaction that creates the membership, so an accept
   whose invite the re-invite deleted answers 400 and creates nothing.
 
+> **Status note (2026-12-24).** "With the queue off" is reversed by
+> [ADR-0134](./adr-0134-an-invite-is-saved-before-it-is-sent.md) (#392): the replacement commits, then the
+> email is sent, as with the queue on. A failed send answers 500 and leaves the new invite, and the earlier
+> link is refused. Since #376 the last-but-one consequence no longer holds either: the new invite is
+> kept when the publish and the send both fail.
+
 ---
 
 ## Context

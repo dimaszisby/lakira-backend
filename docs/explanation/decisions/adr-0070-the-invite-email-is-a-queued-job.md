@@ -34,6 +34,10 @@
 > since [ADR-0093](./adr-0093-a-reinvite-replaces-the-pending-invite.md) a re-invite replaces the
 > pending invite. § Enforcement's "leave no invite" is now: the invite is kept, a retry replaces it,
 > and a link delivered after the failure is accepted.
+>
+> **Status note (2026-12-24).** With the queue off too, the invite is saved before it is sent
+> ([ADR-0134](./adr-0134-an-invite-is-saved-before-it-is-sent.md), #392): it stays after a failed send,
+> and a retry replaces it. The note of 2026-12-02 no longer holds on that point.
 
 ---
 

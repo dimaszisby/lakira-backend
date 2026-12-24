@@ -117,7 +117,10 @@ the access token carries it as `pv`; a refresh, and an organization switch, refu
 a session saved after the revocation still ends (ADR-0109). A new path that issues a refresh token
 stamps the version it verified: `IssueRefreshToken` requires it. Access tokens already issued live
 out `ACCESS_TOKEN_TTL_SEC`. A reset, like a change, ends every reset link the user has: it spends
-its own and voids the rest in one statement, `spendVoidingOthers` (ADR-0117).
+its own and voids the rest in one statement, `spendVoidingOthers` (ADR-0117). A new path that issues
+a reset or verification link takes the user's row with `findByIdForUpdate` before it voids the
+earlier ones, as `prepareInTransaction` does: without the lock two requests at once each leave a
+working link, and in the other order it deadlocks with a confirmed email change (#392, #415).
 
 A session's family rotates and ends one at a time (ADR-0124): `findByTokenHashForUpdate` and
 `revokeFamily` each take the family's lock before they read its rows, so an ended family holds no token
