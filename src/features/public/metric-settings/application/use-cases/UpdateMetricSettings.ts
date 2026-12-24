@@ -68,12 +68,6 @@ export class UpdateMetricSettings {
       update.displayOptions = payload.displayOptions;
     }
 
-    const hasDates =
-      update.startDate !== undefined || update.deadlineDate !== undefined;
-    if (update.timeFrameEnabled === undefined && hasDates) {
-      update.timeFrameEnabled = true;
-    }
-
     settings.updateDetails(update);
 
     const saved = await this.repo.save(organizationId, settings);

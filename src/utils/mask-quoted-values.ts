@@ -15,3 +15,9 @@ export const maskQuotedValues = (text: string): string => {
     ? `${text.slice(0, first)}"[value]`
     : `${text.slice(0, first)}"[value]"${text.slice(last + 1)}`;
 };
+
+/**
+ * The name of every error the Postgres driver raises for a failed statement. Sequelize
+ * wraps those it runs, so one is seen only when it is reported by itself or as a cause.
+ */
+export const DRIVER_ERROR_NAME = "error";

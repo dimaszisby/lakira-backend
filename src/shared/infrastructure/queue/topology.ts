@@ -62,10 +62,19 @@ export const assertWorkQueue = async (
   await channel.bindQueue(queue, EXCHANGES.JOBS, routingKey);
 };
 
+/**
+ * Where a job no retry can help waits for a person. No consumer reads it;
+ * `ParkingDepthMonitor` warns while anything is in it.
+ */
+export const assertParkingQueue = async (channel: Channel): Promise<void> => {
+  await channel.assertExchange(EXCHANGES.PARKING, "topic", { durable: true });
+  await channel.assertQueue(QUEUES.PARKING, { durable: true });
+  await channel.bindQueue(QUEUES.PARKING, EXCHANGES.PARKING, "#");
+};
+
 export const assertTopology = async (channel: Channel): Promise<void> => {
   logger.info(`[QUEUE] Asserting topology with prefix: ${APP_SHORT_NAME}`);
   await channel.assertExchange(EXCHANGES.JOBS, "topic", { durable: true });
-  await channel.assertExchange(EXCHANGES.PARKING, "topic", { durable: true });
 
   await assertWorkQueue(
     channel,
@@ -98,7 +107,5 @@ export const assertTopology = async (channel: Channel): Promise<void> => {
     ROUTING_KEYS.AUTH_SEND_ACCOUNT_NOTICE,
   );
 
-  // Parking lot — no consumer, monitored for depth > 0
-  await channel.assertQueue(QUEUES.PARKING, { durable: true });
-  await channel.bindQueue(QUEUES.PARKING, EXCHANGES.PARKING, "#");
+  await assertParkingQueue(channel);
 };

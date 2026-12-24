@@ -36,17 +36,18 @@ secrets to end in one of the suffix words, or add a term to that module.
 
 ## Core
 
-| Variable                 | Type                                                             | Default                                                          |
-| ------------------------ | ---------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `NODE_ENV`               | `development` \| `test` \| `staging` \| `production`, any case   | `development`; the production image sets `production` (ADR-0050) |
-| `PORT`                   | number                                                           | `5000`                                                           |
-| `JWT_SECRET`             | string, 32+ characters in staging and production                 | **required**                                                     |
-| `ACCESS_TOKEN_TTL_SEC`   | number                                                           | `900` (15 min)                                                   |
-| `REFRESH_TOKEN_TTL_DAYS` | number                                                           | `30`                                                             |
-| `CORS_ORIGIN`            | comma-separated origins; each kept as its origin, a path refused | optional — comma-separated allowlist (ADR-0088)                  |
-| `TRUST_PROXY`            | whole number, 0 or more; blank refused                           | `1` — proxy hops in front of the app                             |
-| `REQUEST_BODY_LIMIT`     | string                                                           | `1mb`                                                            |
-| `DEFAULT_TZ`             | IANA time zone name or `UTC`; an offset is refused               | `Asia/Jakarta`                                                   |
+| Variable                 | Type                                                             | Default                                                                              |
+| ------------------------ | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `NODE_ENV`               | `development` \| `test` \| `staging` \| `production`, any case   | `development`; the production image sets `production` (ADR-0050)                     |
+| `PORT`                   | number                                                           | `5000`                                                                               |
+| `JWT_SECRET`             | string, 32+ characters in staging and production                 | **required**                                                                         |
+| `ACCESS_TOKEN_TTL_SEC`   | number                                                           | `900` (15 min)                                                                       |
+| `REFRESH_TOKEN_TTL_DAYS` | number                                                           | `14` — days a session may go unused (ADR-0130)                                       |
+| `SESSION_MAX_DAYS`       | whole number, 1 or more, and at least `REFRESH_TOKEN_TTL_DAYS`   | `30` — days from sign-in to the end of a session, however much it is used (ADR-0130) |
+| `CORS_ORIGIN`            | comma-separated origins; each kept as its origin, a path refused | optional — comma-separated allowlist (ADR-0088)                                      |
+| `TRUST_PROXY`            | whole number, 0 or more; blank refused                           | `1` — proxy hops in front of the app                                                 |
+| `REQUEST_BODY_LIMIT`     | string                                                           | `1mb`                                                                                |
+| `DEFAULT_TZ`             | IANA time zone name or `UTC`; an offset is refused               | `Asia/Jakarta`                                                                       |
 
 > `NODE_ENV` is read in any case: `Production` runs as `production`, and every default that
 > depends on it, such as `DB_SSL_REJECT_UNAUTHORIZED`, follows the lowercase name.
@@ -169,6 +170,10 @@ to limit how many emails a worker sends at once (ADR-0119).
 A failed job is retried up to `RABBITMQ_MAX_RETRIES` times, waiting `RABBITMQ_RETRY_BASE_DELAY_MS`
 before the first retry and doubling each time (capped at 5 minutes), then parked. `0` parks on the
 first failure. See [ADR-0005](../explanation/decisions/adr-0005-topic-exchange-with-parking-lot-dlx.md).
+No consumer reads the parking queue. While jobs wait there the worker logs
+`[RABBITMQ] Jobs are waiting in the parking queue.` with their count, at start and every five
+minutes, and reports it to Sentry once
+([ADR-0103](../explanation/decisions/adr-0103-the-worker-reports-to-sentry.md)).
 
 `src/worker.ts` consumes the queue and exits at startup unless `RABBITMQ_ENABLED=true`. Locally
 it is an opt-in Compose service (`docker compose --profile worker up -d`) that sets the flag in its
@@ -187,8 +192,8 @@ send in the request, as with the queue off.
 
 The integration suite needs a reachable broker at the default address even though
 `RABBITMQ_ENABLED` stays `false`. The queued-path test runs the consumer in-process and turns
-the queue on for itself. CI supplies RabbitMQ as a service container. Locally, stop the Compose
-worker before `npm test`, because it would consume the test's messages.
+the queue on for itself. CI supplies RabbitMQ as a service container. The suite's queues are named
+after `<app>-test`, so a local worker may keep running.
 
 ## Rate limiting
 

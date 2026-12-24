@@ -207,7 +207,8 @@ the integration setup both call `drainBackgroundTasks()`.
 Lint enforces it (ADR-0076): `no-floating-promises` and `no-misused-promises` are errors in every
 linted file. A promise is awaited, handed to `runInBackground`, given a `.catch` that handles the
 failure, or marked `void` with a comment saying why nothing awaits it. Shutdown itself goes through
-`createShutdown` (`src/utils/shutdown.ts`): it runs once, within one deadline.
+`createShutdown` (`src/utils/shutdown.ts`): it runs once, within one deadline, and ends by sending
+the logs and what Sentry holds, so an entry point passes no `flush` of its own (ADR-0103).
 
 - The label names the work in logs and in the drain-timeout warning; keep it stable.
 - `meta` is logged on failure. Ids only — never an email address or a token.
@@ -240,16 +241,19 @@ failure, or marked `void` with a comment saying why nothing awaits it. Shutdown 
   uncounted, instead of acking it; a copy that finds the record pending past
   `EMAIL_JOB_STALE_AFTER_MS` takes the job over, its sender taken for dead.
 - A failed publish may still have reached the broker, so a fallback after one is the job itself:
-  `runOnceThenSend` (`src/shared/application/messaging/`) under the `messageId` it tried to
+  `runUnpublishedSend` (`src/shared/application/messaging/`) under the `messageId` it tried to
   publish and the job's queue (`QUEUES` in `job-routes.ts`), so whichever of it and the worker runs
   second sends nothing; a copy the worker takes during the fallback's send is retried, and is sent
-  if that send fails (ADR-0108). Only the jobs listed in `architecture.test.ts` call `runOnce`
+  if that send fails (ADR-0108). The email's own use case calls it, never `feature.ts`, which only
+  wires; one that sends after the response is handed `runInBackground` (`RunInBackground` port).
+  Only the jobs listed in `architecture.test.ts` call `runOnce`
   themselves, every worker email handler calls `runQueuedSend`, and only `runOnceThenSend` calls
   `complete` and `release`. An unroutable
   publish rejects, and a channel the broker refuses makes the publisher report itself off, so the
   caller takes its queue-off path instead of the process stopping (ADR-0080). A channel the broker
   closes, or whose consumer it cancels, is reopened with backoff through `ReopeningChannel`, which
-  every publisher and consumer channel is built on (ADR-0102). A new job's fallback
+  every publisher and consumer channel is built on (ADR-0102). A failed job's retry goes out on the
+  channel the job came in on, so a consumer takes no publisher (ADR-0127). A new job's fallback
   follows the same rule.
 
 No cache call runs inside a database transaction or a job's slot: a use case clears after its

@@ -1,8 +1,5 @@
 import { env } from "@/config/envManager.js";
 import { redisClient } from "@/utils/redis-client.js";
-import logger from "@/utils/logger.js";
-import { QUEUES } from "@/shared/application/messaging/job-routes.js";
-import { runOnceThenSend } from "@/shared/application/messaging/run-once-then-send.js";
 import {
   reserveLoginAttempt,
   resetLockout,
@@ -44,6 +41,9 @@ import { IssueRefreshToken } from "./application/use-cases/IssueRefreshToken.js"
 import { RotateRefreshToken } from "./application/use-cases/RotateRefreshToken.js";
 import { RevokeRefreshTokenFamily } from "./application/use-cases/RevokeRefreshTokenFamily.js";
 import { SwitchOrganization } from "./application/use-cases/SwitchOrganization.js";
+import { ListSessions } from "./application/queries/ListSessions.js";
+import { EndSession } from "./application/use-cases/EndSession.js";
+import { EndOtherSessions } from "./application/use-cases/EndOtherSessions.js";
 import { InviteUserToOrganization } from "./application/use-cases/InviteUserToOrganization.js";
 import { AcceptInvite } from "./application/use-cases/AcceptInvite.js";
 import { RemoveMembership } from "./application/use-cases/RemoveMembership.js";
@@ -139,10 +139,14 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
   const tokenHasher = new RefreshTokenCrypto();
   // The emailed links' tokens: 32 bytes, where a refresh token has 64 (#375 Z43).
   const linkTokens = new LinkTokenCrypto();
+  const sessionLimits = {
+    unusedDays: env.REFRESH_TOKEN_TTL_DAYS,
+    totalDays: env.SESSION_MAX_DAYS,
+  };
   const issueRefreshToken = new IssueRefreshToken(
     refreshTokenRepo,
     tokenHasher,
-    env.REFRESH_TOKEN_TTL_DAYS,
+    sessionLimits,
   );
   const rotateRefreshToken = new RotateRefreshToken(
     refreshTokenRepo,
@@ -152,10 +156,12 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
     tokenHasher,
     issueRefreshToken,
     tx,
+    sessionLimits,
   );
   const revokeRefreshTokenFamily = new RevokeRefreshTokenFamily(
     refreshTokenRepo,
     tokenHasher,
+    tx,
   );
 
   const requestEmailVerification = new RequestEmailVerification(
@@ -179,33 +185,9 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
   // sent in this process after the response, as before (ADR-0067).
   const scheduleEmailVerification = new ScheduleEmailVerification(
     messageQueue,
-    {
-      sendInProcess: ({ userId, reason }) =>
-        runInBackground(
-          `verification-email:${reason}`,
-          () => requestEmailVerification.execute({ userId }),
-          { userId },
-        ),
-      sendJobInProcess: ({ userId, reason, messageId }) =>
-        runInBackground(
-          `verification-email:${reason}`,
-          async () => {
-            const outcome = await runOnceThenSend(
-              idempotency,
-              { messageId, queue: QUEUES.AUTH_SEND_VERIFICATION_EMAIL },
-              (tx) => requestEmailVerification.prepareInTransaction(userId, tx),
-              (message) => requestEmailVerification.send(message),
-            );
-            if (outcome !== "processed") {
-              logger.info(
-                "[RABBITMQ] Verification email sent, or being sent, by the worker.",
-                { userId, messageId },
-              );
-            }
-          },
-          { userId },
-        ),
-    },
+    requestEmailVerification,
+    idempotency,
+    runInBackground,
   );
 
   // Account notices go to the worker as the verification email does; otherwise,
@@ -219,36 +201,12 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
       buildPasswordChanged: buildPasswordChangedEmail,
     },
   );
-  const scheduleAccountNotice = new ScheduleAccountNotice(messageQueue, {
-    sendInProcess: (job) =>
-      runInBackground(
-        `account-notice:${job.notice}`,
-        () => sendAccountNotice.execute(job),
-        { userId: job.userId },
-      ),
-    sendJobInProcess: ({ messageId, ...job }) =>
-      runInBackground(
-        `account-notice:${job.notice}`,
-        async () => {
-          const outcome = await runOnceThenSend(
-            idempotency,
-            { messageId, queue: QUEUES.AUTH_SEND_ACCOUNT_NOTICE },
-            (tx) => sendAccountNotice.prepareInTransaction(job, tx),
-            (message) => sendAccountNotice.send(message),
-          );
-          if (outcome !== "processed") {
-            logger.info(
-              "[RABBITMQ] Account notice sent, or being sent, by the worker.",
-              {
-                userId: job.userId,
-                messageId,
-              },
-            );
-          }
-        },
-        { userId: job.userId },
-      ),
-  });
+  const scheduleAccountNotice = new ScheduleAccountNotice(
+    messageQueue,
+    sendAccountNotice,
+    idempotency,
+    runInBackground,
+  );
   // One proof for every credential route (credential-changes D-01).
   const confirmCurrentPassword = new ConfirmCurrentPassword(
     hasher,
@@ -387,6 +345,25 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
     ),
     rotateRefreshToken,
     revokeRefreshTokenFamily,
+    listSessions: new ListSessions(
+      refreshTokenRepo,
+      repo,
+      tokenHasher,
+      sessionLimits,
+    ),
+    endSession: new EndSession(
+      refreshTokenRepo,
+      repo,
+      confirmCurrentPassword,
+      tx,
+    ),
+    endOtherSessions: new EndOtherSessions(
+      refreshTokenRepo,
+      repo,
+      tokenHasher,
+      confirmCurrentPassword,
+      tx,
+    ),
     inviteUserToOrganization,
     sendInviteEmailHandler: new SendInviteEmailHandler(
       inviteUserToOrganization,
@@ -399,8 +376,8 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
       tx,
       linkTokens,
     ),
-    removeMembership: new RemoveMembership(membershipRepo),
-    changeMemberRole: new ChangeMemberRole(membershipRepo),
+    removeMembership: new RemoveMembership(membershipRepo, tx),
+    changeMemberRole: new ChangeMemberRole(membershipRepo, tx),
     listOrganizationMembers: new ListOrganizationMembers(membershipRepo, repo),
     listUserOrganizations: new ListUserOrganizations(membershipRepo, orgRepo),
   };

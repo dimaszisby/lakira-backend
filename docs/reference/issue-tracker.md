@@ -73,7 +73,8 @@ first. `__tests__/unit/github-tracker.test.ts` checks the file and the forms in 
 Forking copies `.github/` but not the labels. After `scripts/bootstrap-fork.sh`, which renames the
 repository in the form chooser's security link and in `SECURITY.md`:
 
-1. Change the owner in those two links from `dimaszisby` to yours.
+1. Change the owner in those two links from `dimaszisby` to yours, with the other files
+   [`fork-and-rebrand.md`](../tutorials/fork-and-rebrand.md) lists in step 3.
 2. Turn on private vulnerability reporting in the fork's settings (Security, then "Private
    vulnerability reporting").
 3. Run `npm run labels:sync -- --apply` once.

@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach, jest } from "@jest/globals";
+import type { Options } from "amqplib";
+import logger from "@/utils/logger.js";
 import { getRequestId } from "@/shared/middleware/request-id.js";
 import { JobSlots } from "@/shared/infrastructure/queue/JobSlots.js";
 
@@ -35,6 +37,15 @@ const errorReportMock = jest.requireMock("@/utils/error-report.js") as {
   reportError: jest.Mock;
 };
 
+/** `ConfirmChannel.publish`: the callback gets the broker's confirm. */
+type Publish = (
+  exchange: string,
+  queue: string,
+  content: Buffer,
+  options: Options.Publish & { headers: Record<string, unknown> },
+  confirm: (error: Error | null) => void,
+) => boolean;
+
 /** The amqplib channel `setup` is handed, as the library hands it. */
 const rawChannel = (consumerTag: string) => {
   const closeListeners: Array<() => void> = [];
@@ -63,11 +74,6 @@ const build = async () => {
     slots: new JobSlots(10),
     queue: "test.queue",
     handler: async () => undefined,
-    publisher: {
-      isEnabled: () => true,
-      publish: async () => undefined,
-      close: async () => undefined,
-    },
   });
 };
 
@@ -214,11 +220,6 @@ describe("RabbitMQConsumer", () => {
       handler: async () => {
         seen.push(getRequestId());
       },
-      publisher: {
-        isEnabled: () => true,
-        publish: async () => undefined,
-        close: async () => undefined,
-      },
     });
     let deliver: ((msg: unknown) => void) | undefined;
     const raw = {
@@ -287,20 +288,19 @@ describe("RabbitMQConsumer job slots", () => {
   ) => {
     const { RabbitMQConsumer } =
       await import("@/shared/infrastructure/queue/RabbitMQConsumer.js");
-    const publish = jest.fn(async () => undefined);
     const consumer = new RabbitMQConsumer({
       slots,
       queue: "test.queue",
       handler: handler as never,
       maxRetries: 3,
       retryBaseDelayMs: 1000,
-      publisher: {
-        isEnabled: () => true,
-        publish,
-        close: async () => undefined,
-      },
     });
     let deliver: ((msg: unknown) => void) | undefined;
+    // The broker's confirm, sent at once unless a test holds or refuses it.
+    const publish = jest.fn<Publish>((_ex, _queue, _content, _options, cb) => {
+      cb(null);
+      return true;
+    });
     const raw = {
       ...rawChannel("tag-1"),
       consume: jest.fn(
@@ -311,13 +311,15 @@ describe("RabbitMQConsumer job slots", () => {
       ),
       ack: jest.fn(),
       nack: jest.fn(),
+      publish,
     };
     await setup!(raw);
     return {
       consumer,
       raw,
       publish,
-      deliver: (id: string) => deliver!(message(id)),
+      deliver: (id: string, overrides = {}) =>
+        deliver!({ ...message(id), ...overrides }),
     };
   };
 
@@ -371,7 +373,14 @@ describe("RabbitMQConsumer job slots", () => {
           throw error;
         },
       );
-      if (publishFails) publish.mockRejectedValueOnce(new Error("broker gone"));
+      if (publishFails) {
+        publish.mockImplementationOnce(
+          (_ex, _queue, _content, _options, cb) => {
+            cb(new Error("broker gone"));
+            return true;
+          },
+        );
+      }
       deliver(id);
       await flush();
       await flush();
@@ -413,6 +422,125 @@ describe("RabbitMQConsumer job slots", () => {
         });
       },
     );
+  });
+
+  // #376 Z62 (ADR-0127): retries went out on a publisher's own channel, and a job that
+  // failed while that channel was down was parked.
+  describe("a retry", () => {
+    const failing = () =>
+      start(new JobSlots(1), async () => {
+        throw new Error("smtp down");
+      });
+
+    it("goes out on the channel the job came in on, and the job is acked once it is confirmed", async () => {
+      const { raw, publish, deliver } = await failing();
+      let confirm!: (error: Error | null) => void;
+      publish.mockImplementationOnce((_ex, _queue, _content, _options, cb) => {
+        confirm = cb;
+        return true;
+      });
+      const content = Buffer.from('{ "userId":  "u-1" }');
+
+      deliver("m-1", {
+        content,
+        properties: {
+          messageId: "m-1",
+          headers: { "x-request-id": "req-7", "x-retry-count": 1 },
+        },
+      });
+      await flush();
+
+      expect(publish).toHaveBeenCalledWith(
+        "",
+        "test.queue.retry.2000",
+        content,
+        {
+          persistent: true,
+          mandatory: true,
+          contentType: "application/json",
+          messageId: "m-1",
+          headers: { "x-request-id": "req-7", "x-retry-count": 2 },
+        },
+        expect.any(Function),
+      );
+      expect(raw.ack).not.toHaveBeenCalled();
+
+      confirm(null);
+      await flush();
+      expect(raw.ack).toHaveBeenCalledTimes(1);
+      expect(raw.nack).not.toHaveBeenCalled();
+    });
+
+    it("carries the id the job ran under when the message had none", async () => {
+      const { publish, deliver } = await failing();
+
+      deliver("m-1");
+      await flush();
+
+      expect(publish.mock.calls[0]![3].headers).toEqual({
+        "x-request-id": expect.stringMatching(/^[0-9a-f-]{36}$/),
+        "x-retry-count": 1,
+      });
+    });
+
+    it("is parked when the broker returns it, though the broker confirms it too", async () => {
+      const { raw, publish, deliver } = await failing();
+      const onReturn = raw.on.mock.calls.find((c) => c[0] === "return")![1] as (
+        msg: unknown,
+      ) => void;
+      publish.mockImplementationOnce((_ex, _queue, _content, options, cb) => {
+        onReturn({ properties: { messageId: options.messageId } });
+        cb(null);
+        return true;
+      });
+
+      deliver("m-1");
+      await flush();
+
+      expect(raw.nack).toHaveBeenCalledWith(expect.anything(), false, false);
+      expect(raw.ack).not.toHaveBeenCalled();
+      expect(errorReportMock.reportError).toHaveBeenCalledWith(
+        expect.objectContaining({
+          cause: expect.objectContaining({ name: "UnroutableMessageError" }),
+        }),
+        expect.objectContaining({ reason: "retry-publish-failed" }),
+      );
+
+      // The return is spent: the same job's next retry is judged by its own.
+      deliver("m-1");
+      await flush();
+      expect(raw.ack).toHaveBeenCalledTimes(1);
+    });
+
+    // The broker takes an unacked message back with its channel and delivers it again.
+    it("is neither acked nor parked when the channel closes under it", async () => {
+      // winston overloads `warn`, and the spy takes the shortest signature.
+      const warn = jest.spyOn(logger, "warn") as unknown as jest.Mock;
+      const { raw, publish, deliver } = await failing();
+      publish.mockImplementationOnce((_ex, _queue, _content, _options, cb) => {
+        cb(new Error("channel closed"));
+        return true;
+      });
+      raw.nack.mockImplementationOnce(() => {
+        throw new Error("Channel closed");
+      });
+
+      deliver("m-1");
+      await flush();
+      await flush();
+
+      expect(raw.ack).not.toHaveBeenCalled();
+      expect(errorReportMock.reportError).not.toHaveBeenCalled();
+      // Both failures are in the log, or nothing would say why the job came back.
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining("the broker redelivers the message"),
+        expect.objectContaining({
+          error: expect.objectContaining({ message: "smtp down" }),
+          publishError: expect.objectContaining({ message: "channel closed" }),
+        }),
+      );
+      warn.mockRestore();
+    });
   });
 
   it("on cancel, returns a job still waiting for a slot to the queue unstarted", async () => {

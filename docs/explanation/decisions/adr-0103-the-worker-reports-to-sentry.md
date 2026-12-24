@@ -15,6 +15,22 @@
   - after its review: Sentry's `Dedupe` off in the worker, and an outage that ends only once the
     channel has stayed up 30 s.
 
+> **Status note (2026-12-23).** #376 finishes what audit finding Y62 asked for, and changes this
+> record in four places.
+>
+> - **The parking queue is watched.** `ParkingDepthMonitor`, in the worker, reads its depth once its
+>   channel is up and every five minutes. While jobs wait there each reading logs a warning with the
+>   count, and the first one is reported to Sentry; the next report comes only after the queue was
+>   seen empty. It keeps no state across a restart, so a restarted worker reports a queue that is
+>   still not empty again. It declares only the parking queue, so a refused work queue does not stop
+>   it.
+> - **Giving up on a required Redis is reported,** once, by both processes, before they stop.
+> - **The API flushes Sentry too.** `createShutdown` sends the logs and the reports by default
+>   (`flushLogsAndReports`), so `buildWorkerFlush` is gone, and with it the last consequence below.
+> - **The worker has no retry publisher** ([ADR-0127](./adr-0127-a-retry-goes-out-on-the-channel-its-job-came-in-on.md)), so none
+>   reports. A failed retry publish still parks the job, unless the job's own channel is what
+>   failed: then the broker redelivers it, and nothing is parked or reported.
+
 ---
 
 ## Context

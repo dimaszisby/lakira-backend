@@ -8,6 +8,8 @@ export type EmailChangeTokenProps = {
   expiresAt: Date;
   usedAt: Date | null;
   createdAt: Date;
+  /** The version of the password the change was asked for with (ADR-0125). */
+  passwordVersion: number;
 };
 
 /**
@@ -45,6 +47,9 @@ export class EmailChangeToken {
   }
   get createdAt() {
     return this.props.createdAt;
+  }
+  get passwordVersion() {
+    return this.props.passwordVersion;
   }
 
   isUsed(): boolean {

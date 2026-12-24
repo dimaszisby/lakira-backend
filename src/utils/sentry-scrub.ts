@@ -2,7 +2,7 @@ import { isIP } from "node:net";
 import type { NodeOptions } from "@sentry/node";
 import { SENSITIVE_KEY_PATTERN } from "../config/sensitive-keys.js";
 import logger, { redactObject } from "./logger.js";
-import { maskQuotedValues } from "./mask-quoted-values.js";
+import { DRIVER_ERROR_NAME, maskQuotedValues } from "./mask-quoted-values.js";
 import { EMAIL_IN_TEXT, maskEmails } from "./mask-emails.js";
 
 /**
@@ -303,6 +303,35 @@ const scrubSpanAttributes = (
   return scrubbed;
 };
 
+type ScrubbableException = { type?: string; value?: string };
+
+const isDatabaseException = ({ type }: ScrubbableException): boolean =>
+  type === DRIVER_ERROR_NAME || type?.startsWith("Sequelize") === true;
+
+/**
+ * An event's exceptions: the error and the ones linked to it. A database error's
+ * message can quote a submitted value (D-16), so what it quotes is masked, whether
+ * Sequelize or the driver raised it, and again wherever another exception of the event
+ * repeats that message. What any other error quotes is left (#389).
+ */
+const scrubExceptions = (exceptions: ScrubbableException[]): void => {
+  // Longest first: a message that holds another is masked whole.
+  const databaseTexts = exceptions
+    .filter(isDatabaseException)
+    .flatMap(({ value }) => (value ? [value] : []))
+    .sort((a, b) => b.length - a.length);
+  for (const exception of exceptions) {
+    if (typeof exception.value !== "string") continue;
+    const masked = isDatabaseException(exception)
+      ? maskQuotedValues(exception.value)
+      : databaseTexts.reduce(
+          (text, raw) => text.split(raw).join(maskQuotedValues(raw)),
+          exception.value,
+        );
+    exception.value = scrubText(masked);
+  }
+};
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -366,15 +395,7 @@ export const scrubSentryEvent = <T extends ScrubbableEvent>(event: T): T => {
       if (isRecord(crumb.data)) crumb.data = scrubData(crumb.data);
     }
   }
-  for (const exception of event.exception?.values ?? []) {
-    if (typeof exception.value === "string") {
-      // A database error's message can quote a submitted value (D-16).
-      const value = exception.type?.startsWith("Sequelize")
-        ? maskQuotedValues(exception.value)
-        : exception.value;
-      exception.value = scrubText(value);
-    }
-  }
+  scrubExceptions(event.exception?.values ?? []);
   if (event.extra) {
     event.extra = scrubTextDeep(redactObject(event.extra, 0)) as Record<
       string,

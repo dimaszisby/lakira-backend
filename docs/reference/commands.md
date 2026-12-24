@@ -158,5 +158,5 @@ Managed by husky (`core.hooksPath` is `.husky/_`; `npm run prepare` re-installs 
 | `commit-msg` | `commitlint --edit` against `commitlint.config.mjs`                           |
 
 `commit-msg` enforces Conventional Commits. It rejects a malformed message, not a wrong one — see
-`.claude/rules/workflow.md` for why commit messages should be handed over as a file and applied with
+`.claude/rules/workflow.md` for why a commit message is written to a file and applied with
 `git commit -F <path>` rather than pasted at the prompt.

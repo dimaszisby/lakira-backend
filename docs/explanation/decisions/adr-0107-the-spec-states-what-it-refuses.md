@@ -172,6 +172,15 @@ it, `not: {}` on the two properties and `additionalProperties: false`, are below
 
   It passes with the host at UTC, Asia/Jakarta and America/New_York.
 
+- **The same file, added 2026-12-24 (#390 Q21):** no pattern in the spec uses `\s`, `\S`, `\d`, `\w` or
+  their relatives, so decision 2 holds for every operation and not only the display pattern. The six search
+  parameters still used `\S`. Each now asks for one character that trimming keeps, and is checked against its
+  route on every BMP code point.
+
+- **One more prose rule, added 2026-12-24 (#391 Q42):** on `PUT /metric-settings/{id}`, a goal or alert value sent
+  without its flag is judged by the stored flag ([ADR-0133](./adr-0133-metric-settings-are-judged-as-stored.md)). Its
+  one rewrite is `_pair_settings_flags`.
+
 - **`npm run contract:local:gate`** exits 0 with 1544 cases on 45 operations, in all three phases.
 
 ## Links

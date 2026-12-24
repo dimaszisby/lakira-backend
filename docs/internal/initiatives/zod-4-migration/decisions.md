@@ -74,6 +74,9 @@ defaults, and `zDisplayOptions` is that with the whole-object default. The updat
 **Options considered.** _`.optional()` around a `.prefault`:_ still applied.
 **Consequences.** An update sent `displayOptions: { priority: 5 }` still gets the other three
 fields' defaults, as before. A test fails if an update fills options it was not sent.
+**Changed 2026-12-24** by [ADR-0132](../../../explanation/decisions/adr-0132-a-settings-update-keeps-the-display-options-it-is-not-sent.md)
+(#390): such an update now keeps the other three, and `zDisplayOptionsUpdate` replaces
+`zDisplayOptionsObject`.
 
 ---
 

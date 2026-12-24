@@ -26,6 +26,14 @@
 > has emailed a link that never works. A fallback after a failed publish commits the job, then
 > sends, and releases the job's record if the send fails. The worker's side, decision 2, is
 > unchanged.
+>
+> **Status note (2026-12-23).** Decision 3's last sentence is withdrawn (#376, Z60): when the publish
+> and the send both fail, the request fails and the invite stays. Deleting it ran outside any
+> transaction, after the worker may have sent its link, or a provider that answered late had
+> delivered it, and the invitee then held a dead link. The delete was there so the retry did not answer 409;
+> since [ADR-0093](./adr-0093-a-reinvite-replaces-the-pending-invite.md) a re-invite replaces the
+> pending invite. § Enforcement's "leave no invite" is now: the invite is kept, a retry replaces it,
+> and a link delivered after the failure is accepted.
 
 ---
 

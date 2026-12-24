@@ -16,6 +16,8 @@ import {
   runInBackground,
 } from "@/utils/background-tasks.js";
 import { ScheduleEmailVerification } from "@/features/auth/application/use-cases/ScheduleEmailVerification.js";
+import type { RequestEmailVerification } from "@/features/auth/application/use-cases/RequestEmailVerification.js";
+import type { MessageIdempotencyPort } from "@/shared/application/ports/MessageIdempotencyPort.js";
 import { JobSlots } from "@/shared/infrastructure/queue/JobSlots.js";
 
 type Setup = (ch: unknown) => Promise<void>;
@@ -98,7 +100,9 @@ describe("an error's message that quotes a submitted value", () => {
         },
         close: async () => undefined,
       },
-      { sendInProcess: () => undefined, sendJobInProcess: () => undefined },
+      {} as RequestEmailVerification,
+      {} as MessageIdempotencyPort,
+      () => undefined,
     );
 
     await sut.execute({
@@ -118,11 +122,6 @@ describe("an error's message that quotes a submitted value", () => {
       queue: "test.queue",
       handler: async () => {
         throw quotingDatabaseError();
-      },
-      publisher: {
-        isEnabled: () => true,
-        publish: async () => undefined,
-        close: async () => undefined,
       },
       maxRetries: 0,
     });

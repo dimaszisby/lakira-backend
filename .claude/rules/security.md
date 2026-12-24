@@ -119,12 +119,36 @@ stamps the version it verified: `IssueRefreshToken` requires it. Access tokens a
 out `ACCESS_TOKEN_TTL_SEC`. A reset, like a change, ends every reset link the user has: it spends
 its own and voids the rest in one statement, `spendVoidingOthers` (ADR-0117).
 
+A session's family rotates and ends one at a time (ADR-0124): `findByTokenHashForUpdate` and
+`revokeFamily` each take the family's lock before they read its rows, so an ended family holds no token
+that refreshes. A new path that rotates or ends a family goes through them, and takes no other lock
+first.
+
+A session ends after `REFRESH_TOKEN_TTL_DAYS` unused (14), or `SESSION_MAX_DAYS` after its sign-in
+(30), however much it is used (ADR-0130). The sign-in is the issue date of its family's first token,
+`familyStartedAt`: a path that continues a family passes that date with the family's id, and one that
+verified a password starts a new family. A cleanup of old token rows deletes whole ended families,
+never the first rows of a live one.
+
+A user lists their open sessions and ends one, or all the others, with their current password
+(ADR-0131): `GET /auth/sessions`, `POST /auth/sessions/{id}/end`, `POST /auth/sessions/end-others`. A
+session's id is its family's, and the list returns no token, hash or address. The caller's own is the
+one of the refresh cookie, which is only looked up there. Ending several takes one `revokeFamily` per
+transaction, never one `UPDATE`, which misses a token a refresh is issuing. Another user's id answers
+the 404 of an unknown one. An ended session's access token lives out its TTL, as after every other
+ending.
+
 Inviting is the one route the base gates on a verified address: `POST /organizations/:id/invites`
 runs `requireVerifiedEmail` after `authMiddleware` and the per-user limiter, because it emails an
 address the caller names. The invite email names no organization, whose name is the inviter's
 username, so nothing the inviter wrote reaches that address. A username is a handle
 (`USERNAME_RULE`): registration checks it, and a profile save checks it only when the name changes
 (ADR-0101). Every other route leaves the gate to forks (ADR-0018).
+
+An organization keeps at least one owner. A role change and a removal take `countOwnersForUpdate`
+first in their transaction, which locks the owners' rows, and only then read the membership, so two
+owners who act on each other at once go one after the other (#389). A new path that demotes, removes
+or replaces an owner does the same.
 
 An organization switch needs both the access token and the session's refresh cookie: it rotates
 that cookie through `RotateRefreshToken`, in its family, into the new organization, refusing one
@@ -146,7 +170,8 @@ ADR-0032) the same way: `LoginUser` reserves each attempt through `LoginAttempts
 looks the address up, and past the limit refuses with a `TooManyAttemptsError`, answered 429 with
 `Retry-After`, so parallel guesses cannot outrun it (#386, ADR-0116). No controller counts an
 attempt: a new path that checks a password reserves through its port first. An unknown address is counted like a real one, and costs a bcrypt comparison against a dummy hash, so
-its answer takes as long as a wrong password's (ADR-0111). `LoginUser` clears the
+its answer takes as long as a wrong password's (ADR-0111). Registration and `POST /auth/change-email`
+do say that an address is in use, with a 409: a known gap, accepted for both (`SECURITY.md`, ADR-0099). `LoginUser` clears the
 count once the password is verified, before the membership check. A counter's key is created with
 its expiry (`SET … EX NX`) before it is counted, and a key found without one is given one, so a count
 never outlives its window (#317 Y5). Forgot-password answers before it looks the address up, and does
@@ -158,7 +183,9 @@ through uncounted instead, for the contract run (ADR-0121).
 An email change waits for the new address to confirm it (ADR-0099): the pending row keeps both
 addresses, the link's token is minted by its job and stored only as a hash, and confirming spends
 it with one conditional update, marks the address verified and spends the user's verification and
-reset links. The old address is told, naming the new one masked. A password change or reset
+reset links. The pending row carries the version of the password it was asked for with, and confirming
+compares it with the user's under the user's row lock (ADR-0125), so none outlives a change or reset. The
+old address is told, naming the new one masked. A password change or reset
 cancels a pending change first in its transaction, and tells the account's address after it
 commits. `UserRepository.save` writes only the fields the entity's methods changed, so a use case
 that read the user before another request changed it never writes the old value back; a new
@@ -240,7 +267,8 @@ and unexpired, never `UPDATE … WHERE id` alone.
   attach context to an error to get it logged; pass it by name in a metadata object. A database
   error's message can quote a submitted value, so what it quotes becomes `"[value]"` in the
   message, the stack and Sentry (`src/utils/mask-quoted-values.ts`); the SQLSTATE and the
-  constraint, table and column names stay in `db`. That masking needs the error itself: pass
+  constraint, table and column names stay in `db`. It covers the driver's own error as well as
+  Sequelize's, and in Sentry a linked error that repeats the message (#389). That masking needs the error itself: pass
   `{ error }`, never `error.message` as a string, which it never sees, and put an error's text into
   a message only through `loggableErrorMessage` (log-and-ci-leaks D-01). `architecture.test.ts`
   fails on `x instanceof Error ? x.message` anywhere, and on a logger call whose arguments read

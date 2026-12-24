@@ -28,7 +28,7 @@ Detailed rules are in `.claude/rules/`:
 ## Architecture
 
 Feature-Slice DDD with manual dependency injection. Entry point: `src/server.ts`. Path alias: `@/*` → `src/*`, the only prefix (ADR-0092); `tsconfig.json` also maps a short
-`@/features/<name>` for each of the six features, which the build rewrites from its own table.
+`@/features/<name>` for each of the six features, the one list, which Jest and the build read.
 
 ## Documentation
 
@@ -51,14 +51,14 @@ Frequently needed:
 - `docs/internal/initiatives/backend-debt-register/register.md` — frozen on 2026-10-29; its first
   table maps each old `B-NN` and `O-NN` to its issue
 - `docs/reference/commands.md` — canonical npm scripts (do not keep a second copy elsewhere)
-- `docs/reference/configuration.md` — all 77 env vars
-- `docs/explanation/decisions/` — 123 ADRs, one per file; check **Status** before trusting one
+- `docs/reference/configuration.md` — every env var
+- `docs/explanation/decisions/` — the ADRs, one per file; check **Status** before trusting one
 - `docs/reference/api/lakira-backend-openapi.json` — generated, CI-drift-gated, never hand-edited
 
-`docs/internal/audits/saas-readiness/FINAL-AUDIT-SUMMARY.md` is the live risk status (as of the dated run of 2026-12-19, issue #431: GOLD. ADR-001 passes on every criterion, and every condition for GOLD is closed: C1 to C6 on the routes ADR-012 names, S1, S2 and X62, whose jobs now free their worker slot before they send. K3 and K61 are confirmed closed. No open P0 or P1. GOLD does not mean nothing is open: the new P2s are J60, J61 and J62 (a Redis that hangs or refuses writes) and J2 (details in a private advisory), beside #430 and Y64. Next: those P2s, then a dated run when a fix needs confirming)
+`docs/internal/audits/saas-readiness/FINAL-AUDIT-SUMMARY.md` is the live risk status: its first paragraph is the current verdict and what stands in its way.
 
 ## Task Defaults
 
-Before proposing model, effort, plan mode, or subagent strategy for a non-trivial task, consult the **effort + model matrix** in user memory (`feedback-effort-model-matrix`). It was introduced as an experimental trial through **2026-07-02**; that date has passed and no review outcome is recorded here, so confirm with the user before treating it as settled. Keep flagging friction (delegation misfires, re-work, context loss).
+**Commit & PR ownership:** in this repository Claude commits, pushes a feature branch and opens its pull request into `dev`, once the owner has approved the plan and the gates pass. The owner chooses the work and merges. Never merge, force-push, push to `dev`, `staging` or `main`, skip a hook, or add Claude attribution. Full rule: `.claude/rules/workflow.md` § Commit & PR Ownership (ADR-0126).
 
-**Commit & PR ownership:** Claude does not run `git commit`, `git push`, or `gh pr create`. Only the user does these manually. End every completed task with a ready-to-use PR message instead. Full rule: `.claude/rules/workflow.md` § Commit & PR Ownership.
+**Bugs:** a normal bug needs no approval; an outage and a security hole have flows of their own. Full rule: `.claude/rules/workflow.md` § Bugs.

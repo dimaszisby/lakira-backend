@@ -7,6 +7,7 @@ import type {
   ListResult,
 } from "@/features/metric-category/domain/types.js";
 import { MetricCategory } from "@/features/metric-category/domain/entities/MetricCategory.js";
+import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 
 // After kit list-cache-key-filters (D-02) this is the only cache layer on
 // GET /metric-categories; the router-level one keyed on raw req.query and
@@ -161,5 +162,25 @@ describe("CachedMetricCategoryRepository list", () => {
     await expect(repo.list(query("run"))).resolves.toMatchObject({
       limit: 20,
     });
+  });
+});
+
+describe("CachedMetricCategoryRepository create", () => {
+  // #391 Q48: a dropped transaction would commit each category of a batch on its own.
+  it("hands the caller's transaction on", async () => {
+    const create = jest.fn<MetricCategoryRepository["create"]>(async () =>
+      category("Health"),
+    );
+    const repo = new CachedMetricCategoryRepository(
+      { create } as unknown as MetricCategoryRepository,
+      new MapCache(),
+    );
+    const tx = { id: "tx" } as unknown as PersistenceTransaction;
+
+    await repo.create("user-1", "org-1", { name: "Health" }, tx);
+
+    expect(create.mock.calls).toEqual([
+      ["user-1", "org-1", { name: "Health" }, tx],
+    ]);
   });
 });

@@ -13,7 +13,7 @@ Establish a predictable, portfolio-grade process for evaluating, triaging, and r
 
 ## Roles & Ownership
 
-- **Primary DRI:** Backend maintainer (currently @dimaspramudya).
+- **Primary DRI:** Backend maintainer (the code owner in `.github/CODEOWNERS`).
 - **Supporting tooling:** GitHub Dependabot alerts + manual `npm audit`.
 - All dependency upgrades must land via PR (no `npm audit fix --force` on main).
 

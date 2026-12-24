@@ -13,4 +13,5 @@ export const toDomainEmailChangeToken = (
     expiresAt: row.expiresAt,
     usedAt: row.usedAt ?? null,
     createdAt: row.createdAt ?? new Date(0),
+    passwordVersion: row.passwordVersion,
   });

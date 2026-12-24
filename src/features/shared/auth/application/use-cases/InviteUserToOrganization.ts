@@ -10,7 +10,7 @@ import {
   ROUTING_KEYS,
 } from "@/shared/application/messaging/job-routes.js";
 import type { MessageIdempotencyPort } from "@/shared/application/ports/MessageIdempotencyPort.js";
-import { runOnceThenSend } from "@/shared/application/messaging/run-once-then-send.js";
+import { runUnpublishedSend } from "@/shared/application/messaging/run-once-then-send.js";
 import type { MessageQueuePort } from "@/shared/application/ports/MessageQueuePort.js";
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 import { OrganizationInviteRepository } from "../../domain/repositories/OrganizationInviteRepository.js";
@@ -145,34 +145,16 @@ export class InviteUserToOrganization {
       );
     }
 
-    // The publish may still have reached the broker, so the fallback is the job itself, under
-    // the id it was published with: whichever of this and the worker runs second sends nothing
-    // (queue-failure-paths D-03, ADR-0080; audit 2026-10-20 X68). It sends after the commit
-    // (ADR-0105). A failed send keeps the job's record: the invite is deleted below, so a
-    // copy on the broker has nothing to send, and a released one could email a link the
-    // delete then kills (review L1).
-    try {
-      const outcome = await runOnceThenSend(
-        this.idempotency,
-        { messageId, queue: QUEUES.AUTH_SEND_INVITE_EMAIL },
-        (tx) => this.prepareInTransaction(invite.id, tx),
-        (message) => this.emailSender.send(message),
-        { releaseOnFailure: false },
-      );
-      if (outcome !== "processed") {
-        logger.info(
-          "[RABBITMQ] Invite email sent, or being sent, by the worker.",
-          {
-            inviteId: invite.id,
-            messageId,
-          },
-        );
-      }
-    } catch (error) {
-      // Nobody received it, so it must not answer 409 on the retry (D-03).
-      await this.inviteRepo.deleteById(invite.id);
-      throw error;
-    }
+    // If this send fails, the request fails and the invite stays: the worker, or a provider
+    // slower than the send's bound, may still deliver its link, and the inviter's retry
+    // replaces it (ADR-0093). Deleting it here left that link dead (#376 Z60).
+    await runUnpublishedSend(
+      this.idempotency,
+      { messageId, queue: QUEUES.AUTH_SEND_INVITE_EMAIL },
+      { email: "Invite email", meta: { inviteId: invite.id } },
+      (tx) => this.prepareInTransaction(invite.id, tx),
+      (message) => this.emailSender.send(message),
+    );
   }
 
   /** Sends a message `prepareInTransaction` built. */

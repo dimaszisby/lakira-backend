@@ -12,7 +12,7 @@ paths:
 Three separate projects in `jest.config.mjs`:
 
 - **unit** (`__tests__/unit/**/*.test.ts`) — no DB, lightweight setup via `jest.setup.unit.ts`
-- **integration** (`__tests__/integration/**/*.test.ts`) — full DB, server on port 4000+workerId via `jest.setup.ts`
+- **integration** (`__tests__/integration/**/*.test.ts`) — full DB, setup via `jest.setup.ts`, under an app name of its own (`jest.setup.integration-env.ts`)
 - **e2e** (`__tests__/e2e/**/*.test.ts`) — end-to-end
 
 Run a single test: `npx jest --runInBand --selectProjects unit -- path/to/test`
@@ -73,7 +73,11 @@ describe("MyUseCase", () => {
 
 ## Integration Test Setup
 
-- Server auto-starts on `jest.setup.ts` (port 4000+workerId)
+- `jest.setup.ts` starts no server: each request opens its own on a free port, through the helper
+  below. A listen in a test takes port `0`; a unit test fails on a fixed one (#376)
+- The suites run as `<app>-test`, set before anything loads (`jest.setup.integration-env.ts`), so a
+  worker on the same broker shares no queue with them. A test names a queue through `QUEUES` or
+  `APP_SHORT_NAME`, never as a string
 - All tables truncated before each test (except `SequelizeMeta` and `SequelizeData`)
 - The setup drains background work before truncating and before closing the database (ADR-0054).
   A test that needs work a handler started after responding — the verification email — awaits

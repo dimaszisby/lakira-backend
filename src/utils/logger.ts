@@ -2,7 +2,10 @@ import { createLogger, format, transports, Logger } from "winston";
 import { SENSITIVE_KEY_PATTERN } from "../config/sensitive-keys.js";
 import { requestIdStorage } from "@/shared/middleware/request-id.js";
 import { APP_NAME } from "@/config/app-name.js";
-import { maskQuotedValues } from "@/utils/mask-quoted-values.js";
+import {
+  DRIVER_ERROR_NAME,
+  maskQuotedValues,
+} from "@/utils/mask-quoted-values.js";
 
 const { combine, timestamp, printf, errors, colorize, json, splat } = format;
 // Reads process.env directly rather than the Zod-validated env, as app-name.ts does:
@@ -70,10 +73,23 @@ const isScalar = (value: unknown): value is string | number | boolean =>
   typeof value === "number" ||
   typeof value === "boolean";
 
+/**
+ * The driver's error behind a database error, or undefined for any other: Sequelize
+ * keeps it as `original`, and one that Sequelize did not wrap is its own (#389).
+ */
+const driverErrorOf = (error: Error): Record<string, unknown> | undefined => {
+  const { original, code } = error as { original?: unknown; code?: unknown };
+  if (original !== null && typeof original === "object") {
+    return original as Record<string, unknown>;
+  }
+  return error.name === DRIVER_ERROR_NAME && typeof code === "string"
+    ? (error as unknown as Record<string, unknown>)
+    : undefined;
+};
+
 const describeDbError = (error: Error): Record<string, string> | undefined => {
-  const { original } = error as { original?: unknown };
-  if (original === null || typeof original !== "object") return undefined;
-  const source = original as Record<string, unknown>;
+  const source = driverErrorOf(error);
+  if (!source) return undefined;
   const db: Record<string, string> = {};
   for (const field of DB_ERROR_FIELDS) {
     const value = source[field];
@@ -85,12 +101,12 @@ const describeDbError = (error: Error): Record<string, string> | undefined => {
 // A database error's message can quote a submitted value. Wherever the raw
 // message appears, in the record's message or stack or a nested error's
 // message, it is replaced by its masked form (log-redaction-coverage D-16).
-// Only a database error: one whose `original` is an object, as above.
+// Only a database error, as above.
 function maskDbText<T>(text: T, error: Error): T {
   if (typeof text !== "string") return text;
-  const { original } = error as { original?: unknown };
-  if (original === null || typeof original !== "object") return text;
-  const raws = [error.message, (original as { message?: unknown }).message];
+  const source = driverErrorOf(error);
+  if (!source) return text;
+  const raws = [error.message, source.message];
   let masked: string = text;
   for (const raw of raws) {
     if (typeof raw === "string" && raw.length > 0) {

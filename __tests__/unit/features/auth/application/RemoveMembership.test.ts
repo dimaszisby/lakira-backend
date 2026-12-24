@@ -2,6 +2,7 @@ import { jest } from "@jest/globals";
 import { RemoveMembership } from "@/features/auth/application/use-cases/RemoveMembership.js";
 import { MembershipRepository } from "@/features/auth/domain/repositories/MembershipRepository.js";
 import { Membership } from "@/features/auth/domain/entities/Membership.js";
+import { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 
 const makeMembership = (
   overrides: Partial<{
@@ -27,12 +28,15 @@ const build = () => {
     findAllByOrganization: jest.fn(),
     findActivePageByUser: jest.fn(),
     findPageByOrganization: jest.fn(),
-    countByOrgAndRole: jest.fn(),
+    countOwnersForUpdate: jest.fn(),
     create: jest.fn(),
     save: jest.fn(),
     delete: jest.fn(),
   };
-  const sut = new RemoveMembership(membershipRepo);
+  const tx: jest.Mocked<TransactionPort> = {
+    runInTransaction: jest.fn().mockImplementation((fn: any) => fn("fake-tx")),
+  } as never;
+  const sut = new RemoveMembership(membershipRepo, tx);
   return { sut, membershipRepo };
 };
 
@@ -51,7 +55,7 @@ describe("RemoveMembership", () => {
       actorUserId: "user-owner",
     });
 
-    expect(membershipRepo.delete).toHaveBeenCalledWith("mem-target");
+    expect(membershipRepo.delete).toHaveBeenCalledWith("mem-target", "fake-tx");
   });
 
   it("throws 403 when actor is not an owner", async () => {
@@ -116,7 +120,7 @@ describe("RemoveMembership", () => {
     membershipRepo.findById.mockResolvedValue(
       makeMembership({ role: "owner" }),
     );
-    membershipRepo.countByOrgAndRole.mockResolvedValue(1);
+    membershipRepo.countOwnersForUpdate.mockResolvedValue(1);
 
     await expect(
       sut.execute({
@@ -133,7 +137,7 @@ describe("RemoveMembership", () => {
     membershipRepo.findById.mockResolvedValue(
       makeMembership({ role: "owner" }),
     );
-    membershipRepo.countByOrgAndRole.mockResolvedValue(2);
+    membershipRepo.countOwnersForUpdate.mockResolvedValue(2);
     membershipRepo.delete.mockResolvedValue(undefined);
 
     await sut.execute({
@@ -143,6 +147,34 @@ describe("RemoveMembership", () => {
       actorUserId: "user-owner",
     });
 
-    expect(membershipRepo.delete).toHaveBeenCalledWith("mem-target");
+    expect(membershipRepo.delete).toHaveBeenCalledWith("mem-target", "fake-tx");
+  });
+
+  it("locks the owners, then reads the membership, and deletes in that transaction (#389)", async () => {
+    const { sut, membershipRepo } = build();
+    membershipRepo.countOwnersForUpdate.mockResolvedValue(2);
+    membershipRepo.findById.mockResolvedValue(
+      makeMembership({ role: "owner" }),
+    );
+
+    await sut.execute({
+      membershipId: "mem-target",
+      organizationId: "org-1",
+      actorRole: "owner",
+      actorUserId: "user-owner",
+    });
+
+    expect(membershipRepo.countOwnersForUpdate).toHaveBeenCalledWith(
+      "org-1",
+      "fake-tx",
+    );
+    expect(membershipRepo.findById).toHaveBeenCalledWith(
+      "mem-target",
+      "fake-tx",
+    );
+    expect(membershipRepo.delete).toHaveBeenCalledWith("mem-target", "fake-tx");
+    expect(
+      membershipRepo.countOwnersForUpdate.mock.invocationCallOrder[0],
+    ).toBeLessThan(membershipRepo.findById.mock.invocationCallOrder[0]);
   });
 });

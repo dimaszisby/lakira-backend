@@ -2,6 +2,7 @@ import { jest } from "@jest/globals";
 import { UnauthorizedError } from "@/shared/domain/errors/DomainError.js";
 import { RevokeRefreshTokenFamily } from "@/features/auth/application/use-cases/RevokeRefreshTokenFamily.js";
 import { RefreshTokenRepository } from "@/features/auth/domain/repositories/RefreshTokenRepository.js";
+import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 import { TokenHasher } from "@/features/auth/application/ports/TokenHasher.js";
 import { RefreshToken } from "@/features/auth/domain/entities/RefreshToken.js";
 
@@ -10,16 +11,22 @@ const build = () => {
     save: jest.fn(),
     findByTokenHash: jest.fn(),
     findByTokenHashForUpdate: jest.fn(),
+    familyStartedAt: jest.fn(),
     revokeFamily: jest
       .fn<RefreshTokenRepository["revokeFamily"]>()
       .mockResolvedValue(undefined),
     revokeAllForUser: jest.fn(),
+    familiesStartedAt: jest.fn(),
+    findLiveByUser: jest.fn(),
+    findOpenFamilyIds: jest.fn(),
+    isFamilyOpen: jest.fn(),
   };
   const tokenHasher: jest.Mocked<TokenHasher> = {
     generate: jest.fn<TokenHasher["generate"]>().mockReturnValue("raw"),
     hash: jest.fn<TokenHasher["hash"]>().mockReturnValue("hashed"),
   };
-  const sut = new RevokeRefreshTokenFamily(refreshTokenRepo, tokenHasher);
+  const tx: TransactionPort = { runInTransaction: (fn) => fn("fake-tx") };
+  const sut = new RevokeRefreshTokenFamily(refreshTokenRepo, tokenHasher, tx);
   return { sut, refreshTokenRepo, tokenHasher };
 };
 
@@ -49,7 +56,10 @@ describe("RevokeRefreshTokenFamily use case", () => {
 
     expect(tokenHasher.hash).toHaveBeenCalledWith("raw-token");
     expect(refreshTokenRepo.findByTokenHash).toHaveBeenCalledWith("hashed");
-    expect(refreshTokenRepo.revokeFamily).toHaveBeenCalledWith("fam-1");
+    expect(refreshTokenRepo.revokeFamily).toHaveBeenCalledWith(
+      "fam-1",
+      "fake-tx",
+    );
   });
 
   it("throws 401 when token not found", async () => {

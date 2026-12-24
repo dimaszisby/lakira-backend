@@ -1,7 +1,11 @@
 import fs from "fs";
 import path from "path";
 import { getDashboardVizSchema } from "@/features/public/analytics/infrastructure/http/schema.zod.js";
+import { listMetricQueryDocSchema } from "@/features/public/metric/infrastructure/http/schema.zod.js";
+import { listCategoriesQuery } from "@/features/public/metric-category/infrastructure/http/schema.zod.js";
+import { listMetricLogsViaCursorSchema } from "@/features/public/metric-log/infrastructure/http/schema.zod.js";
 import {
+  listMetricSettingsViaCursorSchema,
   settingsBody,
   settingsBodyPartial,
   updateDisplayOptionsSchema,
@@ -259,6 +263,80 @@ describe("the analytics range's date-time pattern (#371)", () => {
   );
 });
 
+// ADR-0107 decision 2. Python's `\s`, `\d` and `\w` read Unicode, and JavaScript's do not, or
+// read another set of it: Python calls U+001C a space and U+FEFF not one.
+describe("patterns the contract run reads (#390 Q21)", () => {
+  it("spells out every character class", () => {
+    const patterns = [...walk(spec)]
+      .map((schema) => schema.pattern)
+      .filter((pattern) => typeof pattern === "string");
+    expect(patterns.length).toBeGreaterThan(0);
+    expect(patterns.filter((pattern) => /\\[sSdDwWbB]/.test(pattern))).toEqual(
+      [],
+    );
+  });
+
+  type SearchParameter = Parameter & { schema: Schema };
+  const parameter = (route: string, name: string) =>
+    (spec.paths[route]!.get!.parameters! as SearchParameter[]).find(
+      (p) => p.name === name,
+    )!.schema;
+  const accepts =
+    (schema: { safeParse: (value: unknown) => { success: boolean } }) =>
+    (value: unknown) =>
+      schema.safeParse(value).success;
+
+  it.each([
+    {
+      name: "/metrics q",
+      schema: parameter("/metrics", "q"),
+      route: (text: string) => accepts(listMetricQueryDocSchema)({ q: text }),
+    },
+    {
+      name: "/metrics filter.name",
+      schema: parameter("/metrics", "filter").properties!.name!,
+      route: (text: string) =>
+        accepts(listMetricQueryDocSchema)({ filter: { name: text } }),
+    },
+    {
+      name: "/metric-categories q",
+      schema: parameter("/metric-categories", "q"),
+      route: (text: string) => accepts(listCategoriesQuery)({ q: text }),
+    },
+    {
+      name: "/metric-categories filter.name",
+      schema: parameter("/metric-categories", "filter").properties!.name!,
+      route: (text: string) =>
+        accepts(listCategoriesQuery)({ filter: { name: text } }),
+    },
+    {
+      name: "/metric-logs q",
+      schema: parameter("/metric-logs", "q"),
+      route: (text: string) =>
+        accepts(listMetricLogsViaCursorSchema)({ query: { q: text } }),
+    },
+    {
+      name: "/metric-settings q",
+      schema: parameter("/metric-settings", "q"),
+      route: (text: string) =>
+        accepts(listMetricSettingsViaCursorSchema)({ query: { q: text } }),
+    },
+  ])("admits on $name exactly the searches the route accepts", (search) => {
+    const pattern = new RegExp(search.schema.pattern!);
+    const wrong: string[] = [];
+    // Every BMP code point alone, and between two others, where a line break must not end
+    // the match. A lone surrogate is kept: the routes accept one in a search.
+    for (let c = 0; c <= 0xffff; c += 1) {
+      const text = String.fromCharCode(c);
+      if (pattern.test(text) !== search.route(text)) wrong.push(c.toString(16));
+      if (!pattern.test(`${text}a${text}`)) wrong.push(`${c.toString(16)} a`);
+    }
+    expect(wrong).toEqual([]);
+    expect(search.route("\n a \u2028")).toBe(true);
+    expect(search.route("")).toBe(false);
+  });
+});
+
 describe("the contract hook's rewrites on the #371 operations", () => {
   it("names a rule (ADR-0107) in each rewrite the spec states only in prose", () => {
     for (const helper of [
@@ -270,6 +348,18 @@ describe("the contract hook's rewrites on the #371 operations", () => {
       const body = HOOK.split(`def ${helper}(`)[1]!.split("\ndef ")[0]!;
       expect(body).toContain("ADR-0107, #371");
     }
+  });
+
+  // #391 Q42: judged by the stored flag, which no schema can read.
+  it("names ADR-0133 where a settings value is sent with the flag it fits", () => {
+    const body = HOOK.split("def _pair_settings_flags(")[1]!.split(
+      "\ndef ",
+    )[0]!;
+    expect(body).toContain("ADR-0107, ADR-0133");
+
+    const { description } = schemas.UpdateMetricSettingsRequest!;
+    expect(description).toContain("the stored one decides");
+    expect(description).toContain("refused with 400");
   });
 
   it("no longer rewrites what the spec now refuses itself", () => {

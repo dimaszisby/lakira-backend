@@ -1,31 +1,22 @@
 // jest.config.mjs
+import { featureAliases } from "./scripts/feature-aliases.mjs";
+
+// The features' short aliases, from tsconfig.json (#391 Q46).
+const featureMapper = Object.fromEntries(
+  featureAliases().flatMap(({ alias, dir }) => [
+    [`^${alias}$`, `<rootDir>/src/${dir}/index.ts`],
+    [`^${alias}/(.*)\\.js$`, `<rootDir>/src/${dir}/$1.ts`],
+    [`^${alias}/(.*)$`, `<rootDir>/src/${dir}/$1`],
+  ]),
+);
 
 const projectBase = {
   preset: "ts-jest/presets/default-esm",
   testEnvironment: "node",
   moduleNameMapper: {
     "^(\\.{1,2}/.*)\\.js$": "$1",
-    // audience-scoped feature aliases (must precede the generic @/ catch-all)
-    "^@/features/auth/(.*)\\.js$": "<rootDir>/src/features/shared/auth/$1.ts",
-    "^@/features/auth/(.*)$": "<rootDir>/src/features/shared/auth/$1",
-    "^@/features/analytics/(.*)\\.js$":
-      "<rootDir>/src/features/public/analytics/$1.ts",
-    "^@/features/analytics/(.*)$": "<rootDir>/src/features/public/analytics/$1",
-    "^@/features/metric-log/(.*)\\.js$":
-      "<rootDir>/src/features/public/metric-log/$1.ts",
-    "^@/features/metric-log/(.*)$":
-      "<rootDir>/src/features/public/metric-log/$1",
-    "^@/features/metric-settings/(.*)\\.js$":
-      "<rootDir>/src/features/public/metric-settings/$1.ts",
-    "^@/features/metric-settings/(.*)$":
-      "<rootDir>/src/features/public/metric-settings/$1",
-    "^@/features/metric-category/(.*)\\.js$":
-      "<rootDir>/src/features/public/metric-category/$1.ts",
-    "^@/features/metric-category/(.*)$":
-      "<rootDir>/src/features/public/metric-category/$1",
-    "^@/features/metric/(.*)\\.js$":
-      "<rootDir>/src/features/public/metric/$1.ts",
-    "^@/features/metric/(.*)$": "<rootDir>/src/features/public/metric/$1",
+    // Ahead of the generic @/ below: Jest takes the first pattern that matches.
+    ...featureMapper,
     "^@/(.*)\\.js$": "<rootDir>/src/$1.ts",
     "^@/(.*)$": "<rootDir>/src/$1",
   },
@@ -112,6 +103,7 @@ export default {
       ...projectBase,
       displayName: "integration",
       testMatch: ["<rootDir>/__tests__/integration/**/*.test.ts"],
+      setupFiles: ["<rootDir>/jest.setup.integration-env.ts"],
       setupFilesAfterEnv: ["<rootDir>/jest.setup.ts"],
     },
     {

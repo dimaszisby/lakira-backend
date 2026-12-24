@@ -1,6 +1,7 @@
 import fs from "fs";
 import os from "os";
 import path from "path";
+import ts from "typescript";
 
 const SRC_FEATURES = path.resolve(__dirname, "../../src/features");
 
@@ -270,61 +271,130 @@ describe("Architecture enforcement", () => {
   // this rule gives it teeth at CI time.
   describe("cache keys are tenant-scoped", () => {
     const SRC_ROOT = path.resolve(__dirname, "../../src");
-    const USER_REF = /\$\{[^}]*\b(?:userId|user\?\.id|user\.id)\b[^}]*\}/;
+    const USER_REF = /\b(?:userId|user\?\.id|user\.id)\b/;
     const ORG_REF = /organizationId|\borg\b/;
 
-    // An invalidator names the keys it deletes, wherever it sits: the metric-settings
-    // one lives in providers/ and went unread (architecture-boundaries D-04).
-    const isCacheKeyFile = (file: string, content: string): boolean =>
-      file.includes(`${path.sep}cache${path.sep}`) ||
-      content.includes("cacheMiddleware") ||
-      content.includes("buildCursorCacheKey") ||
-      content.includes("cursorCacheNamespace") ||
-      content.includes("deleteCacheByPattern") ||
-      content.includes("deleteCacheKey") ||
-      // The metric-category writes, which went unread (#320 Y43).
-      content.includes("delByPattern");
+    // Keyed by user on purpose: a limit follows the person into each organization.
+    const KEYED_BY_USER = [
+      "features/shared/auth/infrastructure/providers/credentialAttempts.ts",
+      "shared/middleware/rate-limiter.ts",
+    ];
 
-    const cacheFiles = getAllSourceFiles(SRC_ROOT).filter((file) =>
-      isCacheKeyFile(file, fs.readFileSync(file, "utf-8")),
-    );
+    // Every template literal in a file, with what it interpolates. Parsed, so a comment or
+    // a nested template is read for what it is.
+    const templatesIn = (content: string) => {
+      const source = ts.createSourceFile(
+        "file.ts",
+        content,
+        ts.ScriptTarget.Latest,
+        true,
+      );
+      const found: { text: string; values: string[] }[] = [];
+      const visit = (node: ts.Node): void => {
+        if (ts.isTemplateExpression(node)) {
+          found.push({
+            text: node.getText(source),
+            values: node.templateSpans.map((span) =>
+              span.expression.getText(source),
+            ),
+          });
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(source);
+      return found;
+    };
 
-    it("finds cache-key files to check", () => {
-      expect(cacheFiles.length).toBeGreaterThan(0);
+    const userOnlyKeys = (content: string) =>
+      templatesIn(content)
+        .filter(
+          ({ text, values }) =>
+            text.includes(":") &&
+            values.some((value) => USER_REF.test(value)) &&
+            !ORG_REF.test(text),
+        )
+        .map(({ text }) => text);
+
+    // A key read after assertAuthenticated needs no `?.`; one that has it was built
+    // without the assertion, and names `undefined` for a missing tenant (#374 Z25).
+    const optionalUserKeys = (content: string) =>
+      templatesIn(content)
+        .filter(({ values }) =>
+          values.some((value) => /\buser\?\./.test(value)),
+        )
+        .map(({ text }) => text);
+
+    // Every file under src, not those that look like cache code. Picked by a word list, the
+    // guard missed the metric-settings invalidator (architecture-boundaries D-04), the
+    // metric-category writes (#320 Y43) and two features' cache.constants.ts (#391 Q43).
+    const offendersOf = (keysIn: (content: string) => string[]) =>
+      getAllSourceFiles(SRC_ROOT).flatMap((file) => {
+        const rel = path.relative(SRC_ROOT, file).split(path.sep).join("/");
+        return keysIn(fs.readFileSync(file, "utf-8")).map((text) => ({
+          rel,
+          text,
+        }));
+      });
+
+    it("flags a key that names the user and no organization", () => {
+      const content = [
+        "// `commented:${userId}`",
+        "const a = `metric:${userId}:${metricId}`;",
+        "const b = `metric:${organizationId}:${userId}`;",
+        "const c = `cursor:x:${req.user.id}:org:${org}:*`;",
+        "const d = `list:${flag ? `mine:${user.id}` : 'all'}`;",
+        "const e = `metric:${metricId}`;",
+      ].join("\n");
+
+      expect(userOnlyKeys(content)).toEqual([
+        "`metric:${userId}:${metricId}`",
+        "`list:${flag ? `mine:${user.id}` : 'all'}`",
+        "`mine:${user.id}`",
+      ]);
     });
 
-    for (const file of cacheFiles) {
-      const relPath = path.relative(SRC_ROOT, file);
-      it(`${relPath} scopes every user-keyed cache template by organization`, () => {
-        const content = fs
-          .readFileSync(file, "utf-8")
-          // strip comments — a commented-out key generator is not a live cache key
-          .replace(/\/\*[\s\S]*?\*\//g, "")
-          .replace(/^\s*\/\/.*$/gm, "");
-        const templates = content.match(/`[^`]*`/g) ?? [];
+    it("scopes every user-keyed template in src by organization", () => {
+      const offenders = offendersOf(userOnlyKeys);
 
-        const offenders = templates.filter(
-          (tpl) =>
-            tpl.includes(":") && USER_REF.test(tpl) && !ORG_REF.test(tpl),
-        );
+      expect(
+        offenders.filter(({ rel }) => !KEYED_BY_USER.includes(rel)),
+      ).toEqual([]);
+      // An exception that no longer needs to be one goes.
+      expect([...new Set(offenders.map(({ rel }) => rel))].sort()).toEqual(
+        KEYED_BY_USER,
+      );
+    });
 
-        expect(offenders).toEqual([]);
-      });
+    it("reads the user of no template in src through ?.", () => {
+      expect(optionalUserKeys("const k = `metric:${req.user?.id}`;")).toEqual([
+        "`metric:${req.user?.id}`",
+      ]);
+      expect(offendersOf(optionalUserKeys)).toEqual([]);
+    });
+  });
 
-      // A key read after assertAuthenticated needs no `?.`; one that has it was built
-      // without the assertion, and names `undefined` for a missing tenant (#374 Z25).
-      it(`${relPath} reads the user of no cache template through ?.`, () => {
-        const content = fs
-          .readFileSync(file, "utf-8")
-          .replace(/\/\*[\s\S]*?\*\//g, "")
-          .replace(/^\s*\/\/.*$/gm, "");
-        const templates = content.match(/`[^`]*`/g) ?? [];
+  // #391 Q41: the metric-settings model carried a beforeUpdate hook that never ran, since
+  // its repository updates rows in bulk, and that contradicted the entity. A rule belongs
+  // to the entity, which every write goes through. The user model's password hooks are the
+  // one exception (J48, #437).
+  it("declares model lifecycle hooks on the user model only", () => {
+    const SRC_ROOT = path.resolve(__dirname, "../../src");
+    const HOOK = /\bhooks\s*:|\.addHook\(|\.(?:before|after)[A-Z]\w+\(/;
 
-        expect(
-          templates.filter((tpl) => /\$\{[^}]*\buser\?\./.test(tpl)),
-        ).toEqual([]);
-      });
+    for (const spelling of [
+      "hooks: { beforeUpdate: f }",
+      'Metric.addHook("beforeSave", f)',
+      "Metric.beforeUpdate(f)",
+    ]) {
+      expect(spelling).toMatch(HOOK);
     }
+    expect(
+      getAllSourceFiles(SRC_ROOT)
+        .filter((file) => HOOK.test(fs.readFileSync(file, "utf-8")))
+        .map((file) => path.relative(SRC_ROOT, file).split(path.sep).join("/")),
+    ).toEqual([
+      "features/shared/auth/infrastructure/persistence/models/user.sequelize.ts",
+    ]);
   });
 
   describe("relative imports stay inside their feature, or use its public.ts", () => {
@@ -753,10 +823,22 @@ describe("Architecture enforcement", () => {
         expect(source(entry)).toMatch(
           /onRedisGivenUp\(\(\) => \{\s*void shutdown\("redisUnavailable", 1\)/,
         );
+        // #376: createShutdown's own flush sends Sentry's reports with the logs.
+        expect(source(entry)).not.toMatch(/\bflush:/);
       }
       expect(source("utils/redis-client.ts")).not.toMatch(/process\.exit\(/);
     });
     const read = (rel: string) => fs.readFileSync(path.join(SRC, rel), "utf-8");
+
+    // #376 (audit 2026-11-29 Y62): no consumer reads the parking queue, so this is all
+    // that says a job is still in it. Closed by the steps worker-shutdown.test.ts runs.
+    it("src/worker.ts watches the parking queue, and hands the monitor to its shutdown", () => {
+      const worker = read("worker.ts");
+      expect(worker).toMatch(/parkingMonitor = new ParkingDepthMonitor\(\)/);
+      expect(worker).toMatch(
+        /buildWorkerShutdownSteps\(\(\) => \(\{[^}]*\bparkingMonitor,/,
+      );
+    });
 
     const IMPORT_SPECIFIER = /(?:from\s+|import\s*\(\s*|import\s+)"([^"]+)"/g;
     const featureInternalImports = (content: string): string[] =>
@@ -852,6 +934,21 @@ describe("Architecture enforcement", () => {
     it("completes a pending message only from runOnceThenSend", () => {
       expect(filesMatching(/idempotency\??\s*\.\s*complete\b/)).toEqual([
         "shared/application/messaging/run-once-then-send.ts",
+      ]);
+    });
+
+    // #391 Q44: the send after a failed publish was written out five times, twice in the
+    // composition root. Each email's use case calls the one helper now.
+    it("sends after a failed publish only through runUnpublishedSend", () => {
+      const helper = "shared/application/messaging/run-once-then-send.ts";
+      expect(filesMatching(/\brunOnceThenSend\s*[(<]/)).toEqual([helper]);
+      expect(filesMatching(/\brunUnpublishedSend\s*[(<]/).sort()).toEqual([
+        "features/shared/auth/application/use-cases/InviteUserToOrganization.ts",
+        "features/shared/auth/application/use-cases/RequestEmailChange.ts",
+        "features/shared/auth/application/use-cases/RequestPasswordReset.ts",
+        "features/shared/auth/application/use-cases/ScheduleAccountNotice.ts",
+        "features/shared/auth/application/use-cases/ScheduleEmailVerification.ts",
+        helper,
       ]);
     });
 
@@ -1430,7 +1527,7 @@ describe("Architecture enforcement", () => {
   describe("an entry point flushes its logs before it exits", () => {
     const SRC = path.resolve(__dirname, "../../src");
     for (const entry of ["server.ts", "worker.ts"]) {
-      it(`${entry} awaits flushLogs() before every process.exit`, () => {
+      it(`${entry} awaits a flush of its logs before every process.exit`, () => {
         const lines = fs
           .readFileSync(path.join(SRC, entry), "utf-8")
           .split("\n");
@@ -1439,9 +1536,10 @@ describe("Architecture enforcement", () => {
           .filter(({ line }) => /\bprocess\.exit\(/.test(line))
           .filter(
             ({ i }) =>
-              !lines
-                .slice(Math.max(0, i - 3), i)
-                .some((before) => /await flushLogs\(\)/.test(before)),
+              !lines.slice(Math.max(0, i - 3), i).some((before) =>
+                // flushLogsAndReports sends the logs too (shutdown.test.ts).
+                /await flushLogs(?:AndReports)?\(\)/.test(before),
+              ),
           )
           .map(({ line, i }) => `${entry}:${i + 1}: ${line.trim()}`);
         expect(unflushed).toEqual([]);

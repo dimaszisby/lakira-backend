@@ -19,6 +19,8 @@ import { RefreshToken } from "@/features/auth/domain/entities/RefreshToken.js";
 // Sentinel handed to the use case by the fake TransactionPort. Every write must
 // receive this exact value, which is how the test proves they share one
 // transaction rather than each opening their own.
+const REFRESH_EXPIRES_AT = new Date("2027-01-07T00:00:00Z");
+
 const TX = Symbol("transaction");
 
 const makeUser = () =>
@@ -58,6 +60,7 @@ const build = () => {
     existsByEmail: jest.fn(),
     existsByUsername: jest.fn(),
     findById: jest.fn(),
+    findByIdForUpdate: jest.fn(),
     findByIds: jest.fn(),
     findByEmail: jest.fn(),
     create: jest.fn(),
@@ -81,7 +84,7 @@ const build = () => {
     findPageByOrganization: jest.fn(),
     create: jest.fn(),
     save: jest.fn(),
-    countByOrgAndRole: jest.fn(),
+    countOwnersForUpdate: jest.fn(),
     delete: jest.fn(),
   };
   const hasher: jest.Mocked<PasswordHasher> = {
@@ -134,7 +137,7 @@ const happyPath = (b: ReturnType<typeof build>) => {
   b.token.sign.mockReturnValue("jwt-token");
   b.issueRefreshToken.executeInTransaction.mockResolvedValue({
     rawToken: "raw-refresh-token",
-    refreshToken: {} as RefreshToken,
+    refreshToken: { expiresAt: REFRESH_EXPIRES_AT } as RefreshToken,
   });
   return { user, org };
 };
@@ -190,6 +193,7 @@ describe("RegisterUser use case", () => {
       user,
       token: "jwt-token",
       rawRefreshToken: "raw-refresh-token",
+      refreshExpiresAt: REFRESH_EXPIRES_AT,
     });
   });
 

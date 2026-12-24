@@ -13,6 +13,11 @@ import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
 
 extendZodWithOpenApi(z);
 
+/** The proof a credential change, or ending a session, asks for (ADR-0098, ADR-0131). */
+const zCurrentPassword = z
+  .string()
+  .min(1, { message: ZodMessages.user.currentPasswordRequired });
+
 export const createUserBody = z
   .object({
     username: zUsername,
@@ -58,9 +63,7 @@ export const updateUserBody = z
 
 export const changePasswordBody = z
   .object({
-    currentPassword: z
-      .string()
-      .min(1, { message: ZodMessages.user.currentPasswordRequired }),
+    currentPassword: zCurrentPassword,
     password: zNewPassword,
     passwordConfirmation: zPasswordConfirmation,
   })
@@ -70,9 +73,7 @@ export const changePasswordBody = z
   });
 
 export const changeEmailBody = z.object({
-  currentPassword: z
-    .string()
-    .min(1, { message: ZodMessages.user.currentPasswordRequired }),
+  currentPassword: zCurrentPassword,
   email: zEmail,
 });
 
@@ -115,6 +116,9 @@ export const switchOrgBody = z.object({
   organizationId: zUUID,
 });
 
+export const sessionIdParam = z.object({ id: zUUID });
+export const endSessionBody = z.object({ currentPassword: zCurrentPassword });
+
 export const createUserSchema = { body: createUserBody };
 export const updateUserSchema = { body: updateUserBody };
 export const changePasswordSchema = { body: changePasswordBody };
@@ -125,3 +129,8 @@ export const forgotPasswordSchema = { body: forgotPasswordBody };
 export const resetPasswordSchema = { body: resetPasswordBody };
 export const verifyEmailSchema = { body: verifyEmailBody };
 export const switchOrgSchema = { body: switchOrgBody };
+export const endSessionSchema = {
+  params: sessionIdParam,
+  body: endSessionBody,
+};
+export const endOtherSessionsSchema = { body: endSessionBody };

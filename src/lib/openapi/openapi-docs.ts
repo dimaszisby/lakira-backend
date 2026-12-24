@@ -61,6 +61,8 @@ import {
   SuccessResponseSchema,
   RefreshResponseSchema,
   SwitchOrgRequestSchema,
+  SessionListResponseSchema,
+  EndSessionRequestSchema,
   CreateInviteRequestSchema,
   AcceptInviteRequestSchema,
   ChangeMemberRoleRequestSchema,
@@ -751,6 +753,165 @@ registry.registerPath({
     },
     403: {
       $ref: "#/components/responses/ForbiddenError",
+    },
+    500: {
+      $ref: "#/components/responses/InternalServerError",
+    },
+  },
+});
+
+// The caller's sessions (ADR-0131)
+const TOO_MANY_PASSWORD_PROOFS =
+  "Too many wrong current passwords for this user (5 within 15 minutes, shared with " +
+  "`POST /auth/change-password` and `POST /auth/change-email`), or too many requests " +
+  "(RATE_LIMIT_USER_MAX per 15 minutes)";
+const ENDED_SESSION =
+  "An ended session cannot refresh or switch organization: its refresh cookie answers 401. An " +
+  "access token already issued to it stays valid until it expires.";
+
+registry.registerPath({
+  method: "get",
+  path: "/auth/sessions",
+  tags: ["Auth"],
+  summary: "List the caller's sessions",
+  description:
+    "The caller's open sessions, one per sign-in, across all their organizations: not ended, past " +
+    "neither session limit, and signed in to with the current password. The caller's own comes " +
+    "first, then the most recently used, at most 100. " +
+    `The \`${APP_SHORT_NAME}_refresh\` HttpOnly cookie only says which one is the caller's; without ` +
+    "it `isCurrent` is false on every entry.",
+  security: [{ BearerAuth: [] }],
+  request: {
+    cookies: z.object({
+      [`${APP_SHORT_NAME}_refresh`]: refreshCookie(
+        "Opaque refresh token of the caller's session; without it, no entry is marked as theirs",
+      ).optional(),
+    }),
+  },
+  responses: {
+    200: {
+      description: "The caller's sessions",
+      content: {
+        "application/json": {
+          schema: SessionListResponseSchema,
+        },
+      },
+    },
+    401: {
+      $ref: "#/components/responses/UnauthorizedError",
+    },
+    500: {
+      $ref: "#/components/responses/InternalServerError",
+    },
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/auth/sessions/{id}/end",
+  tags: ["Auth"],
+  summary: "End one of the caller's sessions",
+  description:
+    "Asks for the current password, as `POST /auth/change-password` does, and shares its per-user " +
+    "count of wrong ones. An id that is unknown, another user's, or of a session already ended " +
+    "answers 404. " +
+    ENDED_SESSION +
+    " To end the session making the request, `POST /auth/logout` also clears its cookie.",
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: GetByIdParamSchema,
+    body: {
+      required: true,
+      content: {
+        "application/json": {
+          schema: EndSessionRequestSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Session ended",
+      content: {
+        "application/json": {
+          schema: SuccessResponseSchema,
+        },
+      },
+    },
+    400: {
+      $ref: "#/components/responses/BadRequestError",
+    },
+    401: {
+      $ref: "#/components/responses/UnauthorizedError",
+    },
+    404: {
+      $ref: "#/components/responses/NotFoundError",
+    },
+    429: {
+      description: TOO_MANY_PASSWORD_PROOFS,
+      headers: RETRY_AFTER_HEADER,
+      content: {
+        "application/json": {
+          schema: RateLimitErrorSchema,
+        },
+      },
+    },
+    500: {
+      $ref: "#/components/responses/InternalServerError",
+    },
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/auth/sessions/end-others",
+  tags: ["Auth"],
+  summary: "End every session but the caller's",
+  description:
+    "Asks for the current password, as `POST /auth/change-password` does, and shares its per-user " +
+    `count of wrong ones. Needs the caller's \`${APP_SHORT_NAME}_refresh\` HttpOnly cookie, which names ` +
+    "the session that stays: without the cookie of an open session of the caller's it answers 401 and " +
+    "ends nothing. The cookie is not rotated. " +
+    ENDED_SESSION,
+  security: [{ BearerAuth: [] }],
+  request: {
+    cookies: z.object({
+      [`${APP_SHORT_NAME}_refresh`]: refreshCookie(
+        "Opaque refresh token of the session that stays",
+      ),
+    }),
+    body: {
+      required: true,
+      content: {
+        "application/json": {
+          schema: EndSessionRequestSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Every other session ended",
+      content: {
+        "application/json": {
+          schema: SuccessResponseSchema,
+        },
+      },
+    },
+    400: {
+      $ref: "#/components/responses/BadRequestError",
+    },
+    401: {
+      $ref: "#/components/responses/UnauthorizedError",
+    },
+    429: {
+      description: TOO_MANY_PASSWORD_PROOFS,
+      headers: RETRY_AFTER_HEADER,
+      content: {
+        "application/json": {
+          schema: RateLimitErrorSchema,
+        },
+      },
     },
     500: {
       $ref: "#/components/responses/InternalServerError",

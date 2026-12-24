@@ -13,8 +13,8 @@ const read = (file: string) => fs.readFileSync(path.join(ROOT, file), "utf-8");
 const PAGE = "docs/reference/commands.md";
 const RULE = ".claude/rules/commands.md";
 
-// Named on both pages only to say they never existed (`commands.md` §
-// Migrations, `.claude/rules/commands.md`). No other unknown name passes.
+// Named on the page only to say they never existed (`commands.md` § Migrations).
+// No other unknown name passes.
 const NEVER_EXISTED = ["migrate:dev", "migrate:undo:dev"];
 
 /** `migrate:{test,staging}:undo` → `migrate:test:undo`, `migrate:staging:undo`. */

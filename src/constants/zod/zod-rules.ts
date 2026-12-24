@@ -72,12 +72,15 @@ export const zEmail = z
   .string()
   .email({ message: ZodMessages.user.emailInvalid })
   .max(EMAIL_RULE.max, { message: ZodMessages.user.emailMax });
-// Any password, as login and the current-password field take it.
+// Login's password. Its minimum stays at 6, so a password set before a new one
+// needed 8 still signs in (#467, ADR-0129).
 export const zPassword = z
   .string()
   .min(6, { message: ZodMessages.user.passwordMin });
 // A password being set: register, change and reset (#317 Y10, ADR-0111).
-export const zNewPassword = zPassword
+export const zNewPassword = z
+  .string()
+  .min(NEW_PASSWORD_RULE.min, { message: ZodMessages.user.newPasswordMin })
   .refine((value) => passwordBytes(value) <= NEW_PASSWORD_RULE.maxBytes, {
     message: ZodMessages.user.passwordMaxBytes,
   })
@@ -85,11 +88,11 @@ export const zNewPassword = zPassword
     // JSON Schema counts characters; the rule counts bytes, so this is the
     // bound a client can check, and the description says the rest.
     maxLength: NEW_PASSWORD_RULE.maxBytes,
-    description: "At least 6 characters and at most 72 bytes in UTF-8.",
+    description: `At least ${NEW_PASSWORD_RULE.min} characters and at most ${NEW_PASSWORD_RULE.maxBytes} bytes in UTF-8.`,
   });
 export const zPasswordConfirmation = z
   .string()
-  .min(6, { message: ZodMessages.user.passwordConfirmMin });
+  .min(NEW_PASSWORD_RULE.min, { message: ZodMessages.user.passwordConfirmMin });
 export const zPublicProfile = z.boolean().optional();
 
 /**
@@ -302,23 +305,38 @@ const zDisplayOptionText = z
     }
   })
   .openapi({ pattern: CONTROL_CHARS_PATTERN_SOURCE });
+const displayOptionFields = {
+  showOnDashboard: z.boolean(),
+  priority: z.number().int().min(1).max(1000),
+  chartType: zDisplayOptionText,
+  color: zDisplayOptionText,
+};
+/** The display options a create sends: a field left out gets its default. */
+export const zDisplayOptions = z
+  .object({
+    showOnDashboard: displayOptionFields.showOnDashboard.default(true),
+    priority: displayOptionFields.priority.default(1),
+    chartType: displayOptionFields.chartType.default("line"),
+    color: displayOptionFields.color.default("#E897A3"),
+  })
+  .default({
+    showOnDashboard: true,
+    priority: 1,
+    chartType: "line",
+    color: "#E897A3",
+  });
 /**
- * The display options as sent, each field defaulted. An update takes this, made optional:
- * zod 4 applies a default inside `.optional()`, so `zDisplayOptions.optional()` would reset
- * the options of every update that leaves them out (zod-4-migration D-05).
+ * The display options an update sends: a field left out stays out, so the stored value is
+ * kept (ADR-0132). No default may be reachable from here: zod 4 applies one inside
+ * `.optional()`, and the update would then reset what it was not sent.
  */
-export const zDisplayOptionsObject = z.object({
-  showOnDashboard: z.boolean().optional().default(true),
-  priority: z.number().int().min(1).max(1000).optional().default(1),
-  chartType: zDisplayOptionText.optional().default("line"),
-  color: zDisplayOptionText.optional().default("#E897A3"),
-});
-export const zDisplayOptions = zDisplayOptionsObject.optional().default({
-  showOnDashboard: true,
-  priority: 1,
-  chartType: "line",
-  color: "#E897A3",
-});
+export const zDisplayOptionsUpdate = z
+  .object(displayOptionFields)
+  .partial()
+  .openapi({
+    description:
+      "Only the fields sent change. A field left out keeps its stored value.",
+  });
 
 /**
  * * * Metric Log

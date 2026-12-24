@@ -43,7 +43,7 @@ export class CreateMetricSettings {
     }
 
     const defaults = defaultMetricSettings(metricId, organizationId);
-    const created = await this.repo.create({
+    const row = MetricSettings.forCreate({
       metricId,
       organizationId,
       isActive: input.isActive ?? defaults.isActive,
@@ -54,9 +54,7 @@ export class CreateMetricSettings {
       startDate: input.startDate ?? defaults.startDate,
       deadlineDate: input.deadlineDate ?? defaults.deadlineDate,
       alertEnabled: input.alertEnabled ?? defaults.alertEnabled,
-      alertThresholds:
-        input.alertThresholds ??
-        (input.alertEnabled ? DEFAULT_ALERT_THRESHOLD : null),
+      alertThresholds: input.alertThresholds ?? DEFAULT_ALERT_THRESHOLD,
       isAchieved: false,
       displayOptions: {
         showOnDashboard:
@@ -69,6 +67,7 @@ export class CreateMetricSettings {
         color: input.displayOptions?.color ?? defaults.displayOptions.color,
       },
     });
+    const created = await this.repo.create(row);
 
     await this.cache.invalidate(userId, organizationId, metricId, created.id);
     return created;

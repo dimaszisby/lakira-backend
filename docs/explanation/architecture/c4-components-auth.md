@@ -108,6 +108,14 @@ its family, into the new organization, and ends no other session
 every token the user has, and a change issues the session making it a new one
 ([ADR-0097](../decisions/adr-0097-a-password-reset-or-change-ends-every-other-session.md)).
 
+A session ends after 14 days unused, or 30 days after its sign-in, which is the issue date of its
+family's first token. A refresh or a switch restarts the 14 days, never the 30
+([ADR-0130](../decisions/adr-0130-a-session-ends-after-14-days-unused-or-30-in-total.md)).
+
+A user lists their open sessions, one per family, and ends one or all the others with their current
+password. Each ends through its own family's lock, so one that is refreshing at that moment ends too
+([ADR-0131](../decisions/adr-0131-a-user-lists-and-ends-their-own-sessions.md)).
+
 An email-change token is minted by its job, not the request, so the raw token never travels on
 the queue, and it is spent by one conditional update. The pending row keeps the old address, so
 the notice reaches it even after a quick confirmation

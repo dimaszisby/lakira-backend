@@ -37,10 +37,159 @@ export type UpdateMetricSettingsProps = Partial<
     | "deadlineDate"
     | "alertEnabled"
     | "alertThresholds"
-    | "displayOptions"
     | "isActive"
   >
+> & {
+  /** Only the fields sent: one left out keeps its value (ADR-0132). */
+  displayOptions?: Partial<DisplayOptionsProps>;
+};
+
+/** The goal, the time frame and the alert: a flag each, and the values it governs. */
+type Goal = Pick<MetricSettingsProps, "goalEnabled" | "goalType" | "goalValue">;
+type TimeFrame = Pick<
+  MetricSettingsProps,
+  "timeFrameEnabled" | "startDate" | "deadlineDate"
 >;
+type Alert = Pick<MetricSettingsProps, "alertEnabled" | "alertThresholds">;
+type Groups = Goal & TimeFrame & Alert;
+
+/** A value sent for what is off would be stored and mean nothing, or be lost unsaid. */
+const refuseWhileOff = (
+  field: string,
+  value: unknown,
+  flag: string,
+  values: string,
+) => {
+  if (value === undefined || value === null) return;
+  throw new ValidationError(
+    `${field} can be set only while ${flag} is true. Send ${flag}: true with ${values}.`,
+    { field },
+  );
+};
+
+/** What is on keeps every value it needs. */
+const refuseEmptyWhileOn = (field: string, value: unknown, flag: string) => {
+  if (value !== null) return;
+  throw new ValidationError(
+    `${field} cannot be empty while ${flag} is true. Send ${flag}: false to turn it off.`,
+    { field },
+  );
+};
+
+/*
+ * Each group is judged as the row will hold it, not by the fields one request sends
+ * (#391 Q42, ADR-0133):
+ *
+ * - its flag sent as false: its values are cleared, whatever is sent with it;
+ * - its flag sent as true: its values come with it, in the same request;
+ * - only values sent: they go with the stored flag, and are refused if it is off, or if
+ *   what is on would be left without one;
+ * - nothing of it sent: it is left alone, so a row stored with a contradiction before
+ *   this rule still takes an unrelated update.
+ */
+const settleGoal = (stored: Goal, sent: Partial<Goal>): Goal => {
+  if (sent.goalEnabled === true) {
+    if (sent.goalType == null || sent.goalValue == null) {
+      throw new ValidationError(
+        "goalType and goalValue are required when goalEnabled is true",
+      );
+    }
+    return {
+      goalEnabled: true,
+      goalType: sent.goalType,
+      goalValue: sent.goalValue,
+    };
+  }
+
+  const off: Goal = { goalEnabled: false, goalType: null, goalValue: null };
+  if (sent.goalEnabled === false) return off;
+  if (sent.goalType === undefined && sent.goalValue === undefined) {
+    return stored;
+  }
+  if (!stored.goalEnabled) {
+    const both = "goalType and goalValue";
+    refuseWhileOff("goalType", sent.goalType, "goalEnabled", both);
+    refuseWhileOff("goalValue", sent.goalValue, "goalEnabled", both);
+    return off;
+  }
+  const { goalType = stored.goalType, goalValue = stored.goalValue } = sent;
+  refuseEmptyWhileOn("goalType", goalType, "goalEnabled");
+  refuseEmptyWhileOn("goalValue", goalValue, "goalEnabled");
+  return { goalEnabled: true, goalType, goalValue };
+};
+
+/** Dates sent without the flag turn the time frame on. */
+const settleTimeFrame = (
+  stored: TimeFrame,
+  sent: Partial<TimeFrame>,
+): TimeFrame => {
+  const { startDate, deadlineDate } = sent;
+  if (sent.timeFrameEnabled === false) {
+    return { timeFrameEnabled: false, startDate: null, deadlineDate: null };
+  }
+  if (
+    sent.timeFrameEnabled === undefined &&
+    startDate === undefined &&
+    deadlineDate === undefined
+  ) {
+    return stored;
+  }
+  if (!startDate || !deadlineDate) {
+    throw new ValidationError(
+      "Valid startDate and deadlineDate required when timeFrameEnabled is true",
+    );
+  }
+  if (!deadlineIsAfterStart(startDate, deadlineDate)) {
+    throw new ValidationError(
+      "deadlineDate must be on a later day than startDate",
+    );
+  }
+  return { timeFrameEnabled: true, startDate, deadlineDate };
+};
+
+const settleAlert = (stored: Alert, sent: Partial<Alert>): Alert => {
+  const { alertThresholds } = sent;
+  if (sent.alertEnabled === true) {
+    if (alertThresholds == null) {
+      throw new ValidationError(
+        "alertThresholds is required when alertEnabled is true",
+      );
+    }
+    return { alertEnabled: true, alertThresholds };
+  }
+
+  const off: Alert = { alertEnabled: false, alertThresholds: null };
+  if (sent.alertEnabled === false) return off;
+  if (alertThresholds === undefined) return stored;
+  if (!stored.alertEnabled) {
+    refuseWhileOff(
+      "alertThresholds",
+      alertThresholds,
+      "alertEnabled",
+      "alertThresholds",
+    );
+    return off;
+  }
+  refuseEmptyWhileOn("alertThresholds", alertThresholds, "alertEnabled");
+  return { alertEnabled: true, alertThresholds };
+};
+
+/** The three groups alone: what `stored` or `sent` holds besides them is not returned. */
+const settleGroups = (stored: Groups, sent: Partial<Groups>): Groups => {
+  const goal = settleGoal(stored, sent);
+  const timeFrame = settleTimeFrame(stored, sent);
+  const alert = settleAlert(stored, sent);
+  return {
+    goalEnabled: goal.goalEnabled,
+    goalType: goal.goalType,
+    goalValue: goal.goalValue,
+    timeFrameEnabled: timeFrame.timeFrameEnabled,
+    startDate: timeFrame.startDate,
+    deadlineDate: timeFrame.deadlineDate,
+    alertEnabled: alert.alertEnabled,
+    alertThresholds: alert.alertThresholds,
+  };
+};
 
 export class MetricSettings {
   private constructor(private props: MetricSettingsProps) {}
@@ -69,55 +218,29 @@ export class MetricSettings {
     this.props.updatedAt = new Date();
   }
 
+  /**
+   * The values a new row is stored with: what its flags turn off is empty, and what they
+   * turn on is complete (ADR-0133). The row's id and dates are the database's.
+   */
+  static forCreate<Values extends Groups>(values: Values): Values {
+    return { ...values, ...settleGroups(values, values) };
+  }
+
   updateDetails(update: UpdateMetricSettingsProps) {
-    if (update.displayOptions) {
-      update.displayOptions.showOnDashboard = Boolean(
-        update.displayOptions.showOnDashboard,
-      );
-    }
-
-    if (update.goalEnabled === false) {
-      update.goalType = null;
-      update.goalValue = null;
-    } else if (update.goalEnabled === true) {
-      if (update.goalType == null || update.goalValue == null) {
-        throw new ValidationError(
-          "goalType and goalValue are required when goalEnabled is true",
-        );
-      }
-    }
-
-    if (update.timeFrameEnabled === false) {
-      update.startDate = null;
-      update.deadlineDate = null;
-    } else if (update.timeFrameEnabled === true) {
-      if (!update.startDate || !update.deadlineDate) {
-        throw new ValidationError(
-          "Valid startDate and deadlineDate required when timeFrameEnabled is true",
-        );
-      }
-      if (!deadlineIsAfterStart(update.startDate, update.deadlineDate)) {
-        throw new ValidationError(
-          "deadlineDate must be on a later day than startDate",
-        );
-      }
-    }
-
-    if (update.alertEnabled === false) {
-      update.alertThresholds = null;
-    } else if (update.alertEnabled === true && update.alertThresholds == null) {
-      throw new ValidationError(
-        "alertThresholds is required when alertEnabled is true",
-      );
-    }
+    const { displayOptions, isActive = this.props.isActive } = update;
+    const current = this.props.displayOptions;
+    const {
+      showOnDashboard = current.showOnDashboard,
+      priority = current.priority,
+      chartType = current.chartType,
+      color = current.color,
+    } = displayOptions ?? {};
 
     this.props = {
       ...this.props,
-      ...update,
-      displayOptions: {
-        ...this.props.displayOptions,
-        ...update.displayOptions,
-      },
+      ...settleGroups(this.props, update),
+      isActive,
+      displayOptions: { showOnDashboard, priority, chartType, color },
     };
     this.touch();
   }

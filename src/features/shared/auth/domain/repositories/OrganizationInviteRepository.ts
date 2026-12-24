@@ -41,7 +41,6 @@ export interface OrganizationInviteRepository {
     tokenHash: string,
     tx?: PersistenceTransaction,
   ): Promise<boolean>;
-  deleteById(id: string): Promise<void>;
   /**
    * Accepts the invite if it is still pending, unexpired and holds this token
    * hash, in one conditional update. True when this call accepted it: of two

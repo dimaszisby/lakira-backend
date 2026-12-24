@@ -16,6 +16,9 @@
 > no other session. Decision 4 stands: a switch still refuses an access token whose `pv` is behind
 > the user's, before anything else.
 
+> **Status note (2026-12-23).** A pending email change carries the version too
+> ([ADR-0125](./adr-0125-an-email-change-carries-its-password-version.md)).
+
 ---
 
 ## Context

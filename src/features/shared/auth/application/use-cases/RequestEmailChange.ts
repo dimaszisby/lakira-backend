@@ -6,7 +6,7 @@ import {
   ROUTING_KEYS,
 } from "@/shared/application/messaging/job-routes.js";
 import type { MessageIdempotencyPort } from "@/shared/application/ports/MessageIdempotencyPort.js";
-import { runOnceThenSend } from "@/shared/application/messaging/run-once-then-send.js";
+import { runUnpublishedSend } from "@/shared/application/messaging/run-once-then-send.js";
 import type { MessageQueuePort } from "@/shared/application/ports/MessageQueuePort.js";
 import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
@@ -18,7 +18,10 @@ import {
 import { UserRepository } from "../../domain/repositories/UserRepository.js";
 import { EmailChangeTokenRepository } from "../../domain/repositories/EmailChangeTokenRepository.js";
 import { EmailSender, type EmailMessage } from "../ports/EmailSender.js";
-import { ConfirmCurrentPassword } from "./ConfirmCurrentPassword.js";
+import {
+  CURRENT_PASSWORD_INCORRECT,
+  ConfirmCurrentPassword,
+} from "./ConfirmCurrentPassword.js";
 import { ScheduleAccountNotice } from "./ScheduleAccountNotice.js";
 import type { TokenHasher } from "../ports/TokenHasher.js";
 
@@ -86,9 +89,24 @@ export class RequestEmailChange {
 
     // A new request replaces a pending one, and its link stops working (AC-9).
     const request = await this.tx.runInTransaction(async (tx) => {
+      // The password was checked before this transaction. One that changed since
+      // refuses, as ChangePassword does. The row carries the version checked, and the
+      // confirmation compares it again (ADR-0125).
+      const current = await this.userRepo.findById(user.id, tx);
+      if (current?.passwordVersion !== user.passwordVersion) {
+        throw new ValidationError(CURRENT_PASSWORD_INCORRECT, {
+          field: "currentPassword",
+        });
+      }
       await this.emailChangeTokenRepo.supersedeAllForUser(user.id, now, tx);
       return this.emailChangeTokenRepo.create(
-        { userId: user.id, newEmail, oldEmail: user.email, expiresAt },
+        {
+          userId: user.id,
+          newEmail,
+          oldEmail: user.email,
+          expiresAt,
+          passwordVersion: user.passwordVersion,
+        },
         tx,
       );
     });
@@ -137,20 +155,15 @@ export class RequestEmailChange {
     }
 
     // After the commit too; a failed send leaves the job to the worker (ADR-0105).
-    await this.sendInRequest(requestId, async () => {
-      const outcome = await runOnceThenSend(
+    await this.sendInRequest(requestId, () =>
+      runUnpublishedSend(
         this.idempotency,
         { messageId, queue: QUEUES.AUTH_SEND_EMAIL_CHANGE_EMAIL },
+        { email: "Email change confirmation", meta: { requestId } },
         (tx) => this.prepareInTransaction(requestId, tx),
         (message) => this.emailSender.send(message),
-      );
-      if (outcome !== "processed") {
-        logger.info(
-          "[RABBITMQ] Email change confirmation sent, or being sent, by the worker.",
-          { requestId, messageId },
-        );
-      }
-    });
+      ),
+    );
   }
 
   /** In the request: a failed send is logged, not retried; asking again sends another. */

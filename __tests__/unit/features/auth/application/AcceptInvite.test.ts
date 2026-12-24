@@ -60,7 +60,6 @@ const build = () => {
     findByTokenHash: jest.fn(),
     deletePendingByEmailAndOrg: jest.fn(),
     replaceTokenHash: jest.fn(async () => true),
-    deleteById: jest.fn(),
     spend: jest.fn(),
   };
   const membershipRepo: jest.Mocked<MembershipRepository> = {
@@ -71,7 +70,7 @@ const build = () => {
     findAllByOrganization: jest.fn(),
     findActivePageByUser: jest.fn(),
     findPageByOrganization: jest.fn(),
-    countByOrgAndRole: jest.fn(),
+    countOwnersForUpdate: jest.fn(),
     create: jest.fn(),
     save: jest.fn(),
     delete: jest.fn(),
@@ -80,6 +79,7 @@ const build = () => {
     existsByEmail: jest.fn(),
     existsByUsername: jest.fn(),
     findById: jest.fn(),
+    findByIdForUpdate: jest.fn(),
     findByIds: jest.fn(),
     findByEmail: jest.fn(),
     create: jest.fn(),

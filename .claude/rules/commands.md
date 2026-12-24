@@ -4,10 +4,8 @@
 
 That file is the single source of truth. `__tests__/unit/commands-doc.test.ts` fails when a script
 in `package.json` is missing from it, or when it or this file runs one that does not exist, so
-update it in the same change as any script. This file used to
-carry a second copy, which drifted — it documented `npm run migrate:dev` and
-`npm run migrate:undo:dev`, neither of which has ever existed. Do not reintroduce a copy here;
-link instead.
+update it in the same change as any script. Do not add a second copy of the list here; link
+instead.
 
 The handful worth memorising:
 
@@ -18,4 +16,6 @@ npm test                        # unit then integration — do not combine the p
 npm run lint && npm run typecheck && npm run format:check && npm run docs:openapi:check
 ```
 
-Those four gates are what CI runs; run them before proposing a change is complete.
+Run those four before proposing a change is complete. They are part of the gate table in
+`.claude/rules/workflow.md` § Gates are named, not asserted, and of what CI runs: it also builds,
+runs both suites with coverage, and runs the security, contract, image smoke and fork smoke jobs.

@@ -30,8 +30,12 @@ export type ChangePasswordInput = {
 };
 
 export type ChangePasswordResult = {
-  /** The session making the change continues on this refresh token. */
+  /**
+   * The session making the change continues on this refresh token, with its limits
+   * counted again: the user has just given their password (ADR-0130).
+   */
   rawRefreshToken: string;
+  refreshExpiresAt: Date;
 };
 
 export type ChangePasswordDeps = {
@@ -79,7 +83,7 @@ export class ChangePassword {
     // change is spent with it (credential-changes AC-5). Before all of it, a
     // pending email change is cancelled (D-09), so this path, a reset and a
     // confirmation all lock email-change rows ahead of the user's.
-    const rawRefreshToken = await this.tx.runInTransaction(async (tx) => {
+    const session = await this.tx.runInTransaction(async (tx) => {
       await this.emailChangeTokenRepo.supersedeAllForUser(user.id, now, tx);
       await this.refreshTokenRepo.revokeAllForUser(user.id, now, tx);
       // The save bumps the password version (ADR-0109); this session takes the new
@@ -95,17 +99,21 @@ export class ChangePassword {
         });
       }
       await this.resetTokenRepo.invalidateAllForUser(user.id, now, tx);
-      const { rawToken } = await this.issueRefreshToken.executeInTransaction(
-        {
-          userId: user.id,
-          passwordVersion: saved.passwordVersion,
-          organizationId: input.organizationId,
-          userAgent: input.userAgent,
-          ip: input.ip,
-        },
-        tx,
-      );
-      return rawToken;
+      const { rawToken, refreshToken } =
+        await this.issueRefreshToken.executeInTransaction(
+          {
+            userId: user.id,
+            passwordVersion: saved.passwordVersion,
+            organizationId: input.organizationId,
+            userAgent: input.userAgent,
+            ip: input.ip,
+          },
+          tx,
+        );
+      return {
+        rawRefreshToken: rawToken,
+        refreshExpiresAt: refreshToken.expiresAt,
+      };
     });
 
     logger.info("auth.sessions.revoked", {
@@ -117,6 +125,6 @@ export class ChangePassword {
       userId: user.id,
       notice: "password_changed",
     });
-    return { rawRefreshToken };
+    return session;
   }
 }

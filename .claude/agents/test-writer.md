@@ -25,7 +25,7 @@ Check what tests already exist under `__tests__/unit/` and `__tests__/integratio
 | -------------------------- | ----------- | ---------------------------------------- |
 | Use case / query logic     | unit        | `__tests__/unit/features/{name}/`        |
 | Domain entity behavior     | unit        | `__tests__/unit/features/{name}/domain/` |
-| HTTP route end-to-end      | integration | `__tests__/integration/features/{name}/` |
+| HTTP route end-to-end      | integration | `__tests__/integration/api/`             |
 | Auth / middleware behavior | integration | `__tests__/integration/`                 |
 
 Never mock the database in integration tests — they must hit the real test DB.
@@ -134,10 +134,7 @@ npx jest --runInBand --selectProjects unit -- path/to/test.test.ts
 npx jest --runInBand --selectProjects integration -- path/to/test.test.ts
 ```
 
-Ensure thresholds are met:
-
-- Unit: 60% statements, 55% functions, 60% lines, 40% branches
-- Integration: 70% statements, 70% functions, 70% lines, 45% branches
+Those runs show that the new tests pass. They say nothing about coverage: one file is always far below the thresholds, which are for a whole project (`COVERAGE_THRESHOLDS` in `jest.config.mjs`). When coverage is part of the task, run `npm run test:coverage`, which fails below them.
 
 ## Step 6: Output
 

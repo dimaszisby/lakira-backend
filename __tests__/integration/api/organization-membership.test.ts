@@ -344,7 +344,7 @@ describe("Organization Membership API", () => {
           repo.replaceTokenHash(saved.id, "c".repeat(64)),
         ).resolves.toBe(false);
 
-        await repo.deleteById(saved.id);
+        await models.OrganizationInvite.destroy({ where: { id: saved.id } });
         await expect(
           repo.replaceTokenHash(saved.id, "d".repeat(64)),
         ).resolves.toBe(false);

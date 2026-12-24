@@ -10,6 +10,11 @@
 > per-message expiration. The head-of-line trade-off accepted below is removed. The objection to
 > `x-message-ttl` does not apply to a tier: its delay is in its name, so it is never redeclared
 > with another.
+>
+> **Status note (2026-12-23).** § Retry is amended by [ADR-0127](./adr-0127-a-retry-goes-out-on-the-channel-its-job-came-in-on.md):
+> the consumer publishes a retry on the channel its job came in on, so a republish no longer fails,
+> and parks the job, because another channel is down. The alert on the parking queue's depth, "still
+> unbuilt" below, is the worker's `ParkingDepthMonitor` (ADR-0103, note of the same day).
 
 ---
 

@@ -52,6 +52,7 @@ const build = () => {
     existsByEmail: jest.fn(),
     existsByUsername: jest.fn(),
     findById: jest.fn(),
+    findByIdForUpdate: jest.fn(),
     findByIds: jest.fn(),
     findByEmail: jest.fn(),
     create: jest.fn(),
@@ -71,8 +72,13 @@ const build = () => {
     save: jest.fn(),
     findByTokenHash: jest.fn(),
     findByTokenHashForUpdate: jest.fn(),
+    familyStartedAt: jest.fn(),
     revokeFamily: jest.fn(),
     revokeAllForUser: jest.fn(),
+    familiesStartedAt: jest.fn(),
+    findLiveByUser: jest.fn(),
+    findOpenFamilyIds: jest.fn(),
+    isFamilyOpen: jest.fn(),
   };
   const tx = {
     runInTransaction: jest.fn().mockImplementation((fn: any) => fn("fake-tx")),

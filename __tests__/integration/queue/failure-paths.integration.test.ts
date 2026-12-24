@@ -1,7 +1,7 @@
 import { jest } from "@jest/globals";
 import type { ChannelWrapper } from "amqp-connection-manager";
 import { randomUUID } from "node:crypto";
-import amqplib from "amqplib";
+import amqplib, { type ConsumeMessage } from "amqplib";
 import { env } from "@/config/envManager.js";
 import {
   buildAmqpUrl,
@@ -10,8 +10,14 @@ import {
 } from "@/shared/infrastructure/queue/RabbitMQConnection.js";
 import { RabbitMQConsumer } from "@/shared/infrastructure/queue/RabbitMQConsumer.js";
 import { RabbitMQPublisher } from "@/shared/infrastructure/queue/RabbitMQPublisher.js";
-import { EXCHANGES, QUEUES } from "@/shared/infrastructure/queue/topology.js";
+import { RETRY_COUNT_HEADER } from "@/shared/infrastructure/queue/retryPolicy.js";
 import {
+  EXCHANGES,
+  QUEUES,
+  retryQueueFor,
+} from "@/shared/infrastructure/queue/topology.js";
+import {
+  REQUEST_ID_HEADER,
   getRequestId,
   requestIdStorage,
 } from "@/shared/middleware/request-id.js";
@@ -177,7 +183,6 @@ describe("the queue's failure paths against a broker", () => {
       handler: async () => {
         seen.push(getRequestId());
       },
-      publisher,
       maxRetries: 0,
     });
     closing.push(publisher, { close: () => consumer.close(1_000) });
@@ -197,6 +202,53 @@ describe("the queue's failure paths against a broker", () => {
 
     expect(seen).toEqual(["req-n4-1"]);
   });
+
+  // #376 Z62: a retry went out on a publisher's channel, so a job that failed while that
+  // channel was down was parked for good. It goes out on the channel the job came in on.
+  it("retries a failed job with no other channel to publish through", async () => {
+    const queue = `test.retry-own-channel.${randomUUID()}`;
+    const tier = retryQueueFor(queue, 50);
+    await inspector.assertQueue(queue, { durable: false, autoDelete: false });
+    closing.push({ close: () => deleteQueueDirectly(tier) });
+    closing.push({ close: () => deleteQueueDirectly(queue) });
+    const deliveries: { requestId?: string; retry: unknown; body: string }[] =
+      [];
+    const consumer = new RabbitMQConsumer({
+      slots: new JobSlots(10),
+      queue,
+      handler: async (msg) => {
+        deliveries.push({
+          requestId: getRequestId(),
+          retry: (msg as ConsumeMessage).properties.headers?.[
+            RETRY_COUNT_HEADER
+          ],
+          body: msg.content.toString(),
+        });
+        if (deliveries.length === 1) throw new Error("smtp down");
+      },
+      maxRetries: 3,
+      retryBaseDelayMs: 50,
+    });
+    closing.push({ close: () => consumer.close(1_000) });
+    await until(
+      async () => (await consumersOf(queue)) === 1,
+      "the consumer to register",
+    );
+
+    // Not how JSON.stringify would write it: the retry carries the bytes it was sent.
+    const body = '{ "probe":  true }';
+    await inspector.sendToQueue(queue, Buffer.from(body), {
+      messageId: randomUUID(),
+      headers: { [REQUEST_ID_HEADER]: "req-z62" },
+    });
+    await until(() => deliveries.length === 2, "the job to be retried");
+
+    expect(deliveries).toEqual([
+      { requestId: "req-z62", retry: undefined, body },
+      { requestId: "req-z62", retry: 1, body },
+    ]);
+  });
+
   // Y61, the issue's repro: the worker consumed nothing once the broker closed its channel.
   it("reopens a consumer's channel once the broker accepts its declarations again", async () => {
     const queue = QUEUES.METRIC_LOG_GENERATE_DUMMY;
@@ -208,11 +260,6 @@ describe("the queue's failure paths against a broker", () => {
         queue,
         handler: async (msg) => {
           handled.push(msg.properties.messageId);
-        },
-        publisher: {
-          isEnabled: () => false,
-          publish: async () => undefined,
-          close: async () => undefined,
         },
         maxRetries: 0,
       });
@@ -244,11 +291,6 @@ describe("the queue's failure paths against a broker", () => {
       queue,
       handler: async (msg) => {
         handled.push(msg.properties.messageId);
-      },
-      publisher: {
-        isEnabled: () => false,
-        publish: async () => undefined,
-        close: async () => undefined,
       },
       maxRetries: 0,
     });

@@ -33,6 +33,13 @@
 > [`fork-residue`](../../internal/initiatives/fork-residue/decisions.md) D-01). When it removes
 > `docs/internal/` it turns each Markdown link into it into its text (D-02). `Fork Smoke` fails on
 > a surviving template Compose name and on a link left pointing into `docs/internal/`.
+>
+> **Status note (2026-12-23).** `Fork Smoke` runs `npm test` on the same events as the main pipeline,
+> and the owner keeps it (#376, the rest of B-85). It is not the same run: it tests the renamed copy,
+> with its own database names and generated logins, and that is where a fork broke before (C1, R12,
+> S2 to S4). It runs in parallel and is not a required check, so it holds up no merge. Running it only
+> when the bootstrap script or the env templates change stays rejected, for the reason under Options
+> considered.
 
 ## Context
 

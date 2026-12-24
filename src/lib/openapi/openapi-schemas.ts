@@ -20,7 +20,12 @@ import {
   generateDummyMetricLogsBody,
 } from "@/features/metric-log/infrastructure/http/schema.zod.js";
 import { isIanaTimeZone, TZ_REGEX } from "@/utils/time-zone.js";
-import { zNewPassword, zUsername } from "@/constants/zod/zod-rules.js";
+import {
+  zNewPassword,
+  zPassword,
+  zPasswordConfirmation,
+  zUsername,
+} from "@/constants/zod/zod-rules.js";
 import { EMAIL_RULE } from "@/shared/constants/credential-rules.js";
 
 // openapi3-ts's `SchemaObject`, which the generator's metadata takes, has no `if`,
@@ -55,8 +60,11 @@ const CONTROL_CHARS = "\\u0000-\\u001F\\u007F";
 const KEPT_CHAR = `[^${CONTROL_CHARS}${TRIM_WHITESPACE}]`;
 const NOT_BLANK_TEXT_PATTERN = `^[${TRIM_WHITESPACE}]*${KEPT_CHAR}(?:[^${CONTROL_CHARS}]*${KEPT_CHAR})?[${TRIM_WHITESPACE}]*$`;
 const NOT_BLANK_TEXT_REGEX = new RegExp(NOT_BLANK_TEXT_PATTERN);
-const NON_WHITESPACE_PATTERN = "^.*\\S.*$";
-const NON_WHITESPACE_REGEX = /^.*\S.*$/;
+// What a list's search admits: the route trims it and refuses it empty, so one character that
+// trimming keeps is enough, wherever it sits. No `\S`, for the reason above, and no `.`, which
+// stops at a line break the route accepts (#390 Q21).
+const SEARCH_PATTERN = `[^${TRIM_WHITESPACE}]`;
+const SEARCH_REGEX = new RegExp(SEARCH_PATTERN);
 
 const emailSchema = (example: string) =>
   z
@@ -248,16 +256,16 @@ const cursorSearchParam = queryParamMetadata(
 const cursorSearchSchema = z
   .string()
   .min(1)
-  .regex(NON_WHITESPACE_REGEX)
+  .regex(SEARCH_REGEX)
   .openapi({
     ...cursorSearchParam,
-    pattern: NON_WHITESPACE_PATTERN,
+    pattern: SEARCH_PATTERN,
   });
 const nonWhitespaceSearchFieldSchema = z
   .string()
   .min(1)
-  .regex(NON_WHITESPACE_REGEX)
-  .openapi({ pattern: NON_WHITESPACE_PATTERN });
+  .regex(SEARCH_REGEX)
+  .openapi({ pattern: SEARCH_PATTERN });
 
 export const MetricCursorQueryParamsSchema = z.object({
   limit: z.number().int().min(1).max(100).optional().openapi(cursorLimitParam),
@@ -342,14 +350,14 @@ export const MetricLogCursorQueryParamsSchema = z.object({
   q: z
     .string()
     .min(1)
-    .regex(NON_WHITESPACE_REGEX)
+    .regex(SEARCH_REGEX)
     .optional()
     .openapi({
       ...queryParamMetadata(
         "q",
         "Optional search term applied to log notes/metadata",
       ),
-      pattern: NON_WHITESPACE_PATTERN,
+      pattern: SEARCH_PATTERN,
     }),
   after: z.string().optional().openapi(cursorAfterParam),
   includeTotal: z.boolean().optional().openapi(cursorIncludeTotalParam),
@@ -441,7 +449,8 @@ export const LoginRequestSchema = registerSchema(
   "LoginRequest",
   z.object({
     email: emailSchema("user@example.com"),
-    password: z.string().min(6).openapi({ example: "password123" }),
+    // The route's own rule, lower than a new password's (#467).
+    password: zPassword.openapi({ example: "password123" }),
   }),
 );
 
@@ -477,6 +486,56 @@ export const SwitchOrgRequestSchema = registerSchema(
       example: "123e4567-e89b-42d3-a456-426614174000",
       pattern: UUID_PATTERN,
     }),
+  }),
+);
+
+// `id` is the session's own through every refresh and organization switch: its token
+// family's, never a token's.
+export const SessionSchema = registerSchema(
+  "Session",
+  z.object({
+    id: UuidSchema,
+    startedAt: z.string().datetime().openapi({
+      description:
+        "When it was signed in to, or when the password was last changed from it",
+      example: "2026-12-20T08:15:00.000Z",
+    }),
+    lastUsedAt: z
+      .string()
+      .datetime()
+      .openapi({
+        description:
+          "Its last sign-in, refresh or organization switch. A call made with an access token does " +
+          "not move it, so it can trail the last call by the access token's lifetime",
+        example: "2026-12-24T09:30:00.000Z",
+      }),
+    userAgent: z
+      .string()
+      .nullable()
+      .openapi({
+        description:
+          "The `User-Agent` sent with that last use, or null. Text the client chose: show it as " +
+          "text, never as markup",
+        example: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)",
+      }),
+    isCurrent: z.boolean().openapi({
+      description:
+        "True for the session of the refresh cookie the request carried; false on every entry " +
+        "without one",
+      example: true,
+    }),
+  }),
+);
+
+export const SessionListResponseSchema = registerSchema(
+  "SessionListResponse",
+  successEnvelope(z.object({ sessions: z.array(SessionSchema).max(100) })),
+);
+
+export const EndSessionRequestSchema = registerSchema(
+  "EndSessionRequest",
+  z.object({
+    currentPassword: z.string().min(1).openapi({ example: "OldPass123!" }),
   }),
 );
 
@@ -602,10 +661,9 @@ export const RegisterRequestSchema = registerSchema(
       email: emailSchema("newuser@example.com"),
       // The request schema's own rule (#317 Y10).
       password: zNewPassword.openapi({ example: "newpassword123" }),
-      passwordConfirmation: z
-        .string()
-        .min(6)
-        .openapi({ example: "newpassword123" }),
+      passwordConfirmation: zPasswordConfirmation.openapi({
+        example: "newpassword123",
+      }),
       isPublicProfile: z.boolean().optional().openapi({ example: true }),
     })
     .refine((data) => data.password === data.passwordConfirmation, {
@@ -641,10 +699,9 @@ export const ChangePasswordRequestSchema = registerSchema(
     .object({
       currentPassword: z.string().min(1).openapi({ example: "OldPass123!" }),
       password: zNewPassword.openapi({ example: "BrandNewPass123!" }),
-      passwordConfirmation: z
-        .string()
-        .min(6)
-        .openapi({ example: "BrandNewPass123!" }),
+      passwordConfirmation: zPasswordConfirmation.openapi({
+        example: "BrandNewPass123!",
+      }),
     })
     .refine((data) => data.password === data.passwordConfirmation, {
       message: "Passwords do not match",
@@ -685,10 +742,9 @@ export const ResetPasswordRequestSchema = registerSchema(
         example: "AbCdEf0123456789AbCdEf0123456789AbCdEf01",
       }),
       password: zNewPassword.openapi({ example: "BrandNewPass123!" }),
-      passwordConfirmation: z
-        .string()
-        .min(6)
-        .openapi({ example: "BrandNewPass123!" }),
+      passwordConfirmation: zPasswordConfirmation.openapi({
+        example: "BrandNewPass123!",
+      }),
     })
     .refine((data) => data.password === data.passwordConfirmation, {
       message: "Passwords do not match",
@@ -1013,8 +1069,9 @@ export const MetricSettingsSchema = registerSchema(
 
 // The settings bodies' rules between fields, which the generator cannot read from a
 // refine, stated as JSON Schema so a client and the contract run see them (ADR-0107,
-// #371). That `deadlineDate` follows `startDate` compares two values, which a schema
-// cannot state, so the descriptions say it.
+// #371). That `deadlineDate` follows `startDate` compares two values, and a goal or alert
+// value sent without its flag is judged by the stored one (ADR-0133). A schema can state
+// neither, so the descriptions say them.
 //
 // No `allOf` here holds more than one schema. Schemathesis 4.4.4's coverage phase
 // re-canonicalises such an `allOf` and, with an `if` in it, recurses until Hypothesis
@@ -1067,7 +1124,7 @@ const UPDATE_SETTINGS_RULES = schemaRules({
 export const CreateMetricSettingsRequestSchema = registerSchema(
   "CreateMetricSettingsRequest",
   settingsBody.openapi({
-    description: `With \`timeFrameEnabled\` true, \`startDate\` and \`deadlineDate\` are required and not null. ${DEADLINE_AFTER_START}`,
+    description: `With \`timeFrameEnabled\` true, \`startDate\` and \`deadlineDate\` are required and not null. ${DEADLINE_AFTER_START} While \`goalEnabled\`, \`timeFrameEnabled\` or \`alertEnabled\` is false or not sent, the values it governs are stored as null, whatever is sent. With \`alertEnabled\` true, a null \`alertThresholds\` is stored as 80.`,
     ...CREATE_SETTINGS_RULES,
     example: {
       metricId: "55555555-eeee-4eee-8eee-000000000005",
@@ -1089,7 +1146,7 @@ export const UpdateMetricSettingsRequestSchema = registerSchema(
   "UpdateMetricSettingsRequest",
   settingsBodyPartial.openapi({
     description:
-      "Send at least one field. With `timeFrameEnabled` true, or with either date and no `timeFrameEnabled`, `startDate` and `deadlineDate` are both required and not null, and `deadlineDate` must fall on a later UTC day than `startDate` (otherwise 400); each date is stored as its UTC day. With `timeFrameEnabled` false, both dates are cleared, whatever is sent. With `alertEnabled` true, `alertThresholds` is required and not null.",
+      "Send at least one field. With `timeFrameEnabled` true, or with either date and no `timeFrameEnabled`, `startDate` and `deadlineDate` are both required and not null, and `deadlineDate` must fall on a later UTC day than `startDate` (otherwise 400); each date is stored as its UTC day. With `timeFrameEnabled` false, both dates are cleared, whatever is sent. With `alertEnabled` true, `alertThresholds` is required and not null. With `goalEnabled` or `alertEnabled` false, the values it governs are cleared, whatever is sent. When that flag is not sent, the stored one decides: while it is false, a `goalType`, `goalValue` or `alertThresholds` that is not null is refused with 400, and while it is true, a null one is.",
     ...UPDATE_SETTINGS_RULES,
     example: {
       goalEnabled: true,

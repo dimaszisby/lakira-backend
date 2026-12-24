@@ -39,7 +39,7 @@ What it does:
 
 |                                  |                                                                                                                                                          |
 | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `lakira-backend` → `my-app`      | `package.json`, `package-lock.json`, `.env.example`, CI workflows                                                                                        |
+| `lakira-backend` → `my-app`      | `package.json`, `package-lock.json`, `.env.example`, CI workflows, and the links in `SECURITY.md`, the issue form and `known-gaps.md`                    |
 | Renames the OpenAPI spec         | `docs/reference/api/lakira-backend-openapi.json` → `my-app-openapi.json`, and the docs that name it; the scripts take the filename from the package name |
 | `lakira` → `my-app` (short name) | database names and CI database references                                                                                                                |
 | `lakira_` → `my_app_`            | database users and names in `.env.example`, `.env.test.example` and the test-database init SQL                                                           |
@@ -87,11 +87,19 @@ The script covers file contents. These are yours:
   Redis also refuses input that looks like an HTTP request, so a web page cannot talk to it
   through your browser. Give every service real credentials wherever it is deployed; startup
   refuses `guest` on the broker when `NODE_ENV=production` (ADR-0036).
-- **The issue tracker is files, not settings.** The script renames the repository in
-  `SECURITY.md` and in the issue forms' security link (`.github/ISSUE_TEMPLATE/config.yml`), but
-  the owner in both is still `dimaszisby`: change it to yours. Then turn on private vulnerability
-  reporting in your repository's settings, and run `npm run labels:sync -- --apply` once, since a
-  fork copies `.github/` but not the labels ([`issue-tracker.md`](../reference/issue-tracker.md)).
+- **Your GitHub owner.** The script renames the repository and the frontend in the links below, but
+  it cannot know whose account they are under. Change `dimaszisby` to your own account or
+  organization in each of these files:
+  - `.github/CODEOWNERS`: GitHub asks the owner named there to review a change to those paths, and
+    ignores an account with no write access to your repository
+  - `.github/ISSUE_TEMPLATE/config.yml`: the security link
+  - `SECURITY.md`: the security link and the frontend's. If your frontend is not named
+    `<short-name>-frontend`, correct that too
+  - `docs/reference/known-gaps.md`: the link to the issue tracker
+
+- **The issue tracker is files, not settings.** Turn on private vulnerability reporting in your
+  repository's settings, and run `npm run labels:sync -- --apply` once, since a fork copies
+  `.github/` but not the labels ([`issue-tracker.md`](../reference/issue-tracker.md)).
 
 ### Rotating a password in place
 
@@ -135,31 +143,42 @@ The parts to replace with your own domain:
 
 ```
 src/features/public/metric*/     the example domain
-src/migrations/2025*-*metric*    and their tables
+src/features/public/analytics/   its charts and trends
 docs/explanation/product-requirements.md
 ```
+
+Their tests under `__tests__/` go with them. The example is also wired into these, so edit them in the
+same change: `src/app.ts`, `src/worker.ts`, `src/composition/`, `src/infrastructure/db/`,
+`src/lib/openapi/`, `src/shared/application/messaging/job-routes.ts`, and the associations in
+`src/features/shared/auth/infrastructure/persistence/models/user.sequelize.ts`. `npm run typecheck`
+names any import you missed.
+
+**Do not delete any migration.** Later ones alter the metric tables, and some of those change the base's
+tables as well. Drop the example's tables with a migration of your own, copied from the one the template
+keeps for this:
+
+```bash
+cp scripts/templates/drop-example-domain.cjs "src/migrations/$(date +%Y%m%d%H%M%S)-drop-example-domain.cjs"
+```
+
+It runs after all the others, on an empty database or on one you already use. **It deletes every metric,
+category, setting and log, and cannot be undone.** It stops, and changes nothing, if a table of yours still
+points at one of them. Once you have copied it, delete `scripts/templates/drop-example-domain.cjs` and its
+test, `__tests__/integration/migrations/drop-example-domain.test.ts`. If you later pull a migration from
+upstream that alters a metric table, leave that one out
+([ADR-0128](../explanation/decisions/adr-0128-a-fork-drops-the-example-domain-with-a-migration.md)).
 
 ## 5. Read the open findings before you ship
 
 The script removed `docs/internal/`, which held the upstream SaaS-readiness audit — the honest
 assessment of this template. To read it, re-run step 2 with `--keep-internal` on a fresh copy, or
 read it in the upstream repository; its live status is
-`docs/internal/audits/saas-readiness/FINAL-AUDIT-SUMMARY.md`. As of the run of 2026-12-19 the
-verdict is **GOLD**: no P0 or P1 is open, the fork-ready gate passes, and all six caveats hold closed.
-A worker job frees its slot before it sends, an organization switch needs the session's refresh cookie,
-and the rate limiters and the login lockout count in memory, per instance, while Redis is down. GOLD
-does not mean nothing is open. Eight P2 findings were at that run. A Redis that hung, connected but
-silent, stalled cached reads and most writes, metric creates then took the connection pool, and a
-Redis that refused writes turned some good requests into 500s; each cache call now gives up after
-500 ms and never fails a request (ADR-0123), which the next dated run is to confirm. With `REDIS_REQUIRED=false` the Redis client
-did not reconnect after about 30 s of outage, until the process restarted; it has since been fixed,
-and such a client is retried every 5 s (ADR-0122), which the next dated run is to confirm. Another, in session
-handling, is reported privately. The production deploy gate cannot be passed by a pull-request merge. Proxied users share
-one per-IP budget, and there is
-no metrics or tracing beyond Sentry. Bootstrap leaves `.github/CODEOWNERS` and the frontend link in
-`SECURITY.md` pointing at the upstream project; change them by hand. The script
-generates `JWT_SECRET`, the database password and the broker login, not a Redis password
-(step 3). Bootstrap also leaves a few Markdown files that `npm run format:check` refuses: run
+`docs/internal/audits/saas-readiness/FINAL-AUDIT-SUMMARY.md`. As of the run of 2026-12-23 the
+verdict is **GOLD**: no P0 or P1 is open, the session-handling finding that held the base back is
+confirmed closed, and all six caveats hold closed. Read its open P2 findings before you ship. The
+production deploy gate cannot be passed by a pull-request merge, and there is no metrics or tracing
+beyond Sentry. The script generates `JWT_SECRET`, the database password and the broker login, not a
+Redis password (step 3). It leaves a few Markdown files that `npm run format:check` refuses: run
 `npx prettier --write` on the files it names. Other open findings are P3 hardening.
 
 The two findings that used to sit here are **closed**:

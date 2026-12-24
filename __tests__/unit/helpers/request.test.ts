@@ -168,4 +168,16 @@ describe("the loopback rule holds across the test tree", () => {
 
     expect(offenders).toEqual([]);
   });
+
+  // #376 Z61: jest.setup.ts held port 4001 for a server no test called, and a run that
+  // found the port taken ended in the app's crash handler.
+  it("lets the system pick the port in every listen", () => {
+    const offenders = sources.flatMap(({ file, text }) =>
+      [...withoutComments(text).matchAll(/\.listen\(\s*([^,)]*)/g)]
+        .filter(([, port]) => port.trim() !== "0")
+        .map(([call]) => `${file}: ${call}`),
+    );
+
+    expect(offenders).toEqual([]);
+  });
 });

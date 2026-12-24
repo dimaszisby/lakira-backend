@@ -22,6 +22,7 @@ export type LoginResult = {
   user: AuthUser;
   token: string;
   rawRefreshToken: string;
+  refreshExpiresAt: Date;
 };
 
 export class LoginUser {
@@ -77,7 +78,7 @@ export class LoginUser {
 
     // The version read in the same row as the hash just verified (ADR-0109): a
     // change that committed since leaves this session unable to refresh.
-    const { rawToken } = await this.issueRefreshToken.execute({
+    const { rawToken, refreshToken } = await this.issueRefreshToken.execute({
       userId: user.id,
       passwordVersion: user.passwordVersion,
       organizationId: membership.organizationId,
@@ -85,7 +86,12 @@ export class LoginUser {
       ip: input.ip,
     });
 
-    return { user, token, rawRefreshToken: rawToken };
+    return {
+      user,
+      token,
+      rawRefreshToken: rawToken,
+      refreshExpiresAt: refreshToken.expiresAt,
+    };
   }
 
   /**

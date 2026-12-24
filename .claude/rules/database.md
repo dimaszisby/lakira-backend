@@ -54,6 +54,9 @@ module.exports = {
   model files (e.g. `registerAuthModels` in `shared/auth/.../models/user.sequelize.ts`); individual
   model files export their own `associateX` helpers
 - All models registered in `src/infrastructure/db/models.ts` (cached singleton)
+- A model declares no lifecycle hook: a rule belongs to the entity, and a bulk update skips a hook
+  anyway (#391 Q41). The user model's password hooks are the one exception, and
+  `architecture.test.ts` fails on another
 - DB column names use `snake_case`; domain properties use `camelCase`
 
 ## Repository + Mapper Pattern

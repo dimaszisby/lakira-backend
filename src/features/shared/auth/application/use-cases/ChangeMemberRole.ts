@@ -3,6 +3,7 @@ import {
   NotFoundError,
   ValidationError,
 } from "@/shared/domain/errors/DomainError.js";
+import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 import { MembershipRepository } from "../../domain/repositories/MembershipRepository.js";
 import type { MembershipRole } from "../../domain/entities/Membership.js";
 
@@ -14,39 +15,47 @@ export type ChangeMemberRoleInput = {
 };
 
 export class ChangeMemberRole {
-  constructor(private membershipRepo: MembershipRepository) {}
+  constructor(
+    private membershipRepo: MembershipRepository,
+    private tx: TransactionPort,
+  ) {}
 
   async execute(input: ChangeMemberRoleInput): Promise<void> {
     if (input.actorRole !== "owner") {
       throw new ForbiddenError("Forbidden: only owner can change member roles");
     }
 
-    const membership = await this.membershipRepo.findById(input.membershipId);
-    if (!membership) {
-      throw new NotFoundError("Membership not found");
-    }
-
-    if (membership.organizationId !== input.organizationId) {
-      throw new NotFoundError("Membership not found");
-    }
-
-    if (membership.role === input.newRole) {
-      return;
-    }
-
-    if (membership.isOwner()) {
-      const ownerCount = await this.membershipRepo.countByOrgAndRole(
+    await this.tx.runInTransaction(async (tx) => {
+      // Before the membership is read, so what is read is not about to change (#389).
+      const ownerCount = await this.membershipRepo.countOwnersForUpdate(
         input.organizationId,
-        "owner",
+        tx,
       );
-      if (ownerCount <= 1) {
+
+      const membership = await this.membershipRepo.findById(
+        input.membershipId,
+        tx,
+      );
+      if (!membership) {
+        throw new NotFoundError("Membership not found");
+      }
+
+      if (membership.organizationId !== input.organizationId) {
+        throw new NotFoundError("Membership not found");
+      }
+
+      if (membership.role === input.newRole) {
+        return;
+      }
+
+      if (membership.isOwner() && ownerCount <= 1) {
         throw new ValidationError(
           "Cannot demote the last owner of the organization",
         );
       }
-    }
 
-    membership.changeRole(input.newRole);
-    await this.membershipRepo.save(membership);
+      membership.changeRole(input.newRole);
+      await this.membershipRepo.save(membership, tx);
+    });
   }
 }

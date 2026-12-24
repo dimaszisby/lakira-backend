@@ -49,6 +49,19 @@ export class UserRepositorySequelize implements UserRepository {
     return user ? toDomain(user) : null;
   }
 
+  async findByIdForUpdate(
+    id: string,
+    tx: PersistenceTransaction,
+  ): Promise<AuthUser | null> {
+    const user = await models.User.findByPk(id, {
+      // Enough to hold off every write of the row; an insert that references the user,
+      // which takes a key share, need not wait for it.
+      lock: Transaction.LOCK.NO_KEY_UPDATE,
+      transaction: tx as Transaction,
+    });
+    return user ? toDomain(user) : null;
+  }
+
   async findByIds(ids: string[]): Promise<AuthUser[]> {
     if (ids.length === 0) return [];
     const rows = await models.User.findAll({

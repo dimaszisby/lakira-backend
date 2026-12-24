@@ -74,6 +74,7 @@ describe("email jobs, more at once than the pool holds", () => {
             userId: owner.id,
             newEmail: `moved-${i}-${randomUUID()}@example.com`,
             oldEmail: owner.email,
+            passwordVersion: 0,
             expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
           }),
         );

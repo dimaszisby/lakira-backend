@@ -76,7 +76,6 @@ describe("retries wait in a queue per delay", () => {
     consumer = new RabbitMQConsumer({
       slots: new JobSlots(10),
       queue: QUEUE,
-      publisher,
       maxRetries: MAX_RETRIES,
       retryBaseDelayMs: BASE_DELAY_MS,
       handler: async (msg) => {

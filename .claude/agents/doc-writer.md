@@ -23,8 +23,7 @@ Ask (or infer from context):
 | ------------------------------------------- | ------------------------------------------------------------------------------ |
 | Multi-week initiative, stakeholder sign-off | Full kit: README + plan + checklist + ticket + decisions + incidents + metrics |
 | 2–5 days, affects CI/process                | Standard kit: README + plan/ticket (merged) + checklist + decisions            |
-| < 2 days, infra sweep                       | Lean kit: README + checklist + one ADR entry                                   |
-| Single-commit fix                           | Micro entry in `decisions.md` or `incidents.md` with commit SHA                |
+| Under two days                              | No kit: the issue body is the plan, the pull request is the record (ADR-0085)  |
 
 <!-- PLACEMENT-TABLE:START — must stay byte-identical to .claude/agents/doc-writer.md -->
 
@@ -85,35 +84,12 @@ touch docs/internal/initiatives/<topic>/{README.md,<topic>-plan.md,<topic>-check
 
 ## Step 4: Write each document
 
-### README.md — required sections
+### Kit files: README, plan, checklist, decisions
 
-1. **Overview** — one paragraph: what this is, why it exists, who owns it
-2. **Scope / In-scope** — bullet list of what is and is not covered
-3. **Commands / API** — copy-pasteable commands; link to `docs/reference/commands.md` or `docs/reference/api/` for API details
-4. **Environment / Dependencies** — what must be running or installed
-5. **Verification** — how to confirm it works (commands, expected output)
-6. **References** — links to related docs, PRs, issues
-
-### `<topic>-plan.md` — required sections
-
-1. **Context & Goals** — why now, what problem
-2. **Phases / Milestones** — ordered work breakdown with dates
-3. **Success Metrics** — measurable definition of done
-4. **Risks & Trade-offs** — what could go wrong and mitigations
-5. **Open Questions** — unresolved decisions (with owner + due date)
-
-### `decisions.md` — ADR format per entry
-
-```markdown
-## [YYYY-MM-DD] <Short title>
-
-**Status**: Accepted | Proposed | Superseded  
-**Context**: Why this decision was needed  
-**Decision**: What was decided  
-**Options Considered**: What else was evaluated  
-**Consequences**: What changes as a result  
-**Links**: PR #, issue #, commit SHA
-```
+Use the templates in `.claude/rules/documentation.md` § What goes inside a kit, and read them before
+writing; kits created on or after 2026-09-19 follow them. A plan needs acceptance criteria (`AC-N`),
+a checklist needs Acceptance and Gates sections, a decision is a `D-NN` entry, and the README is a
+pointer.
 
 ### `incidents.md` — per entry
 
@@ -125,12 +101,6 @@ touch docs/internal/initiatives/<topic>/{README.md,<topic>-plan.md,<topic>-check
 **Mitigation**: what was done to fix it  
 **Follow-up**: action items with owner
 ```
-
-### `<topic>-checklist.md` — format
-
-- Phase headers as `## Phase N: <name>`
-- Each task as `- [ ] Task description` (check off with `- [x]` as completed)
-- Completed items include `commit: <sha>` or branch reference for traceability
 
 ## Step 5: Specific doc types
 

@@ -49,10 +49,11 @@ Secret naming already used in docs:
 ### Field limits the frontend mirrors
 
 - **An email** is at most 254 characters on every route that takes one; longer answers 400 on
-  `email`. **A new password** (register, change-password, reset-password) is 6 characters to 72
-  bytes in UTF-8, bcrypt's limit; longer answers 400 on `password`. A character outside ASCII is
-  two to four bytes, so cap the field by bytes, or at 18 characters of any kind. Login takes a
-  password of any length (ADR-0111, #317).
+  `email`. **A new password** (register, change-password, reset-password) is 8 characters to 72
+  bytes in UTF-8, bcrypt's limit; shorter or longer answers 400 on `password` (ADR-0129, #467). A
+  character outside ASCII is two to four bytes, so cap the field by bytes, or at 18 characters of
+  any kind. Login takes a password from 6 characters up, with no upper limit, so one set under the
+  older rules still signs in: do not hold the login form to the new-password rule (ADR-0111, #317).
 - **Forgot-password** answers 200 before it does anything, for every address; a reset email may
   arrive a moment after the answer (ADR-0111).
 - **A category's name** (`POST` and `PUT /metric-categories`) is trimmed, then must be 1 to 64
@@ -73,8 +74,12 @@ Secret naming already used in docs:
 - `POST /api/v1/auth/login` and `POST /api/v1/auth/register` return the access token as
   `data.token` **and** set a **refresh token** cookie (see below).
 - `POST /api/v1/auth/refresh` reads that cookie, rotates it (single use; reuse revokes the whole
-  token family), sets a new cookie and returns a new `data.token`. Refresh-token lifetime is
-  `REFRESH_TOKEN_TTL_DAYS`.
+  token family), sets a new cookie and returns a new `data.token`.
+- **A session ends after 14 days unused** (`REFRESH_TOKEN_TTL_DAYS`), **or 30 days after its sign-in**
+  (`SESSION_MAX_DAYS`), however much it is used. A refresh or an organization switch does not restart
+  the 30 days; a password change does. The refusal is the same `401` as for any expired refresh token,
+  so send the user to sign in as before. The cookie's `Max-Age` is what is left of its token, so near
+  the end it is shorter than 14 days (ADR-0130, #468).
 - `POST /api/v1/auth/logout` revokes the refresh-token family of the cookie the request carries,
   server-side, and clears the cookie. Without the cookie it revokes nothing; a browser on the API's
   origin sends it, and a server-side caller sends it itself (ADR-0096).
@@ -105,6 +110,27 @@ Secret naming already used in docs:
   session has refreshed, which gives it a token from the new password (ADR-0109). A login that
   raced the change returns a cookie that answers `401` at its first refresh.
   A change or reset also emails the account's address that its password was changed (ADR-0099).
+- **Sessions** (ADR-0131, #469). `GET /api/v1/auth/sessions` lists the user's open sessions in every
+  organization as `data.sessions`, the caller's own first, then the most recently used, at most 100:
+  - `id` stays the same through every refresh and switch. A password change starts a new session.
+  - `startedAt` is the sign-in. `lastUsedAt` is the last sign-in, refresh or switch, so it can trail
+    real use by the access token's lifetime.
+  - `userAgent` is the raw header of that last use, or `null`: text the client chose, so show it as
+    text. **A server that refreshes for a browser must send the browser's `User-Agent`,** or the entry
+    names the server after the first refresh.
+  - `isCurrent` is true for the session of the refresh cookie the request carries, and false on every
+    entry without one.
+- `POST /api/v1/auth/sessions/{id}/end` ends one session, and
+  `POST /api/v1/auth/sessions/end-others` every one but the caller's, listed or not. Both take
+  `{ currentPassword }` and answer `200`. They share change-password's count of wrong current passwords:
+  a `400` on `currentPassword`, then `429` with `Retry-After`.
+  - An `id` that is unknown, already ended or another user's is a `404`: refresh the list.
+  - `end-others` needs the session's refresh cookie, which names the one that stays. Without the cookie
+    of an open session it answers `401` and ends nothing. It does not rotate the cookie.
+  - To end the user's own session use `/auth/logout`, which also clears the cookie. Ended by its `id`,
+    its next refresh answers `401`.
+  - An ended session cannot refresh or switch, but the access token it holds works until it expires, up
+    to 15 minutes, as after a logout or a password change. Say so where the user ends one.
 - Other auth routes: `/forgot-password`, `/reset-password`, `/verify-email`,
   `/resend-verification`, `/switch-org` (all under `/api/v1/auth`).
 - `GET /api/v1/organizations` lists the caller's organizations, each with `organizationId`,
@@ -136,8 +162,9 @@ Guidance for FE deployment surfaces (documentation-only, no backend code change 
 
 - The refresh token is an **httpOnly cookie** named `<app>_refresh` (`lakira_refresh` for this
   repo), `SameSite=Strict`, `Path=/api/v1/auth` (ADR-0096), `Secure` in staging and production. The
-  FE never reads it; it only needs to send `credentials: "include"` on `/auth/refresh` and
-  `/auth/logout`. No `Domain` attribute is set, so it is host-only.
+  FE never reads it; it only needs to send `credentials: "include"` on the operations whose contract
+  names the cookie: `/auth/refresh`, `/auth/logout`, `/auth/switch-org`, `/auth/sessions` and
+  `/auth/sessions/end-others`. No `Domain` attribute is set, so it is host-only.
 - `SameSite=Strict` means the FE and API must be same-site for the cookie to be sent. A
   cross-site setup (different registrable domains) will not refresh; do not weaken it to `None`
   without a CSRF defence (open finding F7).

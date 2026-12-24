@@ -21,6 +21,12 @@
 > `loggableErrorMessage`, and `architecture.test.ts` refuses the string idiom under `src`
 > (`log-and-ci-leaks` D-01). The decision below is unchanged.
 
+> **Status note (2026-12-24).** The masking of what a database error quotes (`log-redaction-coverage`
+> D-16) recognised only an error Sequelize had wrapped. The logger and the Sentry scrubber now mask the
+> driver's own error too, whose name is `error`, and the scrubber masks a database error's message where
+> a linked error of the same event repeats it (finding Q6 of the dated run of 2026-12-04, #389).
+> Nothing in the app raised either; what any other error quotes is still written as it is.
+
 ---
 
 ## Context
