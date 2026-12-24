@@ -89,6 +89,8 @@ const buildEnvSchema = (nodeEnv: NodeEnv) =>
           return parsed;
         })
         .prefault("900"),
+      // How long a session may go unused: each refresh issues a token that lasts this
+      // long (ADR-0130).
       REFRESH_TOKEN_TTL_DAYS: z
         .string()
         .transform((val) => {
@@ -98,7 +100,17 @@ const buildEnvSchema = (nodeEnv: NodeEnv) =>
           }
           return parsed;
         })
-        .prefault("30"),
+        .prefault("14"),
+      // How long a session may last from its sign-in, however much it is used (ADR-0130).
+      SESSION_MAX_DAYS: z
+        .string()
+        .trim()
+        .regex(/^[1-9]\d*$/, {
+          message:
+            "SESSION_MAX_DAYS must be a whole number of days, 1 or more, or be removed to use 30",
+        })
+        .default("30")
+        .transform(Number),
 
       // CORS
       // Comma-separated list of allowed origins. Single origin still works
@@ -617,6 +629,14 @@ const buildEnvSchema = (nodeEnv: NodeEnv) =>
         refuse(
           "DB_POOL_MIN",
           `DB_POOL_MIN (${data.DB_POOL_MIN}) cannot be more than DB_POOL_MAX (${data.DB_POOL_MAX}).`,
+        );
+      }
+
+      // The unused limit would never be reached (ADR-0130).
+      if (data.SESSION_MAX_DAYS < data.REFRESH_TOKEN_TTL_DAYS) {
+        refuse(
+          "SESSION_MAX_DAYS",
+          `SESSION_MAX_DAYS (${data.SESSION_MAX_DAYS}) cannot be less than REFRESH_TOKEN_TTL_DAYS (${data.REFRESH_TOKEN_TTL_DAYS}).`,
         );
       }
 

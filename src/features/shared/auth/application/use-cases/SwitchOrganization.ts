@@ -23,6 +23,7 @@ export type SwitchOrganizationInput = {
 export type SwitchOrganizationResult = {
   accessToken: string;
   rawRefreshToken: string;
+  refreshExpiresAt: Date;
 };
 
 /**

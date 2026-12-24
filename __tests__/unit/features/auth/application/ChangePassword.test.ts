@@ -16,6 +16,7 @@ import { AuthUser } from "@/features/auth/domain/entities/AuthUser.js";
 import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 import logger from "@/utils/logger.js";
 
+const REFRESH_EXPIRES_AT = new Date("2027-01-07T00:00:00Z");
 const NOW = new Date("2026-11-24T10:00:00.000Z");
 
 const makeUser = (passwordVersion = 0) =>
@@ -61,6 +62,7 @@ const build = () => {
     save: jest.fn(),
     findByTokenHash: jest.fn(),
     findByTokenHashForUpdate: jest.fn(),
+    familyStartedAt: jest.fn(),
     revokeFamily: jest.fn(),
     revokeAllForUser: jest.fn(),
   };
@@ -73,6 +75,7 @@ const build = () => {
   } as unknown as jest.Mocked<IssueRefreshToken>;
   issueRefreshToken.executeInTransaction.mockResolvedValue({
     rawToken: "new-raw-refresh",
+    refreshToken: { expiresAt: REFRESH_EXPIRES_AT },
   } as Awaited<ReturnType<IssueRefreshToken["executeInTransaction"]>>);
   const confirm = {
     execute: jest.fn<ConfirmCurrentPassword["execute"]>(),
@@ -159,14 +162,18 @@ describe("ChangePassword (credential-changes D-01, ADR-0097)", () => {
     });
     issueRefreshToken.executeInTransaction.mockImplementation(async () => {
       writes.push("issue");
-      return { rawToken: "new-raw-refresh" } as Awaited<
-        ReturnType<IssueRefreshToken["executeInTransaction"]>
-      >;
+      return {
+        rawToken: "new-raw-refresh",
+        refreshToken: { expiresAt: REFRESH_EXPIRES_AT },
+      } as Awaited<ReturnType<IssueRefreshToken["executeInTransaction"]>>;
     });
 
     const result = await sut.execute(INPUT);
 
-    expect(result).toEqual({ rawRefreshToken: "new-raw-refresh" });
+    expect(result).toEqual({
+      rawRefreshToken: "new-raw-refresh",
+      refreshExpiresAt: REFRESH_EXPIRES_AT,
+    });
     expect(confirm.execute).toHaveBeenCalledWith(user, "OldPassword1!");
     expect(user.passwordHash).toBe("new-hash");
     expect(tx.runInTransaction).toHaveBeenCalledTimes(1);

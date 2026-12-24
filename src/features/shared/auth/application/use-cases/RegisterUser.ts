@@ -25,6 +25,7 @@ export type AuthResult = {
   user: AuthUser;
   token: string;
   rawRefreshToken: string;
+  refreshExpiresAt: Date;
 };
 
 export class RegisterUser {
@@ -59,8 +60,8 @@ export class RegisterUser {
     // A registration is one unit of work: the user, their organization, the
     // owning membership, and the refresh token that starts their session. A
     // partial registration leaves an account nobody can sign into.
-    const { user, org, rawRefreshToken } = await this.tx.runInTransaction(
-      async (tx) => {
+    const { user, org, rawRefreshToken, refreshExpiresAt } =
+      await this.tx.runInTransaction(async (tx) => {
         const user = await this.repo.create(
           { email, username, passwordHash, isPublicProfile },
           tx,
@@ -83,20 +84,25 @@ export class RegisterUser {
           tx,
         );
 
-        const { rawToken } = await this.issueRefreshToken.executeInTransaction(
-          {
-            userId: user.id,
-            passwordVersion: user.passwordVersion,
-            organizationId: org.id,
-            userAgent: input.userAgent ?? null,
-            ip: input.ip ?? null,
-          },
-          tx,
-        );
+        const { rawToken, refreshToken } =
+          await this.issueRefreshToken.executeInTransaction(
+            {
+              userId: user.id,
+              passwordVersion: user.passwordVersion,
+              organizationId: org.id,
+              userAgent: input.userAgent ?? null,
+              ip: input.ip ?? null,
+            },
+            tx,
+          );
 
-        return { user, org, rawRefreshToken: rawToken };
-      },
-    );
+        return {
+          user,
+          org,
+          rawRefreshToken: rawToken,
+          refreshExpiresAt: refreshToken.expiresAt,
+        };
+      });
 
     const token = this.tokenProvider.sign({
       id: user.id,
@@ -106,6 +112,6 @@ export class RegisterUser {
       pv: user.passwordVersion,
     });
 
-    return { user, token, rawRefreshToken };
+    return { user, token, rawRefreshToken, refreshExpiresAt };
   }
 }

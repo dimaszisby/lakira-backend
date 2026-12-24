@@ -31,13 +31,18 @@ const REFRESH_COOKIE_NAME = `${APP_SHORT_NAME}_refresh`;
 // its path allows, and logout revokes by the cookie it receives (ADR-0096).
 const REFRESH_COOKIE_PATH = "/api/v1/auth";
 
-const setRefreshCookie = (res: Response, rawToken: string) => {
-  res.cookie(REFRESH_COOKIE_NAME, rawToken, {
+const setRefreshCookie = (
+  res: Response,
+  session: { rawRefreshToken: string; refreshExpiresAt: Date },
+) => {
+  res.cookie(REFRESH_COOKIE_NAME, session.rawRefreshToken, {
     httpOnly: true,
     secure: env.NODE_ENV === "production" || env.NODE_ENV === "staging",
     sameSite: "strict",
     path: REFRESH_COOKIE_PATH,
-    maxAge: env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000,
+    // What is left of the token's own life, so the cookie never outlasts the session
+    // (ADR-0130).
+    maxAge: Math.max(0, session.refreshExpiresAt.getTime() - Date.now()),
   });
 };
 
@@ -99,7 +104,7 @@ const register = (feature: AuthFeature) =>
       reason: "register",
     });
 
-    setRefreshCookie(res, result.rawRefreshToken);
+    setRefreshCookie(res, result);
 
     successResponse(
       res,
@@ -122,7 +127,7 @@ const login = (feature: AuthFeature) =>
       ip: req.ip ?? null,
     });
 
-    setRefreshCookie(res, result.rawRefreshToken);
+    setRefreshCookie(res, result);
 
     successResponse(res, 200, {
       token: result.token,
@@ -173,7 +178,7 @@ const changePassword = (feature: AuthFeature) =>
     });
 
     // Every other session ended; this one continues on a new cookie (ADR-0097).
-    setRefreshCookie(res, result.rawRefreshToken);
+    setRefreshCookie(res, result);
     successResponse(
       res,
       200,
@@ -237,7 +242,7 @@ const refresh = (feature: AuthFeature) =>
       ip: req.ip ?? null,
     });
 
-    setRefreshCookie(res, result.rawRefreshToken);
+    setRefreshCookie(res, result);
 
     successResponse(res, 200, { token: result.accessToken });
   });
@@ -337,7 +342,7 @@ const switchOrg = (feature: AuthFeature) =>
       ip: req.ip ?? null,
     });
 
-    setRefreshCookie(res, result.rawRefreshToken);
+    setRefreshCookie(res, result);
 
     successResponse(res, 200, { token: result.accessToken });
   });

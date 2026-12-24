@@ -124,6 +124,12 @@ A session's family rotates and ends one at a time (ADR-0124): `findByTokenHashFo
 that refreshes. A new path that rotates or ends a family goes through them, and takes no other lock
 first.
 
+A session ends after `REFRESH_TOKEN_TTL_DAYS` unused (14), or `SESSION_MAX_DAYS` after its sign-in
+(30), however much it is used (ADR-0130). The sign-in is the issue date of its family's first token,
+`familyStartedAt`: a path that continues a family passes that date with the family's id, and one that
+verified a password starts a new family. A cleanup of old token rows deletes whole ended families,
+never the first rows of a live one.
+
 Inviting is the one route the base gates on a verified address: `POST /organizations/:id/invites`
 runs `requireVerifiedEmail` after `authMiddleware` and the per-user limiter, because it emails an
 address the caller names. The invite email names no organization, whose name is the inviter's

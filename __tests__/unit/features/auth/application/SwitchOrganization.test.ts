@@ -13,6 +13,8 @@ import { Membership } from "@/features/auth/domain/entities/Membership.js";
  * nothing.
  */
 // The access token in INPUT holds version 2, as this user does unless a test says otherwise.
+const REFRESH_EXPIRES_AT = new Date("2027-01-07T00:00:00Z");
+
 const makeUser = (passwordVersion = 2) =>
   AuthUser.fromPersistence({
     id: "user-1",
@@ -67,6 +69,7 @@ const build = () => {
     execute: jest.fn<RotateRefreshToken["execute"]>().mockResolvedValue({
       accessToken: "new-access-jwt",
       rawRefreshToken: "rotated-refresh-token",
+      refreshExpiresAt: REFRESH_EXPIRES_AT,
     }),
   };
   const sut = new SwitchOrganization(
@@ -100,6 +103,7 @@ describe("SwitchOrganization use case", () => {
     expect(result).toEqual({
       accessToken: "new-access-jwt",
       rawRefreshToken: "rotated-refresh-token",
+      refreshExpiresAt: REFRESH_EXPIRES_AT,
     });
     expect(rotateRefreshToken.execute).toHaveBeenCalledTimes(1);
     expect(rotateRefreshToken.execute).toHaveBeenCalledWith({

@@ -75,6 +75,7 @@ const build = () => {
     save: jest.fn(),
     findByTokenHash: jest.fn(),
     findByTokenHashForUpdate: jest.fn(),
+    familyStartedAt: jest.fn(),
     revokeFamily: jest.fn(),
     revokeAllForUser: jest.fn(),
   };
@@ -87,7 +88,7 @@ const build = () => {
   const issueRefreshToken = new IssueRefreshToken(
     refreshTokenRepo,
     tokenHasher,
-    30,
+    { unusedDays: 14, totalDays: 30 },
   );
   const attempts: jest.Mocked<LoginAttemptsPort> = {
     reserve: jest.fn(),
@@ -144,6 +145,10 @@ describe("LoginUser use case", () => {
     expect(result.user).toEqual(user);
     expect(result.token).toBe("jwt");
     expect(result.rawRefreshToken).toBeDefined();
+    // The token's own end, which the cookie takes (ADR-0130).
+    expect(result.refreshExpiresAt).toEqual(
+      refreshTokenRepo.save.mock.calls[0]![0].expiresAt,
+    );
     expect(refreshTokenRepo.save).toHaveBeenCalled();
     // A verified password clears the count, under the address as typed, which is
     // what the edge reserved under (#386).

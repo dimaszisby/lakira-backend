@@ -1,7 +1,13 @@
 import { jest } from "@jest/globals";
-import { IssueRefreshToken } from "@/features/auth/application/use-cases/IssueRefreshToken.js";
+import {
+  IssueRefreshToken,
+  type IssueRefreshTokenInput,
+} from "@/features/auth/application/use-cases/IssueRefreshToken.js";
 import { RefreshTokenRepository } from "@/features/auth/domain/repositories/RefreshTokenRepository.js";
 import { TokenHasher } from "@/features/auth/application/ports/TokenHasher.js";
+
+const LIMITS = { unusedDays: 14, totalDays: 30 };
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const build = () => {
   const refreshTokenRepo: jest.Mocked<RefreshTokenRepository> = {
@@ -10,6 +16,7 @@ const build = () => {
       .mockResolvedValue(undefined),
     findByTokenHash: jest.fn(),
     findByTokenHashForUpdate: jest.fn(),
+    familyStartedAt: jest.fn(),
     revokeFamily: jest.fn(),
     revokeAllForUser: jest.fn(),
   };
@@ -19,7 +26,7 @@ const build = () => {
       .mockReturnValue("raw-token-abc"),
     hash: jest.fn<TokenHasher["hash"]>().mockReturnValue("hashed-abc"),
   };
-  const sut = new IssueRefreshToken(refreshTokenRepo, tokenHasher, 30);
+  const sut = new IssueRefreshToken(refreshTokenRepo, tokenHasher, LIMITS);
   return { sut, refreshTokenRepo, tokenHasher };
 };
 
@@ -39,27 +46,44 @@ describe("IssueRefreshToken use case", () => {
     expect(result.refreshToken.tokenHash).toBe("hashed-abc");
   });
 
-  it("uses provided familyId instead of generating one", async () => {
+  // ADR-0130: a continued session keeps its family and its end, however it is issued.
+  it.each([
+    [
+      "on its own",
+      (sut: IssueRefreshToken, input: IssueRefreshTokenInput) =>
+        sut.execute(input),
+    ],
+    [
+      "in a transaction",
+      (sut: IssueRefreshToken, input: IssueRefreshTokenInput) =>
+        sut.executeInTransaction(input, "fake-tx"),
+    ],
+  ])("continues a session %s, up to its total limit", async (_label, issue) => {
     const { sut } = build();
+    const startedAt = new Date(Date.now() - 29 * DAY_MS);
 
-    const result = await sut.execute({
+    const { refreshToken } = await issue(sut, {
       userId: "user-1",
       passwordVersion: 0,
-      familyId: "existing-family",
+      continues: { familyId: "existing-family", startedAt },
     });
 
-    expect(result.refreshToken.familyId).toBe("existing-family");
+    expect(refreshToken.familyId).toBe("existing-family");
+    expect(refreshToken.expiresAt.getTime()).toBe(
+      startedAt.getTime() + 30 * DAY_MS,
+    );
   });
 
-  it("sets expiry based on ttlDays", async () => {
+  it("gives a new session the unused limit", async () => {
     const { sut } = build();
 
-    const before = Date.now();
-    const result = await sut.execute({ userId: "user-1", passwordVersion: 0 });
-    const expectedMin = before + 30 * 24 * 60 * 60 * 1000 - 1000;
+    const { refreshToken } = await sut.execute({
+      userId: "user-1",
+      passwordVersion: 0,
+    });
 
-    expect(result.refreshToken.expiresAt.getTime()).toBeGreaterThanOrEqual(
-      expectedMin,
+    expect(refreshToken.expiresAt.getTime()).toBe(
+      refreshToken.issuedAt.getTime() + 14 * DAY_MS,
     );
   });
 

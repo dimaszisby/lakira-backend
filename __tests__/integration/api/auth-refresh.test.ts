@@ -18,16 +18,19 @@ const rawRefreshCookie = (res: any): string | undefined => {
   return cookies.find((c: string) => c.startsWith(`${REFRESH_COOKIE_NAME}=`));
 };
 
-// Attribute set of a Set-Cookie header, ignoring the value and the absolute
-// Expires timestamp (which differs between two responses issued seconds apart).
-// Max-Age survives, so an equal TTL is still compared.
+// Attribute set of a Set-Cookie header, ignoring the value and what depends on the
+// moment it was sent: Expires, and Max-Age, which is what is left of the token's life
+// (ADR-0130) and is compared apart, in maxAgeOf.
 const cookieAttributes = (raw: string): string[] =>
   raw
     .split(";")
     .slice(1)
     .map((part) => part.trim().toLowerCase())
-    .filter((part) => !part.startsWith("expires="))
+    .filter((part) => !/^(expires|max-age)=/.test(part))
     .sort();
+
+const maxAgeOf = (raw: string): number =>
+  Number(/;\s*max-age=(\d+)/i.exec(raw)?.[1]);
 
 const registerUser = async () => {
   const payload = buildUserPayload();
@@ -192,6 +195,10 @@ describe("Registration issues a session", () => {
     expect(cookieAttributes(rawRefreshCookie(registerRes)!)).toEqual(
       cookieAttributes(rawRefreshCookie(loginRes)!),
     );
+    const apart =
+      maxAgeOf(rawRefreshCookie(registerRes)!) -
+      maxAgeOf(rawRefreshCookie(loginRes)!);
+    expect(Math.abs(apart)).toBeLessThan(60);
   });
 
   it("a register-issued cookie refreshes into a new access token", async () => {

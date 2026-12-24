@@ -5,6 +5,7 @@ import { RefreshToken } from "../../domain/entities/RefreshToken.js";
 import { RefreshTokenRepository } from "../../domain/repositories/RefreshTokenRepository.js";
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 import { toDomainRefreshToken } from "../mappers/RefreshTokenMapper.js";
+import type { RefreshToken as RefreshTokenModel } from "./models/refresh-token.sequelize.js";
 
 // One rotation or end of a family at a time (ADR-0124). The family is locked, not its
 // rows, since a rotation adds one; and first, so the rows read are what the last holder
@@ -57,6 +58,16 @@ export class RefreshTokenRepositorySequelize implements RefreshTokenRepository {
       transaction,
     });
     return row ? toDomainRefreshToken(row) : null;
+  }
+
+  async familyStartedAt(
+    familyId: string,
+    tx: PersistenceTransaction,
+  ): Promise<Date> {
+    return models.RefreshToken.min<Date, RefreshTokenModel>("issuedAt", {
+      where: { familyId },
+      transaction: tx as Transaction,
+    });
   }
 
   async revokeFamily(

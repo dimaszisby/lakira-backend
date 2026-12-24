@@ -67,14 +67,16 @@ const heldRotation = (cookie: string) => {
   }
   const tokens = new RefreshTokenRepositorySequelize();
   const hasher = new RefreshTokenCrypto();
+  const limits = { unusedDays: 14, totalDays: 30 };
   const rotation = new RotateRefreshToken(
     tokens,
     new UserRepositorySequelize(),
     new HeldMemberships(),
     new JwtTokenProvider(),
     hasher,
-    new IssueRefreshToken(tokens, hasher, 30),
+    new IssueRefreshToken(tokens, hasher, limits),
     new SequelizeTransactionPort(),
+    limits,
   ).execute({ rawToken: decodeURIComponent(cookie) });
   return { gate, rotation };
 };
