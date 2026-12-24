@@ -27,6 +27,10 @@
 > family, so an ended family holds no token that refreshes
 > ([ADR-0124](./adr-0124-a-session-family-rotates-and-ends-one-at-a-time.md)).
 
+> **Amended (2026-12-24) by [ADR-0130](./adr-0130-a-session-ends-after-14-days-unused-or-30-in-total.md).**
+> Point 3: a token lasts 14 days (`REFRESH_TOKEN_TTL_DAYS`), and never past 30 days from the sign-in
+> (`SESSION_MAX_DAYS`), however often it is rotated. The cookie lasts as long as its token.
+
 ---
 
 ## Context

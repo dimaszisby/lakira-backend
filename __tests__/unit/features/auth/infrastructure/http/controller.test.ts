@@ -174,6 +174,7 @@ describe("Auth HTTP controller", () => {
       token: "jwt",
       user,
       rawRefreshToken: "refresh-raw",
+      refreshExpiresAt: new Date(Date.now() + 60_000),
     });
 
     const req = {
@@ -210,6 +211,12 @@ describe("Auth HTTP controller", () => {
       "refresh-raw",
       expect.objectContaining({ httpOnly: true }),
     );
+    // It lasts what is left of the token, a minute here, never longer (ADR-0130).
+    const { maxAge } = (response.cookie as jest.Mock).mock.calls[0]![2] as {
+      maxAge: number;
+    };
+    expect(maxAge).toBeLessThanOrEqual(60_000);
+    expect(maxAge).toBeGreaterThan(50_000);
     expect(response.status).toHaveBeenCalledWith(201);
     expect(response.json).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -235,6 +242,7 @@ describe("Auth HTTP controller", () => {
       token: "jwt",
       user,
       rawRefreshToken: "refresh-raw",
+      refreshExpiresAt: new Date(Date.now() + 60_000),
     });
 
     const req = {
@@ -401,6 +409,7 @@ describe("Auth HTTP controller", () => {
   it("changes the password and sets this session's new refresh cookie (ADR-0097)", async () => {
     changePasswordExecute.mockResolvedValue({
       rawRefreshToken: "new-raw-refresh",
+      refreshExpiresAt: new Date(Date.now() + 60_000),
     });
 
     const response = res();
@@ -628,6 +637,7 @@ describe("Auth HTTP controller", () => {
     switchOrganizationExecute.mockResolvedValue({
       accessToken: "new-jwt",
       rawRefreshToken: "new-refresh",
+      refreshExpiresAt: new Date(Date.now() + 60_000),
     });
 
     const req = {

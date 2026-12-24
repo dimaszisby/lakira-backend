@@ -17,6 +17,22 @@ export type RefreshTokenProps = {
   passwordVersion?: number;
 };
 
+/** How long a session may last (ADR-0130): `REFRESH_TOKEN_TTL_DAYS` and `SESSION_MAX_DAYS`. */
+export type SessionLimits = {
+  /** Days a session may go without a refresh. */
+  unusedDays: number;
+  /** Days from the sign-in, however much the session is used. */
+  totalDays: number;
+};
+
+/**
+ * The session a new token continues. Its start comes with its family, so a rotation
+ * cannot restart the count by leaving it out.
+ */
+export type ContinuedSession = { familyId: string; startedAt: Date };
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 export class RefreshToken {
   private constructor(private props: RefreshTokenProps) {}
 
@@ -30,22 +46,26 @@ export class RefreshToken {
     opts: {
       /** The version of the password the session was opened with (ADR-0109). */
       passwordVersion: number;
-      familyId?: string;
+      limits: SessionLimits;
+      /** Unset for a sign-in, which starts a session of its own. */
+      continues?: ContinuedSession;
       organizationId?: string | null;
-      ttlDays?: number;
       userAgent?: string | null;
       ip?: string | null;
     },
   ) {
     const now = new Date();
-    const ttlDays = opts.ttlDays ?? 30;
-    const expiresAt = new Date(now.getTime() + ttlDays * 24 * 60 * 60 * 1000);
+    const expiresAt = RefreshToken.endOf(
+      now,
+      opts.continues?.startedAt ?? now,
+      opts.limits,
+    );
 
     return new RefreshToken({
       id: crypto.randomUUID(),
       userId,
       organizationId: opts.organizationId ?? null,
-      familyId: opts.familyId ?? crypto.randomUUID(),
+      familyId: opts.continues?.familyId ?? crypto.randomUUID(),
       tokenHash,
       issuedAt: now,
       expiresAt,
@@ -55,6 +75,20 @@ export class RefreshToken {
       ip: opts.ip ?? null,
       passwordVersion: opts.passwordVersion,
     });
+  }
+
+  /** When a token stops refreshing: the earlier of the session's two limits (ADR-0130). */
+  static endOf(
+    issuedAt: Date,
+    sessionStartedAt: Date,
+    limits: SessionLimits,
+  ): Date {
+    return new Date(
+      Math.min(
+        issuedAt.getTime() + limits.unusedDays * DAY_MS,
+        sessionStartedAt.getTime() + limits.totalDays * DAY_MS,
+      ),
+    );
   }
 
   get id() {
@@ -100,6 +134,24 @@ export class RefreshToken {
 
   isExpired(now: Date = new Date()): boolean {
     return this.props.expiresAt.getTime() <= now.getTime();
+  }
+
+  /**
+   * Whether the session's limits have run out, judged by today's settings and not by the
+   * stored `expiresAt` alone: a token from before a limit was set, or lowered, was stored
+   * with a later one.
+   */
+  isPastLimits(
+    sessionStartedAt: Date,
+    limits: SessionLimits,
+    now: Date = new Date(),
+  ): boolean {
+    const end = RefreshToken.endOf(
+      this.props.issuedAt,
+      sessionStartedAt,
+      limits,
+    );
+    return end.getTime() <= now.getTime();
   }
 
   markRevoked(now: Date = new Date()) {

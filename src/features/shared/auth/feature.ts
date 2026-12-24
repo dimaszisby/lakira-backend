@@ -139,10 +139,14 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
   const tokenHasher = new RefreshTokenCrypto();
   // The emailed links' tokens: 32 bytes, where a refresh token has 64 (#375 Z43).
   const linkTokens = new LinkTokenCrypto();
+  const sessionLimits = {
+    unusedDays: env.REFRESH_TOKEN_TTL_DAYS,
+    totalDays: env.SESSION_MAX_DAYS,
+  };
   const issueRefreshToken = new IssueRefreshToken(
     refreshTokenRepo,
     tokenHasher,
-    env.REFRESH_TOKEN_TTL_DAYS,
+    sessionLimits,
   );
   const rotateRefreshToken = new RotateRefreshToken(
     refreshTokenRepo,
@@ -152,6 +156,7 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
     tokenHasher,
     issueRefreshToken,
     tx,
+    sessionLimits,
   );
   const revokeRefreshTokenFamily = new RevokeRefreshTokenFamily(
     refreshTokenRepo,

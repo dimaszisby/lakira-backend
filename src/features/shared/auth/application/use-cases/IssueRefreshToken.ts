@@ -1,4 +1,8 @@
-import { RefreshToken } from "../../domain/entities/RefreshToken.js";
+import {
+  RefreshToken,
+  type ContinuedSession,
+  type SessionLimits,
+} from "../../domain/entities/RefreshToken.js";
 import { RefreshTokenRepository } from "../../domain/repositories/RefreshTokenRepository.js";
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 import { TokenHasher } from "../ports/TokenHasher.js";
@@ -10,7 +14,8 @@ export type IssueRefreshTokenInput = {
    * the access token's for a switch (ADR-0109). A refresh refuses a stale one.
    */
   passwordVersion: number;
-  familyId?: string;
+  /** The session a rotation continues; unset for a sign-in (ADR-0130). */
+  continues?: ContinuedSession;
   organizationId?: string | null;
   userAgent?: string | null;
   ip?: string | null;
@@ -25,7 +30,7 @@ export class IssueRefreshToken {
   constructor(
     private refreshTokenRepo: RefreshTokenRepository,
     private tokenHasher: TokenHasher,
-    private ttlDays: number,
+    private limits: SessionLimits,
   ) {}
 
   async execute(
@@ -36,9 +41,9 @@ export class IssueRefreshToken {
 
     const refreshToken = RefreshToken.issue(input.userId, tokenHash, {
       passwordVersion: input.passwordVersion,
-      familyId: input.familyId,
+      continues: input.continues,
       organizationId: input.organizationId,
-      ttlDays: this.ttlDays,
+      limits: this.limits,
       userAgent: input.userAgent,
       ip: input.ip,
     });
@@ -57,9 +62,9 @@ export class IssueRefreshToken {
 
     const refreshToken = RefreshToken.issue(input.userId, tokenHash, {
       passwordVersion: input.passwordVersion,
-      familyId: input.familyId,
+      continues: input.continues,
       organizationId: input.organizationId,
-      ttlDays: this.ttlDays,
+      limits: this.limits,
       userAgent: input.userAgent,
       ip: input.ip,
     });

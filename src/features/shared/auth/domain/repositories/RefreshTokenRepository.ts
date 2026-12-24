@@ -13,6 +13,12 @@ export interface RefreshTokenRepository {
   ): Promise<RefreshToken | null>;
   findByTokenHash(hash: string): Promise<RefreshToken | null>;
   /**
+   * When the family's session was signed in to: the issue date of its first token
+   * (ADR-0130). A cleanup of old rows deletes whole ended families, never the first
+   * tokens of a live one. The family must exist.
+   */
+  familyStartedAt(familyId: string, tx: PersistenceTransaction): Promise<Date>;
+  /**
    * Ends the family: takes its lock, then revokes every live token, one a rotation
    * issued while this waited included (ADR-0124). The lock is held until `tx` ends,
    * so a transaction is required.

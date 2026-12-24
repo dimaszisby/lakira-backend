@@ -175,7 +175,7 @@ describe("an email change ends with the password it was asked for with (ADR-0125
       new IssueRefreshToken(
         new RefreshTokenRepositorySequelize(),
         new RefreshTokenCrypto(),
-        30,
+        { unusedDays: 14, totalDays: 30 },
       ),
       { execute: async () => undefined } as unknown as ConfirmCurrentPassword,
       new SequelizeTransactionPort(),

@@ -1,6 +1,8 @@
 import { ConflictError } from "@/shared/domain/errors/DomainError.js";
 import { RefreshToken } from "@/features/auth/domain/entities/RefreshToken.js";
 
+const LIMITS = { unusedDays: 14, totalDays: 30 };
+
 describe("RefreshToken entity", () => {
   const makeToken = (
     overrides: Partial<Parameters<typeof RefreshToken.fromPersistence>[0]> = {},
@@ -34,7 +36,7 @@ describe("RefreshToken entity", () => {
 
   it("issue() creates a new token with generated id and familyId", () => {
     const rt = RefreshToken.issue("user-1", "hash-val", {
-      ttlDays: 7,
+      limits: LIMITS,
       passwordVersion: 0,
     });
     expect(rt.userId).toBe("user-1");
@@ -45,12 +47,62 @@ describe("RefreshToken entity", () => {
     expect(rt.expiresAt.getTime()).toBeGreaterThan(Date.now());
   });
 
-  it("issue() uses provided familyId", () => {
+  it("issue() continues the session it is given", () => {
     const rt = RefreshToken.issue("user-1", "hash", {
       passwordVersion: 0,
-      familyId: "my-family",
+      limits: LIMITS,
+      continues: { familyId: "my-family", startedAt: new Date() },
     });
     expect(rt.familyId).toBe("my-family");
+  });
+
+  // ADR-0130: 14 days unused, or 30 from the sign-in, whichever comes first.
+  describe("session limits", () => {
+    const SIGNED_IN = new Date("2026-01-01T00:00:00Z");
+    const at = (iso: string) => new Date(`${iso}Z`);
+
+    it.each([
+      [
+        "at sign-in, the unused limit",
+        "2026-01-01T00:00:00",
+        "2026-01-15T00:00:00",
+      ],
+      ["on day 16, both at once", "2026-01-17T00:00:00", "2026-01-31T00:00:00"],
+      ["on day 29, the total", "2026-01-30T00:00:00", "2026-01-31T00:00:00"],
+    ])("endOf() is, %s", (_label, issued, end) => {
+      expect(RefreshToken.endOf(at(issued), SIGNED_IN, LIMITS)).toEqual(
+        at(end),
+      );
+    });
+
+    it.each([
+      [
+        "unused, a moment before 14 days",
+        "2026-01-01T00:00:00",
+        "2026-01-14T23:59:59",
+        false,
+      ],
+      [
+        "unused, at 14 days",
+        "2026-01-01T00:00:00",
+        "2026-01-15T00:00:00",
+        true,
+      ],
+      [
+        "used, a moment before 30 days",
+        "2026-01-30T00:00:00",
+        "2026-01-30T23:59:59",
+        false,
+      ],
+      ["used, at 30 days", "2026-01-30T00:00:00", "2026-01-31T00:00:00", true],
+    ])("isPastLimits() of a session %s", (_label, issued, now, past) => {
+      // Stored with a later end, as a token from before the limits was.
+      const rt = makeToken({
+        issuedAt: at(issued),
+        expiresAt: at("2026-06-01T00:00:00"),
+      });
+      expect(rt.isPastLimits(SIGNED_IN, LIMITS, at(now))).toBe(past);
+    });
   });
 
   it("isRevoked() returns false when revokedAt is null", () => {

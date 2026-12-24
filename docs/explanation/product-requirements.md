@@ -68,7 +68,8 @@ Out of scope:
   organization; the caller must hold an active membership in it, and every domain read and write
   is scoped to that organization.
 - Sessions are an access token (HS256, `ACCESS_TOKEN_TTL_SEC`, default 15 minutes) plus a rotating
-  refresh token in an httpOnly cookie (`REFRESH_TOKEN_TTL_DAYS`, default 30)
+  refresh token in an httpOnly cookie. A session ends after `REFRESH_TOKEN_TTL_DAYS` unused (default 14),
+  or `SESSION_MAX_DAYS` after its sign-in (default 30)
 - JSON request bodies for body endpoints; non-object JSON bodies are rejected with `400`
 - Every error uses one envelope, documented in the OpenAPI spec for every operation
 - Unsupported methods on known routes return `405`

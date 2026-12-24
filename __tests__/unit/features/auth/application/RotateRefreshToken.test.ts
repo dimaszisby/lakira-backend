@@ -17,6 +17,10 @@ import logger from "@/utils/logger.js";
 const RAW_TOKEN = "test-raw-token-base64url";
 const TOKEN_HASH = crypto.createHash("sha256").update(RAW_TOKEN).digest("hex");
 
+const LIMITS = { unusedDays: 14, totalDays: 30 };
+const DAY_MS = 24 * 60 * 60 * 1000;
+const daysAgo = (days: number) => new Date(Date.now() - days * DAY_MS);
+
 const makeRefreshToken = (
   overrides: Partial<Parameters<typeof RefreshToken.fromPersistence>[0]> = {},
 ) =>
@@ -26,7 +30,7 @@ const makeRefreshToken = (
     organizationId: "org-1",
     familyId: "fam-1",
     tokenHash: TOKEN_HASH,
-    issuedAt: new Date("2026-01-01"),
+    issuedAt: daysAgo(1),
     expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
     revokedAt: null,
     replacedById: null,
@@ -65,6 +69,9 @@ const build = () => {
       .mockResolvedValue(undefined),
     findByTokenHash: jest.fn(),
     findByTokenHashForUpdate: jest.fn(),
+    familyStartedAt: jest
+      .fn<RefreshTokenRepository["familyStartedAt"]>()
+      .mockResolvedValue(daysAgo(1)),
     revokeFamily: jest
       .fn<RefreshTokenRepository["revokeFamily"]>()
       .mockResolvedValue(undefined),
@@ -113,7 +120,7 @@ const build = () => {
   const issueRefreshToken = new IssueRefreshToken(
     refreshTokenRepo,
     tokenHasher,
-    30,
+    LIMITS,
   );
   const sut = new RotateRefreshToken(
     refreshTokenRepo,
@@ -123,6 +130,7 @@ const build = () => {
     tokenHasher,
     issueRefreshToken,
     tx,
+    LIMITS,
   );
   return { sut, refreshTokenRepo, userRepo, membershipRepo, tokenProvider };
 };
@@ -316,6 +324,61 @@ describe("RotateRefreshToken use case", () => {
       "fake-tx",
     );
   });
+
+  // ADR-0130: refused as an expired token is, whatever end the row was stored with.
+  it.each([
+    ["unused for 14 days", daysAgo(14), daysAgo(14)],
+    ["signed in to 30 days ago, and just used", daysAgo(0), daysAgo(30)],
+  ])("ends a session %s", async (_label, issuedAt, startedAt) => {
+    const { sut, refreshTokenRepo, userRepo } = build();
+    refreshTokenRepo.findByTokenHashForUpdate.mockResolvedValue(
+      makeRefreshToken({ issuedAt }),
+    );
+    refreshTokenRepo.familyStartedAt.mockResolvedValue(startedAt);
+
+    await expect(sut.execute({ rawToken: RAW_TOKEN })).rejects.toMatchObject({
+      kind: "unauthorized",
+      message: "Unauthorized: Invalid refresh token",
+    });
+
+    // Read under the lock the rotation holds, on its connection.
+    expect(refreshTokenRepo.familyStartedAt).toHaveBeenCalledWith(
+      "fam-1",
+      "fake-tx",
+    );
+    expect(refreshTokenRepo.revokeFamily).toHaveBeenCalledWith(
+      "fam-1",
+      "fake-tx",
+    );
+    expect(refreshTokenRepo.save).not.toHaveBeenCalled();
+    expect(userRepo.findById).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a refresh", {}],
+    ["a switch", { organizationId: "org-1", expectedUserId: "user-1" }],
+  ])(
+    "keeps the session's end through %s, and returns it",
+    async (_l, extra) => {
+      const { sut, refreshTokenRepo, userRepo, membershipRepo } = build();
+      const startedAt = daysAgo(29);
+      refreshTokenRepo.findByTokenHashForUpdate.mockResolvedValue(
+        makeRefreshToken(),
+      );
+      refreshTokenRepo.familyStartedAt.mockResolvedValue(startedAt);
+      userRepo.findById.mockResolvedValue(makeUser());
+      membershipRepo.findByUserAndOrg.mockResolvedValue(makeMembership());
+
+      const result = await sut.execute({ rawToken: RAW_TOKEN, ...extra });
+
+      const issued = refreshTokenRepo.save.mock.calls[0]![0];
+      expect(issued.familyId).toBe("fam-1");
+      expect(issued.expiresAt.getTime()).toBe(
+        startedAt.getTime() + 30 * DAY_MS,
+      );
+      expect(result.refreshExpiresAt).toEqual(issued.expiresAt);
+    },
+  );
 
   it("throws 401 when user not found", async () => {
     const { sut, refreshTokenRepo, userRepo } = build();

@@ -74,8 +74,12 @@ Secret naming already used in docs:
 - `POST /api/v1/auth/login` and `POST /api/v1/auth/register` return the access token as
   `data.token` **and** set a **refresh token** cookie (see below).
 - `POST /api/v1/auth/refresh` reads that cookie, rotates it (single use; reuse revokes the whole
-  token family), sets a new cookie and returns a new `data.token`. Refresh-token lifetime is
-  `REFRESH_TOKEN_TTL_DAYS`.
+  token family), sets a new cookie and returns a new `data.token`.
+- **A session ends after 14 days unused** (`REFRESH_TOKEN_TTL_DAYS`), **or 30 days after its sign-in**
+  (`SESSION_MAX_DAYS`), however much it is used. A refresh or an organization switch does not restart
+  the 30 days; a password change does. The refusal is the same `401` as for any expired refresh token,
+  so send the user to sign in as before. The cookie's `Max-Age` is what is left of its token, so near
+  the end it is shorter than 14 days (ADR-0130, #468).
 - `POST /api/v1/auth/logout` revokes the refresh-token family of the cookie the request carries,
   server-side, and clears the cookie. Without the cookie it revokes nothing; a browser on the API's
   origin sends it, and a server-side caller sends it itself (ADR-0096).

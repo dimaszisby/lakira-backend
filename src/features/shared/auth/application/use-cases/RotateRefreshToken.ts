@@ -1,6 +1,7 @@
 import { UnauthorizedError } from "@/shared/domain/errors/DomainError.js";
 import logger from "@/utils/logger.js";
 import { logClient } from "@/utils/client-ip.js";
+import type { SessionLimits } from "../../domain/entities/RefreshToken.js";
 import { RefreshTokenRepository } from "../../domain/repositories/RefreshTokenRepository.js";
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
@@ -30,6 +31,7 @@ export type RotateRefreshTokenInput = {
 export type RotateRefreshTokenResult = {
   accessToken: string;
   rawRefreshToken: string;
+  refreshExpiresAt: Date;
 };
 
 type FamilyRefusal = {
@@ -49,6 +51,7 @@ export class RotateRefreshToken {
     private tokenHasher: TokenHasher,
     private issueRefreshToken: IssueRefreshToken,
     private tx: TransactionPort,
+    private limits: SessionLimits,
   ) {}
 
   async execute(
@@ -90,7 +93,15 @@ export class RotateRefreshToken {
         );
       }
 
-      if (existing.isExpired()) {
+      // The session's sign-in, which no refresh and no switch moves (ADR-0130).
+      const startedAt = await this.refreshTokenRepo.familyStartedAt(
+        existing.familyId,
+        transaction,
+      );
+      if (
+        existing.isExpired() ||
+        existing.isPastLimits(startedAt, this.limits)
+      ) {
         return this.endFamily(
           {
             familyId: existing.familyId,
@@ -159,7 +170,7 @@ export class RotateRefreshToken {
           {
             userId: existing.userId,
             passwordVersion: existing.passwordVersion,
-            familyId: existing.familyId,
+            continues: { familyId: existing.familyId, startedAt },
             organizationId,
             userAgent: input.userAgent,
             ip: input.ip,
@@ -186,7 +197,11 @@ export class RotateRefreshToken {
         via: input.organizationId === undefined ? "refresh" : "switch",
       });
 
-      return { accessToken, rawRefreshToken: newRawToken };
+      return {
+        accessToken,
+        rawRefreshToken: newRawToken,
+        refreshExpiresAt: newRefreshToken.expiresAt,
+      };
     });
 
     if (result === null) {
