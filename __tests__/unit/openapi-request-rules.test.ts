@@ -227,6 +227,51 @@ describe("request rules in the OpenAPI spec (#371)", () => {
   );
 });
 
+// #421 (ADR-0137). The pattern can refuse the text's year 0; that an offset can move a date out
+// of the range is in the description.
+describe("the other request dates' year range", () => {
+  const stats = (name: string) =>
+    (
+      spec.paths["/metric-logs/stats"]!.get!.parameters! as (Parameter & {
+        schema: Schema;
+      })[]
+    ).find((p) => p.name === name)!;
+  const body = (name: string, field: string) =>
+    [...walk(schemas[name]!)]
+      .map((schema) => schema.properties?.[field])
+      .filter((schema) => schema?.description !== undefined);
+
+  it.each([
+    ["CreateMetricLogRequest", "loggedAt"],
+    ["UpdateMetricLogRequest", "loggedAt"],
+    ["CreateMetricSettingsRequest", "startDate"],
+    ["CreateMetricSettingsRequest", "deadlineDate"],
+    ["UpdateMetricSettingsRequest", "startDate"],
+    ["UpdateMetricSettingsRequest", "deadlineDate"],
+  ])("states it on %s.%s", (name, field) => {
+    const found = body(name, field);
+    expect(found.length).toBeGreaterThan(0);
+    for (const schema of found) {
+      expect(schema!.format).toBe("date-time");
+      expect(schema!.description).toContain("Years 1 to 9999, in UTC");
+      expect(new RegExp(schema!.pattern!).test("0000-06-01T00:00:00Z")).toBe(
+        false,
+      );
+      expect(new RegExp(schema!.pattern!).test("0001-01-01T00:00:00Z")).toBe(
+        true,
+      );
+    }
+  });
+
+  it.each(["startDate", "endDate"])("states it on the stats' %s", (name) => {
+    const { description, schema } = stats(name);
+    expect(description).toContain("Years 1 to 9999, in UTC");
+    expect(new RegExp(schema.pattern!).test("0000-06-01T00:00:00Z")).toBe(
+      false,
+    );
+  });
+});
+
 describe("the analytics range's date-time pattern (#371)", () => {
   it.each(["/analytics/metrics/{metricId}", "/analytics/dashboard"])(
     "admits on %s exactly the timestamps the route accepts",
@@ -252,6 +297,10 @@ describe("the analytics range's date-time pattern (#371)", () => {
         "2024-01-01T00:00Z",
         "2024-01-01T00:00:00",
         "2024-01-01T24:00:00Z",
+        // Year 0, which Postgres has not (#421, ADR-0137), and the first day after it.
+        "0000-02-29T00:00:00Z",
+        "0000-12-31T23:59:59Z",
+        "0001-01-01T00:00:00Z",
       ]) {
         expect([value, start!.test(value)]).toEqual([
           value,

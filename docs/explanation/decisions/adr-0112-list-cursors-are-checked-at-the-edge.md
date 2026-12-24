@@ -4,7 +4,8 @@
 - **Date:** 2026-12-10
 - **Related:** issue #317 (findings Y12, Y21 and Q20 of the dated runs of 2026-11-14 and
   2026-11-29); kit `security-p3-2026-11-14`, D-05. Generalises the organization lists' cursor
-  (`membership-cursor.ts`, `api-tooling-residuals` D-09) to every list
+  (`membership-cursor.ts`, `api-tooling-residuals` D-09) to every list. Extended by
+  [ADR-0137](./adr-0137-a-request-date-is-iso-in-years-1-to-9999.md): the organization lists use this codec too
 
 ---
 

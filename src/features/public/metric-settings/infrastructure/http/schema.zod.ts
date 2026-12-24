@@ -5,6 +5,7 @@ import {
 } from "./metric-settings-cursor.js";
 import {
   zUUID,
+  REQUEST_DATE_RANGE,
   zDateOptional,
   zGoalValue,
   zGoalValueRequired,
@@ -48,6 +49,7 @@ const zDateOptionalNullable = zDateOptional
   .openapi({
     type: ["string", "null"],
     format: "date-time",
+    description: `${REQUEST_DATE_RANGE} A day with no time, such as \`2023-01-31\`, is its midnight in UTC.`,
     example: "2023-01-01T00:00:00Z",
   });
 

@@ -12,6 +12,7 @@ import {
 } from "@/shared/constants/metric-constraints.js";
 import { USERNAME_RULE } from "@/shared/constants/username-rule.js";
 import { parseQueryNumber } from "@/shared/utils/query-number.js";
+import { isStorableDate } from "@/shared/utils/storable-date.js";
 import {
   EMAIL_RULE,
   NEW_PASSWORD_RULE,
@@ -40,20 +41,62 @@ export const zUUID = z
   .guid({ message: ZodMessages.common.invalidUUID })
   .regex(UUID_REGEX, { message: ZodMessages.common.invalidUUID })
   .openapi({ format: "uuid", pattern: UUID_PATTERN });
+
+/** What the spec can say of the range by itself; the description says the rest: "in UTC". */
+const NOT_YEAR_ZERO_PATTERN = "^(?!0000)";
+export const REQUEST_DATE_RANGE = "Years 1 to 9999, in UTC.";
+
+const inStorableRange = (text: string) => isStorableDate(new Date(text));
+
+/** `abort`, or the rules that compare two dates would run on a refused one. */
+const OUT_OF_RANGE = {
+  message: ZodMessages.common.dateOutOfRange,
+  abort: true,
+};
+
+/**
+ * An ISO 8601 date and time with an offset or `Z`, in years 1 to 9999 in UTC (ADR-0137).
+ * `abort` keeps a value of another form to one message.
+ */
+export const zISODateTime = z
+  .string()
+  .datetime({ offset: true, abort: true })
+  .refine(inStorableRange, OUT_OF_RANGE)
+  .openapi({
+    format: "date-time",
+    pattern: NOT_YEAR_ZERO_PATTERN,
+    description: REQUEST_DATE_RANGE,
+  });
+
+/** As `zISODateTime`, in UTC with a `Z` only: a bound of the analytics range. */
+export const zUTCDateTime = (invalid: string) =>
+  z
+    .string()
+    .datetime({ message: invalid, abort: true })
+    .refine(inStorableRange, OUT_OF_RANGE);
+
+/**
+ * A day (`2025-01-31`, midnight UTC) or a date and time with an offset, read as a `Date`; a
+ * blank is none. Never `z.coerce.date()`, which is `new Date(value)`: it reads 5 as 1970,
+ * 30 February as 2 March, and a text with no zone in the host's (ADR-0137).
+ */
 export const zDateOptional = z
   .preprocess(
     (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
-    z.coerce.date().optional(),
+    z
+      .union([z.iso.date(), z.iso.datetime({ offset: true })], {
+        message: ZodMessages.common.invalidDate,
+      })
+      .refine(inStorableRange, OUT_OF_RANGE)
+      .transform((text) => new Date(text))
+      .optional(),
   )
-  .refine((date) => date === undefined || !isNaN(date.getTime()), {
-    message: ZodMessages.common.invalidDate,
-  })
   .openapi({
     type: "string",
     format: "date-time",
+    pattern: NOT_YEAR_ZERO_PATTERN,
     example: "2023-01-01T00:00:00Z",
   });
-export const zISODateTime = z.string().datetime({ offset: true });
 export const zISODate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 export const zISOTime = z.string().regex(/^\d{2}:\d{2}:\d{2}$/);
 

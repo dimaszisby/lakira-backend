@@ -1,30 +1,30 @@
+import { defineListCursor } from "@/shared/utils/list-cursor.js";
 import type { MembershipPosition } from "../../domain/repositories/MembershipRepository.js";
 
 /**
- * The `after` of the organization lists: opaque base64url of the last membership a
- * page read (api-tooling-residuals D-09). A value that does not decode to one is
- * refused by the query schema with a 400.
+ * The `after` of the organization lists: the last membership a page read (api-tooling-residuals
+ * D-09), by the codec of every list (ADR-0112). Both lists have the one order, so no `sort`
+ * parameter. A codec of their own took any text `new Date()` reads, year 0 included (#421).
  */
+const membershipCursor = defineListCursor({
+  sorts: ["joinedAt"],
+  fields: { joinedAt: "date" },
+  keyOf: () => "joinedAt",
+});
+
 export const encodeMembershipCursor = (position: MembershipPosition): string =>
-  Buffer.from(
-    JSON.stringify({ j: position.joinedAt.toISOString(), i: position.id }),
-  ).toString("base64url");
+  membershipCursor.encode({
+    sort: "joinedAt",
+    id: position.id,
+    joinedAt: position.joinedAt.toISOString(),
+  });
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
+/** The position, or null for a value the API did not write: the query schema's 400. */
 export const decodeMembershipCursor = (
-  cursor: string,
+  raw: string,
 ): MembershipPosition | null => {
-  try {
-    const { j, i } = JSON.parse(
-      Buffer.from(cursor, "base64url").toString("utf8"),
-    ) as { j?: unknown; i?: unknown };
-    if (typeof j !== "string" || typeof i !== "string" || !UUID.test(i)) {
-      return null;
-    }
-    const joinedAt = new Date(j);
-    return Number.isNaN(joinedAt.getTime()) ? null : { joinedAt, id: i };
-  } catch {
-    return null;
-  }
+  const cursor = membershipCursor.decode(raw);
+  return cursor?.joinedAt
+    ? { joinedAt: new Date(cursor.joinedAt), id: cursor.id }
+    : null;
 };

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zQueryInteger } from "@/constants/zod/zod-rules.js";
+import { zQueryInteger, zUTCDateTime } from "@/constants/zod/zod-rules.js";
 import { env } from "@/config/envManager.js";
 import { resolveBucket } from "../../domain/buckets.js";
 import {
@@ -122,8 +122,8 @@ const VisualizationQueryBase = z
     bucket: BucketEnum.default("1d"),
     tz: tzSchema,
     fill: FillEnum.default("none"),
-    start: z.string().datetime("Invalid start date format").optional(),
-    end: z.string().datetime("Invalid end date format").optional(),
+    start: zUTCDateTime("Invalid start date format").optional(),
+    end: zUTCDateTime("Invalid end date format").optional(),
     last: RelativeWindow,
   })
   .strict()
@@ -151,8 +151,8 @@ const DashboardVisualizationQueryBase = z
     tz: tzSchema,
     fill: FillEnum.default("none"),
     limit: zQueryInteger({ min: 1, max: 48 }).default(12),
-    start: z.string().datetime("Invalid start date format").optional(),
-    end: z.string().datetime("Invalid end date format").optional(),
+    start: zUTCDateTime("Invalid start date format").optional(),
+    end: zUTCDateTime("Invalid end date format").optional(),
     last: RelativeWindow,
   })
   .strict()
