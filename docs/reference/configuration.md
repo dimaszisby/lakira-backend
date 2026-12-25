@@ -99,7 +99,7 @@ the per-environment URL is selected by `NODE_ENV`.
 > left for migrations and an admin session. (2) A worker job holds one connection for its
 > transaction, so a worker runs at most `DB_POOL_MAX` job transactions at once, across all its
 > queues (ADR-0100); a job frees its slot when its transaction settles, so an email's send, which
-> holds no connection, holds no slot, and a slow provider holds back no other job (ADR-0119). Both must be whole numbers, `DB_POOL_MAX` 1 or more, and `DB_POOL_MIN` cannot be more than
+> holds no connection, holds no slot, and a slow provider holds back no other queue's jobs (ADR-0119). Both must be whole numbers, `DB_POOL_MAX` 1 or more, and `DB_POOL_MIN` cannot be more than
 > `DB_POOL_MAX`; startup refuses otherwise. The migrations (`config.cjs`) open one connection and
 > do not read them.
 
@@ -117,7 +117,7 @@ the per-environment URL is selected by `NODE_ENV`.
 | `REDIS_REQUIRED`           | boolean | `false` in test, else `true`                    |
 | `ENABLE_REDIS_INTEGRATION` | boolean | `false`                                         |
 
-`REDIS_REQUIRED=true` means "the app cannot serve correctly without Redis", **not** "exit on the
+`REDIS_REQUIRED=true` means "stop rather than serve for long without Redis", **not** "exit on the
 first error". A lost connection is retried with backoff for about **30 seconds** (35 attempts,
 `min(retries * 50, 2000)` ms apart); only if that budget is exhausted does the process log the
 reason and stop through its shutdown, draining and flushing its logs, and exit `1`, so the platform
@@ -128,7 +128,17 @@ without dropping the process.
 With `REDIS_REQUIRED=false` the app degrades instead: it logs and continues after the same retry
 budget, and keeps trying Redis every **5 seconds** for as long as it is gone, so it uses Redis again
 within about 5 s of its return, without a restart (ADR-0122). Past the budget it logs the outage
-once, not each attempt. Treat `false` as a temporary measure rather than a setting.
+once, not each attempt.
+
+Production may set either (ADR-0141). Choose by what a long Redis outage should cost:
+
+| `REDIS_REQUIRED` | The API while Redis is gone                          | The limits and the login lockout                                                         |
+| ---------------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `true`           | Stops after about 30 s, and again after each restart | Start from zero at each restart, so an address gets five more password guesses each time |
+| `false`          | Keeps answering, without its caches                  | Keep counting for the whole outage, on each instance apart                               |
+
+With one instance, `false` keeps both the API and its limits. With several, a limit is as many times wider until Redis is
+back.
 
 Whatever `REDIS_REQUIRED` says, while Redis is not ready (down, reconnecting, or past the budget
 with `false`) or a command takes over 500 ms, the app keeps answering without it (ADR-0121):
@@ -138,7 +148,8 @@ with `false`) or a command takes over 500 ms, the app keeps answering without it
   as many times wider as there are instances. The switch is logged once each way;
 - caching is skipped, and so is a cache invalidation, which leaves an entry written before the
   outage to expire on its TTL;
-- `/api/v1/ready` answers `503` at once.
+- `/api/v1/ready` says `"status": "degraded"` and `"redis": "fail"`. It answers `503` with `true`, and `200` with `false`,
+  since the API serves without Redis then (ADR-0141). A database that does not answer is a `503` either way.
 
 The client queues nothing while it is not ready, so nothing waits on the retry budget.
 
@@ -165,7 +176,9 @@ connection will use (ADR-0036).
 
 `RABBITMQ_PREFETCH` is how many unacked messages each worker queue holds: the jobs in flight on
 that queue, sends included, and those waiting for one of the worker's `DB_POOL_MAX` slots. Lower it
-to limit how many emails a worker sends at once (ADR-0119).
+to limit how many emails a worker sends at once (ADR-0119). It is also where a slow provider is felt:
+with that many sends open on a queue, its next email waits for one to end, 10 s at most. Other queues
+go on.
 
 A failed job is retried up to `RABBITMQ_MAX_RETRIES` times, waiting `RABBITMQ_RETRY_BASE_DELAY_MS`
 before the first retry and doubling each time (capped at 5 minutes), then parked. `0` parks on the
@@ -180,7 +193,8 @@ it is an opt-in Compose service (`docker compose --profile worker up -d`) that s
 own `environment:`, so the `app` service keeps the synchronous fallback. Only the worker enables
 the queue.
 
-**Do not set `RABBITMQ_ENABLED=true` on the server where no worker runs.** The server then queues
+**Do not set `RABBITMQ_ENABLED=true` on the server where no worker runs,** which today is every deployed
+environment ([`environments.md` § 7](environments.md#7-the-job-worker)). The server then queues
 the verification, password-reset, invite and email-change emails and the account notices for the
 worker to send (ADR-0067, ADR-0069, ADR-0070, ADR-0099), and without a consumer nobody receives
 them. The worker sends them with the email settings above, so it needs the same `EMAIL_PROVIDER`,

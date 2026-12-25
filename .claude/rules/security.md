@@ -15,7 +15,8 @@ Applied in this order by `mountHttpPipeline` (`src/shared/middleware/http-pipeli
 6. `/api/v1/health` and `/api/v1/ready` — ahead of the limiter, so a platform probe is never
    throttled, and ahead of the parsers, so a probe reads no body. `/ready` runs its database and
    Redis checks at most once per 2 s window (`src/shared/utils/readiness-probe.ts`); a new check
-   added to it goes through that probe
+   added to it goes through that probe. A check the API serves without is `optional` there: it is
+   reported, and `/ready` stays 200, as for Redis with `REDIS_REQUIRED=false` (ADR-0141)
 7. HTTPS required — production only. Plain HTTP gets `403`, never a redirect: a redirect built
    from `Host` goes wherever the client says. Below the probes, so a platform health check without
    `x-forwarded-proto` still passes (`error-envelope-residuals` D-10). The check is `req.secure`

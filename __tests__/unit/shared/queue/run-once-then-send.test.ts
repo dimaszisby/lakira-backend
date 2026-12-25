@@ -154,7 +154,7 @@ describe("runOnceThenSend", () => {
   });
 
   // ADR-0119 (#310, K60): the worker frees the job's slot once its transaction settles, so
-  // the send that follows holds back no other job.
+  // the send that follows holds back no other queue's jobs.
   describe("afterTransaction", () => {
     const withHook = (events: string[]) =>
       jest.fn(() => {

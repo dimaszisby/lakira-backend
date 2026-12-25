@@ -51,8 +51,8 @@ different deployment. See [ADR-0030](../decisions/adr-0030-membership-role-repla
 **Three of the six externals are optional.** RabbitMQ is off unless `RABBITMQ_ENABLED=true` (a
 no-op queue is substituted). Sentry is off unless `SENTRY_DSN` is set. Email falls back to a
 console adapter unless `EMAIL_PROVIDER` is `resend`, or `mailpit`, a local catcher that is
-refused in production (ADR-0048). Redis is required by default but the app degrades
-to in-memory rate limiting when `REDIS_REQUIRED=false`.
+refused in production (ADR-0048). While Redis is down the app counts its rate limits in memory (ADR-0121). By default it
+stops after about 30 s of that; with `REDIS_REQUIRED=false` it carries on.
 
 That optionality is deliberate: a fork should boot with only PostgreSQL running. See
 [`../../reference/configuration.md`](../../reference/configuration.md).

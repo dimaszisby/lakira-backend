@@ -12,6 +12,11 @@
 - **Origin:** the owner chose, in the plan for #310 on 2026-12-17, to free the slot at the commit
   and to lift the prefetch cap with it.
 
+> **Status note (2026-12-25).** "A slow provider holds back no other job", under Consequences, is true of other queues only
+> (#438, J68 of the dated run of 2026-12-19). The prefetch counts a queue's jobs in flight, sends included (decision 3), so
+> with `RABBITMQ_PREFETCH` sends open, 10 by default, the next job of that same queue waits for one to end, 10 s at most.
+> `slots-free-at-commit.integration.test.ts` holds both halves.
+
 ---
 
 ## Context

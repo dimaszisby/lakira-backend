@@ -69,12 +69,14 @@ export const createApp = (features: AppFeatures): Application => {
 
     // Readiness probe: the database and Redis, each with a 2 s budget. It stays ahead of
     // the rate limiter so a platform probe is never throttled, and its result is held for
-    // 2 s so that a flood of calls costs one check per window, not one each.
+    // 2 s so that a flood of calls costs one check per window, not one each. An API that
+    // does not require Redis serves without it, so it is ready without it (ADR-0141).
     const readinessProbe = createReadinessProbe({
       checks: {
         db: () => sequelize.authenticate(),
         redis: () => redisClient.ping(),
       },
+      optional: env.REDIS_REQUIRED ? [] : ["redis"],
       timeoutMs: 2000,
       windowMs: 2000,
     });
@@ -82,8 +84,8 @@ export const createApp = (features: AppFeatures): Application => {
     probed.get("/api/v1/ready", (_req, res) => {
       noStore(res);
       void readinessProbe()
-        .then(({ ok, checks }) => {
-          res.status(ok ? 200 : 503).json({
+        .then(({ ready, ok, checks }) => {
+          res.status(ready ? 200 : 503).json({
             status: ok ? "ok" : "degraded",
             checks,
           });

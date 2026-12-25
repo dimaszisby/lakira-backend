@@ -59,6 +59,23 @@ describe("OpenAPI: the probes (D-01)", () => {
   it("documents /ready's 503, the probe document outside the envelope", () => {
     expect(find("GET /ready").responses["503"]).toBeDefined();
   });
+
+  // ADR-0141: with REDIS_REQUIRED=false a 200 can carry a failed Redis check.
+  it("lets /ready's 200 say degraded, and its 503 say nothing else", () => {
+    const statusOf = (code: string) =>
+      (
+        find("GET /ready").responses[code] as {
+          content: {
+            "application/json": {
+              schema: { properties: { status: { enum: string[] } } };
+            };
+          };
+        }
+      ).content["application/json"].schema.properties.status.enum;
+
+    expect(statusOf("200")).toEqual(["ok", "degraded"]);
+    expect(statusOf("503")).toEqual(["degraded"]);
+  });
 });
 
 describe("OpenAPI: the error envelope's status (D-02)", () => {

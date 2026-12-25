@@ -2357,21 +2357,23 @@ registry.registerPath({
   tags: [HEALTH_TAG],
   summary: "Readiness probe",
   description:
-    "Checks Postgres and Redis, each within 2 s. A result is held for 2 s, so it can lag by that much. Not the error envelope: a 503 is a probe document.",
+    "Checks Postgres and Redis, each within 2 s. A result is held for 2 s, so it can lag by that much. With `REDIS_REQUIRED=false` the API serves without Redis, so a failed Redis check answers 200 with `degraded`. Not the error envelope: a 503 is a probe document.",
   responses: {
     200: {
-      description: "Every dependency answered",
+      description:
+        "Every required dependency answered; `degraded` when an optional one did not, and `checks` names it",
       content: {
         "application/json": {
           schema: z.object({
-            status: z.literal("ok"),
+            status: z.enum(["ok", "degraded"]),
             checks: READINESS_CHECKS,
           }),
         },
       },
     },
     503: {
-      description: "A dependency failed or timed out; `checks` names which",
+      description:
+        "A required dependency failed or timed out; `checks` names which",
       content: {
         "application/json": {
           schema: z.object({
