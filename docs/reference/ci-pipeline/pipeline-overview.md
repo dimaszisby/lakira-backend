@@ -192,6 +192,11 @@ Detailed mapping (URLs, env vars, secrets) is maintained in:
 - `npm run start:test` should assume those migrations have already run.
 - Staging and production are migrated only by `migrate:staging:ci` and `migrate:production:ci`, in
   their deploy jobs (ADR-0090). There are no hand-run scripts for them (#319).
+- A migration there waits at most 10 s for a lock, then fails the job with `canceling statement due to lock timeout`, before the
+  release goes out (`src/config/config.cjs`, #447 H71). Re-run the job: finished migrations are skipped.
+  The limit is sent as the connection opens, which a pooler such as PgBouncer can refuse: give CI the database's direct URL.
+- A job that times out between the migration and the deploy hook leaves the new schema under the old release. That is accepted: it
+  is a gap of seconds, a re-run closes it, and the old release runs on the new schema in every deploy, until the new one is up.
 - If migrations require extra flags (e.g. skipping data seeds), document them in `package.json` scripts before updating workflows.
 
 > Special Note for Codex: Do not modify migration commands inside workflows without updating this subsection and the corresponding scripts.

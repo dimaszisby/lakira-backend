@@ -20,8 +20,13 @@ Sequelize v6 with PostgreSQL. Connection configured in `src/config/db.ts`.
 - Naming: `YYYYMMDDHHMMSS-description.cjs`
 - Wrap in a transaction, except a `CREATE INDEX CONCURRENTLY` migration, which Postgres refuses
   inside one. Four do so, the `20251217170000` to `20251217170030` index migrations; each runs its
-  statements one by one, with `IF NOT EXISTS` and `IF EXISTS`, so a rerun after a failure finishes
-  the job. A new index on a large table takes the same shape
+  statements one by one. A new index on a large table does too, and first runs
+  `DROP INDEX CONCURRENTLY IF EXISTS` on its own name: cut off, by the lock limit say, a build
+  leaves an invalid index, which `IF NOT EXISTS` alone skips on the rerun, reporting success
+- On staging and production a migration waits at most 10 s for a lock (`lock_timeout` in
+  `config.cjs`, #447 H71). Past it Postgres refuses the statement and the deploy fails before the
+  release goes out; re-run the job. Without the limit, an `ALTER TABLE` behind one long query held
+  up every read of its table for as long as the deploy job ran
 - Always include both `up` and `down` methods
 - Use `console.log("[DB PROCESS] ...")` / `console.error("[DB ERROR] ...")` for migration logging
 

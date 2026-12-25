@@ -155,6 +155,67 @@ describe("tests/smoke/run-smoke.mjs against the real app", () => {
     }
   }, 30_000);
 
+  // #447 H70: while a deploy rolls out, a connection can drop between two good answers. The wait
+  // for the new release failed the whole check on the first one.
+  describe("while it waits for the new release", () => {
+    const RELEASE = "0123abc";
+
+    /** Answers as the old release once, then drops `drops` connections, then as the new one. */
+    const runAgainstRollout = async (drops: number) => {
+      let healthCalls = 0;
+      const rollout = http.createServer((req, res) => {
+        const json = (status: number, body: unknown) => {
+          res.writeHead(status, { "content-type": "application/json" });
+          res.end(JSON.stringify(body));
+        };
+        if (req.url === "/api/v1/health") {
+          healthCalls += 1;
+          if (healthCalls > 1 && healthCalls <= 1 + drops) {
+            req.socket.destroy();
+            return;
+          }
+          const release = healthCalls === 1 ? "old" : RELEASE;
+          json(200, { status: "ok", environment: "staging", release });
+        } else if (req.url === "/api/v1/ready") {
+          json(200, { status: "ok", checks: { database: "ok", redis: "ok" } });
+        } else {
+          json(401, {});
+        }
+      });
+      await new Promise<void>((resolve) =>
+        rollout.listen(0, "127.0.0.1", resolve),
+      );
+      const { port } = rollout.address() as net.AddressInfo;
+      try {
+        return await runSmoke({
+          SMOKE_BASE_URL: `http://127.0.0.1:${port}`,
+          SMOKE_EXPECTED_RELEASE: RELEASE,
+        });
+      } finally {
+        await new Promise((resolve) => rollout.close(resolve));
+      }
+    };
+
+    it("tries again after a dropped connection", async () => {
+      const { code, output } = await runAgainstRollout(1);
+
+      expect(output).toContain(
+        `PASS  deployed release matches expected commit (release=${RELEASE})`,
+      );
+      expect(output).toContain("all 4 checks passed");
+      expect(code).toBe(0);
+    }, 30_000);
+
+    it("fails when its time runs out, naming the last error", async () => {
+      const { code, output } = await runAgainstRollout(Infinity);
+
+      expect(code).toBe(1);
+      expect(output).toMatch(
+        /release never matched "0123abc" within 5000ms — last seen: fetch failed \(\w+\)/,
+      );
+    }, 30_000);
+  });
+
   it("refuses to run in CI without the credentials", async () => {
     const { code, output } = await runSmoke({
       CI: "true",

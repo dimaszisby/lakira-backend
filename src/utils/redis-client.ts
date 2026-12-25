@@ -15,15 +15,15 @@ import { RedisDeadlineError, withinDeadline } from "./redis-deadline.js";
 const MAX_RECONNECT_RETRIES = 35;
 
 /**
- * Past the budget, how often a Redis that is not required is tried again. It is
- * tried for as long as it is gone, so the process recovers without a restart
- * (#430, ADR-0122); a required one stops the process instead.
+ * Past the budget, how often Redis is tried again by a process that goes on
+ * without it. It is tried for as long as it is gone, so the process recovers
+ * without a restart (#430, ADR-0122).
  */
 const RECONNECT_AFTER_BUDGET_MS = 5_000;
 
 /**
- * Set once the retry budget is spent: the strategy below gives up on a required
- * Redis, and slows to `RECONNECT_AFTER_BUDGET_MS` for one that is not. This is
+ * Set once the retry budget is spent: the strategy below gives up when the process
+ * stops over Redis, and slows to `RECONNECT_AFTER_BUDGET_MS` when it does not. This is
  * what separates "Redis hiccuped" from "Redis is gone": node-redis emits `error`
  * on *every* failed attempt, so the error handler alone cannot tell the two apart.
  * Cleared on `ready`, never on `connect` (see the handler below).
@@ -41,23 +41,28 @@ let givenUpHandler: (() => void) | undefined;
 
 /**
  * Registers what to run when Redis is required and the retry budget is spent:
- * the API and the email worker each hand in their shutdown. A process that
- * registers nothing keeps running. The last registration wins.
+ * the API hands in its shutdown. A process that registers nothing needs no Redis,
+ * whatever `REDIS_REQUIRED` says: it keeps running and retrying, as the job worker
+ * does (ADR-0142). The last registration wins.
  */
 export const onRedisGivenUp = (handler: () => void): void => {
   givenUpHandler = handler;
 };
 
+/** What stops this process over a lost Redis; `undefined` when nothing does. */
+const stopOverRedis = (): (() => void) | undefined =>
+  env.REDIS_REQUIRED ? givenUpHandler : undefined;
+
 /**
  * Returning a number schedules another attempt; returning an Error stops retrying.
  * That is node-redis v4's documented mechanism, and using it is what lets the retry
- * budget above exist at all. Only a required Redis is given up on; one that is
- * not required is tried every `RECONNECT_AFTER_BUDGET_MS` from then on (ADR-0122).
+ * budget above exist at all. Redis is given up on only when the process stops over
+ * it; any other tries it every `RECONNECT_AFTER_BUDGET_MS` from then on (ADR-0122).
  */
 const reconnectStrategy = (retries: number): number | Error => {
   if (retries >= MAX_RECONNECT_RETRIES) {
     reconnectExhausted = true;
-    if (!env.REDIS_REQUIRED) return RECONNECT_AFTER_BUDGET_MS;
+    if (!stopOverRedis()) return RECONNECT_AFTER_BUDGET_MS;
     return new Error(
       `Redis unreachable after ${MAX_RECONNECT_RETRIES} attempts (~30s)`,
     );
@@ -112,13 +117,15 @@ const redisIntegrationEnabled = env.ENABLE_REDIS_INTEGRATION;
  * shutdown, if it registered one (#319 Y67).
  */
 redisClient.on("error", (err: Error) => {
-  // Past the budget, a Redis that is not required is retried for good: one
+  const stop = stopOverRedis();
+
+  // Past the budget, a process that goes on without Redis retries for good: one
   // line for the outage, not one per attempt (ADR-0122).
-  if (reconnectExhausted && !env.REDIS_REQUIRED && !isTestEnv) {
+  if (reconnectExhausted && !stop && !isTestEnv) {
     if (continuingWithoutRedisLogged) return;
     continuingWithoutRedisLogged = true;
     logger.warn(
-      `[REDIS] Redis unreachable after the retry budget; continuing without Redis and retrying every ${RECONNECT_AFTER_BUDGET_MS / 1000} s (REDIS_REQUIRED=false).`,
+      `[REDIS] Redis unreachable after the retry budget; continuing without Redis and retrying every ${RECONNECT_AFTER_BUDGET_MS / 1000} s.`,
       { err },
     );
     return;
@@ -143,16 +150,10 @@ redisClient.on("error", (err: Error) => {
   // Exhausted, and required: the client has given up. The process stops through
   // its own shutdown, which drains, flushes the logs and exits within its
   // deadline (ADR-0076). Exiting here skipped all of that (#319 Y67).
-  if (givenUpHandler) {
-    logger.error(
-      "[REDIS] Giving up: Redis is required and unreachable after the retry budget. Shutting down.",
-    );
-    givenUpHandler();
-    return;
-  }
-  logger.warn(
-    "[REDIS] Giving up on Redis; this process registered no shutdown for it, so it keeps running.",
+  logger.error(
+    "[REDIS] Giving up: Redis is required and unreachable after the retry budget. Shutting down.",
   );
+  stop?.();
 });
 
 redisClient.on("connect", () => {

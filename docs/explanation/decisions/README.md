@@ -180,10 +180,11 @@ promoted from kit `D-NN` entries again (ADR-0043 from `registration-session`, AD
 | [ADR-0139](./adr-0139-each-boundary-rule-is-proved-by-name.md)                           | Each boundary rule is proved by name, and covers the files the inner layers may import                                    | Accepted                                            | 2026-12-25 | issue #424                                        |
 | [ADR-0140](./adr-0140-a-metric-that-is-not-the-callers-is-not-found.md)                  | A metric that is not the caller's is not found, on every route                                                            | Accepted                                            | 2026-12-25 | issue #437                                        |
 | [ADR-0141](./adr-0141-readiness-follows-redis-required.md)                               | Readiness follows `REDIS_REQUIRED`, and production may set it either way                                                  | Accepted                                            | 2026-12-25 | issue #438, issue #417                            |
+| [ADR-0142](./adr-0142-only-the-api-stops-over-a-lost-redis.md)                           | Only the API stops over a lost Redis; the job worker keeps running                                                        | Accepted                                            | 2026-12-25 | issue #447                                        |
 
 ## Adding one
 
-Take the next free number — **ADR-0141** as of 2026-12-25 — copy the shape of an existing record, and write `Status: Accepted` in the pull request that
+Take the next free number — **ADR-0143** as of 2026-12-25 — copy the shape of an existing record, and write `Status: Accepted` in the pull request that
 makes it, once the owner has approved it; `Proposed` only while it waits for that (ADR-0085).
 Flip to `Accepted` in the same PR that implements it — a registry full of stale `Proposed` entries
 is worse than no registry, because readers cannot tell intent from fact.

@@ -122,9 +122,10 @@ the per-environment URL is selected by `NODE_ENV`.
 first error". A lost connection is retried with backoff for about **30 seconds** (35 attempts,
 `min(retries * 50, 2000)` ms apart); only if that budget is exhausted does the process log the
 reason and stop through its shutdown, draining and flushing its logs, and exit `1`, so the platform
-restarts it. The API and the worker each stop this way: the client never reconnects after giving
-up, and the worker's dummy-log job clears the metric cache through it (#319 Y67). A Redis restart or a cold start reconnects
-without dropping the process.
+restarts it. A Redis restart or a cold start reconnects without dropping the process.
+
+Only the API stops this way. The job worker sends email without Redis, so it keeps running and retrying whatever the setting
+says (ADR-0142).
 
 With `REDIS_REQUIRED=false` the app degrades instead: it logs and continues after the same retry
 budget, and keeps trying Redis every **5 seconds** for as long as it is gone, so it uses Redis again
@@ -142,7 +143,9 @@ With one instance, `false` keeps both the API and its limits. With several, a li
 back.
 
 Whatever `REDIS_REQUIRED` says, while Redis is not ready (down, reconnecting, or past the budget
-with `false`) or a command takes over 500 ms, the app keeps answering without it (ADR-0121):
+with `false`) or a command takes over 500 ms, the app keeps answering without it (ADR-0121). After one command goes
+unanswered the next ones wait 50 ms each, until Redis answers again, so a silent Redis adds under a second to a login. Only a
+cache clear after a write always gets the full 500 ms. Without Redis:
 
 - the rate limiters, the login lockout and the credential counter count in the process's memory,
   **per instance**, which is weaker than it sounds in a multi-instance deployment: each limit is

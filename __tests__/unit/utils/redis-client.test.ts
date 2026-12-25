@@ -301,7 +301,8 @@ describe("redis reconnect + exit behaviour", () => {
   });
 
   it("returns an Error once the retry budget is exhausted", () => {
-    const { reconnectStrategy } = loadClient(PRODUCTION);
+    const { reconnectStrategy, onRedisGivenUp } = loadClient(PRODUCTION);
+    onRedisGivenUp(jest.fn());
 
     const result = reconnectStrategy(35);
     expect(result).toBeInstanceOf(Error);
@@ -370,19 +371,25 @@ describe("redis reconnect + exit behaviour", () => {
     expect(reportError).not.toHaveBeenCalled();
   });
 
-  // The email worker uses no Redis and registers no handler: an outage leaves it
-  // running.
-  it("keeps a process that registered no handler running", async () => {
+  // #447 H62, ADR-0142: the job worker registers no handler. It needs no Redis to send an email, so
+  // an outage neither stops it nor leaves it with a client that never reconnects.
+  it("keeps retrying a required Redis in a process that registered no handler", async () => {
     const { reconnectStrategy, errorHandler } = loadClient(PRODUCTION);
 
-    reconnectStrategy(35);
+    expect(reconnectStrategy(35)).toBe(5000);
     errorHandler(new Error("ECONNREFUSED"));
-    await Promise.resolve();
+    errorHandler(new Error("ECONNREFUSED"));
     await Promise.resolve();
 
     expect(exitSpy).not.toHaveBeenCalled();
+    expect(reportError).not.toHaveBeenCalled();
+    expect(loggerMock.error).not.toHaveBeenCalled();
+    expect(loggerMock.warn).toHaveBeenCalledTimes(1);
     expect(loggerMock.warn).toHaveBeenCalledWith(
-      expect.stringContaining("keeps running"),
+      expect.stringContaining(
+        "continuing without Redis and retrying every 5 s",
+      ),
+      expect.objectContaining({ err: expect.any(Error) }),
     );
   });
 
@@ -396,6 +403,19 @@ describe("redis reconnect + exit behaviour", () => {
     expect(reconnectStrategy(34)).toBe(1700);
     expect(reconnectStrategy(35)).toBe(5000);
     expect(reconnectStrategy(500)).toBe(5000);
+  });
+
+  // The API registers its shutdown whatever REDIS_REQUIRED says.
+  it("never stops a process over a Redis that is not required", () => {
+    const { reconnectStrategy, errorHandler, onRedisGivenUp } =
+      loadClient(NOT_REQUIRED);
+    const givenUp = jest.fn();
+    onRedisGivenUp(givenUp);
+
+    expect(reconnectStrategy(35)).toBe(5000);
+    errorHandler(new Error("ECONNREFUSED"));
+
+    expect(givenUp).not.toHaveBeenCalled();
   });
 
   it("logs the outage once past the budget, and no error line per attempt", async () => {
@@ -495,8 +515,13 @@ describe("redis reconnect + exit behaviour", () => {
   });
 
   it("logs every reconnect attempt and error of a required Redis", () => {
-    const { reconnectStrategy, errorHandler, reconnectingHandler } =
-      loadClient(PRODUCTION);
+    const {
+      reconnectStrategy,
+      errorHandler,
+      reconnectingHandler,
+      onRedisGivenUp,
+    } = loadClient(PRODUCTION);
+    onRedisGivenUp(jest.fn());
 
     reconnectStrategy(35);
     errorHandler(new Error("ECONNREFUSED"));
@@ -530,8 +555,9 @@ describe("redis reconnect + exit behaviour", () => {
   // A connect is only the socket opening; the budget resets once the client is
   // ready, past authentication (#430 review).
   it("a client that is ready again gets a fresh budget for a later outage", () => {
-    const { reconnectStrategy, readyHandler, errorHandler } =
+    const { reconnectStrategy, readyHandler, errorHandler, onRedisGivenUp } =
       loadClient(PRODUCTION);
+    onRedisGivenUp(jest.fn());
 
     expect(reconnectStrategy(35)).toBeInstanceOf(Error);
     readyHandler();
