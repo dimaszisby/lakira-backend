@@ -8,6 +8,16 @@
 - **Origin:** `D-01` to `D-05` in the drainable-background-work kit —
   [`drainable-background-work`](../../internal/initiatives/drainable-background-work/decisions.md)
 
+> **Status note (2026-12-25).** Two changes from #425.
+>
+> - **A failed task is reported to Sentry** as well as logged, tagged `task: <label>` and nothing else
+>   (K65). An email sent here has no retry, so a failure loses it, and "your password was changed" cannot
+>   be asked for again. A task lets its failure out: one that catches it loses the report. The API keeps
+>   Sentry's `Dedupe`, so a run of identical failures is one event; the log has a line for each.
+> - **Only a crash skips the drain,** as decision 4 says. The code asked whether the exit code was 0, so a
+>   required Redis gone for good, which exits 1 with its state sound, skipped it too and cut off the work
+>   in progress (K64; [ADR-0076](./adr-0076-promises-are-awaited-and-shutdown-has-a-deadline.md)).
+
 > **Status note (2026-12-24).** Extended by
 > [ADR-0134](./adr-0134-an-invite-is-saved-before-it-is-sent.md) (#392, Q60): a request that sends
 > an email before it answers goes through `runInRequest`, in the same file, and the drain waits for

@@ -53,8 +53,10 @@ export class RequestPasswordReset {
 
   /**
    * Hands the email to the worker when the queue is on (ADR-0069). With the
-   * queue off, or when the publish fails, sends it in the request as before
-   * (D-04). Never fails and never says whether the account exists.
+   * queue off, or when the publish fails, sends it in this process as before
+   * (D-04). A failure reaches the caller, which has answered already: the
+   * background task it runs in reports it, and the answer never says whether the
+   * account exists.
    */
   async execute(input: RequestPasswordResetInput): Promise<void> {
     const email = input.email.trim().toLowerCase();
@@ -79,32 +81,38 @@ export class RequestPasswordReset {
           },
         );
       }
-      await this.sendJobInRequest(user.id, messageId);
+      await this.namingUser(user.id, () => this.sendJob(user.id, messageId));
       return;
     }
 
-    await this.sendInRequest(user.id);
+    await this.namingUser(user.id, () => this.sendNow(user.id));
   }
 
-  /** After a failed publish. A failed send is logged and left to the worker (ADR-0105). */
-  private async sendJobInRequest(
+  /**
+   * Logs a failure with the user's id, and passes it on: the caller knows an address only,
+   * which no log names (#425 K65).
+   */
+  private async namingUser(
     userId: string,
-    messageId: string,
+    send: () => Promise<void>,
   ): Promise<void> {
     try {
-      await runUnpublishedSend(
-        this.idempotency,
-        { messageId, queue: QUEUES.AUTH_SEND_PASSWORD_RESET_EMAIL },
-        { email: "Password reset email", meta: { userId } },
-        (tx) => this.prepareInTransaction(userId, tx),
-        (message) => this.emailSender.send(message),
-      );
+      await send();
     } catch (error) {
-      logger.error("Failed to send password reset email", {
-        userId,
-        error,
-      });
+      logger.error("Failed to send password reset email", { userId, error });
+      throw error;
     }
+  }
+
+  /** After a failed publish. A failed send is left to the worker's copy, if any (ADR-0105). */
+  private sendJob(userId: string, messageId: string): Promise<void> {
+    return runUnpublishedSend(
+      this.idempotency,
+      { messageId, queue: QUEUES.AUTH_SEND_PASSWORD_RESET_EMAIL },
+      { email: "Password reset email", meta: { userId } },
+      (tx) => this.prepareInTransaction(userId, tx),
+      (message) => this.emailSender.send(message),
+    );
   }
 
   /** Sends a message `prepareInTransaction` built. */
@@ -126,20 +134,12 @@ export class RequestPasswordReset {
     return this.issue(user, tx);
   }
 
-  /** In this process, after the commit: a failed send is logged, not retried. */
-  private async sendInRequest(userId: string): Promise<void> {
+  /** With the queue off: in this process, after the commit. A failed send is not retried. */
+  private async sendNow(userId: string): Promise<void> {
     const message = await this.tx.runInTransaction((tx) =>
       this.prepareInTransaction(userId, tx),
     );
-    if (!message) return;
-    try {
-      await this.emailSender.send(message);
-    } catch (error) {
-      logger.error("Failed to send password reset email", {
-        userId,
-        error,
-      });
-    }
+    if (message) await this.emailSender.send(message);
   }
 
   /** Invalidates the user's earlier tokens and mints one. */

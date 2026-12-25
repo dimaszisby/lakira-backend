@@ -1,4 +1,3 @@
-import logger from "@/utils/logger.js";
 import { UserRepository } from "../../domain/repositories/UserRepository.js";
 import { EmailVerificationTokenRepository } from "../../domain/repositories/EmailVerificationTokenRepository.js";
 import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
@@ -36,21 +35,15 @@ export class RequestEmailVerification {
     private deps: RequestEmailVerificationDeps,
   ) {}
 
-  /** In process, after the commit: a failed send is logged, not retried. */
+  /**
+   * In process, after the commit. A failed send is not retried: it reaches the background
+   * task this runs in, which logs and reports it (#425 K65).
+   */
   async execute(input: RequestEmailVerificationInput): Promise<void> {
     const email = await this.tx.runInTransaction((tx) =>
       this.prepareInTransaction(input.userId, tx),
     );
-    if (!email) return;
-
-    try {
-      await this.emailSender.send(email);
-    } catch (error) {
-      logger.error("Failed to send verification email", {
-        userId: input.userId,
-        error,
-      });
-    }
+    if (email) await this.emailSender.send(email);
   }
 
   /** Sends a message `prepareInTransaction` built. */

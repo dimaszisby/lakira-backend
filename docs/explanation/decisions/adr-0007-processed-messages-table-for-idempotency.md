@@ -13,6 +13,11 @@
 > finds a pending record retries while the send may be running, and runs the job again once its
 > bound has passed. A record written with no state is complete, as before.
 
+> **Status note (2026-12-25).** The cleanup named in Consequences is deliberately not built (#425, K62):
+> it needs a retention longer than any replay from the parking queue, and a scheduler this codebase does
+> not have. The growth is an accepted gap, the first row of
+> [`known-gaps.md`](../../reference/known-gaps.md), until volume makes it matter.
+
 ---
 
 ## Context

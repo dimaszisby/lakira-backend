@@ -129,8 +129,8 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
   const emailChangeTokenRepo = new EmailChangeTokenRepositorySequelize();
   const hasher = overrides.passwordHasher ?? new BcryptPasswordHasher();
   const token = new JwtTokenProvider();
-  // Bounded: the worker sends a queued email inside its job's transaction (ADR-0077);
-  // this process sends after the commit (ADR-0105).
+  // Bounded: a send holds no transaction (ADR-0105, ADR-0108), but a request, a job's retry
+  // or a shutdown may be waiting for it.
   const emailSender =
     overrides.emailSender ?? new TimeoutEmailSender(buildEmailSender());
 

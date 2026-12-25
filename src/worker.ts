@@ -138,10 +138,11 @@ const shutdown = createShutdown({
 
 // A required Redis gone for good: the client never reconnects, and the dummy-log
 // job clears the metric cache through it, so the worker stops through its own
-// shutdown and the platform restarts it with a fresh client. Queued jobs are
-// redelivered and run once (#319 Y67).
+// shutdown and the platform restarts it with a fresh client. The jobs it is
+// running finish first (#425 K64); queued ones are redelivered and run once
+// (#319 Y67).
 onRedisGivenUp(() => {
-  void shutdown("redisUnavailable", 1);
+  void shutdown("redisUnavailable", "failed");
 });
 
 // Nothing awaits shutdown: it handles its own failure and ends the process.
@@ -153,12 +154,12 @@ onRedisGivenUp(() => {
 
 process.on("uncaughtException", (error) => {
   logger.error("[WORKER] Uncaught exception:", error);
-  void shutdown("uncaughtException", 1);
+  void shutdown("uncaughtException", "crashed");
 });
 
 process.on("unhandledRejection", (reason) => {
   logUnhandledRejection("[WORKER]", reason);
-  void shutdown("unhandledRejection", 1);
+  void shutdown("unhandledRejection", "crashed");
 });
 
 startWorker().catch(async (error) => {

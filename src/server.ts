@@ -20,12 +20,8 @@ import { loadModels } from "./infrastructure/db/models.js";
 import { attachClientErrorHandler } from "@/shared/middleware/client-error.js";
 import * as Sentry from "@sentry/node";
 import { initSentry } from "./utils/sentry-init.js";
-import {
-  SHUTDOWN_DRAIN_TIMEOUT_MS,
-  drainBackgroundTasks,
-  pendingBackgroundTaskCount,
-} from "./utils/background-tasks.js";
-import { closeHttpServer, createShutdown } from "./utils/shutdown.js";
+import { createShutdown } from "./utils/shutdown.js";
+import { buildServerShutdownSteps } from "./server-shutdown.js";
 
 // One publisher for every feature that queues work.
 const messageQueue = env.RABBITMQ_ENABLED ? new RabbitMQPublisher() : undefined;
@@ -121,53 +117,26 @@ const startServer = async () => {
  * Graceful Shutdown Handling
  * - Capture SIGINT & SIGTERM (Docker, PM2, Kubernetes)
  * - Close the HTTP server, cutting connections still open at the bound
- * - Drain background tasks (ADR-0054)
+ * - Drain background tasks, unless the process crashed (ADR-0054)
  * - Close DB, Redis and RabbitMQ connections
  * Runs once, within one deadline, logs flushed before exit (ADR-0076).
  */
 const shutdown = createShutdown({
   label: "SERVER",
-  steps: async (exitCode) => {
-    if (server) {
-      logger.info("[SERVER] Closing HTTP server...");
-      await closeHttpServer(server);
-    }
-
-    // Let work started after a response, and a request still sending an email (#392 Q60),
-    // finish while its connections are open
-    // Not after a crash: the process state is unknown, so exit promptly.
-    if (exitCode === 0) {
-      const pendingTasks = pendingBackgroundTaskCount();
-      if (pendingTasks > 0) {
-        logger.info(
-          `[SERVER] Waiting for ${pendingTasks} background task(s)...`,
-        );
-      }
-      await drainBackgroundTasks(SHUTDOWN_DRAIN_TIMEOUT_MS);
-    }
-
-    // Close database connection
-    logger.info("[SERVER] Closing database connection...");
-    await sequelize.close();
-
-    // Close Redis connection
-    logger.info("[SERVER] Closing Redis connection...");
-    await disconnectRedis();
-
-    // Close RabbitMQ connection
-    if (env.RABBITMQ_ENABLED) {
-      logger.info("[SERVER] Closing RabbitMQ connection...");
-      await disconnectRabbitMQ();
-    }
-  },
+  steps: buildServerShutdownSteps(() => ({
+    server,
+    closeDatabase: () => sequelize.close(),
+    disconnectRedis,
+    disconnectRabbitMQ: env.RABBITMQ_ENABLED ? disconnectRabbitMQ : null,
+  })),
 });
 
 // Handle termination signals. Nothing awaits shutdown: it handles its own
 // failure and ends the process.
 // A required Redis gone for good stops the API through its shutdown, not a bare
-// exit, so it drains and flushes its logs first (#319 Y67).
+// exit, so it drains and flushes its logs first (#319 Y67, #425 K64).
 onRedisGivenUp(() => {
-  void shutdown("redisUnavailable", 1);
+  void shutdown("redisUnavailable", "failed");
 });
 
 ["SIGTERM", "SIGINT"].forEach((signal) =>
@@ -179,12 +148,12 @@ onRedisGivenUp(() => {
 // Handle uncaught exceptions and promise rejections
 process.on("uncaughtException", (error) => {
   logger.error("[SERVER ERROR] Uncaught Exception:", error);
-  void shutdown("Uncaught Exception", 1);
+  void shutdown("Uncaught Exception", "crashed");
 });
 
 process.on("unhandledRejection", (reason) => {
   logUnhandledRejection("[SERVER ERROR]", reason);
-  void shutdown("Unhandled Rejection", 1);
+  void shutdown("Unhandled Rejection", "crashed");
 });
 
 // Nothing awaits it: it catches its own failure and exits.
