@@ -10,6 +10,10 @@
 - **Origin:** `D-01`..`D-04` in the dev-mail-catcher kit —
   [`dev-mail-catcher`](../../internal/initiatives/dev-mail-catcher/decisions.md)
 
+> **Status note (2026-12-25).** Startup refuses a `MAILPIT_URL` that holds a user or a password, in every environment
+> (#435 J5). `fetch` refuses such an address, and its error quotes it whole, so every email failed and wrote the login to the
+> log. A deployment that sets `MP_SEND_API_AUTH` needs the adapter to send the login in a header, from a variable of its own.
+
 ---
 
 ## Context

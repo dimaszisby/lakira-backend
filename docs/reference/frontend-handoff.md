@@ -83,6 +83,7 @@ Secret naming already used in docs:
 - `POST /api/v1/auth/logout` revokes the refresh-token family of the cookie the request carries,
   server-side, and clears the cookie. Without the cookie it revokes nothing; a browser on the API's
   origin sends it, and a server-side caller sends it itself (ADR-0096).
+  A `500` means the session may not have ended; the cookie is kept, so the call can be repeated (#435).
   The FE should also drop its in-memory access token.
 - A password change is `POST /api/v1/auth/change-password` with `currentPassword`, `password`
   and `passwordConfirmation` (ADR-0098). `PUT /api/v1/auth/profile` changes only `username` and
@@ -115,9 +116,9 @@ Secret naming already used in docs:
   - `id` stays the same through every refresh and switch. A password change starts a new session.
   - `startedAt` is the sign-in. `lastUsedAt` is the last sign-in, refresh or switch, so it can trail
     real use by the access token's lifetime.
-  - `userAgent` is the raw header of that last use, or `null`: text the client chose, so show it as
-    text. **A server that refreshes for a browser must send the browser's `User-Agent`,** or the entry
-    names the server after the first refresh.
+  - `userAgent` is the raw header of that last use, cut to 512 characters, or `null`: text the client
+    chose, so show it as text. **A server that refreshes for a browser must send the browser's
+    `User-Agent`,** or the entry names the server after the first refresh.
   - `isCurrent` is true for the session of the refresh cookie the request carries, and false on every
     entry without one.
 - `POST /api/v1/auth/sessions/{id}/end` ends one session, and

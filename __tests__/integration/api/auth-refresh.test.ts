@@ -2,6 +2,7 @@ import request from "../../helpers/request.js";
 import app from "@/server.js";
 import { api, buildUserPayload, authHeader } from "../helpers/test-utils.js";
 import { APP_SHORT_NAME } from "@/config/app-name.js";
+import { RefreshTokenRepositorySequelize } from "@/features/auth/infrastructure/persistence/RefreshTokenRepositorySequelize.js";
 
 const REFRESH_COOKIE_NAME = `${APP_SHORT_NAME}_refresh`;
 
@@ -111,14 +112,6 @@ describe("Auth Refresh Token Flow", () => {
     },
   );
 
-  it("logs out with a refresh cookie that is not a string", async () => {
-    const res = await api
-      .post("/api/v1/auth/logout")
-      .set("Cookie", `${REFRESH_COOKIE_NAME}=${encodeURIComponent("j:{}")}`);
-
-    expect(res.status).toBe(200);
-  });
-
   it("POST /auth/logout revokes the refresh token family", async () => {
     const { loginRes } = await loginUser();
     const cookie = extractRefreshCookie(loginRes)!;
@@ -155,6 +148,52 @@ describe("Auth Refresh Token Flow", () => {
       .post("/api/v1/auth/refresh")
       .set("Cookie", `${REFRESH_COOKIE_NAME}=${cookie}`);
     expect(refreshAfterLogout.status).toBe(401);
+  });
+
+  // #435 J3: it answered 200 and cleared the cookie, so the user believed the session had
+  // ended while a copy of the cookie still refreshed.
+  it("answers 500 and keeps the cookie when the session could not be ended", async () => {
+    const { loginRes } = await loginUser();
+    const cookie = extractRefreshCookie(loginRes)!;
+    const logout = () =>
+      api
+        .post("/api/v1/auth/logout")
+        .set("Cookie", `${REFRESH_COOKIE_NAME}=${cookie}`);
+    const refused = jest
+      .spyOn(RefreshTokenRepositorySequelize.prototype, "revokeFamily")
+      .mockRejectedValueOnce(new Error("the update was refused"));
+
+    const failed = await logout();
+    refused.mockRestore();
+
+    expect(failed.status).toBe(500);
+    expect(failed.body.status).toBe("error");
+    expect(failed.headers["set-cookie"]).toBeUndefined();
+
+    // Kept, so the same request can end it.
+    const retried = await logout();
+    expect(retried.status).toBe(200);
+    expect(rawRefreshCookie(retried)).toMatch(
+      new RegExp(`^${REFRESH_COOKIE_NAME}=;`),
+    );
+    const refreshAfterLogout = await api
+      .post("/api/v1/auth/refresh")
+      .set("Cookie", `${REFRESH_COOKIE_NAME}=${cookie}`);
+    expect(refreshAfterLogout.status).toBe(401);
+  });
+
+  it.each([
+    ["a token no session has", "bm8tc2Vzc2lvbi1oYXMtdGhpcy10b2tlbg"],
+    ["a cookie that is not a string", encodeURIComponent("j:{}")],
+  ])("logs out with %s, and clears the cookie", async (_what, value) => {
+    const res = await api
+      .post("/api/v1/auth/logout")
+      .set("Cookie", `${REFRESH_COOKIE_NAME}=${value}`);
+
+    expect(res.status).toBe(200);
+    expect(rawRefreshCookie(res)).toMatch(
+      new RegExp(`^${REFRESH_COOKIE_NAME}=;`),
+    );
   });
 
   it("POST /auth/refresh with no token returns 401", async () => {

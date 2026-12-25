@@ -5,6 +5,7 @@ import {
 } from "../../domain/entities/RefreshToken.js";
 import { RefreshTokenRepository } from "../../domain/repositories/RefreshTokenRepository.js";
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
+import { clientAddress } from "@/utils/client-ip.js";
 import { TokenHasher } from "../ports/TokenHasher.js";
 
 export type IssueRefreshTokenInput = {
@@ -33,30 +34,21 @@ export class IssueRefreshToken {
     private limits: SessionLimits,
   ) {}
 
-  async execute(
-    input: IssueRefreshTokenInput,
-  ): Promise<IssueRefreshTokenResult> {
-    const rawToken = this.tokenHasher.generate();
-    const tokenHash = this.tokenHasher.hash(rawToken);
-
-    const refreshToken = RefreshToken.issue(input.userId, tokenHash, {
-      passwordVersion: input.passwordVersion,
-      continues: input.continues,
-      organizationId: input.organizationId,
-      limits: this.limits,
-      userAgent: input.userAgent,
-      ip: input.ip,
-    });
-
-    await this.refreshTokenRepo.save(refreshToken);
-
-    return { rawToken, refreshToken };
+  execute(input: IssueRefreshTokenInput): Promise<IssueRefreshTokenResult> {
+    return this.issue(input);
   }
 
-  async executeInTransaction(
+  executeInTransaction(
     input: IssueRefreshTokenInput,
     tx: PersistenceTransaction,
   ): Promise<IssueRefreshTokenResult> {
+    return this.issue(input, tx);
+  }
+
+  private async issue(
+    input: IssueRefreshTokenInput,
+    tx?: PersistenceTransaction,
+  ): Promise<IssueRefreshTokenResult> {
     const rawToken = this.tokenHasher.generate();
     const tokenHash = this.tokenHasher.hash(rawToken);
 
@@ -66,7 +58,7 @@ export class IssueRefreshToken {
       organizationId: input.organizationId,
       limits: this.limits,
       userAgent: input.userAgent,
-      ip: input.ip,
+      ip: clientAddress(input.ip),
     });
 
     await this.refreshTokenRepo.save(refreshToken, tx);

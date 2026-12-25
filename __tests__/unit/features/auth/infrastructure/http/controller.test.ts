@@ -573,6 +573,26 @@ describe("Auth HTTP controller", () => {
     );
   });
 
+  // #435 J3: a caught failure answered 200 and cleared the cookie of a live session.
+  it("passes on a logout that failed, and leaves the cookie", async () => {
+    const response = res();
+    const failure = new Error("the update was refused");
+    const errorNext = jest.fn();
+    revokeRefreshTokenFamilyExecute.mockRejectedValueOnce(failure);
+    const req = {
+      cookies: { [`${APP_SHORT_NAME}_refresh`]: "raw-token" },
+      headers: {},
+    } as unknown as AuthRequest;
+
+    await logout(req, response, errorNext);
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(revokeRefreshTokenFamilyExecute).toHaveBeenCalledWith("raw-token");
+    expect(errorNext).toHaveBeenCalledWith(failure);
+    expect(response.clearCookie).not.toHaveBeenCalled();
+    expect(response.json).not.toHaveBeenCalled();
+  });
+
   it("verifies email via use case and returns 200 with null data", async () => {
     verifyEmailExecute.mockResolvedValue(undefined);
 

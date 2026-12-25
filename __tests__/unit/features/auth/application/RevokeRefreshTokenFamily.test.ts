@@ -1,5 +1,4 @@
 import { jest } from "@jest/globals";
-import { UnauthorizedError } from "@/shared/domain/errors/DomainError.js";
 import { RevokeRefreshTokenFamily } from "@/features/auth/application/use-cases/RevokeRefreshTokenFamily.js";
 import { RefreshTokenRepository } from "@/features/auth/domain/repositories/RefreshTokenRepository.js";
 import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
@@ -62,15 +61,21 @@ describe("RevokeRefreshTokenFamily use case", () => {
     );
   });
 
-  it("throws 401 when token not found", async () => {
+  // #435 J3: logout is its one caller, and with no session to end it is done.
+  it("ends nothing for a token no session has", async () => {
     const { sut, refreshTokenRepo } = build();
     refreshTokenRepo.findByTokenHash.mockResolvedValue(null);
 
-    await expect(sut.execute("unknown")).rejects.toBeInstanceOf(
-      UnauthorizedError,
-    );
-    await expect(sut.execute("unknown")).rejects.toMatchObject({
-      kind: "unauthorized",
-    });
+    await expect(sut.execute("unknown")).resolves.toBeUndefined();
+    expect(refreshTokenRepo.revokeFamily).not.toHaveBeenCalled();
+  });
+
+  it("reports a revocation that failed", async () => {
+    const { sut, refreshTokenRepo } = build();
+    const refused = new Error("the update was refused");
+    refreshTokenRepo.findByTokenHash.mockResolvedValue(makeToken());
+    refreshTokenRepo.revokeFamily.mockRejectedValue(refused);
+
+    await expect(sut.execute("raw-token")).rejects.toBe(refused);
   });
 });

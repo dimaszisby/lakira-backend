@@ -543,7 +543,7 @@
           },
           "userAgent": {
             "type": ["string", "null"],
-            "description": "The `User-Agent` sent with that last use, or null. Text the client chose: show it as text, never as markup",
+            "description": "The `User-Agent` sent with that last use, cut to 512 characters, or null. Text the client chose: show it as text, never as markup",
             "example": "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)"
           },
           "isCurrent": {
@@ -2992,7 +2992,7 @@
       "post": {
         "tags": ["Auth"],
         "summary": "Log out the current user",
-        "description": "Revokes the refresh-token family of the `lakira_refresh` cookie, when the request carries it, and clears the cookie either way. The cookie is the only thing it revokes by: its path covers `/auth/logout`, so a browser sends it here, and a server-side client sends it itself.",
+        "description": "Revokes the refresh-token family of the `lakira_refresh` cookie, when the request carries it, and clears the cookie. The cookie is the only thing it revokes by: its path covers `/auth/logout`, so a browser sends it here, and a server-side client sends it itself. A `500` means the session may not have ended: the cookie is kept, so the request can be sent again.",
         "parameters": [
           {
             "schema": {

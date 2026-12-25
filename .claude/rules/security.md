@@ -88,7 +88,8 @@ while the client is ready, and in the process's memory, per instance, while it i
 fails or takes over 500 ms (`withinDeadline`), whatever `REDIS_REQUIRED` says. `REDIS_REQUIRED`
 decides only whether the process stops after the client's retry budget. The switch is logged once
 each way, never per request, and limits stop being shared across instances until Redis is back
-(twelve-factor TF-12, ADR-0121). A caller of Redis tests `isRedisReady()`, never `isOpen`, which is
+(twelve-factor TF-12, ADR-0121). That memory holds 50,000 keys per limiter or counter at most, and forgets
+the oldest past it (#435 J6). A caller of Redis tests `isRedisReady()`, never `isOpen`, which is
 true while the client reconnects; the client queues nothing offline, so a command sent while it is
 not ready fails at once. A ready client can still hang or refuse writes, so every command has a
 deadline: the limiters' and counters' through `withinDeadline`, and a cache call through
@@ -126,6 +127,9 @@ its own and voids the rest in one statement, `spendVoidingOthers` (ADR-0117). A 
 a reset or verification link takes the user's row with `findByIdForUpdate` before it voids the
 earlier ones, as `prepareInTransaction` does: without the lock two requests at once each leave a
 working link, and in the other order it deadlocks with a confirmed email change (#392, #415).
+
+Logout answers 500 and keeps the cookie when it could not end the session (#435 J3): a path that ends
+one never reports a failure as done.
 
 A session's family rotates and ends one at a time (ADR-0124): `findByTokenHashForUpdate` and
 `revokeFamily` each take the family's lock before they read its rows, so an ended family holds no token
@@ -287,7 +291,8 @@ and unexpired, never `UPDATE … WHERE id` alone.
 - `EMAIL_PROVIDER=console` logs every email body, tokens included. Startup refuses it unless
   `NODE_ENV` is `development` or `test` (ADR-0049). Email adapters never log the recipient.
 - `EMAIL_PROVIDER=mailpit` sends every email, tokens included, to a local catcher. Startup
-  refuses it when `NODE_ENV=production` (ADR-0048); staging may use it.
+  refuses it when `NODE_ENV=production` (ADR-0048); staging may use it. `MAILPIT_URL` holds no login:
+  `fetch` quotes one whole in its error, so startup refuses it (#435 J5).
 - A provider's error text never goes into an error or a log: it can repeat what it was sent. Keep its
   code and status, as `ResendEmailSender` does, and check that its library prints nothing itself (#422)
 - Passwords hashed with bcrypt via `PasswordHasher` port

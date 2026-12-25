@@ -105,6 +105,28 @@ describe("IssueRefreshToken use case", () => {
     expect(result.refreshToken.ip).toBe("10.0.0.1");
   });
 
+  it("saves the token in the transaction it is given", async () => {
+    const { sut, refreshTokenRepo } = build();
+
+    const { refreshToken } = await sut.executeInTransaction(
+      { userId: "user-1", passwordVersion: 0 },
+      "fake-tx",
+    );
+
+    expect(refreshTokenRepo.save).toHaveBeenCalledWith(refreshToken, "fake-tx");
+  });
+
+  // #435: a forwarded address is taken as sent, so it can be any text.
+  it("stores no address for text that is none", async () => {
+    const { sut } = build();
+    const input = { userId: "user-1", passwordVersion: 0, ip: "B".repeat(60) };
+
+    expect((await sut.execute(input)).refreshToken.ip).toBeNull();
+    expect(
+      (await sut.executeInTransaction(input, "fake-tx")).refreshToken.ip,
+    ).toBeNull();
+  });
+
   // ADR-0109: the token carries the version of the password the session was opened with.
   it("stamps the password version it is given", async () => {
     const { sut } = build();

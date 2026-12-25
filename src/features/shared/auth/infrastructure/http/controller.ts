@@ -4,7 +4,6 @@ import { APP_SHORT_NAME } from "@/config/app-name.js";
 import { successResponse } from "@/utils/response-formatter.js";
 import catchAsync from "@/utils/catch-async.js";
 import AppError from "@/utils/AppError.js";
-import logger from "@/utils/logger.js";
 import { runInBackground, runInRequest } from "@/utils/background-tasks.js";
 import { toUserResponseDTO } from "../../infrastructure/mappers/UserMapper.js";
 import type { AuthFeature } from "../../feature.js";
@@ -257,13 +256,9 @@ const logout = (feature: AuthFeature) =>
   catchAsync(async (req: Request, res: Response) => {
     const rawToken = refreshCookie(req);
 
-    if (rawToken) {
-      try {
-        await feature.revokeRefreshTokenFamily.execute(rawToken);
-      } catch (err) {
-        logger.warn("auth.logout.revoke_failed", { err });
-      }
-    }
+    // A failure goes to the error handler with the cookie kept: a 200 told the user a
+    // session had ended that a copy of the cookie still refreshed (#435 J3).
+    if (rawToken) await feature.revokeRefreshTokenFamily.execute(rawToken);
 
     clearRefreshCookie(res);
     successResponse(res, 200, null, "Logged out successfully");

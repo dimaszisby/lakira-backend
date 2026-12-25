@@ -48,6 +48,17 @@ export const clientIpKey = (ip: string | undefined): string => {
 };
 
 /**
+ * A client's address without an IPv6 zone, or null for what is no address. `req.ip` takes a
+ * forwarded entry as sent, unchecked, so with one hop too many trusted it is whatever the
+ * client wrote, at any length. At most 45 characters: what `refresh_tokens.ip` holds, where a
+ * longer one made a sign-in answer 500 (#435).
+ */
+export const clientAddress = (ip: string | null | undefined): string | null => {
+  const address = ip?.replace(/%.*$/, "") ?? "";
+  return isIP(address) ? address : null;
+};
+
+/**
  * The one way a log line names a client (#317 Y3, kit
  * security-p3-2026-11-14 D-02): as the limiters key it, in a field, never in
  * the message, and never by its user agent. Message text is not redacted, and
@@ -55,10 +66,8 @@ export const clientIpKey = (ip: string | undefined): string => {
  */
 export const logClient = (ip: string | null | undefined) => ({
   client:
-    ip && !isIP(ip.replace(/%.*$/, ""))
-      ? // Not an address: `req.ip` takes a forwarded entry as sent, unchecked, so
-        // with one hop too many trusted it is whatever the client wrote. Never
-        // log that text (#317 PR 3 review L1).
+    ip && clientAddress(ip) === null
+      ? // Whatever the client wrote. Never log that text (#317 PR 3 review L1).
         "[unparsed]"
       : clientIpKey(ip ?? undefined),
 });

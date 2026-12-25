@@ -7,6 +7,11 @@
   [ADR-0095](./adr-0095-the-deploy-smoke-logs-in-as-a-dedicated-account.md)'s smoke session
 - **Origin:** the owner chose this fix on 2026-11-13, over narrowing or closing #290
 
+> **Status note (2026-12-25).** Logout says so when it could not end the session (#435 J3): it answers `500` and leaves the
+> cookie, so the same request can be sent again. It had answered `200` and cleared the cookie, while a copy of it still
+> refreshed. No cookie, one that is not a string, or a token no session has still answers `200` and clears it: there is no
+> session to end. lakira-frontend clears its own cookies whatever the answer, and logs a refusal.
+
 ---
 
 ## Context
