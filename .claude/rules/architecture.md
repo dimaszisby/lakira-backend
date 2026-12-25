@@ -162,7 +162,8 @@ A feature writes another feature's table only through that feature's adapter, wi
 `DefaultMetricSettingsSequelize`. Every model is reachable as `models.<Name>` with no import, so
 `architecture.test.ts` reads those uses: a write to another feature's model fails, and the files
 that read one (a join, a count) are a frozen list, changed on purpose in the pull request that
-adds one.
+adds one. Raw SQL is read the same way, with a list of its own (#426 Y45): write a table's name out in
+the SQL, never from a variable, which the test cannot read and refuses.
 
 ## Export Convention
 

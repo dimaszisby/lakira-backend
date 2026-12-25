@@ -35,8 +35,15 @@ npm run test:integration -- --runTestsByPath __tests__/integration/api/auth.test
 npm run test:unit -- --runTestsByPath __tests__/unit/config/app-name.test.ts -t "strips a trailing"
 ```
 
-A worker may keep running during the tests: the integration suite takes an app name of its own,
-`<app>-test`, so its queues are not the ones that worker reads (`jest.setup.integration-env.ts`).
+**The unit suite runs on several workers:** three quarters of your CPUs, or one for each GB of memory
+when that is less, so it slows down on a machine that is short of memory. To choose the number yourself:
+
+```bash
+npm run test:unit -- --maxWorkers=2
+```
+
+The app's job worker may keep running during the tests: the integration suite takes an app name of its
+own, `<app>-test`, so its queues are not the ones that worker reads (`jest.setup.integration-env.ts`).
 Two integration runs at once still clash, on the queues and on the test database. Full command
 list: `docs/reference/commands.md`.
 

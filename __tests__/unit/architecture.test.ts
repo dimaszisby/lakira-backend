@@ -504,9 +504,9 @@ describe("Architecture enforcement", () => {
   // (`models.Metric`), and that went uncounted. A write there goes through the owning
   // feature's adapter instead (metric's settings row, Y44), so none is allowed; a read,
   // a join, a count, is frozen by the file that makes it, so a new one is a decision.
-  // The check reads `models.<Name>` as it is written. It is a tripwire, not a proof: raw
-  // SQL (`sequelize.query`) and a write through a row already held (`row.update`) are
-  // not read, so the registry's other spellings are refused instead (#320 review).
+  // The check reads `models.<Name>` as it is written, and raw SQL is read below. It is a
+  // tripwire, not a proof: a write through a row already held (`row.update`) is not read, and
+  // the registry's other spellings are refused instead (#320 review).
   describe("cross-feature use of the model registry", () => {
     const MODEL_NAME = /modelName:\s*["'](\w+)["']/g;
     const REGISTRY_USE = /\bmodels\.([A-Z]\w*)(?:\.(\w+))?/g;
@@ -577,8 +577,16 @@ describe("Architecture enforcement", () => {
     };
 
     it("reaches the registry only as models.<Name>", () => {
+      // `sequelize.model("Metric")` and the query interface, which takes a table's name,
+      // reach any table too (#426 Y45).
       const OTHER_SPELLING =
-        /\bmodels\s*\[|\bsequelize\.models\b|=\s*models\s*[;,)]|\}\s*=\s*models\b/;
+        /\bmodels\s*\[|\bsequelize\.models\b|=\s*models\s*[;,)]|\}\s*=\s*models\b|\.model\(|\bgetQueryInterface\b/;
+      for (const spelling of [
+        'sequelize.model("Metric")',
+        "sequelize.getQueryInterface()",
+      ]) {
+        expect(spelling).toMatch(OTHER_SPELLING);
+      }
       const offenders = featureDirs
         .flatMap((dir) => getAllSourceFiles(dir))
         .filter((file) => !isModelFile(file))
@@ -621,6 +629,262 @@ describe("Architecture enforcement", () => {
         );
       }
       expect(actual).toEqual(FROZEN_REGISTRY_READS);
+    });
+  });
+
+  // #426 Y45: raw SQL reaches another feature's table with no import and no use of the
+  // registry, so ADR-0115's rule reads it as well. The SQL is taken from the strings of a
+  // parsed file, so a comment is not read. As above, a write fails, and a read is frozen by
+  // the file that makes it.
+  describe("cross-feature raw SQL", () => {
+    const FROZEN_SQL_READS = [
+      "analytics/infrastructure/persistence/VisualizationReadRepositorySequelize.ts -> metric_categories",
+      "analytics/infrastructure/persistence/VisualizationReadRepositorySequelize.ts -> metric_settings",
+      "analytics/infrastructure/persistence/VisualizationReadRepositorySequelize.ts -> metrics",
+      "analytics/infrastructure/sql/visualization.dashboard.sql.ts -> metric_logs",
+      "analytics/infrastructure/sql/visualization.sql.ts -> metric_logs",
+      "metric-category/infrastructure/persistence/repositories/MetricCategoryRepositorySequelize.ts -> metrics",
+      "metric/infrastructure/persistence/repositories/MetricReadRepositorySequelize.ts -> metric_logs",
+    ];
+
+    // Which feature owns each table, read from its models.
+    const ownerOf = new Map<string, string>();
+    for (const featureDir of featureDirs) {
+      for (const file of getAllSourceFiles(featureDir)) {
+        for (const [, table] of fs
+          .readFileSync(file, "utf-8")
+          .matchAll(/tableName:\s*["'](\w+)["']/g)) {
+          ownerOf.set(table, path.basename(featureDir));
+        }
+      }
+    }
+
+    // What a string expression spells: a template or a concatenation as one text, with
+    // `${}` for a value only known at run time.
+    const textOf = (node: ts.Node): string => {
+      if (ts.isStringLiteralLike(node)) return node.text;
+      if (ts.isParenthesizedExpression(node)) return textOf(node.expression);
+      if (ts.isTemplateExpression(node)) {
+        return node.templateSpans.reduce(
+          (text, { expression, literal }) =>
+            text + textOf(expression) + literal.text,
+          node.head.text,
+        );
+      }
+      if (
+        ts.isBinaryExpression(node) &&
+        node.operatorToken.kind === ts.SyntaxKind.PlusToken
+      ) {
+        return textOf(node.left) + textOf(node.right);
+      }
+      return "${}";
+    };
+    const stringsIn = (content: string): string[] => {
+      const found: string[] = [];
+      const visit = (node: ts.Node): void => {
+        const text = textOf(node);
+        if (text !== "${}") found.push(text);
+        ts.forEachChild(node, visit);
+      };
+      visit(
+        ts.createSourceFile("file.ts", content, ts.ScriptTarget.Latest, true),
+      );
+      return found;
+    };
+
+    const NAME = String.raw`(?:"?public"?\s*\.\s*)?"?(\w+|\$\{\})"?(?![\w."])`;
+    const WRITE = new RegExp(
+      String.raw`\b(?:insert\s+into|merge\s+into|delete\s+from|truncate(?:\s+table)?)\s+(?:only\s+)?${NAME}` +
+        String.raw`|\bupdate\s+(?:only\s+)?${NAME}(?=[^]*\bset\b)`,
+      "gi",
+    );
+    const READ = new RegExp(
+      String.raw`(?:\b(?:from|join|using)\s+|,\s*)(?:only\s+|lateral\s+)?${NAME}`,
+      "gi",
+    );
+    // Prose says "from" and "update" too, so a string counts once it holds a statement, or
+    // the FROM or the join of one.
+    const STATEMENT =
+      /^\s*from\s|\bselect\b[^]*\bfrom\b|\bjoin\b[^]*\bon\b|\binsert\s+into\b|\bmerge\s+into\b|\bdelete\s+from\b|\bupdate\b[^]*\bset\b|\btruncate\s/i;
+    // Not a table's FROM: `IS DISTINCT FROM x`, `EXTRACT(EPOCH FROM x)`, `SUBSTRING(x FROM 2)`.
+    const OTHER_FROM =
+      /\bdistinct\s+from\b|\b(?:extract|substring|trim|overlay)\s*\([^()]*\bfrom\b/gi;
+
+    /** The tables `content` names in SQL that `feature` does not own, and names it hides. */
+    const sqlUses = (feature: string, content: string) => {
+      const uses = {
+        reads: new Set<string>(),
+        writes: new Set<string>(),
+        hidden: [] as string[],
+      };
+      for (const text of stringsIn(content)) {
+        if (!STATEMENT.test(text)) continue;
+        const sql = text.replace(OTHER_FROM, " ");
+        const collect = (into: Set<string>, matches: Iterable<string[]>) => {
+          for (const [clause, ...names] of matches) {
+            const table = names.find(Boolean)!.toLowerCase();
+            // A value in a list is a value; after a keyword it is a table.
+            if (table === "${}" && !clause.startsWith(",")) {
+              uses.hidden.push(clause.replace(/\s+/g, " "));
+            }
+            const owner = ownerOf.get(table);
+            if (owner && owner !== feature) into.add(table);
+          }
+        };
+        collect(uses.writes, sql.matchAll(WRITE));
+        collect(uses.reads, sql.replace(WRITE, " ").matchAll(READ));
+      }
+      return {
+        reads: [...uses.reads].sort(),
+        writes: [...uses.writes].sort(),
+        hidden: [...new Set(uses.hidden)],
+      };
+    };
+
+    const usesByFile = () =>
+      featureDirs.flatMap((featureDir) =>
+        getAllSourceFiles(featureDir).map((file) => ({
+          file: path
+            .relative(path.dirname(featureDir), file)
+            .split(path.sep)
+            .join("/"),
+          ...sqlUses(path.basename(featureDir), fs.readFileSync(file, "utf-8")),
+        })),
+      );
+
+    it("knows which feature owns each table", () => {
+      expect(ownerOf.get("users")).toBe("auth");
+      expect(ownerOf.get("memberships")).toBe("auth");
+    });
+
+    it.each<[string, string[]]>([
+      ["`SELECT 1 FROM users u`", ["users"]],
+      ['\'select 1 from "public"."users" u\'', ["users"]],
+      ["`SELECT 1 FROM public.users`", ["users"]],
+      [
+        "`SELECT 1 FROM users u\n  LEFT JOIN memberships m ON true`",
+        ["memberships", "users"],
+      ],
+      ["`SELECT 1 FROM users u, organizations o`", ["organizations", "users"]],
+      ["`SELECT 1 FROM (SELECT 2) x, organizations`", ["organizations"]],
+      [
+        "`LEFT JOIN organizations o ON o.id = m.organization_id`",
+        ["organizations"],
+      ],
+      ["['SELECT 1', 'FROM users u'].join(' ')", ["users"]],
+      ["'(SELECT COUNT(*) FROM ' + '\"users\" u)'", ["users"]],
+      ["`SELECT ${column} FROM organizations`", ["organizations"]],
+      ["`SELECT ${sql ? `a FROM b` : ''} FROM users`", ["users"]],
+      [
+        "`SELECT 1 WHERE EXISTS (${`SELECT 1 FROM organizations`})`",
+        ["organizations"],
+      ],
+    ])("reads the tables of %s", (sql, tables) => {
+      expect(sqlUses("another", `const q = ${sql};`)).toEqual({
+        reads: tables,
+        writes: [],
+        hidden: [],
+      });
+    });
+
+    it.each([
+      "`INSERT INTO users (id) VALUES (:id)`",
+      '`insert into "public"."users" (id) values (:id)`',
+      "`UPDATE users SET name = :name`",
+      "`UPDATE ONLY users AS m SET name = :name`",
+      "`DELETE FROM users WHERE id = :id`",
+      "`TRUNCATE users`",
+      "`TRUNCATE TABLE users`",
+      "`MERGE INTO users USING (SELECT 1) s ON true WHEN MATCHED THEN DO NOTHING`",
+    ])("sees the write of %s", (sql) => {
+      expect(sqlUses("another", `const q = ${sql};`)).toEqual({
+        reads: [],
+        writes: ["users"],
+        hidden: [],
+      });
+    });
+
+    it.each([
+      "`SELECT 1 FROM ${table}`",
+      "`SELECT 1 FROM x JOIN ${table} t ON true`",
+      "'SELECT 1 FROM ' + table",
+      '`INSERT INTO "${table}" (id) VALUES (1)`',
+      "`UPDATE ${table} SET a = 1`",
+    ])("refuses a table's name it cannot read: %s", (sql) => {
+      expect(sqlUses("another", `const q = ${sql};`).hidden).toHaveLength(1);
+    });
+
+    it.each([
+      ["a comment", "// SELECT 1 FROM users\n/* UPDATE users SET a = 1 */"],
+      ["a longer name", "q(`SELECT 1 FROM active_users u`)"],
+      ["a column", "q(`SELECT a.x, users.id FROM a`)"],
+      ["a message", 'fail("Could not update users from organizations, users")'],
+      ["a message's value", "fail(`Could not move it from ${a} to ${b}`)"],
+      ["a comparison", "q(`SELECT 1 FROM a WHERE b IS DISTINCT FROM ${c}`)"],
+      ["a date part", "q(`SELECT EXTRACT(EPOCH FROM ${c}) FROM a`)"],
+      ["a part of a text", "q(`SELECT SUBSTRING(b FROM ${c}) FROM a`)"],
+      ["a value in a list", "q(`SELECT 1 FROM a WHERE b IN (1, ${c})`)"],
+    ])("leaves %s alone", (_what, content) => {
+      expect(sqlUses("another", content)).toEqual({
+        reads: [],
+        writes: [],
+        hidden: [],
+      });
+    });
+
+    it("leaves a feature's own tables alone", () => {
+      expect(
+        sqlUses(
+          "auth",
+          "q(`UPDATE users SET a = 1`); q(`SELECT 1 FROM memberships`);",
+        ),
+      ).toEqual({ reads: [], writes: [], hidden: [] });
+    });
+
+    it("writes no other feature's table", () => {
+      const writes = usesByFile().flatMap(({ file, writes: tables }) =>
+        tables.map((table) => `${file} -> ${table}`),
+      );
+      if (writes.length > 0) {
+        throw new Error(
+          "A feature writes another feature's table in raw SQL.\n" +
+            "Declare a port in the writing feature and have the owner provide the adapter, " +
+            "wired in src/composition/ (ADR-0115).\n" +
+            `Found:\n  ${writes.join("\n  ")}`,
+        );
+      }
+      expect(writes).toEqual([]);
+    });
+
+    it("writes out the name of every table it uses in SQL", () => {
+      const hidden = usesByFile().flatMap(({ file, hidden: clauses }) =>
+        clauses.map((clause) => `${file}: ${clause}`),
+      );
+      if (hidden.length > 0) {
+        throw new Error(
+          "A table's name comes from a variable, so this check cannot tell whose it is.\n" +
+            "Write the name out in the SQL (ADR-0115).\n" +
+            `Found:\n  ${hidden.join("\n  ")}`,
+        );
+      }
+      expect(hidden).toEqual([]);
+    });
+
+    it(`reads another feature's table in the ${FROZEN_SQL_READS.length} recorded places only`, () => {
+      const actual = usesByFile()
+        .flatMap(({ file, reads }) =>
+          reads.map((table) => `${file} -> ${table}`),
+        )
+        .sort();
+      if (JSON.stringify(actual) !== JSON.stringify(FROZEN_SQL_READS)) {
+        throw new Error(
+          "Cross-feature reads in raw SQL moved (ADR-0115).\n" +
+            "If a new one is deliberate, add it to FROZEN_SQL_READS and say why in the " +
+            "pull request; if one went away, remove it.\n" +
+            `Found:\n  ${actual.join("\n  ")}`,
+        );
+      }
+      expect(actual).toEqual(FROZEN_SQL_READS);
     });
   });
 
