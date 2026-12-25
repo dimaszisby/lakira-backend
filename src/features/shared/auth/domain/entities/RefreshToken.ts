@@ -33,6 +33,9 @@ export type ContinuedSession = { familyId: string; startedAt: Date };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** How much of a `User-Agent` a session keeps: its column takes this length. */
+export const USER_AGENT_MAX_LENGTH = 512;
+
 export class RefreshToken {
   private constructor(private props: RefreshTokenProps) {}
 
@@ -71,7 +74,8 @@ export class RefreshToken {
       expiresAt,
       revokedAt: null,
       replacedById: null,
-      userAgent: opts.userAgent ?? null,
+      // The client writes it, at any length (#435 J4).
+      userAgent: opts.userAgent?.slice(0, USER_AGENT_MAX_LENGTH) ?? null,
       ip: opts.ip ?? null,
       passwordVersion: opts.passwordVersion,
     });

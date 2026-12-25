@@ -511,8 +511,8 @@ export const SessionSchema = registerSchema(
       .nullable()
       .openapi({
         description:
-          "The `User-Agent` sent with that last use, or null. Text the client chose: show it as " +
-          "text, never as markup",
+          "The `User-Agent` sent with that last use, cut to 512 characters, or null. Text the " +
+          "client chose: show it as text, never as markup",
         example: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)",
       }),
     isCurrent: z.boolean().openapi({

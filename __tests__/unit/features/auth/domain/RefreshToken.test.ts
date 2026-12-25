@@ -1,5 +1,8 @@
 import { ConflictError } from "@/shared/domain/errors/DomainError.js";
-import { RefreshToken } from "@/features/auth/domain/entities/RefreshToken.js";
+import {
+  RefreshToken,
+  USER_AGENT_MAX_LENGTH,
+} from "@/features/auth/domain/entities/RefreshToken.js";
 
 const LIMITS = { unusedDays: 14, totalDays: 30 };
 
@@ -54,6 +57,21 @@ describe("RefreshToken entity", () => {
       continues: { familyId: "my-family", startedAt: new Date() },
     });
     expect(rt.familyId).toBe("my-family");
+  });
+
+  // #435 J4: the client writes it, at any length, and its column holds this much.
+  it("issue() cuts the user agent to what is stored", () => {
+    const issuedTo = (userAgent?: string) =>
+      RefreshToken.issue("user-1", "hash", {
+        passwordVersion: 0,
+        limits: LIMITS,
+        userAgent,
+      }).userAgent;
+    const longest = "A".repeat(USER_AGENT_MAX_LENGTH);
+
+    expect(issuedTo(longest)).toBe(longest);
+    expect(issuedTo(`${longest}B`)).toBe(longest);
+    expect(issuedTo()).toBeNull();
   });
 
   // ADR-0130: 14 days unused, or 30 from the sign-in, whichever comes first.

@@ -460,9 +460,10 @@ registry.registerPath({
   summary: "Log out the current user",
   description:
     `Revokes the refresh-token family of the \`${APP_SHORT_NAME}_refresh\` cookie, when the ` +
-    "request carries it, and clears the cookie either way. The cookie is the only thing it " +
+    "request carries it, and clears the cookie. The cookie is the only thing it " +
     "revokes by: its path covers `/auth/logout`, so a browser sends it here, and a server-side " +
-    "client sends it itself.",
+    "client sends it itself. A `500` means the session may not have ended: the cookie is kept, " +
+    "so the request can be sent again.",
   request: {
     cookies: z.object({
       [`${APP_SHORT_NAME}_refresh`]: refreshCookie(

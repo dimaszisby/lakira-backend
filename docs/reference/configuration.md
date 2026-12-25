@@ -278,7 +278,7 @@ its HTTP API, so tokens can be read in its inbox or from a test
 It is refused when `NODE_ENV=production` and allowed in staging for the VPS stack
 ([ADR-0048](../explanation/decisions/adr-0048-mailpit-for-local-outbound-email.md)). The Compose
 `app` service always uses it. `MAILPIT_URL` ends in `url`, so it is masked in environment dumps
-like every other URL.
+like every other URL. Startup refuses one that holds a user or a password, in every environment.
 
 ## Analytics & visualization
 

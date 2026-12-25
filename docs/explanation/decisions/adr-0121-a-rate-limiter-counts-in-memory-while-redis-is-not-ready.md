@@ -10,6 +10,12 @@
 - **Origin:** the owner chose "memory, either way" and a store of our own, in the plan for #420 on
   2026-12-18. The counters' memory and the deadline came from the pull request's security review
 
+> **Status note (2026-12-25).** The memory each limiter and counter keeps has a limit: 50,000 keys, about 7.5 MB (#435 J6).
+> It had none, and past 10,000 keys each new one scanned them all, at 100 to 150 µs. The keys now sit in two maps that take
+> turns, so ended windows are dropped a map at a time and nothing is scanned. Past the limit the oldest counts are forgotten,
+> 25,000 at once. The other choice, to refuse new keys, would lock out every new client for as long as a flood lasts.
+> Forgetting a count early takes at least 25,000 new keys inside one window, on one instance, while Redis is out.
+
 ---
 
 ## Context
