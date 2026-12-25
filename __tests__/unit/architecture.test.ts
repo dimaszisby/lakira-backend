@@ -1331,16 +1331,25 @@ describe("Architecture enforcement", () => {
   describe("entry points share one wiring", () => {
     const SRC = path.resolve(__dirname, "../../src");
 
-    // #319 Y67: a required Redis gone for good stops each process through its
-    // own shutdown, never a bare exit from the Redis client. Its work in progress is
+    // #319 Y67: a required Redis gone for good stops the API through its own
+    // shutdown, never a bare exit from the Redis client. Its work in progress is
     // finished: only an error nothing caught is a crash, which skips that (#425 K64).
-    it("hands Redis giving up to each entry point's shutdown", () => {
+    // The worker sends email without Redis, so it registers nothing and goes on
+    // (#447 H62, ADR-0142).
+    it("hands Redis giving up to the API's shutdown, and to no other process's", () => {
       const source = (file: string) =>
         fs.readFileSync(path.join(SRC, file), "utf-8");
+      expect(source("server.ts")).toMatch(
+        /onRedisGivenUp\(\(\) => \{\s*void shutdown\("redisUnavailable", "failed"\)/,
+      );
+      expect(
+        getAllSourceFiles(SRC)
+          .filter((file) =>
+            /^\s*onRedisGivenUp\(/m.test(fs.readFileSync(file, "utf-8")),
+          )
+          .map((file) => path.relative(SRC, file)),
+      ).toEqual(["server.ts"]);
       for (const entry of ["server.ts", "worker.ts"]) {
-        expect(source(entry)).toMatch(
-          /onRedisGivenUp\(\(\) => \{\s*void shutdown\("redisUnavailable", "failed"\)/,
-        );
         for (const event of ["uncaughtException", "unhandledRejection"]) {
           expect(source(entry)).toMatch(
             new RegExp(

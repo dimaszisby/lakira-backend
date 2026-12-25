@@ -15,8 +15,7 @@ export type WorkerResources = {
  * The worker's shutdown steps, for `createShutdown` (ADR-0076). Read lazily: the consumers
  * exist only once the worker has started.
  *
- * The consumers drain, within a bound that leaves the closes after them inside the deadline,
- * also when a required Redis is gone for good: the jobs in progress are sound (#425 K64).
+ * The consumers drain, within a bound that leaves the closes after them inside the deadline.
  * After a crash they close without draining, as the server skips its drain: the
  * process state is unknown, unacked messages return to the queue, and a job that had committed
  * is absorbed by the dedup on redelivery (queue-failure-paths D-04, ADR-0080; audit X67). An

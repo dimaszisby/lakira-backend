@@ -36,8 +36,8 @@ const build = () => {
 };
 
 describe("the worker's shutdown steps", () => {
-  // "failed" is a required Redis gone for good: the jobs in progress are sound, and exit
-  // code 1 used to cut them off (#425 K64).
+  // "failed" can't go on but its state is sound, so its jobs in progress finish: exit code 1
+  // used to cut them off (#425 K64).
   it.each<[StopKind]>([["clean"], ["failed"]])(
     "drains the consumers when it stops %s, then closes everything it opened, Redis included",
     async (kind) => {

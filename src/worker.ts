@@ -13,7 +13,7 @@ import sequelize from "./config/db.js";
 import { buildWiredMetricLogFeature } from "./composition/metric-log.js";
 import { buildWiredAuthFeature } from "./composition/auth.js";
 import { createShutdown, flushLogsAndReports } from "./utils/shutdown.js";
-import { disconnectRedis, onRedisGivenUp } from "./utils/redis-client.js";
+import { disconnectRedis } from "./utils/redis-client.js";
 import { buildWorkerShutdownSteps } from "./worker-shutdown.js";
 import { currentAppNameMismatch } from "./config/app-name.js";
 import { initSentry } from "./utils/sentry-init.js";
@@ -136,14 +136,8 @@ const shutdown = createShutdown({
   })),
 });
 
-// A required Redis gone for good: the client never reconnects, and the dummy-log
-// job clears the metric cache through it, so the worker stops through its own
-// shutdown and the platform restarts it with a fresh client. The jobs it is
-// running finish first (#425 K64); queued ones are redelivered and run once
-// (#319 Y67).
-onRedisGivenUp(() => {
-  void shutdown("redisUnavailable", "failed");
-});
+// No `onRedisGivenUp`: the worker sends email without Redis, so losing it, required
+// or not, never stops the worker, and the client keeps retrying (#447 H62, ADR-0142).
 
 // Nothing awaits shutdown: it handles its own failure and ends the process.
 ["SIGTERM", "SIGINT"].forEach((signal) =>

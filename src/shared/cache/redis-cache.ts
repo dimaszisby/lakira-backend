@@ -8,7 +8,7 @@ import { cacheEntryName } from "@/utils/cache-entry-name.js";
 
 /**
  * Every cache call to Redis goes through this module (ADR-0123). Each command
- * is skipped while the client is not ready, given `REDIS_COMMAND_DEADLINE_MS`,
+ * is skipped while the client is not ready, given a deadline (`withinDeadline`),
  * and never throws: a Redis that hangs, or refuses writes, is a miss, or
  * nothing stored or deleted, and never a slow or failed request (#433, #434).
  * `architecture.test.ts` fails on any other file that imports `redisClient`,
@@ -87,7 +87,11 @@ const SIDES: Record<CacheOp, { fails: CacheSide; answers?: CacheSide }> = {
   delete: { fails: "delete", answers: "delete" },
 };
 
-/** Runs one command within the deadline; a timeout or an error is `ok: false`. */
+/**
+ * Runs one command within the deadline; a timeout or an error is `ok: false`. A
+ * clear always gets the whole one, even from a Redis known to be silent: a walk
+ * given up early leaves old entries showing until their TTL (#447 H63).
+ */
 const attempt = async <T>(
   op: CacheOp,
   entry: string,
@@ -96,7 +100,10 @@ const attempt = async <T>(
 ): Promise<Attempt<T>> => {
   const { fails, answers } = SIDES[op];
   try {
-    const value = await withinDeadline(command());
+    const value = await withinDeadline(
+      command(),
+      fails === "delete" ? REDIS_COMMAND_DEADLINE_MS : undefined,
+    );
     if (answers) mode.answered(answers);
     return { ok: true, value };
   } catch (err) {

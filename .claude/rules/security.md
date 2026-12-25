@@ -86,8 +86,9 @@ server logs the value in use once it listens.
 
 Store: in-memory under `NODE_ENV=test`; everywhere else `RedisOrMemoryStore`, which counts in Redis
 while the client is ready, and in the process's memory, per instance, while it is not, or a command
-fails or takes over 500 ms (`withinDeadline`), whatever `REDIS_REQUIRED` says. `REDIS_REQUIRED`
-decides only whether the process stops after the client's retry budget. The switch is logged once
+fails or takes over 500 ms (`withinDeadline`), whatever `REDIS_REQUIRED` says. Once one goes unanswered,
+the next get 50 ms each until Redis answers: a request sends several in a row (#447 H63). `REDIS_REQUIRED`
+decides only whether the API stops after the client's retry budget; the job worker never does (ADR-0142). The switch is logged once
 each way, never per request, and limits stop being shared across instances until Redis is back
 (twelve-factor TF-12, ADR-0121). That memory holds 50,000 keys per limiter or counter at most, and forgets
 the oldest past it (#435 J6). A caller of Redis tests `isRedisReady()`, never `isOpen`, which is

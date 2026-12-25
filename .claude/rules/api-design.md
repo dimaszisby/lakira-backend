@@ -132,7 +132,8 @@ There is no `errorResponse()` helper: throw, and let `errorHandler` answer.
   there. The dashboard needs no clear for a metric, its settings or its category: its key carries
   when each was written
 - A cache never changes an answer (ADR-0123). Every cache call goes through
-  `src/shared/cache/redis-cache.ts`, which gives each command 500 ms and never throws: a failure is
+  `src/shared/cache/redis-cache.ts`, which gives each command 500 ms (a read or a store 50 ms, once
+  Redis has gone silent) and never throws: a failure is
   a miss, or nothing stored or deleted. A computed answer is stored after it is returned, through
   `runInBackground`. A write clears after its transaction commits, never inside it, and an
   invalidator never rethrows: the write has succeeded, and a 500 would invite a retry that writes
