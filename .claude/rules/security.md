@@ -230,12 +230,13 @@ and unexpired, never `UPDATE … WHERE id` alone.
   worker both call; `architecture.test.ts` fails on another `Sentry.init`. A report from queue
   code goes through `reportError`, tagged with ids only: a queue, a channel, a message id, a
   reason (ADR-0103)
-- What Sentry collects on its own is set by `SENTRY_DATA_COLLECTION` in
-  `src/utils/sentry-scrub.ts`: every category of `@sentry/node` 11's `dataCollection`, named and
-  off (ADR-0071). An unnamed one is on, bound query parameters included, so a new category the
-  SDK adds is named there too. `Sentry.init` pins `traceLifecycle: "stream"`, and leaves capturing
-  a server error to `errorHandler` (`expressIntegration({ shouldHandleError: false })`): the
-  integration would capture at the throw and send a domain error, a 4xx, as a 5xx
+- What Sentry collects on its own is set by `SENTRY_DATA_COLLECTION` in `src/utils/sentry-scrub.ts`:
+  every category of `@sentry/node` 11's `dataCollection`, named and off (ADR-0071). An unnamed one
+  is on, bound query parameters included, so a new category the SDK adds is named there too:
+  typecheck fails until it is (`ExhaustiveDataCollection`, #307). `Sentry.init` pins
+  `traceLifecycle: "stream"`, and leaves capturing a server error to `errorHandler`
+  (`expressIntegration({ shouldHandleError: false })`): the integration would capture at the throw
+  and send a domain error, a 4xx, as a 5xx
 - Everything Sentry would send passes through `src/utils/sentry-scrub.ts` first: events through
   `scrubSentryEvent`, streamed spans, logs and metrics through their own hooks, since none
   reaches `beforeSend`. `Sentry.init` spreads `SENTRY_SCRUB_HOOKS`, so a new hook goes in that object; a

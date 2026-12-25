@@ -1,5 +1,5 @@
 import { isIP } from "node:net";
-import type { NodeOptions } from "@sentry/node";
+import type { ExhaustiveDataCollection } from "@sentry/node";
 import { SENSITIVE_KEY_PATTERN } from "../config/sensitive-keys.js";
 import logger, { redactObject } from "./logger.js";
 import { DRIVER_ERROR_NAME, maskQuotedValues } from "./mask-quoted-values.js";
@@ -574,11 +574,11 @@ export const SENTRY_SCRUB_HOOKS = guardScrubHooks({
  * with this option, and every category it leaves unset is on, bound query
  * parameters and queue arguments included. Each is named, so the choice is written
  * down rather than inherited from a default (sentry-11-data-collection D-02,
- * ADR-0071). The scrubber above still runs on what the app passes itself.
+ * ADR-0071). The type has every category as required, so one that an update adds
+ * fails typecheck until it is named here (#307). The scrubber above still runs on
+ * what the app passes itself.
  */
-export const SENTRY_DATA_COLLECTION: NonNullable<
-  NodeOptions["dataCollection"]
-> = {
+export const SENTRY_DATA_COLLECTION: ExhaustiveDataCollection = {
   userInfo: false,
   cookies: false,
   httpHeaders: false,
@@ -586,6 +586,7 @@ export const SENTRY_DATA_COLLECTION: NonNullable<
   urlQueryParams: false,
   graphQL: { document: false, variables: false },
   genAI: { inputs: false, outputs: false },
+  mcp: { inputs: false, outputs: false },
   databaseQueryData: false,
   queues: false,
   stackFrameVariables: false,
