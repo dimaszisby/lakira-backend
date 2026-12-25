@@ -9,6 +9,8 @@ import {
   ROUTING_KEYS,
 } from "@/shared/infrastructure/queue/topology.js";
 
+const TX = { handle: "tx" };
+
 const setup = () => {
   const access: jest.Mocked<MetricAccessPort> = {
     ensureMetricOwnership: jest.fn(),
@@ -25,8 +27,24 @@ const setup = () => {
   const repo = {
     create: jest.fn(),
   } as unknown as jest.Mocked<MetricLogRepository>;
-  const sut = new GenerateDummyMetricLogs(access, cache, queue, repo);
-  return { sut, access, cache, queue, repo };
+  const order: string[] = [];
+  const tx = {
+    runInTransaction: async <T>(
+      fn: (handle: typeof TX) => Promise<T>,
+    ): Promise<T> => {
+      const result = await fn(TX);
+      order.push("commit");
+      return result;
+    },
+  };
+  const sut = new GenerateDummyMetricLogs(
+    access,
+    cache,
+    queue,
+    repo,
+    tx as never,
+  );
+  return { sut, access, cache, queue, repo, order };
 };
 
 const INPUT = {
@@ -73,15 +91,21 @@ describe("GenerateDummyMetricLogs use case", () => {
   });
 
   describe("sync fallback path (queue disabled)", () => {
-    it("inserts count rows and invalidates cache when cache is enabled", async () => {
-      const { sut, cache, queue, repo } = setup();
+    // #437 J49: they were saved one by one, so a failure part way left the first ones.
+    it("inserts count rows in one transaction, then invalidates the cache", async () => {
+      const { sut, cache, queue, repo, order } = setup();
       queue.isEnabled.mockReturnValue(false);
       cache.isEnabled.mockReturnValue(true);
       repo.create.mockResolvedValue({} as never);
+      cache.invalidate.mockImplementation(async () => {
+        order.push("cache");
+      });
 
       const result = await sut.execute(INPUT);
 
       expect(repo.create).toHaveBeenCalledTimes(INPUT.count);
+      for (const [, handle] of repo.create.mock.calls) expect(handle).toBe(TX);
+      expect(order).toEqual(["commit", "cache"]);
       expect(cache.invalidate).toHaveBeenCalledWith(
         "user-1",
         "org-1",

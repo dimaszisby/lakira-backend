@@ -56,7 +56,8 @@ module.exports = {
 - All models registered in `src/infrastructure/db/models.ts` (cached singleton)
 - A model declares no lifecycle hook: a rule belongs to the entity, and a bulk update skips a hook
   anyway (#391 Q41). The user model's password hooks are the one exception, and
-  `architecture.test.ts` fails on another
+  `architecture.test.ts` fails on another. They change nothing: they refuse a password that is not a
+  bcrypt hash, so a script or a fixture hashes it with `BcryptPasswordHasher` first (#437 J48)
 - DB column names use `snake_case`; domain properties use `camelCase`
 
 ## Repository + Mapper Pattern

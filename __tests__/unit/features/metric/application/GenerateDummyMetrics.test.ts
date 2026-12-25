@@ -16,9 +16,8 @@ const build = () => {
       order.push("settings");
     }),
   };
-  const cache = {
-    isEnabled: () => true,
-    invalidateMetrics: jest.fn(async (..._args: unknown[]) => {
+  const caches = {
+    created: jest.fn(async (..._args: unknown[]) => {
       order.push("cache");
     }),
   };
@@ -34,17 +33,17 @@ const build = () => {
   const sut = new GenerateDummyMetrics(
     repo as never,
     settings,
-    cache,
+    caches as never,
     tx as never,
   );
-  return { sut, repo, settings, cache, order, TX };
+  return { sut, repo, settings, caches, order, TX };
 };
 const input = { userId: "user-1", organizationId: "org-1", count: 3 };
 
 // #424 K42: a dummy metric had no settings row, unlike one that CreateMetric makes.
 describe("GenerateDummyMetrics", () => {
   it("writes the batch's settings once, in the metrics' transaction, then clears the cache", async () => {
-    const { sut, repo, settings, cache, order, TX } = build();
+    const { sut, repo, settings, caches, order, TX } = build();
 
     const metrics = await sut.execute(input);
 
@@ -58,7 +57,10 @@ describe("GenerateDummyMetrics", () => {
       [["metric-1", "metric-2", "metric-3"], "org-1", TX],
     ]);
     expect(order).toEqual(["settings", "commit", "cache"]);
-    expect(cache.invalidateMetrics).toHaveBeenCalledWith("user-1", "org-1");
+    expect(caches.created).toHaveBeenCalledWith(
+      { userId: "user-1", organizationId: "org-1" },
+      metrics,
+    );
   });
 
   it("clears nothing when the settings fail", async () => {

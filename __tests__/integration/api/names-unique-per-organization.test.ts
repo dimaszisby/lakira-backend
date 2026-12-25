@@ -106,6 +106,21 @@ describe("Names are unique per user within an organization (ADR-0106)", () => {
       expect(second.status).toBe(409);
       expect(second.body.message).toBe(duplicate);
     });
+
+    it("renames one in case only", async () => {
+      const { token } = await createTestUser();
+      const name = uniqueName("Planning");
+      const created = await create(token, path, payload(name));
+      expect(created.status).toBe(201);
+
+      const res = await api
+        .put(`${path}/${created.body.data.id}`)
+        .set("Authorization", authHeader(token))
+        .send({ name: name.toLowerCase() });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.name).toBe(name.toLowerCase());
+    });
   });
 
   it("refuses a category's name again by the check, where JavaScript and Postgres lower-case it differently", async () => {
@@ -129,25 +144,6 @@ describe("Names are unique per user within an organization (ADR-0106)", () => {
     expect(first.status).toBe(201);
     expect(second.status).toBe(409);
     expect(second.body.message).toBe("Category already exists");
-  });
-
-  it("renames a category in case only", async () => {
-    const { token } = await createTestUser();
-    const name = uniqueName("Planning");
-    const created = await create(
-      token,
-      "/api/v1/metric-categories",
-      buildCategoryPayload({ name }),
-    );
-    expect(created.status).toBe(201);
-
-    const res = await api
-      .put(`/api/v1/metric-categories/${created.body.data.id}`)
-      .set("Authorization", authHeader(token))
-      .send({ name: name.toLowerCase() });
-
-    expect(res.status).toBe(200);
-    expect(res.body.data.name).toBe(name.toLowerCase());
   });
 
   it("keys both unique indexes on organization, user and the lower-cased name", async () => {

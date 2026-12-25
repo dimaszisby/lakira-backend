@@ -8,6 +8,10 @@ import {
 } from "@/shared/cache/redis-cache.js";
 import { logCacheInvalidation } from "@/shared/cache/logging.js";
 import { readCachedJson } from "@/shared/cache/read.js";
+import {
+  categoryEntryKey,
+  categoryListPattern,
+} from "../../application/cache.constants.js";
 
 export class MetricCategoryCacheRedis implements CachePort {
   constructor(private defaultTtlSeconds = 300) {}
@@ -42,5 +46,22 @@ export class MetricCategoryCacheRedis implements CachePort {
     if (await deleteCacheByPattern(pattern)) {
       logCacheInvalidation("metric-category-cache", { pattern });
     }
+  }
+
+  /**
+   * The user's lists and these categories' entries: each shows how many metrics a category
+   * holds, so the metric feature clears them when a write changes that (#437 J42).
+   */
+  async invalidateCategories(
+    userId: string,
+    organizationId: string,
+    categoryIds: string[],
+  ): Promise<void> {
+    await Promise.all([
+      this.delByPattern(categoryListPattern(userId, organizationId)),
+      ...categoryIds.map((id) =>
+        this.delete(categoryEntryKey(organizationId, userId, id)),
+      ),
+    ]);
   }
 }

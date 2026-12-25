@@ -46,13 +46,7 @@ export class UpdateMetricLog {
     }
 
     if (typeof updates.logValue !== "undefined") {
-      try {
-        log.setLogValue(updates.logValue);
-      } catch (error) {
-        const message =
-          error instanceof Error ? error.message : "Invalid log value";
-        throw new ValidationError(message);
-      }
+      log.setLogValue(updates.logValue);
     }
     if (typeof updates.type !== "undefined") {
       log.setType(updates.type);

@@ -982,7 +982,7 @@ describe("Architecture enforcement", () => {
       if (offenders.length > 0) {
         throw new Error(
           "Feature modules must construct nothing at import time (ADR-0045).\n" +
-            "Export a create*Router factory and call it in src/server.ts, or build the feature\n" +
+            "Export a create*Router factory and call it in src/app.ts, or build the feature\n" +
             "behind a lazy getter (`feature ??= buildXFeature()`).\n" +
             `Found:\n  ${offenders.sort().join("\n  ")}`,
         );
@@ -2008,19 +2008,12 @@ describe("Architecture enforcement", () => {
     const carriesMessage = (call: string) =>
       /\.message\b/.test(call.replaceAll("loggableErrorMessage", ""));
 
-    // A message that goes to the client, not to a log: the domain's own text for a
-    // bad log value, answered 400. MetricLog throws a plain Error (audit Y46).
-    const CLIENT_MESSAGE_SITES = new Set([
-      "features/public/metric-log/application/use-cases/UpdateMetricLog.ts",
-    ]);
-
     it("turns no error into its message by instanceof, whatever holds it", () => {
       const offenders = getAllSourceFiles(SRC)
         .filter((file) =>
           ANY_STRING_MESSAGE.test(fs.readFileSync(file, "utf-8")),
         )
-        .map((file) => path.relative(SRC, file).split(path.sep).join("/"))
-        .filter((file) => !CLIENT_MESSAGE_SITES.has(file));
+        .map((file) => path.relative(SRC, file).split(path.sep).join("/"));
       expect(offenders).toEqual([]);
     });
 

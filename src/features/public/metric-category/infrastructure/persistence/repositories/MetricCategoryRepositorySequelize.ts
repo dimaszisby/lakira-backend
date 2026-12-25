@@ -35,13 +35,19 @@ type MetricCategoryListCursor = NonNullable<
 const METRIC_COUNT_SQL =
   '(SELECT COUNT(*) FROM "metrics" m WHERE m."category_id" = "MetricCategory"."id" AND m."deleted_at" IS NULL)';
 
-const baseAttrs = (): FindAttributeOptions => {
-  const metricCount: ProjectionAlias = [
-    Sequelize.literal(METRIC_COUNT_SQL),
-    "metricCount",
-  ];
-  return { include: [metricCount] };
-};
+const metricCount = (): ProjectionAlias => [
+  Sequelize.literal(METRIC_COUNT_SQL),
+  "metricCount",
+];
+
+/** What the name sort orders by and pages by: Postgres's `lower()`, on both sides (#437 J46). */
+const nameLowerSql = () => Sequelize.fn("lower", Sequelize.col("name"));
+
+const baseAttrs = (): FindAttributeOptions => ({ include: [metricCount()] });
+
+const listAttrs = (): FindAttributeOptions => ({
+  include: [metricCount(), [nameLowerSql(), "nameLower"]],
+});
 
 export class MetricCategoryRepositorySequelize implements MetricCategoryRepository {
   async findById(userId: string, organizationId: string, id: string) {
@@ -61,11 +67,17 @@ export class MetricCategoryRepositorySequelize implements MetricCategoryReposito
    * JavaScript's `toLowerCase()` differs from it on some letters (a final
    * sigma, a dotted I), and the check would then disagree with the index.
    */
-  async existsByName(userId: string, organizationId: string, name: string) {
+  async existsByName(
+    userId: string,
+    organizationId: string,
+    name: string,
+    exceptId?: string,
+  ) {
     const count = await models.MetricCategory.count({
       where: {
         userId,
         organizationId,
+        ...(exceptId && { id: { [Op.ne]: exceptId } }),
         [Op.and]: Sequelize.where(
           Sequelize.fn("lower", Sequelize.col("name")),
           Sequelize.fn("lower", name),
@@ -157,13 +169,14 @@ export class MetricCategoryRepositorySequelize implements MetricCategoryReposito
       where: windowWhere,
       limit: pageSize + 1,
       order: buildOrder(field, dir),
-      attributes: baseAttrs(),
+      attributes: listAttrs(),
       raw: true,
       nest: true,
-    })) as MetricCategoryRow[];
+    })) as unknown as (MetricCategoryRow & { nameLower: string })[];
 
     const hasMore = rows.length > pageSize;
-    const items = (hasMore ? rows.slice(0, pageSize) : rows).map(toDomain);
+    const page = hasMore ? rows.slice(0, pageSize) : rows;
+    const items = page.map(toDomain);
 
     let nextCursor: string | undefined;
     if (hasMore && items.length) {
@@ -173,7 +186,8 @@ export class MetricCategoryRepositorySequelize implements MetricCategoryReposito
         payload.createdAt = last.createdAt.toISOString();
       else if (field === "updatedAt")
         payload.updatedAt = last.updatedAt.toISOString();
-      else if (field === "name") payload.nameLower = last.name.toLowerCase();
+      else if (field === "name")
+        payload.nameLower = page[page.length - 1]!.nameLower;
       else payload.metricCount = last.metricCount;
       nextCursor = metricCategoryCursor.encode(payload);
     }
@@ -243,7 +257,7 @@ function buildCursorPredicate(
       };
     }
     case "name": {
-      const nameExpr = Sequelize.fn("LOWER", Sequelize.col("name"));
+      const nameExpr = nameLowerSql();
       const last = c.nameLower!;
       return {
         [Op.or]: [
@@ -278,7 +292,7 @@ function buildOrder(field: SortField, dir: Dir): OrderItem[] {
   switch (field) {
     case "name":
       return [
-        [Sequelize.fn("LOWER", Sequelize.col("name")), dir],
+        [nameLowerSql(), dir],
         ["id", dir],
       ];
     case "metricCount":

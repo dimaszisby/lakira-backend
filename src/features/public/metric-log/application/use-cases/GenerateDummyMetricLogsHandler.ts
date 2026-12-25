@@ -16,6 +16,7 @@ import type {
   MessageContext,
 } from "@/shared/application/ports/MessageHandlerPort.js";
 import type { CachePort } from "../ports/CachePort.js";
+import { createDummyLogs } from "../create-dummy-logs.js";
 import type { MetricLogRepository } from "../../domain/repositories/MetricLogRepository.js";
 
 type JobPayload = {
@@ -25,8 +26,6 @@ type JobPayload = {
   metricId: string;
   count: number;
 };
-
-const TYPES: Array<"manual" | "automatic"> = ["manual", "automatic"];
 
 /**
  * The job as GenerateDummyMetricLogs publishes it, or a terminal error. `count` drives a
@@ -96,23 +95,8 @@ export class GenerateDummyMetricLogsHandler {
     // The dedup record and the rows share one transaction (ADR-0007).
     const outcome = await this.idempotency.runOnce(
       { messageId, queue, organizationId },
-      async (tx) => {
-        for (let i = 0; i < count; i++) {
-          await this.repo.create(
-            {
-              metricId,
-              organizationId,
-              logValue: Number((Math.random() * 100).toFixed(2)),
-              loggedAt: new Date(
-                Date.now() -
-                  Math.floor(Math.random() * 30) * 24 * 60 * 60 * 1000,
-              ),
-              type: TYPES[Math.floor(Math.random() * TYPES.length)],
-            },
-            tx,
-          );
-        }
-      },
+      (tx) =>
+        createDummyLogs(this.repo, { metricId, organizationId, count }, tx),
     );
 
     // The job's transaction has settled: the clears below hold no connection, so

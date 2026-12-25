@@ -4,16 +4,25 @@ import sequelize from "@/config/db.js";
 import { models } from "@/infrastructure/db/models.js";
 import type { MetricDisplayOptions } from "@/types/db/metric-settings.types.js";
 import { Metric } from "@/features/metric/domain/entities/Metric.js";
+import { BcryptPasswordHasher } from "@/features/auth/infrastructure/providers/BcryptPasswordHasher.js";
 
 const uniqueSuffix = () =>
   `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 export const TEST_ORG_ID = "00000000-0000-4000-8000-000000000001";
 
+/** A hash for a user no test signs in as: the model stores nothing else (#437 J48). */
+export const PASSWORD_HASH =
+  "$2b$04$yRf7nFV6W2YyZQQeEf7J4O7udRe.14CgKT0OnxtG5sSzj.mSkGCHS";
+
+// The cheapest cost bcrypt takes: a fixture's password is only ever checked.
+const fixtureHasher = new BcryptPasswordHasher(4);
+
 export type UserOverrides = Partial<{
   id: string;
   email: string;
   username: string;
+  /** The password itself, for a test that signs in or confirms it; stored hashed. */
   password: string;
   isPublicProfile: boolean;
 }>;
@@ -24,7 +33,9 @@ export async function createUserRow(overrides: UserOverrides = {}) {
     id: userId,
     email: overrides.email ?? `${uniqueSuffix()}@example.com`,
     username: overrides.username ?? `user-${uniqueSuffix()}`,
-    password: overrides.password ?? "hash",
+    password: overrides.password
+      ? await fixtureHasher.hash(overrides.password)
+      : PASSWORD_HASH,
     isPublicProfile: overrides.isPublicProfile ?? true,
   });
 

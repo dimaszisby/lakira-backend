@@ -91,7 +91,7 @@ export class OrganizationInviteRepositorySequelize implements OrganizationInvite
     await models.OrganizationInvite.destroy({
       where: {
         [Op.and]: [
-          where(fn("lower", col("email")), email.toLowerCase()),
+          where(fn("lower", col("email")), fn("lower", email)),
           { organizationId },
           { acceptedAt: { [Op.is]: null } },
         ],

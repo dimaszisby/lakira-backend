@@ -34,7 +34,7 @@ Service stack: Node.js 24 + Express + TypeScript, PostgreSQL persistence, Redis 
 
 Normative artifacts:
 
-- Routers: `src/features/*/*/infrastructure/http/*router.ts`, mounted in `src/server.ts`
+- Routers: `src/features/*/*/infrastructure/http/*router.ts`, mounted in `src/app.ts`
 - Validation: `src/features/*/*/infrastructure/http/schema.zod.ts`
 - Domain/persistence logic: `src/features/**`, models, `src/migrations/`
 - Configuration: `src/config/zodEnv.ts`

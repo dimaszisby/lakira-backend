@@ -167,7 +167,7 @@ describe("the new password's minimum (#467)", () => {
       const email = `short-${password.length}@example.com`;
       await createUserRow({
         email,
-        password: await new BcryptPasswordHasher().hash(password),
+        password,
       });
 
       const login = await api

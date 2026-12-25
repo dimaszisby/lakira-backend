@@ -1,7 +1,4 @@
-import {
-  ForbiddenError,
-  NotFoundError,
-} from "@/shared/domain/errors/DomainError.js";
+import { NotFoundError } from "@/shared/domain/errors/DomainError.js";
 import type {
   IncludeKey,
   MetricDetailQuery,
@@ -29,10 +26,8 @@ export class GetMetricDetail {
       logsLimit,
     });
 
+    // Looked up by its owner, so another user's is not found either (ADR-0140).
     if (!metric) throw new NotFoundError("Metric not found");
-    if (!metric.isPublic && metric.userId !== userId) {
-      throw new ForbiddenError("Unauthorized");
-    }
 
     return metric;
   }

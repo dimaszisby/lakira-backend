@@ -1,5 +1,4 @@
 import { Model, DataTypes, Sequelize, Optional } from "sequelize";
-import bcrypt from "bcrypt";
 import { UserAttributesBase } from "@/types/db/user.types.js";
 import type { DbModels } from "@/infrastructure/db/types.js";
 import {
@@ -38,8 +37,20 @@ import {
   OrganizationInvite,
 } from "./organization-invite.sequelize.js";
 
-const isBcryptHash = (value: unknown): value is string =>
-  typeof value === "string" && /^\$2[aby]\$\d{2}\$/.test(value);
+/** A whole bcrypt hash: the version, the cost, then 53 characters of salt and digest. */
+const BCRYPT_HASH = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/;
+
+/**
+ * Hashing is `PasswordHasher`'s alone (#437 J48). The model once hashed what reached it
+ * unhashed, at a cost of its own, which hid the mistake; it refuses it now, without quoting it.
+ */
+const requireHash = (user: UserInstance): void => {
+  if (!BCRYPT_HASH.test(user.password)) {
+    throw new Error(
+      "The users table stores a password hash: hash it with PasswordHasher first.",
+    );
+  }
+};
 
 export interface UserAttributes extends UserAttributesBase {
   id?: string;
@@ -52,9 +63,7 @@ export interface UserAttributes extends UserAttributesBase {
 
 export type UserCreationAttributes = Optional<UserAttributes, "id">;
 
-export interface UserInstance extends Model<UserAttributes>, UserAttributes {
-  validPassword(password: string): Promise<boolean>;
-}
+export interface UserInstance extends Model<UserAttributes>, UserAttributes {}
 
 export class User
   extends Model<UserAttributes, UserCreationAttributes>
@@ -122,21 +131,9 @@ export class User
         underscored: true,
         schema: "public",
         hooks: {
-          beforeCreate: async (user: UserInstance) => {
-            if (!user.password)
-              throw new Error("Password is required for registration.");
-            if (isBcryptHash(user.password)) return;
-            const salt = await bcrypt.genSalt(10);
-            user.password = await bcrypt.hash(user.password, salt);
-          },
-          beforeUpdate: async (user: UserInstance) => {
-            if (user.changed("password")) {
-              if (!user.password)
-                throw new Error("Password is required for update.");
-              if (isBcryptHash(user.password)) return;
-              const salt = await bcrypt.genSalt(10);
-              user.password = await bcrypt.hash(user.password, salt);
-            }
+          beforeCreate: requireHash,
+          beforeUpdate: (user: UserInstance) => {
+            if (user.changed("password")) requireHash(user);
           },
         },
       },
@@ -187,10 +184,6 @@ export class User
       foreignKey: { name: "userId", field: "user_id", allowNull: false },
       onDelete: "CASCADE",
     });
-  }
-
-  async validPassword(password: string): Promise<boolean> {
-    return bcrypt.compare(password, this.password);
   }
 }
 

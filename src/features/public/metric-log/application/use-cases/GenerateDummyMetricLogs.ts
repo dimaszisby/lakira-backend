@@ -2,6 +2,8 @@ import { randomUUID } from "crypto";
 import type { MetricAccessPort } from "../ports/MetricAccessPort.js";
 import type { MetricLogRepository } from "../../domain/repositories/MetricLogRepository.js";
 import { CachePort } from "../ports/CachePort.js";
+import { createDummyLogs } from "../create-dummy-logs.js";
+import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 import type { MessageQueuePort } from "@/shared/application/ports/MessageQueuePort.js";
 import {
   EXCHANGES,
@@ -19,8 +21,6 @@ type Output = {
   jobId: string;
 };
 
-const TYPES: Array<"manual" | "automatic"> = ["manual", "automatic"];
-
 /**
  * The most dummy logs one request or one queued job may write. The HTTP schema caps the
  * request with it and the queue handler the job, so the two cannot drift
@@ -34,6 +34,7 @@ export class GenerateDummyMetricLogs {
     private cache: CachePort,
     private queue: MessageQueuePort,
     private repo: MetricLogRepository,
+    private tx: TransactionPort,
   ) {}
 
   async execute({
@@ -59,17 +60,9 @@ export class GenerateDummyMetricLogs {
     }
 
     // Sync fallback when queue is disabled (development / tests)
-    for (let i = 0; i < count; i++) {
-      await this.repo.create({
-        metricId,
-        organizationId,
-        logValue: Number((Math.random() * 100).toFixed(2)),
-        loggedAt: new Date(
-          Date.now() - Math.floor(Math.random() * 30) * 24 * 60 * 60 * 1000,
-        ),
-        type: TYPES[Math.floor(Math.random() * TYPES.length)],
-      });
-    }
+    await this.tx.runInTransaction((tx) =>
+      createDummyLogs(this.repo, { metricId, organizationId, count }, tx),
+    );
 
     if (this.cache.isEnabled()) {
       await this.cache.invalidate(userId, organizationId, metricId);

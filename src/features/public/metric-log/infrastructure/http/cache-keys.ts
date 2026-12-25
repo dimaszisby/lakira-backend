@@ -10,6 +10,7 @@ import {
 import {
   METRIC_LOG_CURSOR_FEATURE,
   METRIC_LOG_CURSOR_VERSION,
+  metricLogEntryKey,
 } from "../../application/cache.constants.js";
 
 /**
@@ -53,7 +54,12 @@ export const metricLogCacheKey = (req: AuthRequest) => {
   // Throws without a tenant, as the list key does (#374 Z25).
   assertAuthenticated(req);
   const { params, query } = pickValidated(getMetricLogByIdSchema)(req);
-  return `log:${req.user.organizationId}:${req.user.id}:${params.id}:m:${query.metricId}`;
+  return metricLogEntryKey(
+    req.user.organizationId,
+    req.user.id,
+    params.id,
+    query.metricId,
+  );
 };
 
 /**

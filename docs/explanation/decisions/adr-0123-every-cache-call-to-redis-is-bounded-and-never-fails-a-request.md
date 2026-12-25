@@ -12,6 +12,12 @@
   switches came from the live check, and SCAN's side and the walk's budget from the pull request's
   review
 
+> **Status note (2026-12-25).** A metric write clears what the other features cached about the metric (#437 J42, J43). It
+> cleared only the metric's own list and entry, and a delete did so before the row was gone. So a category's count was wrong
+> for up to 10 minutes, a deleted metric's settings and logs answered for up to 5, and a chart kept an old unit for 2.
+> `ClearMetricCaches` in the metric feature lists what each write changes. Each feature that owns the keys clears them through
+> an adapter that `src/composition/` hands in, all at once and after the commit.
+
 ---
 
 ## Context

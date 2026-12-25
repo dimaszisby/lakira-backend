@@ -8,6 +8,10 @@
 - **Origin:** the owner chose, on 2026-12-24, that a value sent for something that is off is refused with 400, and
   approved the rest in the plan for #391
 
+> **Status note (2026-12-25).** The user model's hooks, the exception of decision 2, no longer change anything (#437 J48).
+> They hashed a password that reached the model unhashed, at a cost of their own, which hid the mistake. They now refuse a
+> value that is not a bcrypt hash, without quoting it. Only `PasswordHasher` hashes.
+
 ---
 
 ## Context
