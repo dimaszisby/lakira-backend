@@ -46,9 +46,9 @@ Out of scope:
 
 ## Known gaps
 
-This repository publishes its own readiness assessment rather than implying it has none. See
-[`SAAS-BASE-CHECKLIST.md`](SAAS-BASE-CHECKLIST.md) and the dated audits under
-`docs/internal/audits/saas-readiness/`.
+This template publishes its own readiness assessment rather than implying it has none. See
+[`SAAS-BASE-CHECKLIST.md`](SAAS-BASE-CHECKLIST.md), which sums up the upstream repository's
+[dated audits](docs/internal/audits/saas-readiness/README.md).
 
 Security-relevant items already known and tracked — please do not re-report these:
 

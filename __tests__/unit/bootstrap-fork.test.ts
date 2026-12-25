@@ -1098,6 +1098,7 @@ describeTemplate("bootstrap-fork.sh: fork residue (R12)", () => {
     );
 
     expect(read(dir, ADR)).toBe(before);
+    expect(read(dir, "SECURITY.md")).toContain("](docs/internal/");
     expect(fs.existsSync(path.join(dir, "docs/internal"))).toBe(true);
   });
 });
@@ -1136,6 +1137,27 @@ describeTemplate("bootstrap-fork.sh: the security reporting links", () => {
     const gaps = read(dir, "docs/reference/known-gaps.md");
     expect(gaps).toContain("/my-app/issues");
     expect(gaps).not.toContain("lakira-backend");
+  });
+
+  // #445 H22: it named docs/internal/ in plain text, which the unlinking leaves as written,
+  // so a fork's readers were sent to a folder the script had just deleted.
+  it("sends no reader of SECURITY.md to the deleted docs/internal", () => {
+    const dir = bootstrap("my-app");
+    dirs.push(dir);
+
+    const security = read(dir, "SECURITY.md");
+    expect(security).not.toContain("docs/internal");
+    expect(security.replace(/\s+/g, " ")).toContain(
+      "the upstream repository's dated audits.",
+    );
+  });
+
+  it("links SECURITY.md to the dated audits while docs/internal is there", () => {
+    const [, target] =
+      read(ROOT, "SECURITY.md").match(/\[dated audits\]\(([^)]+)\)/) ?? [];
+
+    expect(target).toMatch(/^docs\/internal\/audits\/saas-readiness\//);
+    expect(fs.existsSync(path.join(ROOT, target))).toBe(true);
   });
 });
 
