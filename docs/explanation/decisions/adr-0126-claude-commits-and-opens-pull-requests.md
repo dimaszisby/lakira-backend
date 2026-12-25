@@ -5,6 +5,9 @@
 - **Related:** amends [ADR-0085](./adr-0085-every-task-starts-from-an-issue.md), decision 2
 - **Origin:** issue #453
 
+> **Status note (2026-12-26).** Consequences names two changes that do not start from an issue. Decision 3 makes a third: a
+> security hole, which starts from a private advisory.
+
 ---
 
 ## Context

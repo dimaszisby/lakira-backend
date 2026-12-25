@@ -106,7 +106,7 @@ Each service (BE/FE) has its own implementation details, described in:
   - `main` – stable, production-ready.
   - `staging` – release candidate, deployed to staging.
   - `dev` – integration branch; every work branch targets it.
-  - `<type>/<slug>` (`feat/`, `fix/`, `docs/`, `chore/`, `ci/`, `refactor/`) – short-lived work
+  - `<type>/<issue>-<slug>` (`feat/`, `fix/`, `docs/`, `chore/`, `ci/`, `refactor/`) – short-lived work
     branches. Promotion is `<type>/* → dev → staging → main`.
 
 - **Triggers:**

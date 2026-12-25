@@ -184,8 +184,9 @@ promoted from kit `D-NN` entries again (ADR-0043 from `registration-session`, AD
 
 ## Adding one
 
-Take the next free number — **ADR-0143** as of 2026-12-25 — copy the shape of an existing record, and write `Status: Accepted` in the pull request that
-makes it, once the owner has approved it; `Proposed` only while it waits for that (ADR-0085).
+Take the number after the highest `adr-NNNN` file, copy the shape of an existing record, and add its row at the end of the
+table above: `adr-registry.test.ts` fails on a number taken twice, a gap or a missing row. Write `Status: Accepted` in the
+pull request that makes it, once the owner has approved it; `Proposed` only while it waits for that (ADR-0085).
 Flip to `Accepted` in the same PR that implements it — a registry full of stale `Proposed` entries
 is worse than no registry, because readers cannot tell intent from fact.
 

@@ -56,15 +56,16 @@ features/{name}/
 - Both are lint-enforced (ADR-0058, ADR-0074), in every file under `src/` whatever its
   extension. `domain/` and `application/` import **only from a list** in `eslint.config.mjs`
   (`DOMAIN_IMPORTS`, `APPLICATION_IMPORTS`): `node:crypto`, the shared kernel, shared constants,
-  `@/types/domain/`, `@/constants/zod/zod-messages.js`, another feature's `contract.ts` (never its
-  `public.ts`), and for the application the logger, `date-io`, cache keys, `envManager` and
-  `app-name`. No third-party package. A relative path is judged by where it lands (ADR-0078): into
-  the file's own layer, the application into its feature's domain, or onto the list. An import
-  with an `infrastructure` path segment is rejected too, relative ones included. A new entry on a
-  list needs a reason. `src/shared/{domain,application}` and `src/types/domain`
-  take the same lists, and `src/shared/constants` takes the domain's (#320 Y42). Each single file on
-  a list, such as the logger, takes the domain's too, unless `LEAF_MODULE_IMPORTS` names what it
-  imports (ADR-0139). What to use instead:
+  `@/types/domain/`, `@/constants/zod/zod-messages.js`, `@/shared/utils/text-validation.js`, another
+  feature's `contract.ts` (never its `public.ts`), and for the application the logger, `client-ip`,
+  `date-io`, cache keys, `envManager` and `app-name`. No third-party package. A relative path is
+  judged by where it lands (ADR-0078): into the file's own layer, the application into its
+  feature's domain, or onto the list. An import with an `infrastructure` path segment is rejected
+  too, relative ones included. A new entry on a list needs a reason.
+  `src/shared/{domain,application}` and `src/types/domain` take the same lists, and
+  `src/shared/constants` takes the domain's (#320 Y42). Each single file on a list, such as the
+  logger, takes the domain's too, unless `LEAF_MODULE_IMPORTS` names what it imports
+  (ADR-0139). What to use instead:
   - a use case declares its own input type; it does not take a DTO type from `infrastructure/http/`
   - a queue handler takes `IncomingMessage` from `@/shared/application/ports/MessageHandlerPort.js`
   - exchange and routing-key names come from `@/shared/application/messaging/job-routes.js`

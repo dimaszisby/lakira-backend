@@ -10,6 +10,10 @@
   register row B-18
   ([todo](../../internal/todos/2026-10-02-todo-per-ip-limiter-hardening.md))
 
+> **Status note (2026-12-26).** "Log lines keep the full `req.ip`", in Decision, has not held since 2026-12-11 (#317, Y3): a
+> log line names a client only through `logClient` (`src/utils/client-ip.ts`), which gives the key above, or `[unparsed]` for
+> what is not an address. An operator reading a 429 sees an IPv6 client's /64, as the limiter counts it.
+
 ---
 
 ## Context
