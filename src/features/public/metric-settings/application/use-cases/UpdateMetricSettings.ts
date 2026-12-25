@@ -17,7 +17,7 @@ import { CacheInvalidationPort } from "../ports/CacheInvalidationPort.js";
  * D-03). `metricId` changes nothing: it may only name the metric the settings already
  * belong to (ADR-0138).
  */
-export type UpdateMetricSettingsInput = Omit<
+export type MetricSettingsChanges = Omit<
   UpdateMetricSettingsProps,
   "startDate" | "deadlineDate" | "isActive"
 > & {
@@ -26,18 +26,25 @@ export type UpdateMetricSettingsInput = Omit<
   deadlineDate?: Date | string | null;
 };
 
+type Input = {
+  userId: string;
+  organizationId: string;
+  settingsId: string;
+  changes: MetricSettingsChanges;
+};
+
 export class UpdateMetricSettings {
   constructor(
     private repo: MetricSettingsRepository,
     private cache: CacheInvalidationPort,
   ) {}
 
-  async execute(
-    userId: string,
-    organizationId: string,
-    settingsId: string,
-    payload: UpdateMetricSettingsInput,
-  ): Promise<MetricSettings> {
+  async execute({
+    userId,
+    organizationId,
+    settingsId,
+    changes,
+  }: Input): Promise<MetricSettings> {
     if (!userId) throw new UnauthorizedError("User not authenticated");
     const settings = await this.repo.findById(
       userId,
@@ -47,8 +54,8 @@ export class UpdateMetricSettings {
     if (!settings) throw new NotFoundError("Metric Settings not found");
     // A UUID means the same in either case, and the stored one is lower case.
     if (
-      payload.metricId !== undefined &&
-      payload.metricId.toLowerCase() !== settings.metricId.toLowerCase()
+      changes.metricId !== undefined &&
+      changes.metricId.toLowerCase() !== settings.metricId.toLowerCase()
     ) {
       throw new ValidationError(
         "metricId must be the metric these settings belong to.",
@@ -56,28 +63,28 @@ export class UpdateMetricSettings {
     }
 
     const update: UpdateMetricSettingsProps = {};
-    if (payload.goalEnabled !== undefined)
-      update.goalEnabled = payload.goalEnabled;
-    if (payload.goalType !== undefined) update.goalType = payload.goalType;
-    if (payload.goalValue !== undefined) update.goalValue = payload.goalValue;
-    if (payload.timeFrameEnabled !== undefined) {
-      update.timeFrameEnabled = payload.timeFrameEnabled;
+    if (changes.goalEnabled !== undefined)
+      update.goalEnabled = changes.goalEnabled;
+    if (changes.goalType !== undefined) update.goalType = changes.goalType;
+    if (changes.goalValue !== undefined) update.goalValue = changes.goalValue;
+    if (changes.timeFrameEnabled !== undefined) {
+      update.timeFrameEnabled = changes.timeFrameEnabled;
     }
-    if (payload.startDate !== undefined) {
-      update.startDate = payload.startDate ? new Date(payload.startDate) : null;
+    if (changes.startDate !== undefined) {
+      update.startDate = changes.startDate ? new Date(changes.startDate) : null;
     }
-    if (payload.deadlineDate !== undefined) {
-      update.deadlineDate = payload.deadlineDate
-        ? new Date(payload.deadlineDate)
+    if (changes.deadlineDate !== undefined) {
+      update.deadlineDate = changes.deadlineDate
+        ? new Date(changes.deadlineDate)
         : null;
     }
-    if (payload.alertEnabled !== undefined)
-      update.alertEnabled = payload.alertEnabled;
-    if (payload.alertThresholds !== undefined) {
-      update.alertThresholds = payload.alertThresholds;
+    if (changes.alertEnabled !== undefined)
+      update.alertEnabled = changes.alertEnabled;
+    if (changes.alertThresholds !== undefined) {
+      update.alertThresholds = changes.alertThresholds;
     }
-    if (payload.displayOptions !== undefined) {
-      update.displayOptions = payload.displayOptions;
+    if (changes.displayOptions !== undefined) {
+      update.displayOptions = changes.displayOptions;
     }
 
     settings.updateDetails(update);

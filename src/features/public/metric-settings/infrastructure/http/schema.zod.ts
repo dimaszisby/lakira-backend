@@ -31,8 +31,6 @@ extendZodWithOpenApi(z);
 
 export const settingsParams = z.object({ id: zUUID });
 
-const DEADLINE_MESSAGE = "deadlineDate must be on a later day than startDate.";
-
 const timeFrameMixin = (data: {
   timeFrameEnabled?: boolean;
   startDate?: Date | null;
@@ -101,14 +99,14 @@ export const settingsBody = rawSettingsBody
       if (!data.startDate) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: "startDate is required when timeFrameEnabled is true.",
+          message: ZodMessages.metricSettings.startDateRequired,
           path: ["startDate"],
         });
       }
       if (!data.deadlineDate) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: "deadlineDate is required when timeFrameEnabled is true.",
+          message: ZodMessages.metricSettings.deadlineDateRequired,
           path: ["deadlineDate"],
         });
       }
@@ -123,7 +121,7 @@ export const settingsBody = rawSettingsBody
     ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: DEADLINE_MESSAGE,
+        message: ZodMessages.metricSettings.deadlineAfterStart,
         path: ["deadlineDate"],
       });
     }
@@ -159,7 +157,7 @@ export const settingsBodyPartial = updateSettingsBody
     if (!Object.keys(data).length) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Provide at least one field to update.",
+        message: ZodMessages.common.fieldRequired,
         path: [],
       });
       return;
@@ -173,16 +171,14 @@ export const settingsBodyPartial = updateSettingsBody
       if (!data.startDate) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message:
-            "Include startDate when enabling time frame (timeFrameEnabled=true) in this request.",
+          message: ZodMessages.metricSettings.startDateInRequest,
           path: ["startDate"],
         });
       }
       if (!data.deadlineDate) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message:
-            "Include deadlineDate when enabling time frame (timeFrameEnabled=true) in this request.",
+          message: ZodMessages.metricSettings.deadlineDateInRequest,
           path: ["deadlineDate"],
         });
       }
@@ -193,7 +189,7 @@ export const settingsBodyPartial = updateSettingsBody
       ) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: DEADLINE_MESSAGE,
+          message: ZodMessages.metricSettings.deadlineAfterStart,
           path: ["deadlineDate"],
         });
       }
@@ -309,7 +305,7 @@ const displayOptionsPatch = z
     if (!Object.keys(value).length) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Provide at least one display option field to update.",
+        message: ZodMessages.metricSettings.displayOptionRequired,
         path: [],
       });
     }

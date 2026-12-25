@@ -73,7 +73,10 @@ export class RequestEmailChange {
     const user = await this.userRepo.findById(input.userId);
     if (!user) throw new NotFoundError("User not found");
 
-    await this.confirmCurrentPassword.execute(user, input.currentPassword);
+    await this.confirmCurrentPassword.execute({
+      user,
+      currentPassword: input.currentPassword,
+    });
 
     const newEmail = input.email.trim().toLowerCase();
     if (newEmail === user.email) {

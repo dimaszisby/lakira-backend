@@ -36,11 +36,16 @@ describe("UpdateDisplayOptions", () => {
   it("requires authenticated user", async () => {
     const { sut } = setup();
     await expect(
-      sut.execute("", TEST_ORG_ID, "settings-1", {
-        showOnDashboard: true,
-        priority: 1,
-        chartType: "line",
-        color: "#000000",
+      sut.execute({
+        userId: "",
+        organizationId: TEST_ORG_ID,
+        settingsId: "settings-1",
+        displayOptions: {
+          showOnDashboard: true,
+          priority: 1,
+          chartType: "line",
+          color: "#000000",
+        },
       }),
     ).rejects.toBeInstanceOf(UnauthorizedError);
   });
@@ -50,11 +55,16 @@ describe("UpdateDisplayOptions", () => {
     repo.findById.mockResolvedValue(null);
 
     await expect(
-      sut.execute("user-1", TEST_ORG_ID, "settings-1", {
-        showOnDashboard: true,
-        priority: null,
-        chartType: null,
-        color: null,
+      sut.execute({
+        userId: "user-1",
+        organizationId: TEST_ORG_ID,
+        settingsId: "settings-1",
+        displayOptions: {
+          showOnDashboard: true,
+          priority: null,
+          chartType: null,
+          color: null,
+        },
       }),
     ).rejects.toBeInstanceOf(NotFoundError);
 
@@ -72,11 +82,16 @@ describe("UpdateDisplayOptions", () => {
     repo.save.mockResolvedValue(entity);
     cache.invalidate.mockResolvedValue();
 
-    const result = await sut.execute("user-5", TEST_ORG_ID, "settings-20", {
-      showOnDashboard: false,
-      priority: 10,
-      chartType: "bar",
-      color: "#ABCDEF",
+    const result = await sut.execute({
+      userId: "user-5",
+      organizationId: TEST_ORG_ID,
+      settingsId: "settings-20",
+      displayOptions: {
+        showOnDashboard: false,
+        priority: 10,
+        chartType: "bar",
+        color: "#ABCDEF",
+      },
     });
 
     expect(updateSpy).toHaveBeenCalledWith({

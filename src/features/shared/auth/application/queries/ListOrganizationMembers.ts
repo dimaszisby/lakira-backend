@@ -19,6 +19,8 @@ export type MemberDTO = {
   joinedAt: string;
 };
 
+type Input = { organizationId: string; page: MembershipPageRequest };
+
 export class ListOrganizationMembers {
   constructor(
     private membershipRepo: MembershipRepository,
@@ -28,10 +30,10 @@ export class ListOrganizationMembers {
   // A page of memberships (api-tooling-residuals D-09). A membership whose user is
   // gone is left out, so a page can be shorter than its limit; `next` follows the
   // last membership read, so none is skipped.
-  async execute(
-    organizationId: string,
-    page: MembershipPageRequest,
-  ): Promise<{ members: MemberDTO[]; next: MembershipPosition | null }> {
+  async execute({ organizationId, page }: Input): Promise<{
+    members: MemberDTO[];
+    next: MembershipPosition | null;
+  }> {
     const { items: memberships, next } =
       await this.membershipRepo.findPageByOrganization(organizationId, page);
 

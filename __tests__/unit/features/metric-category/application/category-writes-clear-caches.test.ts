@@ -70,11 +70,11 @@ const WRITES: [string, (deps: Deps) => Promise<unknown>][] = [
   [
     "a delete",
     ({ repo, cache, metricCache }) =>
-      new DeleteCategory(repo as never, cache as never, metricCache).execute(
-        USER,
-        ORG,
-        ID,
-      ),
+      new DeleteCategory(repo as never, cache as never, metricCache).execute({
+        userId: USER,
+        organizationId: ORG,
+        categoryId: ID,
+      }),
   ],
 ];
 

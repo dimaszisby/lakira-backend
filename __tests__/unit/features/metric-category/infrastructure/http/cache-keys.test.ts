@@ -120,7 +120,11 @@ describe("a category write clears the key its GET writes", () => {
       repo as never,
       cache as never,
       metricCache,
-    ).execute(USER.id, USER.organizationId, CATEGORY);
+    ).execute({
+      userId: USER.id,
+      organizationId: USER.organizationId,
+      categoryId: CATEGORY,
+    });
     expect(deleted.some((pattern) => matches(pattern, routeKey()))).toBe(true);
   });
 });

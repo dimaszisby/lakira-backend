@@ -121,11 +121,11 @@ describe("MetricSettings HTTP controller", () => {
 
     await controller.getMetricSettingsById(makeAuthReq(), res, jest.fn());
 
-    expect(feature.getSettings.execute).toHaveBeenCalledWith(
-      "user-1",
-      "org-1",
-      "settings-3",
-    );
+    expect(feature.getSettings.execute).toHaveBeenCalledWith({
+      userId: "user-1",
+      organizationId: "org-1",
+      settingsId: "settings-3",
+    });
     expect(successResponseMock).toHaveBeenCalledWith(
       res,
       200,
@@ -148,12 +148,12 @@ describe("MetricSettings HTTP controller", () => {
 
     await controller.updateMetricSettings(makeAuthReq(), res, jest.fn());
 
-    expect(feature.updateSettings.execute).toHaveBeenCalledWith(
-      "user-1",
-      "org-1",
-      "settings-4",
-      body,
-    );
+    expect(feature.updateSettings.execute).toHaveBeenCalledWith({
+      userId: "user-1",
+      organizationId: "org-1",
+      settingsId: "settings-4",
+      changes: body,
+    });
     expect(successResponseMock).toHaveBeenCalledWith(
       res,
       200,
@@ -170,11 +170,11 @@ describe("MetricSettings HTTP controller", () => {
 
     await controller.deleteMetricSettings(makeAuthReq(), res, jest.fn());
 
-    expect(feature.deleteSettings.execute).toHaveBeenCalledWith(
-      "user-1",
-      "org-1",
-      "settings-5",
-    );
+    expect(feature.deleteSettings.execute).toHaveBeenCalledWith({
+      userId: "user-1",
+      organizationId: "org-1",
+      settingsId: "settings-5",
+    });
     expect(successResponseMock).toHaveBeenCalledWith(
       res,
       200,
@@ -192,11 +192,11 @@ describe("MetricSettings HTTP controller", () => {
 
     await controller.updateGoalAchievement(makeAuthReq(), res, jest.fn());
 
-    expect(feature.updateGoalAchievement.execute).toHaveBeenCalledWith(
-      "user-1",
-      "org-1",
-      "settings-6",
-    );
+    expect(feature.updateGoalAchievement.execute).toHaveBeenCalledWith({
+      userId: "user-1",
+      organizationId: "org-1",
+      settingsId: "settings-6",
+    });
     expect(successResponseMock).toHaveBeenCalledWith(
       res,
       200,
@@ -229,12 +229,12 @@ describe("MetricSettings HTTP controller", () => {
 
     await controller.updateDisplayOptions(makeAuthReq(), res, jest.fn());
 
-    expect(feature.updateDisplayOptions.execute).toHaveBeenCalledWith(
-      "user-1",
-      "org-1",
-      "settings-7",
+    expect(feature.updateDisplayOptions.execute).toHaveBeenCalledWith({
+      userId: "user-1",
+      organizationId: "org-1",
+      settingsId: "settings-7",
       displayOptions,
-    );
+    });
     expect(successResponseMock).toHaveBeenCalledWith(
       res,
       200,

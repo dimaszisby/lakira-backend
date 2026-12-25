@@ -46,7 +46,7 @@ Added 2026-09-24; the guardrails above predate it.
   `public.ts`.
 - **Domain code raises `DomainError`, not `AppError`**; HTTP status codes live only in the error
   middleware.
-- **The 11 cross-feature Sequelize associations are frozen** at an exact count by
+- **The 7 cross-feature model imports are frozen** at an exact count by
   `__tests__/unit/architecture.test.ts`. Changing the count is deliberate and must be recorded.
 
 Full decision:

@@ -25,9 +25,9 @@ Atomic field validators use `z` prefix:
 - `zMetricName`, `zMetricDescription`, `zMetricDefaultUnit` — metric fields
 - `zMetricCategoryName`, `zMetricCategoryColor`, `zMetricCategoryIcon` — category fields. The
   name is built from `METRIC_CATEGORY_NAME_RULE`, which `MetricCategoryName` reads too (ADR-0110)
-- `zGoalEnabled`, `zGoalType`, `zGoalValue` — metric settings
+- `zGoalType`, `zGoalValue` — metric settings
 - `zPositiveFloat`, `zLogType` — metric log fields
-- `zDateOptional`, `zISODateTime`, `zISODate`, `zISOTime` — date/time. A date in a request uses
+- `zDateOptional`, `zISODateTime` — date/time. A date in a request uses
   `zISODateTime`, `zUTCDateTime` (`Z` only) or `zDateOptional` (a day too), which hold it to years 1
   to 9999 in UTC: Postgres has no year 0. Never `z.coerce.date()`, which reads `5` as 1970 (ADR-0137)
 - `zQueryInteger({ min, max })` — an integer query parameter: digits only, then the bounds.
@@ -44,14 +44,17 @@ Composite request schemas use descriptive names (no `z` prefix):
 
 All Zod error messages are centralized in `ZodMessages` object, organized by domain:
 
-- `ZodMessages.common.*` — shared (UUID, date)
+- `ZodMessages.common.*` — shared (UUID, date, cursor)
 - `ZodMessages.user.*` — auth-related
 - `ZodMessages.metricCategory.*` — category fields
 - `ZodMessages.metric.*` — metric fields
 - `ZodMessages.metricSettings.*` — settings fields
 - `ZodMessages.metricLog.*` — log fields
+- `ZodMessages.analytics.*` — chart ranges and time zones
 
-Always reference `ZodMessages` instead of inline error strings.
+Always reference `ZodMessages` instead of inline error strings: `architecture.test.ts` fails on a text
+written in a schema, the spec's schemas in `src/lib/openapi/` included (#446). The exception is
+`src/config/`: a startup error names the variable to fix, and reaches no client.
 
 ## Validation Middleware
 

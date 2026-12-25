@@ -59,13 +59,13 @@ describe("MembershipRepositorySequelize (integration)", () => {
     expect(membership?.id).toBe(LOW_ID);
   });
 
-  it("findAllByUser breaks a joinedAt tie by id", async () => {
-    const memberships = await repo.findAllByUser(userId);
+  it("findActivePageByUser breaks a joinedAt tie by id", async () => {
+    const { items } = await repo.findActivePageByUser(userId, { limit: 10 });
 
-    expect(memberships.slice(0, 2).map((m) => m.id)).toEqual([LOW_ID, HIGH_ID]);
+    expect(items.slice(0, 2).map((m) => m.id)).toEqual([LOW_ID, HIGH_ID]);
   });
 
-  it("findAllByOrganization breaks a joinedAt tie by id", async () => {
+  it("findPageByOrganization breaks a joinedAt tie by id", async () => {
     await createUserRow({ id: OTHER_USER_ID });
     // Org A already holds HIGH_ID for the smaller user id; this smaller
     // membership id, for the larger user id, is inserted after it.
@@ -79,9 +79,9 @@ describe("MembershipRepositorySequelize (integration)", () => {
       joinedAt: SAME_JOINED_AT,
     });
 
-    const memberships = await repo.findAllByOrganization(ORG_A);
+    const { items } = await repo.findPageByOrganization(ORG_A, { limit: 10 });
 
-    expect(memberships.map((m) => m.id)).toEqual([lowerInOrgA, HIGH_ID]);
+    expect(items.map((m) => m.id)).toEqual([lowerInOrgA, HIGH_ID]);
   });
 
   // #375 Z45c: Membership carries no updatedAt, so changeRole sets none; the row's

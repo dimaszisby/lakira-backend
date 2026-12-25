@@ -1,5 +1,5 @@
 import { jest } from "@jest/globals";
-import { ForbiddenError } from "@/shared/domain/errors/DomainError.js";
+import { UnauthorizedError } from "@/shared/domain/errors/DomainError.js";
 import { ListMetrics } from "@/features/metric/application/queries/ListMetrics.js";
 import type { ListMetricsResult } from "@/features/metric/application/ports/MetricReadRepository.js";
 
@@ -26,7 +26,7 @@ describe("ListMetrics query", () => {
         limit: 10,
         sort: "-createdAt",
       }),
-    ).rejects.toBeInstanceOf(ForbiddenError);
+    ).rejects.toBeInstanceOf(UnauthorizedError);
     expect(repo.listMetrics).not.toHaveBeenCalled();
   });
 

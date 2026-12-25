@@ -71,7 +71,12 @@ Mapper:          XMapper.toDomain(row)
 - Repositories return domain entities, never Sequelize models
 - A mapper reads a row into the domain; no mapper has a `toPersistence`. A repository writes a
   row's fields itself, and the model's `underscored: true` maps them to `snake_case` columns
-- Repository methods: `create()`, `findById()`, `save()`, `findByX()`, `existsX()`
+- A repository converts no row itself, and `architecture.test.ts` fails on one that does (#446). Two
+  things are not a row and stay where they are: the result of a query that computes (analytics, the
+  log statistics), and an entity the category cache rebuilds from the JSON it stored
+- A mapper builds no response: that is `infrastructure/http/`'s, in `dto.ts` or `presenter.ts`
+- Repository methods: `create()`, `findById()`, `save()`, `findByX()`, `existsX()`, and only those
+  something calls: `architecture.test.ts` fails on an entity or repository method nothing does (#446)
 
 ## Query ordering
 

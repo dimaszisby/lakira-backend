@@ -125,10 +125,10 @@ const listMembers = (feature: OrgFeature) =>
       throw new AppError("Forbidden: not a member of this organization", 403);
     }
 
-    const { members, next } = await feature.listOrganizationMembers.execute(
+    const { members, next } = await feature.listOrganizationMembers.execute({
       organizationId,
-      { limit, after },
-    );
+      page: { limit, after },
+    });
 
     successResponse(res, 200, {
       members,

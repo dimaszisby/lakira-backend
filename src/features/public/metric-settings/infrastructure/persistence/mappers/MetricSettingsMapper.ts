@@ -1,41 +1,41 @@
-import { MetricSettings } from "../models/metric-settings.sequelize.js";
-import { MetricSettingsDomain } from "@/types/domain/metric-settings.domain.js";
+import { MetricSettings } from "../../../domain/entities/MetricSettings.js";
+import type { MetricSettingsAttributes } from "../models/metric-settings.sequelize.js";
+import type { MetricSettingsDomain } from "@/types/domain/metric-settings.domain.js";
 
+type DisplayOptions = MetricSettingsDomain["displayOptions"];
+
+type MetricSettingsRow = Omit<MetricSettingsAttributes, "displayOptions"> & {
+  displayOptions?: Partial<DisplayOptions> | null;
+};
+
+/** The settings as plain data, which a metric's detail carries. */
 export const toDomainMetricSettings = (
-  settings: MetricSettings,
+  row: MetricSettingsRow,
 ): MetricSettingsDomain => ({
-  id: settings.id,
-  metricId: settings.metricId,
-  isActive: settings.isActive,
-  goalEnabled: settings.goalEnabled,
-  goalType: settings.goalType,
-  goalValue: settings.goalValue,
-  timeFrameEnabled: settings.timeFrameEnabled,
-  startDate: settings.startDate ? new Date(settings.startDate) : null,
-  deadlineDate: settings.deadlineDate ? new Date(settings.deadlineDate) : null,
-  alertEnabled: settings.alertEnabled,
-  alertThresholds: settings.alertThresholds,
-  isAchieved: settings.isAchieved,
-  displayOptions: normalizeDisplayOptions(settings.displayOptions),
-  createdAt: settings.createdAt!,
-  updatedAt: settings.updatedAt!,
+  id: row.id,
+  metricId: row.metricId,
+  isActive: row.isActive,
+  goalEnabled: row.goalEnabled,
+  goalType: row.goalType,
+  goalValue: row.goalValue,
+  timeFrameEnabled: row.timeFrameEnabled,
+  startDate: row.startDate ? new Date(row.startDate) : null,
+  deadlineDate: row.deadlineDate ? new Date(row.deadlineDate) : null,
+  alertEnabled: row.alertEnabled,
+  alertThresholds: row.alertThresholds,
+  isAchieved: row.isAchieved,
+  displayOptions: {
+    showOnDashboard: row.displayOptions?.showOnDashboard ?? false,
+    priority: row.displayOptions?.priority ?? 1,
+    chartType: row.displayOptions?.chartType ?? "line",
+    color: row.displayOptions?.color ?? "#E897A3",
+  },
+  createdAt: row.createdAt ?? new Date(0),
+  updatedAt: row.updatedAt ?? new Date(0),
 });
 
-export const toDomainDisplayOptions = (
-  settings: MetricSettings,
-): MetricSettingsDomain["displayOptions"] =>
-  normalizeDisplayOptions(settings.displayOptions);
-
-type DisplayOptionsRow =
-  | Partial<MetricSettingsDomain["displayOptions"]>
-  | null
-  | undefined;
-
-const normalizeDisplayOptions = (
-  opts: DisplayOptionsRow = {},
-): MetricSettingsDomain["displayOptions"] => ({
-  showOnDashboard: opts?.showOnDashboard ?? false,
-  priority: opts?.priority ?? 1,
-  chartType: opts?.chartType ?? "line",
-  color: opts?.color ?? "#E897A3",
-});
+/** The entity, which the repository returns. */
+export const toMetricSettingsEntity = (
+  row: MetricSettingsRow,
+): MetricSettings =>
+  MetricSettings.fromPersistence(toDomainMetricSettings(row));

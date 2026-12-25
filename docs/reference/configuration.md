@@ -9,10 +9,11 @@ Three properties follow from that:
   immediately with a field-level error, rather than failing later at first use.
 - **Read once.** The parsed object is cached; changing `process.env` after boot has no effect.
   Tests call `resetEnvCacheForTesting()` to clear it.
-- **Never read directly.** Application code uses `env.X`, never `process.env.X`. This is a
-  convention, not a lint rule: ESLint bans `process.env` only in `__tests__/**` (use `withTestEnv`
-  there). The known exceptions in `src/` are `src/config/app-name.ts` and `src/utils/logger.ts`,
-  which load before `envManager` and so cannot use it.
+- **Never read directly.** Application code uses `env.X`, never `process.env.X`. Six files under
+  `src/` do read it, and `architecture.test.ts` fails on a seventh: the four in `src/config/` that
+  load and check the environment or configure `sequelize-cli`, and `src/config/app-name.ts` and
+  `src/utils/logger.ts`, which must not make every import of the logger validate it.
+  `.claude/rules/environment.md` lists them. In `__tests__/**` ESLint bans it: use `withTestEnv`.
 
 **Two things have no default: `JWT_SECRET`, and a database connection.** The database needs
 either a `DATABASE_URL` (or its per-environment variant) or all of `DB_USER`, `DB_PASSWORD` and

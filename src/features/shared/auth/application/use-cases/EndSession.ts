@@ -29,7 +29,10 @@ export class EndSession {
     const user = await this.userRepo.findById(input.userId);
     if (!user) throw new NotFoundError("User not found");
 
-    await this.confirmCurrentPassword.execute(user, input.currentPassword);
+    await this.confirmCurrentPassword.execute({
+      user,
+      currentPassword: input.currentPassword,
+    });
 
     // One answer for an unknown id, an ended session and someone else's, so an id tells
     // nothing about another user. A family never changes hands, so this needs no lock.

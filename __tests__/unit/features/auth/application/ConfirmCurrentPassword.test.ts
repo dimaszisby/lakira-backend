@@ -43,7 +43,7 @@ describe("ConfirmCurrentPassword (credential-changes D-01, D-04)", () => {
     const { sut, hasher, attempts } = build();
     hasher.compare.mockResolvedValue(true);
 
-    await sut.execute(makeUser(), "right");
+    await sut.execute({ user: makeUser(), currentPassword: "right" });
 
     expect(hasher.compare).toHaveBeenCalledWith("right", "stored-hash");
     expect(attempts.reset).toHaveBeenCalledWith("user-1");
@@ -54,7 +54,9 @@ describe("ConfirmCurrentPassword (credential-changes D-01, D-04)", () => {
     const { sut, hasher, attempts } = build();
     hasher.compare.mockResolvedValue(false);
 
-    const error = await sut.execute(makeUser(), "wrong").catch((e) => e);
+    const error = await sut
+      .execute({ user: makeUser(), currentPassword: "wrong" })
+      .catch((e) => e);
 
     expect(error).toBeInstanceOf(ValidationError);
     expect(error).toMatchObject({
@@ -70,7 +72,7 @@ describe("ConfirmCurrentPassword (credential-changes D-01, D-04)", () => {
     const { sut, hasher, attempts } = build();
     hasher.compare.mockResolvedValue(true);
 
-    await sut.execute(makeUser(), "right");
+    await sut.execute({ user: makeUser(), currentPassword: "right" });
 
     expect(attempts.reserve).toHaveBeenCalledWith("user-1");
     expect(attempts.reserve.mock.invocationCallOrder[0]).toBeLessThan(
@@ -83,7 +85,9 @@ describe("ConfirmCurrentPassword (credential-changes D-01, D-04)", () => {
     const refusal = new TooManyAttemptsError("Too many", 900);
     attempts.reserve.mockRejectedValue(refusal);
 
-    await expect(sut.execute(makeUser(), "right")).rejects.toBe(refusal);
+    await expect(
+      sut.execute({ user: makeUser(), currentPassword: "right" }),
+    ).rejects.toBe(refusal);
     expect(hasher.compare).not.toHaveBeenCalled();
     expect(attempts.reset).not.toHaveBeenCalled();
   });

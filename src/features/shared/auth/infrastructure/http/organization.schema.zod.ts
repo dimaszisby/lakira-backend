@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ZodMessages } from "@/constants/zod/zod-messages.js";
 import { zUUID, zEmail, zQueryInteger } from "@/constants/zod/zod-rules.js";
 import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
 import { decodeMembershipCursor } from "./membership-cursor.js";
@@ -17,7 +18,7 @@ export const createInviteBody = z.object({
 export const acceptInviteBody = z.object({
   token: z
     .string()
-    .min(1, { message: "Invitation token is required" })
+    .min(1, { message: ZodMessages.user.invitationTokenRequired })
     .openapi({ example: "some-raw-token-value" }),
 });
 
@@ -56,7 +57,7 @@ export const membershipPageQuery = z.object({
       if (!position) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: "Invalid cursor",
+          message: ZodMessages.common.invalidCursor,
         });
         return z.NEVER;
       }

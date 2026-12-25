@@ -69,17 +69,12 @@ const build = () => {
   const orgRepo: jest.Mocked<OrganizationRepository> = {
     findById: jest.fn(),
     findByIds: jest.fn(),
-    findBySlug: jest.fn(),
-    existsBySlug: jest.fn(),
     create: jest.fn(),
-    save: jest.fn(),
   };
   const membershipRepo: jest.Mocked<MembershipRepository> = {
     findById: jest.fn(),
     findByUserAndOrg: jest.fn(),
     findDefaultByUser: jest.fn(),
-    findAllByUser: jest.fn(),
-    findAllByOrganization: jest.fn(),
     findActivePageByUser: jest.fn(),
     findPageByOrganization: jest.fn(),
     create: jest.fn(),

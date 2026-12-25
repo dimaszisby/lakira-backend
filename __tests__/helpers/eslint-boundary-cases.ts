@@ -26,7 +26,7 @@ export const FEATURE_FILE =
 export const INFRASTRUCTURE_FILE =
   "src/features/public/metric-log/infrastructure/http/controller.ts";
 export const MODEL_FILE =
-  "src/features/public/metric-log/infrastructure/persistence/models/metric-log.sequelize.ts";
+  "src/features/public/metric/infrastructure/persistence/models/metric.sequelize.ts";
 
 /**
  * One import, and whether it must be refused. `rule` names the rule that must be among those

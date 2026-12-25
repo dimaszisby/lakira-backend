@@ -207,10 +207,10 @@ describe("RequestEmailChange (credential-changes D-02, D-05)", () => {
 
     await sut.execute(INPUT);
 
-    expect(confirm.execute).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "user-1" }),
-      "Current1!",
-    );
+    expect(confirm.execute).toHaveBeenCalledWith({
+      user: expect.objectContaining({ id: "user-1" }),
+      currentPassword: "Current1!",
+    });
     expect(tokenRepo.supersedeAllForUser).toHaveBeenCalledWith(
       "user-1",
       NOW,

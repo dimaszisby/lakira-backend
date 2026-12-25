@@ -4,6 +4,12 @@ import { CachePort } from "../ports/CachePort.js";
 import type { MetricCacheInvalidationPort } from "../ports/MetricCacheInvalidationPort.js";
 import { clearCategoryCaches } from "../clear-category-caches.js";
 
+type Input = {
+  userId: string;
+  organizationId: string;
+  categoryId: string;
+};
+
 export class DeleteCategory {
   constructor(
     private repo: MetricCategoryRepository,
@@ -11,7 +17,7 @@ export class DeleteCategory {
     private metricCache: MetricCacheInvalidationPort,
   ) {}
 
-  async execute(userId: string, organizationId: string, categoryId: string) {
+  async execute({ userId, organizationId, categoryId }: Input) {
     const category = await this.repo.findById(
       userId,
       organizationId,
