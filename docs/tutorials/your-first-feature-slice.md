@@ -159,9 +159,11 @@ Return through the shared response formatter so the envelope matches every other
 **7. Test it** — a unit test for `CountCategories` with a stub repository, and an integration test
 that hits the route. See [`../how-to/testing/`](../how-to/testing/).
 
-**8. Verify:**
+**8. Verify.** The integration tests also need RabbitMQ and a migrated test database:
 
 ```bash
+docker compose up -d --wait db redis rabbitmq
+npm run db:migrate:test
 npm run lint && npm run typecheck && npm run docs:openapi:generate && npm test
 ```
 

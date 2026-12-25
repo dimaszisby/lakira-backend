@@ -45,7 +45,7 @@ npm run dev
 | `npm run dev`                      | Start development server with hot-reload |
 | `npm test`                         | Run unit + integration tests             |
 | `npm run test:unit`                | Unit tests only                          |
-| `npm run test:integration`         | Integration tests (requires PostgreSQL)  |
+| `npm run test:integration`         | Integration tests only                   |
 | `npm run test:e2e`                 | End-to-end tests                         |
 | `npm run lint`                     | ESLint check                             |
 | `npm run lint:fix`                 | ESLint autofix                           |
@@ -54,6 +54,8 @@ npm run dev
 | `npm run migrate:development`      | Run pending migrations (development)     |
 | `npm run migrate:development:undo` | Undo last migration                      |
 | `npm run docs:openapi:generate`    | Regenerate OpenAPI spec                  |
+
+The integration tests need PostgreSQL, RabbitMQ and a migrated test database: [Run the test suites](docs/how-to/testing/run-the-test-suites.md).
 
 ## Project Structure
 
@@ -112,7 +114,7 @@ This repo is designed to be forked and rebranded. After cloning, run the bootstr
 The script:
 
 - Replaces `lakira-backend` → `my-app` in `package.json`, `package-lock.json`, `.env.example`, and CI workflow files.
-- Derives a short name (`my-app` → removes `-backend` / `-api` suffix) for DB name prefixes.
+- Derives a short name (the name without a trailing `-backend`) for DB name prefixes.
 - Rotates `JWT_SECRET` in `.env` via `openssl rand -hex 32`.
 - Sets `APP_NAME=my-app` in `.env`.
 - **Removes `docs/internal/`** — the upstream project's working material (doc kits, audit runs,

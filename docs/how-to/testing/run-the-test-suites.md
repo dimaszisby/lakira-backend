@@ -28,6 +28,12 @@ npm run test:unit:coverage               # fails below the unit coverage thresho
 npm run test:integration:coverage        # fails below the integration coverage thresholds
 ```
 
+**The suites that need Redis are skipped** unless you ask for them, as CI does:
+
+```bash
+ENABLE_REDIS_INTEGRATION=true npm run test:integration
+```
+
 **Running one file or one test.** A bare path after `--` does **not** filter; pass it explicitly:
 
 ```bash

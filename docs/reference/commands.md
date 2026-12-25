@@ -37,17 +37,20 @@ Run these before pushing; CI runs the same four.
 ## Tests
 
 ```bash
-npm test        # unit, then integration — the canonical order
+npm run db:migrate:test   # once, and after every new migration; npm test does not migrate
+npm test                  # unit, then integration — the canonical order
 ```
 
-| Command                                | Needs    | Does                                      |
-| -------------------------------------- | -------- | ----------------------------------------- |
-| `npm run test:unit`                    | —        | Unit suites, no database, across workers  |
-| `npm run test:integration`             | Postgres | Full wiring against a real DB             |
-| `npm run test:e2e`                     | Postgres | End-to-end                                |
-| `npm run test:coverage`                | Postgres | Both layers with coverage                 |
-| `npm run integration:local`            | Postgres | Migrate the test DB, then integration     |
-| `npm run test:unit:security-framework` | —        | Validates the security audit docs' schema |
+| Command                                | Needs              | Does                                      |
+| -------------------------------------- | ------------------ | ----------------------------------------- |
+| `npm run test:unit`                    | —                  | Unit suites, no database, across workers  |
+| `npm run test:integration`             | Postgres, RabbitMQ | Full wiring against a real DB             |
+| `npm run test:e2e`                     | Postgres           | End-to-end                                |
+| `npm run test:coverage`                | Postgres, RabbitMQ | Both layers with coverage                 |
+| `npm run integration:local`            | Postgres, RabbitMQ | Migrate the test DB, then integration     |
+| `npm run test:unit:security-framework` | —                  | Validates the security audit docs' schema |
+
+The integration suites that need Redis are skipped unless `ENABLE_REDIS_INTEGRATION=true`, which CI sets.
 
 A single file:
 
