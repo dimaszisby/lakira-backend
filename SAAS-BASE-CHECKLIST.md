@@ -5,6 +5,7 @@
 **Closeout summary:** [`docs/internal/audits/saas-readiness/FINAL-AUDIT-SUMMARY.md`](docs/internal/audits/saas-readiness/FINAL-AUDIT-SUMMARY.md)
 **Kit overview:** [`docs/internal/audits/saas-readiness/README.md`](docs/internal/audits/saas-readiness/README.md)
 **Verdict authority:** ADR-001 and ADR-008 in [`decisions.md`](docs/internal/audits/saas-readiness/decisions.md)
+**In a fork:** the `docs/internal/` files this page names are not here. They are in the upstream repository, at the commit `FORKED-FROM.md` records.
 
 ## Verdict
 
