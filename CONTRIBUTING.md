@@ -5,10 +5,10 @@
 All changes flow through a promotion chain — never PR directly into `staging` or `main`:
 
 ```
-<type>/<slug>  →  dev  →  staging  →  main
+<type>/<issue>-<slug>  →  dev  →  staging  →  main
 ```
 
-- **work branches**: branch off `dev`, named `<type>/<slug>` with a Conventional Commits type (`feat/`, `fix/`, `docs/`, `chore/`, `ci/`, `refactor/`), and target `dev` in your PR. See `.claude/rules/workflow.md` § Branching Convention.
+- **work branches**: branch off `dev`, named `<type>/<issue>-<slug>`, such as `feat/123-refresh-token-rotation`: a Conventional Commits type (`feat/`, `fix/`, `docs/`, `chore/`, `ci/`, `refactor/`), the number of the issue and a slug. Target `dev` in your PR. See `.claude/rules/workflow.md` § Branching Convention.
 - **dev → staging**: promoted via CI after passing all checks.
 - **staging → main**: promoted after manual sign-off.
 
