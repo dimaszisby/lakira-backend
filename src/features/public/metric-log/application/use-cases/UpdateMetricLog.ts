@@ -13,6 +13,8 @@ type Input = {
   organizationId: string;
   logId: string;
   updates: Partial<{
+    /** Changes nothing: it may only name the log's own metric (ADR-0138). */
+    metricId: string;
     logValue: number;
     type: "manual" | "automatic";
     loggedAt: string | Date;
@@ -33,6 +35,15 @@ export class UpdateMetricLog {
   }: Input): Promise<MetricLog> {
     const log = await this.repo.findById(userId, organizationId, logId);
     if (!log) throw new NotFoundError("Log not found");
+    // A UUID means the same in either case, and the stored one is lower case.
+    if (
+      updates.metricId !== undefined &&
+      updates.metricId.toLowerCase() !== log.metricId.toLowerCase()
+    ) {
+      throw new ValidationError(
+        "metricId must be the metric this log belongs to.",
+      );
+    }
 
     if (typeof updates.logValue !== "undefined") {
       try {

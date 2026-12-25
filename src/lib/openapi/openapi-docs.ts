@@ -203,6 +203,9 @@ registry.registerPath({
     401: {
       $ref: "#/components/responses/UnauthorizedError",
     },
+    403: {
+      $ref: "#/components/responses/ForbiddenError",
+    },
     409: {
       $ref: "#/components/responses/ConflictError",
     },
@@ -1598,6 +1601,9 @@ registry.registerPath({
     401: {
       $ref: "#/components/responses/UnauthorizedError",
     },
+    403: {
+      $ref: "#/components/responses/ForbiddenError",
+    },
     404: {
       $ref: "#/components/responses/NotFoundError",
     },
@@ -1665,6 +1671,9 @@ registry.registerPath({
     },
     401: {
       $ref: "#/components/responses/UnauthorizedError",
+    },
+    403: {
+      $ref: "#/components/responses/ForbiddenError",
     },
     404: {
       $ref: "#/components/responses/NotFoundError",
@@ -1824,6 +1833,7 @@ registry.registerPath({
     },
     400: { $ref: "#/components/responses/BadRequestError" },
     401: { $ref: "#/components/responses/UnauthorizedError" },
+    409: { $ref: "#/components/responses/ConflictError" },
     429: { $ref: "#/components/responses/TooManyRequestsError" },
     500: { $ref: "#/components/responses/InternalServerError" },
   },
@@ -1859,6 +1869,7 @@ registry.registerPath({
     },
     400: { $ref: "#/components/responses/BadRequestError" },
     401: { $ref: "#/components/responses/UnauthorizedError" },
+    409: { $ref: "#/components/responses/ConflictError" },
     429: { $ref: "#/components/responses/TooManyRequestsError" },
     500: { $ref: "#/components/responses/InternalServerError" },
   },
@@ -1911,6 +1922,12 @@ registry.registerPath({
     403: {
       $ref: "#/components/responses/ForbiddenError",
     },
+    404: {
+      $ref: "#/components/responses/NotFoundError",
+    },
+    409: {
+      $ref: "#/components/responses/ConflictError",
+    },
     500: {
       $ref: "#/components/responses/InternalServerError",
     },
@@ -1947,6 +1964,9 @@ registry.registerPath({
     },
     401: {
       $ref: "#/components/responses/UnauthorizedError",
+    },
+    403: {
+      $ref: "#/components/responses/ForbiddenError",
     },
     409: {
       $ref: "#/components/responses/ConflictError",
@@ -2197,6 +2217,9 @@ registry.registerPath({
     401: {
       $ref: "#/components/responses/UnauthorizedError",
     },
+    403: {
+      $ref: "#/components/responses/ForbiddenError",
+    },
     404: {
       $ref: "#/components/responses/NotFoundError",
     },
@@ -2402,6 +2425,9 @@ const SHARED_PARSER_RESPONSES = {
 const SHARED_SERVER_ERROR_RESPONSE = {
   $ref: "#/components/responses/InternalServerError",
 };
+const SHARED_NOT_MODIFIED_RESPONSE = {
+  $ref: "#/components/responses/NotModified",
+};
 
 export const getOpenApiDocumentation = () => {
   const generator = new OpenApiGeneratorV31(registry.definitions);
@@ -2450,6 +2476,9 @@ export const getOpenApiDocumentation = () => {
   // (openapi-contract-polish D-03, #374 Z20). The probes are ahead of it.
   // errorHandler is last, so any operation can answer 500. Added here for the
   // same reason as the 429; an operation's own text is kept (ADR-0118).
+  //
+  // Express puts an ETag on every 200 and answers a matching If-None-Match with
+  // 304, on any GET, the probes included (#436 J25).
   for (const pathItem of Object.values(document.paths ?? {})) {
     for (const method of OPERATION_METHODS) {
       const operation = pathItem[method];
@@ -2464,6 +2493,9 @@ export const getOpenApiDocumentation = () => {
         }
       }
       operation.responses["500"] ??= SHARED_SERVER_ERROR_RESPONSE;
+      if (method === "get") {
+        operation.responses["304"] ??= SHARED_NOT_MODIFIED_RESPONSE;
+      }
     }
   }
 

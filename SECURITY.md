@@ -55,7 +55,8 @@ Security-relevant items already known and tracked — please do not re-report th
 - The login lockout counts per instance, not across them, while Redis is down, and a stranger can
   lock a victim's account by failing logins for it.
 - `hashEmail`, which names an address in logs and limiter keys, is unsalted.
-- Reads have no per-route rate limit; only the app-wide limit applies.
+- Most reads have no per-route rate limit; only the app-wide limit applies. The two analytics reads
+  and the lists of sessions, organizations and members have one.
 - Registration, and an email change from a signed-in account, answer differently for an address
   already in use.
 - Access tokens carry no `iss` or `aud` claim.

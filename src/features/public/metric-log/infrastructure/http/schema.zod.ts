@@ -64,6 +64,14 @@ export const metricLogBody = z.object({
   loggedAt: zISODateTime.optional(),
 });
 
+export const metricLogUpdateBody = metricLogBody.partial().extend({
+  // The use case refuses any metric but the log's own (ADR-0138).
+  metricId: zUUID.optional().openapi({
+    description:
+      "The metric this log belongs to, which an update cannot change: any other is refused with 400. It need not be sent.",
+  }),
+});
+
 export const listMetricLogsQuery = z.object({
   metricId: zUUID.optional(),
   startDate: zISODateTime.optional(),
@@ -124,9 +132,7 @@ export const aggregatedStatsQuery = z.object({
 export const createMetricLogSchema = z.object({ body: metricLogBody });
 export const updateMetricLogSchema = z.object({
   params: z.object({ id: z.string().guid() }),
-  body: metricLogBody.partial().extend({
-    loggedAt: zISODateTime.optional(),
-  }),
+  body: metricLogUpdateBody,
 });
 
 export const getMetricLogByIdSchema = z.object({

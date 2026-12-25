@@ -68,7 +68,7 @@
         "example": "lakira_refresh=; Path=/api/v1/auth; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Strict"
       },
       "ETag": {
-        "description": "A strong validator for the response body: a quoted digest that changes whenever the body does. Send it back in `If-None-Match` to get a 304 when nothing changed.",
+        "description": "A validator for the response body: a quoted digest that changes whenever the body does. Send it back in `If-None-Match` to get a 304 when nothing changed. Every GET sends one with its 200: a strong one on the analytics routes, a weak one, starting with `W/`, on the others.",
         "required": true,
         "schema": {
           "type": "string"
@@ -102,6 +102,14 @@
       }
     },
     "responses": {
+      "NotModified": {
+        "description": "Not modified: `If-None-Match` matched the current `ETag`, or was `*`. No body; reuse the stored response. Any GET can return this.",
+        "headers": {
+          "ETag": {
+            "$ref": "#/components/headers/ETag"
+          }
+        }
+      },
       "UnauthorizedError": {
         "description": "Authentication required or invalid token",
         "content": {
@@ -1394,7 +1402,8 @@
           "metricId": {
             "type": "string",
             "format": "uuid",
-            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",
+            "description": "The metric this log belongs to, which an update cannot change: any other is refused with 400. It need not be sent."
           },
           "type": {
             "type": "string",
@@ -2678,6 +2687,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
+          },
           "409": {
             "$ref": "#/components/responses/ConflictError"
           },
@@ -2715,6 +2727,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
           },
           "400": {
             "$ref": "#/components/responses/BadRequestError"
@@ -3428,6 +3443,9 @@
               }
             }
           },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
           "400": {
             "$ref": "#/components/responses/BadRequestError"
           },
@@ -3734,6 +3752,9 @@
               }
             }
           },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
           "400": {
             "$ref": "#/components/responses/BadRequestError"
           },
@@ -3811,6 +3832,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
           },
           "400": {
             "$ref": "#/components/responses/BadRequestError"
@@ -4136,7 +4160,7 @@
             "required": false,
             "name": "after",
             "in": "query",
-            "description": "The `nextCursor` of the previous page. Any other value answers 400."
+            "description": "The `nextCursor` of the previous page. Text that is no cursor answers 400. A cursor issued under another `sort` is ignored: the answer is the first page."
           },
           {
             "schema": {
@@ -4188,6 +4212,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
           },
           "400": {
             "$ref": "#/components/responses/BadRequestError"
@@ -4252,6 +4279,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
           },
           "400": {
             "$ref": "#/components/responses/BadRequestError"
@@ -4538,7 +4568,7 @@
             "required": false,
             "name": "after",
             "in": "query",
-            "description": "The `nextCursor` of the previous page. Any other value answers 400."
+            "description": "The `nextCursor` of the previous page. Text that is no cursor answers 400. A cursor issued under another `sort` is ignored: the answer is the first page."
           },
           {
             "schema": {
@@ -4593,6 +4623,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
           },
           "400": {
             "$ref": "#/components/responses/BadRequestError"
@@ -4688,6 +4721,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
           },
           "400": {
             "$ref": "#/components/responses/BadRequestError"
@@ -4908,6 +4944,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
+          },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
@@ -4985,7 +5024,7 @@
             "required": false,
             "name": "after",
             "in": "query",
-            "description": "The `nextCursor` of the previous page. Any other value answers 400."
+            "description": "The `nextCursor` of the previous page. Text that is no cursor answers 400. A cursor issued under another `sort` is ignored: the answer is the first page."
           },
           {
             "schema": {
@@ -5039,6 +5078,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
           },
           "400": {
             "$ref": "#/components/responses/BadRequestError"
@@ -5131,11 +5173,17 @@
               }
             }
           },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
           "400": {
             "$ref": "#/components/responses/BadRequestError"
           },
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
           },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
@@ -5209,6 +5257,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
           },
           "400": {
             "$ref": "#/components/responses/BadRequestError"
@@ -5433,6 +5484,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "409": {
+            "$ref": "#/components/responses/ConflictError"
+          },
           "413": {
             "$ref": "#/components/responses/PayloadTooLargeError"
           },
@@ -5498,6 +5552,9 @@
           },
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ConflictError"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLargeError"
@@ -5579,6 +5636,12 @@
           "403": {
             "$ref": "#/components/responses/ForbiddenError"
           },
+          "404": {
+            "$ref": "#/components/responses/NotFoundError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ConflictError"
+          },
           "413": {
             "$ref": "#/components/responses/PayloadTooLargeError"
           },
@@ -5640,6 +5703,9 @@
           },
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
           },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
@@ -5716,7 +5782,7 @@
             "required": false,
             "name": "after",
             "in": "query",
-            "description": "The `nextCursor` of the previous page. Any other value answers 400."
+            "description": "The `nextCursor` of the previous page. Text that is no cursor answers 400. A cursor issued under another `sort` is ignored: the answer is the first page."
           },
           {
             "schema": {
@@ -5769,6 +5835,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
           },
           "400": {
             "$ref": "#/components/responses/BadRequestError"
@@ -5833,6 +5902,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
           },
           "400": {
             "$ref": "#/components/responses/BadRequestError"
@@ -6202,11 +6274,17 @@
               }
             }
           },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
           "400": {
             "$ref": "#/components/responses/BadRequestError"
           },
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
           },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
@@ -6581,6 +6659,9 @@
               }
             }
           },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
           "400": {
             "$ref": "#/components/responses/BadRequestError"
           },
@@ -6641,6 +6722,9 @@
               }
             }
           },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
           "500": {
             "$ref": "#/components/responses/InternalServerError"
           }
@@ -6683,6 +6767,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
           },
           "500": {
             "$ref": "#/components/responses/InternalServerError"

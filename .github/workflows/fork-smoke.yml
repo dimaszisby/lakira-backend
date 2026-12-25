@@ -109,6 +109,10 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      # A rename shifts the columns of a Markdown table (#436 J20).
+      - name: Format
+        run: npm run format:check
+
       - name: Typecheck
         run: npm run typecheck
 

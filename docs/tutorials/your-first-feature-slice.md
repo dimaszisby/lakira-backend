@@ -44,7 +44,7 @@ validator.
 **2. `infrastructure/http/schema.zod.ts`** — the request shape. This same schema is registered
 with the OpenAPI generator, so validation and documentation cannot disagree.
 
-**3. `infrastructure/http/controller.ts`** — reads validated input via `pickValidated(req)`, pulls
+**3. `infrastructure/http/controller.ts`** — reads validated input via `pickValidated(schema)(req)`, pulls
 `userId` and `organizationId` off `req.user`, calls the use case. No business logic here.
 
 **4. `application/use-cases/CreateCategory.ts`** — the actual decision:
@@ -56,7 +56,8 @@ export class CreateCategory {
     private cache: CachePort, // interface
   ) {}
 
-  async execute({ userId, organizationId, name, color, icon }: Input) {
+  async execute({ userId, organizationId, name: raw, color, icon }: Input) {
+    const name = MetricCategoryName.create(raw).toString(); // the domain's rule
     if (await this.repo.existsByName(userId, organizationId, name)) {
       throw new ConflictError("Category already exists");
     }
@@ -67,7 +68,7 @@ export class CreateCategory {
     });
     if (this.cache.isEnabled()) {
       await this.cache.delByPattern(
-        `${METRIC_CATEGORY_CURSOR_NAMESPACE_ALL}:${userId}:*`,
+        categoryListPattern(userId, organizationId),
       );
     }
     return category;
@@ -80,8 +81,8 @@ Redis. Not that a request triggered it. Both dependencies are interfaces from `d
 `application/ports/`, so this class runs in a unit test with two plain objects — no database, no
 Redis, no HTTP.
 
-Note `organizationId` in the input and in `existsByName`. Every query is tenant-scoped; that is
-not optional.
+Note `organizationId` in the input, in `existsByName` and in the cache pattern. Every query and
+every cache key is tenant-scoped; that is not optional.
 
 **5. `infrastructure/persistence/repositories/MetricCategoryRepositorySequelize.ts`** — the interface,
 implemented. The only file that knows Sequelize exists.
@@ -115,12 +116,16 @@ countByUser(userId: string, organizationId: string): Promise<number>;
 ```
 
 Adding it here first is the point: the domain declares what it needs, and the outer layer has to
-satisfy it. TypeScript will now fail until the implementation catches up, which is the design
-working.
+satisfy it. TypeScript will now fail until both classes that implement it catch up, which is the
+design working.
 
-**2. Implement it** — `infrastructure/persistence/repositories/MetricCategoryRepositorySequelize.ts`.
-Scope by `organizationId` as the neighbouring methods do, and respect the soft-delete
-(`deletedAt: null`).
+**2. Implement it, twice:**
+
+- `infrastructure/persistence/repositories/MetricCategoryRepositorySequelize.ts` runs the query. Scope
+  it by `userId` and `organizationId`, as `existsByName` does. The model leaves out soft-deleted rows
+  itself.
+- `infrastructure/cache/CachedMetricCategoryRepository.ts` wraps the first and caches only the list.
+  Pass the call on, as its `existsByName` does.
 
 **3. Add the query** — `application/queries/CountCategories.ts`. A query reads; a use case
 changes something. This one reads, so it belongs in `queries/`:
@@ -137,7 +142,15 @@ export class CountCategories {
 **4. Wire it** — add `countCategories: new CountCategories(repo)` to `feature.ts`.
 
 **5. Expose it** — a controller handler, added to what `createMetricCategoryController(feature)`
-returns, then a route in `router.ts` behind `authMiddleware`.
+returns, then a route in `infrastructure/http/router.ts`:
+
+```ts
+router.get("/count", controller.countCategories);
+router.all("/count", methodNotAllowed(["GET"]));
+```
+
+Put both above the first route on `/:id`. Express takes the first route that matches, so below it
+`count` is read as an id and answers 400. `authMiddleware` already covers every route of this router.
 Return through the shared response formatter so the envelope matches every other endpoint.
 
 **6. Register it in OpenAPI** — `src/lib/openapi/openapi-docs.ts`. Skipping this makes CI fail:
