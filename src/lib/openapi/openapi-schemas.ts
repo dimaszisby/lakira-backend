@@ -30,6 +30,7 @@ import {
   zPasswordConfirmation,
   zUsername,
 } from "@/constants/zod/zod-rules.js";
+import { ZodMessages } from "@/constants/zod/zod-messages.js";
 import { EMAIL_RULE } from "@/shared/constants/credential-rules.js";
 
 // openapi3-ts's `SchemaObject`, which the generator's metadata takes, has no `if`,
@@ -147,14 +148,14 @@ const validateAbsoluteRange = (
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ["end"],
-      message: "Provide end when start is supplied.",
+      message: ZodMessages.analytics.endRequired,
     });
   }
   if (!start && end) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ["start"],
-      message: "Provide start when end is supplied.",
+      message: ZodMessages.analytics.startRequired,
     });
   }
   if (start && end) {
@@ -164,14 +165,14 @@ const validateAbsoluteRange = (
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["start"],
-        message: "Invalid start ISO timestamp",
+        message: ZodMessages.analytics.invalidStartTimestamp,
       });
     }
     if (Number.isNaN(endValue)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["end"],
-        message: "Invalid end ISO timestamp",
+        message: ZodMessages.analytics.invalidEndTimestamp,
       });
     }
     if (
@@ -182,7 +183,7 @@ const validateAbsoluteRange = (
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["end"],
-        message: "end must be after start",
+        message: ZodMessages.analytics.endAfterStart,
       });
     }
   }
@@ -665,7 +666,7 @@ export const RegisterRequestSchema = registerSchema(
       isPublicProfile: z.boolean().optional().openapi({ example: true }),
     })
     .refine((data) => data.password === data.passwordConfirmation, {
-      message: "Passwords do not match",
+      message: ZodMessages.user.passwordMismatch,
       path: ["passwordConfirmation"],
     }),
 );
@@ -702,7 +703,7 @@ export const ChangePasswordRequestSchema = registerSchema(
       }),
     })
     .refine((data) => data.password === data.passwordConfirmation, {
-      message: "Passwords do not match",
+      message: ZodMessages.user.passwordMismatch,
       path: ["passwordConfirmation"],
     }),
 );
@@ -745,7 +746,7 @@ export const ResetPasswordRequestSchema = registerSchema(
       }),
     })
     .refine((data) => data.password === data.passwordConfirmation, {
-      message: "Passwords do not match",
+      message: ZodMessages.user.passwordMismatch,
       path: ["passwordConfirmation"],
     }),
 );
@@ -1179,7 +1180,7 @@ const MetricDisplayOptionsPatchSchema = z
     if (!Object.keys(value).length) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Provide at least one display option field to update.",
+        message: ZodMessages.metricSettings.displayOptionRequired,
         path: [],
       });
     }
@@ -1382,7 +1383,7 @@ export const DashboardVisualizationResponseSchema = registerSchema(
 const FillEnumSchema = z.enum(["none", "zero", "nan"]);
 const RelativeLastWindowSchema = z
   .string()
-  .regex(/^[1-9][0-9]*(h|d|w|m|y)$/, "Use format like 7d, 30d, 12m, 1y")
+  .regex(/^[1-9][0-9]*(h|d|w|m|y)$/, ZodMessages.analytics.invalidLast)
   .optional();
 
 const VisualizationQueryRawSchema = z
@@ -1398,10 +1399,10 @@ const VisualizationQueryRawSchema = z
     tz: z
       .string()
       .min(1)
-      .regex(TZ_REGEX, { message: "Invalid IANA time zone" })
+      .regex(TZ_REGEX, { message: ZodMessages.analytics.invalidTimeZone })
       .optional()
       .refine((value) => value === undefined || isIanaTimeZone(value), {
-        message: "Invalid IANA time zone",
+        message: ZodMessages.analytics.invalidTimeZone,
       })
       .openapi({
         param: {

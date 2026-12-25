@@ -1,14 +1,6 @@
-import {
-  Model,
-  DataTypes,
-  Sequelize,
-  Optional,
-  NonAttribute,
-  BelongsToGetAssociationMixin,
-} from "sequelize";
+import { Model, DataTypes, Sequelize, Optional } from "sequelize";
 import { MetricLogAttributesBase } from "@/types/db/metric-log.types.js";
 import type { DbModels } from "@/infrastructure/db/types.js";
-import { Metric } from "@/features/metric/infrastructure/persistence/models/metric.sequelize.js";
 
 export interface MetricLogAttributes extends MetricLogAttributesBase {
   id: string;
@@ -32,9 +24,6 @@ export class MetricLog
   declare loggedAt: Date;
   declare createdAt?: Date;
   declare updatedAt?: Date;
-
-  declare metric?: NonAttribute<Metric>;
-  declare getMetric: BelongsToGetAssociationMixin<Metric>;
 
   static initModel(sequelize: Sequelize) {
     MetricLog.init(

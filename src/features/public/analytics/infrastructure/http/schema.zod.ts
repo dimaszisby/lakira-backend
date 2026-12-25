@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ZodMessages } from "@/constants/zod/zod-messages.js";
 import { zQueryInteger, zUTCDateTime } from "@/constants/zod/zod-rules.js";
 import { env } from "@/config/envManager.js";
 import { resolveBucket } from "../../domain/buckets.js";
@@ -24,13 +25,13 @@ const LAST_UNIT_MS: Record<RelativeUnit, number> = {
 };
 const RelativeWindow = z
   .string()
-  .regex(LAST_WINDOW_REGEX, "Use format like 7d, 30d, 12m, 1y")
+  .regex(LAST_WINDOW_REGEX, ZodMessages.analytics.invalidLast)
   .optional();
 
 const tzSchema = z
   .string()
   .default(DEFAULT_TZ)
-  .refine(isIanaTimeZone, "Invalid IANA time zone");
+  .refine(isIanaTimeZone, ZodMessages.analytics.invalidTimeZone);
 
 const validateAbsoluteRange = (
   start: string | undefined,
@@ -41,14 +42,14 @@ const validateAbsoluteRange = (
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ["end"],
-      message: "Provide end when start is supplied.",
+      message: ZodMessages.analytics.endRequired,
     });
   }
   if (!start && end) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ["start"],
-      message: "Provide start when end is supplied.",
+      message: ZodMessages.analytics.startRequired,
     });
   }
   if (start && end) {
@@ -58,7 +59,7 @@ const validateAbsoluteRange = (
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["end"],
-        message: "end must be after start",
+        message: ZodMessages.analytics.endAfterStart,
       });
     }
   }
@@ -101,7 +102,7 @@ const validateRelativeWindow = (
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ["last"],
-      message: "Relative range is too large.",
+      message: ZodMessages.analytics.lastTooLarge,
     });
     return;
   }
@@ -112,7 +113,7 @@ const validateRelativeWindow = (
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ["last"],
-      message: `Range too large for ${spec.iso} (~${est} buckets, max=${MAX_BUCKETS})`,
+      message: ZodMessages.analytics.tooManyBuckets(spec.iso, est, MAX_BUCKETS),
     });
   }
 };
@@ -122,8 +123,8 @@ const VisualizationQueryBase = z
     bucket: BucketEnum.default("1d"),
     tz: tzSchema,
     fill: FillEnum.default("none"),
-    start: zUTCDateTime("Invalid start date format").optional(),
-    end: zUTCDateTime("Invalid end date format").optional(),
+    start: zUTCDateTime(ZodMessages.analytics.invalidStartDate).optional(),
+    end: zUTCDateTime(ZodMessages.analytics.invalidEndDate).optional(),
     last: RelativeWindow,
   })
   .strict()
@@ -133,7 +134,7 @@ const VisualizationQueryBase = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["last"],
-        message: "Provide either last or start/end, not both.",
+        message: ZodMessages.analytics.lastOrRange,
       });
     }
     validateRelativeWindow(
@@ -151,8 +152,8 @@ const DashboardVisualizationQueryBase = z
     tz: tzSchema,
     fill: FillEnum.default("none"),
     limit: zQueryInteger({ min: 1, max: 48 }).default(12),
-    start: zUTCDateTime("Invalid start date format").optional(),
-    end: zUTCDateTime("Invalid end date format").optional(),
+    start: zUTCDateTime(ZodMessages.analytics.invalidStartDate).optional(),
+    end: zUTCDateTime(ZodMessages.analytics.invalidEndDate).optional(),
     last: RelativeWindow,
   })
   .strict()
@@ -162,7 +163,7 @@ const DashboardVisualizationQueryBase = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["last"],
-        message: "Provide either last or start/end, not both.",
+        message: ZodMessages.analytics.lastOrRange,
       });
     }
     validateRelativeWindow(

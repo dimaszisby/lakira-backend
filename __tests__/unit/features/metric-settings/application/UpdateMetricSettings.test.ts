@@ -37,7 +37,12 @@ describe("UpdateMetricSettings", () => {
   it("throws when user is missing", async () => {
     const { sut } = setup();
     await expect(
-      sut.execute("", TEST_ORG_ID, "settings-1", { goalEnabled: false }),
+      sut.execute({
+        userId: "",
+        organizationId: TEST_ORG_ID,
+        settingsId: "settings-1",
+        changes: { goalEnabled: false },
+      }),
     ).rejects.toBeInstanceOf(UnauthorizedError);
   });
 
@@ -46,7 +51,12 @@ describe("UpdateMetricSettings", () => {
     repo.findById.mockResolvedValue(null);
 
     await expect(
-      sut.execute("user-1", TEST_ORG_ID, "settings-unknown", {}),
+      sut.execute({
+        userId: "user-1",
+        organizationId: TEST_ORG_ID,
+        settingsId: "settings-unknown",
+        changes: {},
+      }),
     ).rejects.toBeInstanceOf(NotFoundError);
 
     expect(repo.save).not.toHaveBeenCalled();
@@ -62,9 +72,14 @@ describe("UpdateMetricSettings", () => {
     repo.findById.mockResolvedValue(entity);
     repo.save.mockResolvedValue(entity);
     const update = (metricId: string) =>
-      sut.execute("user-1", TEST_ORG_ID, "settings-7", {
-        metricId,
-        alertEnabled: false,
+      sut.execute({
+        userId: "user-1",
+        organizationId: TEST_ORG_ID,
+        settingsId: "settings-7",
+        changes: {
+          metricId,
+          alertEnabled: false,
+        },
       });
 
     await expect(
@@ -87,9 +102,14 @@ describe("UpdateMetricSettings", () => {
     repo.save.mockResolvedValue(entity);
     cache.invalidate.mockResolvedValue();
 
-    await sut.execute("user-1", TEST_ORG_ID, "settings-6", {
-      // @ts-expect-error isActive is not an update field
-      isActive: false,
+    await sut.execute({
+      userId: "user-1",
+      organizationId: TEST_ORG_ID,
+      settingsId: "settings-6",
+      changes: {
+        // @ts-expect-error isActive is not an update field
+        isActive: false,
+      },
     });
 
     expect(entity.snapshot().isActive).toBe(true);
@@ -126,12 +146,12 @@ describe("UpdateMetricSettings", () => {
       },
     };
 
-    const result = await sut.execute(
-      "user-1",
-      TEST_ORG_ID,
-      "settings-5",
-      payload,
-    );
+    const result = await sut.execute({
+      userId: "user-1",
+      organizationId: TEST_ORG_ID,
+      settingsId: "settings-5",
+      changes: payload,
+    });
 
     expect(updateSpy).toHaveBeenCalledWith({
       goalEnabled: true,

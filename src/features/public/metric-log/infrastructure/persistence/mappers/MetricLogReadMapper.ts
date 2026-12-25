@@ -1,7 +1,16 @@
-import { MetricLog } from "../models/metric-log.sequelize.js";
-import { MetricLogDomain } from "@/types/domain/metric-log.domain.js";
+import type { MetricLogDomain } from "@/types/domain/metric-log.domain.js";
 
-export const toDomainMetricLog = (log: MetricLog): MetricLogDomain => ({
+/** A log as the model holds it, or as a raw query returns it. */
+export type MetricLogReadRow = Omit<
+  MetricLogDomain,
+  "loggedAt" | "createdAt" | "updatedAt"
+> & {
+  loggedAt: Date | string;
+  createdAt?: Date | string;
+  updatedAt?: Date | string;
+};
+
+export const toDomainMetricLog = (log: MetricLogReadRow): MetricLogDomain => ({
   id: log.id,
   metricId: log.metricId,
   type: log.type,
@@ -10,6 +19,3 @@ export const toDomainMetricLog = (log: MetricLog): MetricLogDomain => ({
   createdAt: new Date(log.createdAt!),
   updatedAt: new Date(log.updatedAt!),
 });
-
-export const toDomainMetricLogs = (logs: MetricLog[]): MetricLogDomain[] =>
-  logs.map(toDomainMetricLog);

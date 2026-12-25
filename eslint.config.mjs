@@ -120,10 +120,10 @@ const FEATURE_DEEP_IMPORTS = {
   message: FEATURE_BOUNDARY_MESSAGE,
 };
 
-// Same, minus Sequelize model files. Applied only to the six files that import another
+// Same, minus Sequelize model files. Applied only to the three files that import another
 // feature's models (MODEL_ASSOCIATION_FILES below). Those are frozen as a recorded debt — cross-module foreign
 // keys are the deepest coupling, ID-only references the destination (ADR-0044
-// decision 4). The count is frozen at 11 by __tests__/unit/architecture.test.ts — see
+// decision 4). The count is frozen at 7 by __tests__/unit/architecture.test.ts — see
 // docs/internal/initiatives/feature-boundaries/decisions.md D-02 and D-03.
 // A lookahead excludes `infrastructure/persistence/models/` and nothing else. The glob
 // version enumerated the allowed subpaths instead, because a `!…/models/**` negation had no
@@ -267,7 +267,7 @@ const LEAF_MODULE_IMPORTS = {
     "@/utils/mask-quoted-values\\.js$",
   ],
   "@/utils/client-ip": ["node:net$"],
-  // The one place process.env is read, checked by the schema beside it.
+  // Where the rest of the code gets its settings: process.env, checked by the schema beside it.
   "@/config/envManager": [
     "zod$",
     "@/config/sensitive-keys\\.js$",
@@ -337,14 +337,12 @@ const FEATURE_DOOR_SCHEMAS = featureDoor(
   "/infrastructure/http/schema\\.zod(?:\\.js)?",
 );
 
-// The six files that import another feature's models, and no other (ADR-0074 D-05). The
+// The three files that import another feature's models, and no other (ADR-0074 D-05). The
 // globs once covered all 11 model files and any feature's MetricReadMapper.ts or
-// TrendRepositorySequelize.ts. architecture.test.ts freezes the imports at 11.
+// TrendRepositorySequelize.ts. architecture.test.ts freezes the imports at 7: three model
+// files imported others' for members nothing read, until #446.
 const MODEL_ASSOCIATION_FILES = [
   "src/features/public/metric/infrastructure/persistence/models/metric.sequelize.ts",
-  "src/features/public/metric-category/infrastructure/persistence/models/metric-category.sequelize.ts",
-  "src/features/public/metric-log/infrastructure/persistence/models/metric-log.sequelize.ts",
-  "src/features/public/metric-settings/infrastructure/persistence/models/metric-settings.sequelize.ts",
   "src/features/public/metric/infrastructure/persistence/mappers/MetricReadMapper.ts",
   "src/features/public/analytics/infrastructure/persistence/TrendRepositorySequelize.ts",
 ];

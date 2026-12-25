@@ -5,7 +5,7 @@ import { successResponse } from "@/utils/response-formatter.js";
 import catchAsync from "@/utils/catch-async.js";
 import AppError from "@/utils/AppError.js";
 import { runInBackground, runInRequest } from "@/utils/background-tasks.js";
-import { toUserResponseDTO } from "../../infrastructure/mappers/UserMapper.js";
+import { toUserResponseDTO } from "./dto.js";
 import type { AuthFeature } from "../../feature.js";
 import { AuthRequest } from "@/types/request.context.js";
 import { assertAuthenticated } from "@/utils/auth-guards.js";

@@ -1,3 +1,5 @@
+import type { MetricCategory } from "../../domain/entities/MetricCategory.js";
+
 /**
  * @file src/features/public/metric-category/infrastructure/http/dto.ts
  * @description Defines the Data Transfer Objects (DTOs) for MetricCategory.
@@ -67,3 +69,25 @@ export interface MetricCategoryResponseDTO {
    */
   readonly metricCount: number;
 }
+
+/**
+ * * Mapper: Domain → DTO (for responses)
+ */
+export const toResponseDTO = (
+  metricCategory: MetricCategory,
+): MetricCategoryResponseDTO => ({
+  id: metricCategory.id,
+  userId: metricCategory.userId,
+  name: metricCategory.name,
+  color: metricCategory.color,
+  icon: metricCategory.icon,
+  createdAt: metricCategory.createdAt.toISOString(),
+  updatedAt: metricCategory.updatedAt.toISOString(),
+  metricCount: metricCategory.metricCount,
+});
+
+export const toListResponseDTO = (
+  metricCategories: MetricCategory[],
+): MetricCategoryResponseDTO[] => {
+  return metricCategories.map(toResponseDTO);
+};

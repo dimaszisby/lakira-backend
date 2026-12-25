@@ -68,11 +68,11 @@ const getMetricSettingsById = (feature: Feature) =>
   catchAsync(async (req: AuthRequest, res: Response) => {
     assertAuthenticated(req);
     const { params } = pickValidated(getMetricSettingsSchema)(req);
-    const settings = await feature.getSettings.execute(
-      req.user.id,
-      req.user.organizationId,
-      params.id,
-    );
+    const settings = await feature.getSettings.execute({
+      userId: req.user.id,
+      organizationId: req.user.organizationId,
+      settingsId: params.id,
+    });
     successResponse(res, 200, toMetricSettingsResponseDTO(settings.snapshot()));
   });
 
@@ -80,12 +80,12 @@ const updateMetricSettings = (feature: Feature) =>
   catchAsync(async (req: AuthRequest, res: Response) => {
     assertAuthenticated(req);
     const { body, params } = pickValidated(updateMetricSettingsSchema)(req);
-    const updated = await feature.updateSettings.execute(
-      req.user.id,
-      req.user.organizationId,
-      params.id,
-      body,
-    );
+    const updated = await feature.updateSettings.execute({
+      userId: req.user.id,
+      organizationId: req.user.organizationId,
+      settingsId: params.id,
+      changes: body,
+    });
     successResponse(
       res,
       200,
@@ -98,11 +98,11 @@ const deleteMetricSettings = (feature: Feature) =>
   catchAsync(async (req: AuthRequest, res: Response) => {
     assertAuthenticated(req);
     const { params } = pickValidated(deleteMetricSettingsSchema)(req);
-    await feature.deleteSettings.execute(
-      req.user.id,
-      req.user.organizationId,
-      params.id,
-    );
+    await feature.deleteSettings.execute({
+      userId: req.user.id,
+      organizationId: req.user.organizationId,
+      settingsId: params.id,
+    });
     successResponse(res, 200, null, "Metric settings deleted successfully");
   });
 
@@ -110,11 +110,11 @@ const updateGoalAchievement = (feature: Feature) =>
   catchAsync(async (req: AuthRequest, res: Response) => {
     assertAuthenticated(req);
     const { params } = pickValidated(getMetricSettingsSchema)(req);
-    const updated = await feature.updateGoalAchievement.execute(
-      req.user.id,
-      req.user.organizationId,
-      params.id,
-    );
+    const updated = await feature.updateGoalAchievement.execute({
+      userId: req.user.id,
+      organizationId: req.user.organizationId,
+      settingsId: params.id,
+    });
     successResponse(
       res,
       200,
@@ -128,12 +128,12 @@ const updateDisplayOptions = (feature: Feature) =>
     assertAuthenticated(req);
     const { body, params } = pickValidated(updateDisplayOptionsSchema)(req);
     const { displayOptions } = body;
-    const updated = await feature.updateDisplayOptions.execute(
-      req.user.id,
-      req.user.organizationId,
-      params.id,
+    const updated = await feature.updateDisplayOptions.execute({
+      userId: req.user.id,
+      organizationId: req.user.organizationId,
+      settingsId: params.id,
       displayOptions,
-    );
+    });
     successResponse(
       res,
       200,

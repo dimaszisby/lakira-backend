@@ -37,8 +37,6 @@ export interface MembershipRepository {
     userId: string,
     tx?: PersistenceTransaction,
   ): Promise<Membership | null>;
-  findAllByUser(userId: string): Promise<Membership[]>;
-  findAllByOrganization(organizationId: string): Promise<Membership[]>;
   /** A user's active memberships, a page at a time. */
   findActivePageByUser(
     userId: string,

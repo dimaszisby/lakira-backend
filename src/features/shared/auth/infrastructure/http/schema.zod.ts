@@ -108,7 +108,7 @@ export const resetPasswordBody = z
 export const verifyEmailBody = z.object({
   token: z
     .string()
-    .min(1, { message: "Verification token is required" })
+    .min(1, { message: ZodMessages.user.verificationTokenRequired })
     .openapi({ example: "some-raw-token-value" }),
 });
 

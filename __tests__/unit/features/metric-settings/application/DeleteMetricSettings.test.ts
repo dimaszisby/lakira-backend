@@ -36,7 +36,11 @@ describe("DeleteMetricSettings", () => {
   it("throws when user id missing", async () => {
     const { sut } = setup();
     await expect(
-      sut.execute("", TEST_ORG_ID, "settings-1"),
+      sut.execute({
+        userId: "",
+        organizationId: TEST_ORG_ID,
+        settingsId: "settings-1",
+      }),
     ).rejects.toBeInstanceOf(UnauthorizedError);
   });
 
@@ -45,7 +49,11 @@ describe("DeleteMetricSettings", () => {
     repo.findById.mockResolvedValue(null);
 
     await expect(
-      sut.execute("user-1", TEST_ORG_ID, "settings-unknown"),
+      sut.execute({
+        userId: "user-1",
+        organizationId: TEST_ORG_ID,
+        settingsId: "settings-unknown",
+      }),
     ).rejects.toBeInstanceOf(NotFoundError);
     expect(repo.delete).not.toHaveBeenCalled();
   });
@@ -60,7 +68,11 @@ describe("DeleteMetricSettings", () => {
     repo.delete.mockResolvedValue();
     cache.invalidate.mockResolvedValue();
 
-    await sut.execute("user-9", TEST_ORG_ID, "settings-8");
+    await sut.execute({
+      userId: "user-9",
+      organizationId: TEST_ORG_ID,
+      settingsId: "settings-8",
+    });
 
     expect(repo.delete).toHaveBeenCalledWith(TEST_ORG_ID, entity);
     expect(cache.invalidate).toHaveBeenCalledWith(

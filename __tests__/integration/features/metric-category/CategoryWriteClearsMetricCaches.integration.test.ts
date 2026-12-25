@@ -82,11 +82,11 @@ describeRedis("a category write clears what shows the category (#424)", () => {
     [
       "a delete",
       (userId: string, categoryId: string) =>
-        buildWiredFeatures().metricCategory.deleteCategory.execute(
+        buildWiredFeatures().metricCategory.deleteCategory.execute({
           userId,
-          TEST_ORG_ID,
+          organizationId: TEST_ORG_ID,
           categoryId,
-        ),
+        }),
     ],
   ])(
     "%s deletes the user's metric lists and details in that organization, and nothing else",

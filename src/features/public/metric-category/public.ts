@@ -7,10 +7,8 @@
  * sibling genuinely needs. (It once also dodged an import cycle; importing any
  * feature module now constructs nothing.) See ADR-0045.
  */
-export {
-  toResponseDTO as toMetricCategoryResponseDTO,
-  toDomain as toMetricCategoryDomain,
-} from "./infrastructure/mappers/MetricCategoryMapper.js";
+export { toResponseDTO as toMetricCategoryResponseDTO } from "./infrastructure/http/dto.js";
+export { toDomain as toMetricCategoryDomain } from "./infrastructure/mappers/MetricCategoryMapper.js";
 // Metric clears the categories that count a metric with it (#437).
 export { MetricCategoryCacheRedis } from "./infrastructure/cache/MetricCategoryCacheRedis.js";
 export type { MetricCategoryRow } from "./infrastructure/mappers/MetricCategoryMapper.js";

@@ -106,10 +106,7 @@ const build = ({ queueEnabled = false } = {}) => {
   const orgRepo: jest.Mocked<OrganizationRepository> = {
     findById: jest.fn(),
     findByIds: jest.fn(),
-    findBySlug: jest.fn(),
-    existsBySlug: jest.fn(),
     create: jest.fn(),
-    save: jest.fn(),
   };
   const emailSender: jest.Mocked<EmailSender> = {
     send: jest.fn(async () => {

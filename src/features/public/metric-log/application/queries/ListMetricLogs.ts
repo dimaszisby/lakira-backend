@@ -1,4 +1,4 @@
-import { ForbiddenError } from "@/shared/domain/errors/DomainError.js";
+import { UnauthorizedError } from "@/shared/domain/errors/DomainError.js";
 import type {
   MetricLogQueryPort,
   ListLogsResult,
@@ -11,7 +11,7 @@ export class ListMetricLogs {
   constructor(private repo: MetricLogQueryPort) {}
 
   async execute(options: ListOpts): Promise<ListLogsResult> {
-    if (!options.userId) throw new ForbiddenError("User not authenticated");
+    if (!options.userId) throw new UnauthorizedError("User not authenticated");
     return this.repo.listLogs(options);
   }
 }

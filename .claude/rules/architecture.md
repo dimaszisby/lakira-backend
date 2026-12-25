@@ -37,7 +37,10 @@ features/{name}/
   `domain/` (ADR-0058, decision 6). A type both layers need is declared in the domain; the
   transaction handle a repository accepts is `PersistenceTransaction` from
   `@/shared/domain/PersistenceTransaction.js`, and nothing else declares it
-- **Application layer** depends on domain only, uses port interfaces for external concerns
+- **Application layer** depends on domain only, uses port interfaces for external concerns. A use
+  case's or query's `execute` takes one argument, an object of named fields or a lone value:
+  `execute(userId, organizationId, id)` compiles with two of them swapped (`architecture.test.ts`,
+  #446). Handed no user, it throws `UnauthorizedError`
 - **Neither inner layer speaks HTTP.** Domain and application code throws a `DomainError` subclass
   from `@/shared/domain/errors/DomainError.js` (`ValidationError`, `UnauthorizedError`,
   `ForbiddenError`, `NotFoundError`, `ConflictError`, and `TooManyAttemptsError`, which carries
@@ -70,7 +73,7 @@ features/{name}/
   `public.ts`; `src/infrastructure/db/` through one model file;
   `src/lib/openapi/` through one `http/schema.zod` file. Every other file under `src/` imports no
   feature, `public.ts` included: a type that needs a feature's type lives in a feature. Within
-  features, the frozen model exception names its six files
+  features, the frozen model exception names its three files
 - **One spelling per module** (ADR-0074, ADR-0078): an `@/` path with a `.` or `..` segment or a
   doubled slash, or one starting `src/`, is rejected; it hid which feature it reached. `@/` is the
   only prefix: `@utils/` and `@config/` are refused, since the build never rewrote them (ADR-0092).

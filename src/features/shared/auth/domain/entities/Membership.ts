@@ -47,8 +47,4 @@ export class Membership {
   isOwner(): boolean {
     return this.props.role === "owner";
   }
-
-  isAdmin(): boolean {
-    return this.props.role === "admin" || this.props.role === "owner";
-  }
 }

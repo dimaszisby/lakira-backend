@@ -98,8 +98,6 @@ const build = () => {
     findById: jest.fn(),
     findByUserAndOrg: jest.fn(),
     findDefaultByUser: jest.fn(),
-    findAllByUser: jest.fn(),
-    findAllByOrganization: jest.fn(),
     findActivePageByUser: jest.fn(),
     findPageByOrganization: jest.fn(),
     create: jest.fn(),

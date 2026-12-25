@@ -29,6 +29,10 @@
 > `src`, whatever its extension; outside `src/features` a feature is entered by one door per
 > purpose; the frozen exception names its six files, not a glob over all eleven model files.
 
+> **Status note (2026-12-25).** The frozen count is 7, in three files (#446 H44). The settings, log and category models imported
+> other models only to declare association members that nothing read. Those members are gone, and so are the three files' lint
+> exemptions. What is left: the metric model's associations, `MetricReadMapper.ts` and `TrendRepositorySequelize.ts`.
+
 ---
 
 ## Context

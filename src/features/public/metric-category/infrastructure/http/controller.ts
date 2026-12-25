@@ -3,10 +3,7 @@ import catchAsync from "@/utils/catch-async.js";
 import { successResponse } from "@/utils/response-formatter.js";
 import { AuthRequest } from "@/types/request.context.js";
 import { assertAuthenticated } from "@/utils/auth-guards.js";
-import {
-  toResponseDTO,
-  toListResponseDTO,
-} from "../mappers/MetricCategoryMapper.js";
+import { toResponseDTO, toListResponseDTO } from "./dto.js";
 import {
   createMetricCategorySchema,
   deleteMetricCategorySchema,
@@ -75,11 +72,11 @@ const getCategory = (feature: Feature) =>
   catchAsync(async (req: AuthRequest, res: Response) => {
     assertAuthenticated(req);
     const { params } = pickValidated(getMetricCategorySchema)(req);
-    const category = await feature.getCategory.execute(
-      req.user.id,
-      req.user.organizationId,
-      params.id,
-    );
+    const category = await feature.getCategory.execute({
+      userId: req.user.id,
+      organizationId: req.user.organizationId,
+      categoryId: params.id,
+    });
     successResponse(
       res,
       200,
@@ -113,11 +110,11 @@ const deleteCategory = (feature: Feature) =>
   catchAsync(async (req: AuthRequest, res: Response) => {
     assertAuthenticated(req);
     const { params } = pickValidated(deleteMetricCategorySchema)(req);
-    await feature.deleteCategory.execute(
-      req.user.id,
-      req.user.organizationId,
-      params.id,
-    );
+    await feature.deleteCategory.execute({
+      userId: req.user.id,
+      organizationId: req.user.organizationId,
+      categoryId: params.id,
+    });
     successResponse(res, 200, null, "Category deleted successfully");
   });
 

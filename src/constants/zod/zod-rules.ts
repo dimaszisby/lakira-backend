@@ -110,8 +110,6 @@ export const zDateOptional = z
     pattern: requestDatePattern(z.regexes.date, ISO_DATE_TIME),
     example: "2023-01-01T00:00:00Z",
   });
-export const zISODate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-export const zISOTime = z.string().regex(/^\d{2}:\d{2}:\d{2}$/);
 
 /**
  * export const zMetricCategoryId = zUUID.optional().nullable();
@@ -257,7 +255,6 @@ export const zMetricCategoryIcon = z
     message: ZodMessages.metricCategory.invalidCharacters,
   })
   .openapi({ pattern: NO_NUL_BYTE_PATTERN });
-export const zMetricCategoryDeletedAt = zDateOptional.optional().nullable();
 
 export const zMetricCategoryId = z
   .string()
@@ -321,12 +318,10 @@ export const zMetricDefaultUnit = z
     maxLength: METRIC_UNIT_RULE.max,
   });
 export const zMetricIsPublic = z.boolean().optional().default(false);
-export const zMetricDeletedAt = z.date().optional();
 
 /**
  * * Metric Settings
  */
-export const zGoalEnabled = z.boolean().optional().default(false);
 const goalTypeEnum = z.enum(["cumulative", "incremental"]);
 const goalTypeNullable = z.union([goalTypeEnum, z.null()]);
 export const zGoalTypeRequired = goalTypeEnum;
@@ -336,10 +331,6 @@ const goalValueSchema = z
   .positive(ZodMessages.metricSettings.goalValuePositive);
 export const zGoalValueRequired = goalValueSchema;
 export const zGoalValue = goalValueSchema.optional().nullable();
-export const zTimeFrameEnabled = z.boolean().optional().default(false);
-export const zStartDate = zDateOptional.optional().nullable();
-export const zDeadlineDate = zDateOptional.optional().nullable();
-export const zAlertEnabled = z.boolean().optional().default(false);
 export const zAlertThresholds = z
   .number()
   .int({ message: ZodMessages.metricSettings.invalidAlertThreshold })
@@ -511,7 +502,7 @@ export const zListCursor = (codec: { decode: (raw: string) => unknown }) =>
       if (codec.decode(trimmed) === null) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: "Invalid cursor",
+          message: ZodMessages.common.invalidCursor,
         });
         return z.NEVER;
       }

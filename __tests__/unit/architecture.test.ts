@@ -108,6 +108,71 @@ function crossFeatureRelativeImports(file: string, content: string): string[] {
   return offenders;
 }
 
+const parseSource = (file: string, code: string): ts.SourceFile =>
+  ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true);
+
+function nodesOf(root: ts.Node): ts.Node[] {
+  const found: ts.Node[] = [];
+  const visit = (node: ts.Node) => {
+    found.push(node);
+    ts.forEachChild(node, visit);
+  };
+  visit(root);
+  return found;
+}
+
+// The methods of a Zod schema that take an error text, as a string or as `{ message }`.
+const ZOD_CHECKS = new Set(
+  (
+    "min max length nonempty regex email url guid uuid datetime date time int positive " +
+    "nonnegative negative finite multipleOf refine strict addIssue string number boolean " +
+    "enum union literal startsWith endsWith includes"
+  ).split(" "),
+);
+
+/** Every error text a schema writes out itself, rather than taking it from ZodMessages. */
+function inlineZodMessages(source: ts.SourceFile): string[] {
+  const nodes = nodesOf(source);
+  const isText = (node: ts.Node) =>
+    ts.isStringLiteralLike(node) || ts.isTemplateExpression(node);
+  const localTexts = new Set(
+    nodes
+      .filter(ts.isVariableDeclaration)
+      .filter((node) => node.initializer && isText(node.initializer))
+      .map((node) => node.name.getText(source)),
+  );
+  const isInline = (node: ts.Node) =>
+    isText(node) || (ts.isIdentifier(node) && localTexts.has(node.text));
+
+  return nodes.filter(ts.isCallExpression).flatMap((call) => {
+    const { expression } = call;
+    // `zUTCDateTime("...")`: a rule of ours that is told its text.
+    if (ts.isIdentifier(expression) && /^z[A-Z]/.test(expression.text)) {
+      return call.arguments.filter(isInline).map((arg) => arg.getText(source));
+    }
+    if (
+      !ts.isPropertyAccessExpression(expression) ||
+      !ZOD_CHECKS.has(expression.name.text)
+    ) {
+      return [];
+    }
+    return call.arguments.flatMap((arg, index) => {
+      if (ts.isObjectLiteralExpression(arg)) {
+        return arg.properties
+          .filter(ts.isPropertyAssignment)
+          .filter(
+            (property) =>
+              /^(?:message|error)$/.test(property.name.getText(source)) &&
+              isInline(property.initializer),
+          )
+          .map((property) => property.initializer.getText(source));
+      }
+      // The first argument is the check's own value: `.startsWith("Bearer ")`.
+      return index > 0 && isInline(arg) ? [arg.getText(source)] : [];
+    });
+  });
+}
+
 describe("Architecture enforcement", () => {
   const featureDirs = getFeatureDirs();
 
@@ -262,6 +327,153 @@ describe("Architecture enforcement", () => {
       expect(fs.existsSync(path.join(SRC_ROOT, "utils/db-helper.ts"))).toBe(
         false,
       );
+    });
+  });
+
+  // #446: the architecture P3s of the dated run of 2026-12-22.
+  describe("conventions the 2026-12-22 run found drifting (#446)", () => {
+    const SRC_ROOT = path.resolve(__dirname, "../../src");
+    const rel = (file: string) =>
+      path.relative(SRC_ROOT, file).split(path.sep).join("/");
+    const parsed = getAllSourceFiles(SRC_ROOT).map((file) => ({
+      file: rel(file),
+      source: parseSource(file, fs.readFileSync(file, "utf-8")),
+    }));
+
+    // H40: the six files that cannot go through loadEnvOrExit(), each with its reason in
+    // `.claude/rules/environment.md`.
+    const READS_PROCESS_ENV = [
+      "config/app-name.ts",
+      "config/config.cjs",
+      "config/envManager.ts",
+      "config/loadEnv.ts",
+      "config/zodEnv.ts",
+      "utils/logger.ts",
+    ];
+
+    it("reads process.env in the listed files only", () => {
+      const readers = parsed.filter(({ source }) =>
+        nodesOf(source).some(
+          (node) =>
+            (ts.isPropertyAccessExpression(node) &&
+              node.getText(source) === "process.env") ||
+            // `import { env } from "node:process"` reads it under another name.
+            (ts.isImportDeclaration(node) &&
+              /^["'](?:node:)?process["']$/.test(
+                node.moduleSpecifier.getText(source),
+              )),
+        ),
+      );
+
+      expect(readers.map(({ file }) => file).sort()).toEqual(READS_PROCESS_ENV);
+    });
+
+    // H41: a text the client reads is in ZodMessages. A startup error in src/config names the
+    // variable to fix and reaches no client.
+    it("finds an error text written in a schema, however it is given", () => {
+      const inline = (code: string) =>
+        inlineZodMessages(parseSource("schema.ts", code)).length;
+
+      expect(inline('z.string().min(1, "Required")')).toBe(1);
+      expect(inline('z.string().min(1, { message: "Required" })')).toBe(1);
+      expect(inline("ctx.addIssue({ message: `Over ${max}` })")).toBe(1);
+      expect(inline('const M = "No"; ctx.addIssue({ message: M })')).toBe(1);
+      expect(inline('zUTCDateTime("Invalid start")')).toBe(1);
+
+      expect(inline("z.string().min(1, ZodMessages.common.x)")).toBe(0);
+      expect(inline("ctx.addIssue({ message: ZodMessages.a.b(max) })")).toBe(0);
+      expect(inline('text.replace("a", "b")')).toBe(0);
+      expect(inline('z.string().openapi({ description: "Text" })')).toBe(0);
+    });
+
+    it("writes no error text in a schema outside src/config", () => {
+      const schemas = parsed.filter(
+        ({ file, source }) =>
+          !file.startsWith("config/") && /from "zod"/.test(source.text),
+      );
+      expect(schemas.length).toBeGreaterThan(5);
+
+      const offenders = schemas.flatMap(({ file, source }) =>
+        inlineZodMessages(source).map((text) => `${file}: ${text}`),
+      );
+      expect(offenders).toEqual([]);
+    });
+
+    // H42: one place turns a stored row into the domain. The category cache does it too, from
+    // the JSON it stored.
+    it("rebuilds an entity from stored data in a mapper only", () => {
+      const isMapper = (file: string) =>
+        /\/infrastructure\/(?:persistence\/)?mappers\//.test(file);
+      const CACHE =
+        "features/public/metric-category/infrastructure/cache/CachedMetricCategoryRepository.ts";
+
+      const offenders = parsed.flatMap(({ file, source }) =>
+        isMapper(file) || file === CACHE
+          ? []
+          : nodesOf(source)
+              .filter(
+                (node) =>
+                  (ts.isCallExpression(node) &&
+                    ts.isPropertyAccessExpression(node.expression) &&
+                    node.expression.name.text === "fromPersistence") ||
+                  // A repository that builds the plain domain shape calls no factory.
+                  (/RepositorySequelize\.ts$/.test(file) &&
+                    (ts.isVariableDeclaration(node) ||
+                      ts.isFunctionDeclaration(node)) &&
+                    /^to(?:Domain|Entity)/.test(
+                      node.name?.getText(source) ?? "",
+                    )),
+              )
+              .map((node) => `${file}: ${node.getText(source).split("\n")[0]}`),
+      );
+      expect(offenders).toEqual([]);
+    });
+
+    // H43: `execute(userId, organizationId, id)` takes three strings, and two swapped still
+    // compile. A lone value may be passed as it is.
+    it("gives every use case and query one argument", () => {
+      const executes = parsed
+        .filter(({ file }) => /\/application\//.test(file))
+        .flatMap(({ file, source }) =>
+          nodesOf(source)
+            .filter(ts.isMethodDeclaration)
+            .filter((method) => method.name.getText(source) === "execute")
+            .map((method) => ({ file, count: method.parameters.length })),
+        );
+
+      expect(executes.length).toBeGreaterThan(30);
+      expect(executes.filter(({ count }) => count > 1)).toEqual([]);
+    });
+
+    // H44. By name, so a method that shares its name with a used one passes. A getter only
+    // reads a field, and may go unused.
+    it("calls every entity and repository method the domain declares", () => {
+      const declared = parsed
+        .filter(({ file }) =>
+          /\/domain\/(?:entities|repositories)\//.test(file),
+        )
+        .flatMap(({ file, source }) =>
+          nodesOf(source)
+            .filter(
+              (node) =>
+                ts.isMethodDeclaration(node) || ts.isMethodSignature(node),
+            )
+            .map((node) => ({ file, name: node.name.getText(source) })),
+        );
+      const used = new Set(
+        parsed.flatMap(({ source }) =>
+          nodesOf(source)
+            .filter(ts.isPropertyAccessExpression)
+            .map((node) => node.name.text),
+        ),
+      );
+
+      expect(declared.length).toBeGreaterThan(50);
+      expect(
+        declared
+          .filter(({ name }) => !used.has(name))
+          .map(({ file, name }) => `${path.basename(file)}: ${name}`),
+      ).toEqual([]);
     });
   });
 
@@ -441,7 +653,7 @@ describe("Architecture enforcement", () => {
   // exact count so the boundary only ever moves deliberately. ESLint exempts these files;
   // this is the ratchet.
   describe("cross-feature model associations are frozen", () => {
-    const FROZEN_MODEL_ASSOCIATION_IMPORTS = 11;
+    const FROZEN_MODEL_ASSOCIATION_IMPORTS = 7;
     // Both spellings: the short alias (@/features/metric/...) and the full path
     // (@/features/public/metric/...). Matching only the first let the count undercount.
     // Any feature name and either quote, as the lint's FEATURE reads them (X52).
@@ -485,13 +697,13 @@ describe("Architecture enforcement", () => {
       }
 
       // Thrown rather than asserted so the guidance actually reaches whoever broke it —
-      // Jest's expect() takes no message argument, and a bare "expected 11, got 12"
+      // Jest's expect() takes no message argument, and a bare "expected 7, got 8"
       // tells them nothing about what to do.
       if (found.length !== FROZEN_MODEL_ASSOCIATION_IMPORTS) {
         throw new Error(
           `Cross-feature model associations moved from ${FROZEN_MODEL_ASSOCIATION_IMPORTS} to ${found.length}.\n` +
-            "This count is frozen on purpose — see docs/internal/initiatives/feature-boundaries/decisions.md D-02.\n" +
-            "If the change is deliberate, update the constant in this file and record why in that log.\n" +
+            "This count is frozen on purpose — see ADR-0044.\n" +
+            "If the change is deliberate, update the constant in this file and add a status note there saying why.\n" +
             `Found:\n  ${found.sort().join("\n  ")}`,
         );
       }
@@ -1074,8 +1286,11 @@ describe("Architecture enforcement", () => {
   // #320 Y49: metric-settings' persistence mapper built the HTTP response bodies too, so
   // the database side exported HTTP's shapes. A response is built under http/.
   describe("persistence mappers know nothing of HTTP", () => {
+    // Both places a feature keeps them in: the second went unread until #446 (H42).
     const mapperFiles = featureDirs.flatMap((dir) =>
-      getAllSourceFiles(path.join(dir, "infrastructure/persistence/mappers")),
+      ["infrastructure/persistence/mappers", "infrastructure/mappers"].flatMap(
+        (mappers) => getAllSourceFiles(path.join(dir, mappers)),
+      ),
     );
 
     it("finds persistence mappers to check", () => {

@@ -14,18 +14,25 @@ export type DisplayOptionsPatch = {
   color?: string | null;
 };
 
+type Input = {
+  userId: string;
+  organizationId: string;
+  settingsId: string;
+  displayOptions: DisplayOptionsPatch;
+};
+
 export class UpdateDisplayOptions {
   constructor(
     private repo: MetricSettingsRepository,
     private cache: CacheInvalidationPort,
   ) {}
 
-  async execute(
-    userId: string,
-    organizationId: string,
-    settingsId: string,
-    displayOptions: DisplayOptionsPatch,
-  ): Promise<MetricSettings> {
+  async execute({
+    userId,
+    organizationId,
+    settingsId,
+    displayOptions,
+  }: Input): Promise<MetricSettings> {
     if (!userId) throw new UnauthorizedError("User not authenticated");
     const settings = await this.repo.findById(
       userId,

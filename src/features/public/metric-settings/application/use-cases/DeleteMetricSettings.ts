@@ -5,17 +5,19 @@ import {
 import { MetricSettingsRepository } from "../../domain/repositories/MetricSettingsRepository.js";
 import { CacheInvalidationPort } from "../ports/CacheInvalidationPort.js";
 
+type Input = {
+  userId: string;
+  organizationId: string;
+  settingsId: string;
+};
+
 export class DeleteMetricSettings {
   constructor(
     private repo: MetricSettingsRepository,
     private cache: CacheInvalidationPort,
   ) {}
 
-  async execute(
-    userId: string,
-    organizationId: string,
-    settingsId: string,
-  ): Promise<void> {
+  async execute({ userId, organizationId, settingsId }: Input): Promise<void> {
     if (!userId) throw new UnauthorizedError("User not authenticated");
     const settings = await this.repo.findById(
       userId,

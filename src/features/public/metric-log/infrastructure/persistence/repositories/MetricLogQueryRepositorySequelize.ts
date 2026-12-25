@@ -1,5 +1,4 @@
 import { models } from "@/infrastructure/db/models.js";
-import type { MetricLogDomain } from "@/types/domain/metric-log.domain.js";
 import type {
   ListLogsResult,
   ListOpts,
@@ -9,6 +8,7 @@ import type {
 } from "../../../application/ports/MetricLogQueryPort.js";
 import { Op, OrderItem, WhereOptions } from "sequelize";
 import { metricLogCursor } from "../../metric-log-cursor.js";
+import { toDomainMetricLog } from "../mappers/MetricLogReadMapper.js";
 import { parseQueryNumber } from "@/shared/utils/query-number.js";
 
 type MetricLogListCursor = NonNullable<
@@ -78,7 +78,7 @@ export class MetricLogQueryRepositorySequelize implements MetricLogQueryPort {
 
     const hasMore = rows.length > pageSize;
     const slice = hasMore ? rows.slice(0, pageSize) : rows;
-    const domainItems = slice.map(toDomain);
+    const domainItems = slice.map(toDomainMetricLog);
 
     let nextCursor: string | undefined;
     if (hasMore && rows.length) {
@@ -246,15 +246,5 @@ function includeForOwnership(userId: string, organizationId: string) {
     },
   ];
 }
-
-const toDomain = (row: RawLog): MetricLogDomain => ({
-  id: row.id,
-  metricId: row.metricId,
-  logValue: row.logValue,
-  type: row.type,
-  loggedAt: new Date(row.loggedAt),
-  createdAt: new Date(row.createdAt),
-  updatedAt: new Date(row.updatedAt),
-});
 
 type Dir = "ASC" | "DESC";

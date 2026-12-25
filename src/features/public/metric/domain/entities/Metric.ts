@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { MetricDomain } from "../metric.domain.js";
 import { ValidationError } from "@/shared/domain/errors/DomainError.js";
 import { ZodMessages } from "@/constants/zod/zod-messages.js";
@@ -35,18 +34,6 @@ export class Metric implements MetricDomain {
 
   static fromPersistence(props: MetricProps) {
     return new Metric(props);
-  }
-
-  static createDraft(
-    props: Omit<MetricProps, "id" | "createdAt" | "updatedAt">,
-  ) {
-    const now = new Date();
-    return new Metric({
-      ...props,
-      id: randomUUID(),
-      createdAt: now,
-      updatedAt: now,
-    });
   }
 
   rename(next: string) {
@@ -107,10 +94,6 @@ export class Metric implements MetricDomain {
   togglePublic(value: boolean) {
     this.props.isPublic = value;
     this.touch();
-  }
-
-  softDelete() {
-    this.props.deletedAt = new Date();
   }
 
   update(

@@ -69,11 +69,11 @@ describe("feature boundaries in ESLint (ADR-0044)", () => {
   it("lets a model file import another feature's models, and nothing else of it", () => {
     expectCases(MODEL_FILE, [
       {
-        spec: "@/features/metric/infrastructure/persistence/models/metric.sequelize.js",
+        spec: "@/features/metric-log/infrastructure/persistence/models/metric-log.sequelize.js",
         rejected: false,
       },
       {
-        spec: "@/features/public/metric/infrastructure/persistence/models/metric.sequelize.js",
+        spec: "@/features/public/metric-log/infrastructure/persistence/models/metric-log.sequelize.js",
         rejected: false,
       },
       // auth keeps its repositories flat in persistence/, not persistence/repositories/.
@@ -86,7 +86,7 @@ describe("feature boundaries in ESLint (ADR-0044)", () => {
         rejected: true,
       },
       {
-        spec: "@/features/public/metric/domain/entities/Metric.js",
+        spec: "@/features/public/metric-log/domain/entities/MetricLog.js",
         rejected: true,
       },
     ]);

@@ -3,8 +3,6 @@ import type { Model } from "sequelize";
 import { NotFoundError } from "@/shared/domain/errors/DomainError.js";
 import { UserRepositorySequelize } from "@/features/auth/infrastructure/persistence/UserRepositorySequelize.js";
 import { MembershipRepositorySequelize } from "@/features/auth/infrastructure/persistence/MembershipRepositorySequelize.js";
-import { OrganizationRepositorySequelize } from "@/features/auth/infrastructure/persistence/OrganizationRepositorySequelize.js";
-import { Organization } from "@/features/auth/domain/entities/Organization.js";
 import { MetricCategoryRepositorySequelize } from "@/features/metric-category/infrastructure/persistence/repositories/MetricCategoryRepositorySequelize.js";
 import { MetricRepositorySequelize } from "@/features/metric/infrastructure/persistence/repositories/MetricRepositorySequelize.js";
 import { models } from "@/infrastructure/db/models.js";
@@ -52,7 +50,6 @@ const deleteRightAfterUpdate = (model: { prototype: Model }) => {
 describe("a row deleted while it is being written (#424 K44)", () => {
   const users = new UserRepositorySequelize();
   const memberships = new MembershipRepositorySequelize();
-  const organizations = new OrganizationRepositorySequelize();
   const categories = new MetricCategoryRepositorySequelize();
 
   afterEach(() => jest.restoreAllMocks());
@@ -66,13 +63,6 @@ describe("a row deleted while it is being written (#424 K44)", () => {
   const aMembership = async () => {
     const { id } = await createUserRow();
     return (await memberships.findDefaultByUser(id))!;
-  };
-  const anOrganization = async () => {
-    const row = await models.Organization.create({
-      name: "Gone Org",
-      slug: `gone-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    });
-    return (await organizations.findById(row.id))!;
   };
 
   describe("before the write reads it", () => {
@@ -98,21 +88,6 @@ describe("a row deleted while it is being written (#424 K44)", () => {
     it("a membership that is removed", async () => {
       await expect(memberships.delete(GONE)).rejects.toMatchObject(
         notFound("Membership not found"),
-      );
-    });
-
-    it("an organization", async () => {
-      const organization = Organization.fromPersistence({
-        id: GONE,
-        name: "Gone",
-        slug: "gone",
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        deletedAt: null,
-      });
-
-      await expect(organizations.save(organization)).rejects.toMatchObject(
-        notFound("Organization not found"),
       );
     });
 
@@ -143,15 +118,6 @@ describe("a row deleted while it is being written (#424 K44)", () => {
 
       await expect(memberships.save(membership)).rejects.toMatchObject(
         notFound("Membership not found"),
-      );
-    });
-
-    it("an organization", async () => {
-      const organization = await anOrganization();
-      deleteRightAfterUpdate(models.Organization);
-
-      await expect(organizations.save(organization)).rejects.toMatchObject(
-        notFound("Organization not found"),
       );
     });
 

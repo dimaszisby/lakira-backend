@@ -72,7 +72,7 @@ export const metricBodyPartial = metricBodyUpdate
     if (Object.keys(data).length === 0) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Provide at least one field to update.",
+        message: ZodMessages.common.fieldRequired,
         path: [],
       });
     }
@@ -131,10 +131,7 @@ const includeCsvPattern =
 // The spec's own pattern, so the route takes what the spec does and nothing else (ADR-0138).
 const csvIncludes = z
   .string()
-  .regex(
-    new RegExp(includeCsvPattern),
-    "include must be 'flat' | 'full' or a CSV of: settings,category,logs",
-  )
+  .regex(new RegExp(includeCsvPattern), ZodMessages.metric.invalidInclude)
   .openapi({
     example: "settings,category",
     pattern: includeCsvPattern,
