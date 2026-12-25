@@ -148,7 +148,7 @@ Performance and caching:
 
 - Cursor/list endpoints enforce bounded query params
 - Redis cache for selected GET routes, with every key scoped by organization (ADR-0035)
-- Redis-backed rate-limit store; in-memory only in tests, or when `REDIS_REQUIRED=false` and Redis is down
+- Redis-backed rate-limit store; in-memory in tests, and while Redis is down (ADR-0121)
 - Analytics invalidation is triggered on metric-log mutations
 
 Configuration controls:

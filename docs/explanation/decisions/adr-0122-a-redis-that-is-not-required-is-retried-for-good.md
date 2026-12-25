@@ -9,6 +9,10 @@
 - **Origin:** the plan for #430, approved by the owner on 2026-12-20. Decision 4 came from the pull
   request's review
 
+> **Status note (2026-12-25).** With `REDIS_REQUIRED=false`, `/api/v1/ready` now answers 200 while Redis is gone, with
+> `status: "degraded"` and `checks.redis: "fail"` ([ADR-0141](./adr-0141-readiness-follows-redis-required.md), #438). The 503
+> named below holds with `true` only. #417 is answered there too: production may set either.
+
 ---
 
 ## Context

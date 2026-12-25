@@ -100,8 +100,8 @@ export class GenerateDummyMetricLogsHandler {
     );
 
     // The job's transaction has settled: the clears below hold no connection, so
-    // its slot goes back now and a slow Redis holds back no other job (#433 J63,
-    // ADR-0119).
+    // its slot goes back now and a slow Redis holds back no other queue's jobs
+    // (#433 J63, ADR-0119).
     afterTransaction?.();
 
     if (outcome === "duplicate") {

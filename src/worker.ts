@@ -69,8 +69,8 @@ const startWorker = async (): Promise<void> => {
   // One set of slots for every consumer: a job holds one connection for its
   // transaction (ADR-0077), so no more transactions run at once than the pool
   // holds (ADR-0100). A job frees its slot when its transaction settles, so an
-  // email's send holds none, and a slow provider holds back no other job
-  // (ADR-0119).
+  // email's send holds none, and a slow provider holds back no other queue's
+  // jobs; its own queue waits once RABBITMQ_PREFETCH sends are open (ADR-0119).
   const slots = new JobSlots(env.DB_POOL_MAX);
   logger.info(
     `[WORKER] Running at most ${slots.size} job transactions at once (DB_POOL_MAX).`,

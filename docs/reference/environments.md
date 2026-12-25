@@ -176,8 +176,9 @@ Contract fixtures in CI:
   - Connection string stored as:
     - `DATABASE_URL` Render env var.
 
-- **Redis (required):** with `NODE_ENV=production`, `REDIS_REQUIRED` defaults to `true`, so the
-  app refuses to start without it (ADR-0042 also treats it as required).
+- **Redis (required):** `REDIS_REQUIRED` defaults to `true` outside tests. The app still starts and
+  answers without Redis, retries for about 30 seconds, then stops with exit `1`, and Render restarts it.
+  `false` keeps it up instead ([`configuration.md` § Redis](configuration.md#redis)).
   - Connection string stored as the `REDIS_URL` Render env var.
 
 - **Important environment vars on Render (staging):**
@@ -187,10 +188,11 @@ Contract fixtures in CI:
   - `JWT_SECRET=...` (the app reads only `JWT_SECRET`; give staging its own value, of at least 32
     characters: startup refuses a shorter one in staging and production)
   - `PORT=10000` (Render default) → app should bind to `0.0.0.0:${PORT}`
+  - `RABBITMQ_ENABLED=false`, or unset: no worker runs here (§ 7)
 
 ### 5.1 CORS Expectations for FE (Guidance Only, No Code Change)
 
-Current backend behavior in `src/server.ts`:
+Current backend behavior in `mountHttpPipeline` (`src/shared/middleware/http-pipeline.ts`):
 
 - `origin`: the `CORS_ORIGIN` allowlist — a comma-separated list of origins, trimmed
   (ADR-0034), each kept as its origin and refused at startup if it is not one (ADR-0088);
@@ -333,3 +335,18 @@ the VPS rather than Render.
   set `NODE_ENV=staging` explicitly; forgetting it fails safe, under production rules.
 
 Document those here once created.
+
+---
+
+## 7. The job worker
+
+**No deployed environment runs the job worker (`src/worker.ts`), and no step of the pipeline deploys it.** Render's free
+plan has no background workers, and the production server does not exist yet (§ 6). CI builds the image and starts the
+worker from it, so it is ready to run (`image_smoke`, [`pipeline-overview.md`](ci-pipeline/pipeline-overview.md)).
+
+- **Until it is deployed,** `RABBITMQ_ENABLED` stays `false` on staging and production, its default. The API then sends each
+  email itself. Turned on with no worker, the API queues the emails, and nobody receives them.
+- **Whoever sets up production adds it:** a second service from the API's own image, started with `node dist/worker.js`, and
+  a deploy step beside the API's ([ADR-0040](../explanation/decisions/adr-0040-worker-process-deployment-topology.md),
+  [ADR-0042](../explanation/decisions/adr-0042-vps-compose-deployment-topology.md)). The queue is turned on after the worker
+  is consuming. Issue #493 tracks it.

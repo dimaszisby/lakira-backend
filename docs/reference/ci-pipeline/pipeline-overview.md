@@ -102,6 +102,9 @@ The workflow (`name: Lakira Backend CI`) has these jobs:
     login round trip as production's own smoke account (`main` branch only; #319). It needs the
     `PRODUCTION_BASE_URL`, `PRODUCTION_SMOKE_EMAIL` and `PRODUCTION_SMOKE_PASSWORD` secrets
 
+**Neither deploy job deploys the job worker.** Nothing hosts one yet, so the queue stays off in every deployed environment:
+[`environments.md` § 7](../environments.md#7-the-job-worker).
+
 Both deploy jobs post their hook with `curl --fail`, so a hook that answers an error fails the job,
 and append `&ref=${GITHUB_SHA}`, so Render deploys the run's own commit rather than the branch's
 head. The three `smoke_production` secrets are repository secrets: the job has no `environment:`.

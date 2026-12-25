@@ -54,6 +54,9 @@ Security-relevant items already known and tracked — please do not re-report th
 
 - The login lockout counts per instance, not across them, while Redis is down, and a stranger can
   lock a victim's account by failing logins for it.
+- With `REDIS_REQUIRED=true`, the default, the API restarts about every 30 seconds while Redis is down,
+  and each restart starts the login lockout and the rate limits from zero: five more password guesses
+  for an address each time. `REDIS_REQUIRED=false` keeps the counts for the whole outage (ADR-0141).
 - `hashEmail`, which names an address in logs and limiter keys, is unsalted.
 - Most reads have no per-route rate limit; only the app-wide limit applies. The two analytics reads
   and the lists of sessions, organizations and members have one.

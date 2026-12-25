@@ -12,6 +12,9 @@ import {
   beforeEach,
   afterEach,
 } from "@jest/globals";
+import { createApp } from "@/app.js";
+import { buildWiredFeatures } from "@/composition/features.js";
+import { env } from "@/config/envManager.js";
 import app from "@/server.js";
 import { redisClient } from "@/utils/redis-client.js";
 import { api, authHeader, createTestUser } from "../helpers/test-utils.js";
@@ -127,6 +130,29 @@ describe("tests/smoke/run-smoke.mjs against the real app", () => {
     expect(code).toBe(0);
     expect(output).toContain("SKIP  session");
     expect(output).toContain("all 4 checks passed");
+  }, 30_000);
+
+  // ADR-0141: the API answers 200 without a Redis it does not require. A deploy whose Redis
+  // is down is still a failed one.
+  it("fails, naming Redis, when the API is ready without it", async () => {
+    jest.spyOn(redisClient, "ping").mockRejectedValue(new Error("not ready"));
+    jest.replaceProperty(env, "REDIS_REQUIRED", false);
+    const degraded = http.createServer(createApp(buildWiredFeatures()));
+    await new Promise<void>((resolve) =>
+      degraded.listen(0, "127.0.0.1", resolve),
+    );
+    const { port } = degraded.address() as net.AddressInfo;
+    const url = `http://127.0.0.1:${port}/api/v1`;
+
+    try {
+      expect((await fetch(`${url}/ready`)).status).toBe(200);
+      const { code, output } = await runSmoke({ SMOKE_BASE_URL: url });
+
+      expect(code).toBe(1);
+      expect(output).toContain("unhealthy dependencies: redis=fail");
+    } finally {
+      await new Promise((resolve) => degraded.close(resolve));
+    }
   }, 30_000);
 
   it("refuses to run in CI without the credentials", async () => {

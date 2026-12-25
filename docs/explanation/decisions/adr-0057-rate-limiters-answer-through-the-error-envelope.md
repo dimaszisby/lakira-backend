@@ -8,6 +8,10 @@
 - **Origin:** `D-03`, `D-05` and `D-07` in the error-envelope-residuals kit —
   [`error-envelope-residuals`](../../internal/initiatives/error-envelope-residuals/decisions.md)
 
+> **Status note (2026-12-25).** Decision 5 is narrowed by [ADR-0141](./adr-0141-readiness-follows-redis-required.md): the
+> readiness probe answers 503 for a dependency the API requires. With `REDIS_REQUIRED=false`, a failed Redis is a 200 with
+> `"status": "degraded"`. It is still the one answer outside the envelope.
+
 ---
 
 ## Context
