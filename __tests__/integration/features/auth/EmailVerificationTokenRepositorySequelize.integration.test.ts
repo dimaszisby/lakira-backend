@@ -1,5 +1,6 @@
 import { models } from "@/infrastructure/db/models.js";
 import { EmailVerificationTokenRepositorySequelize } from "@/features/auth/infrastructure/persistence/EmailVerificationTokenRepositorySequelize.js";
+import { PASSWORD_HASH } from "../../helpers/db-fixtures.js";
 
 const FROZEN_NOW = new Date("2026-05-08T10:00:00.000Z");
 
@@ -7,7 +8,7 @@ const createUserRow = async (email = "test@example.com") => {
   const user = await models.User.create({
     email,
     username: `user_${Date.now()}_${Math.random().toString(36).slice(2)}`,
-    password: "hashed",
+    password: PASSWORD_HASH,
     isPublicProfile: true,
   });
   await user.reload();

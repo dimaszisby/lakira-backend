@@ -61,7 +61,8 @@ export const createAuthRouter = (feature: AuthFeature) => {
     controller.updateProfile,
   );
   // Asks for the current password; wrong ones are bounded per user by the
-  // credential counter the controller checks (credential-changes D-01, D-04).
+  // credential counter `ConfirmCurrentPassword` reserves from (credential-changes
+  // D-01, D-04, ADR-0116).
   router.post(
     "/change-password",
     authMiddleware,

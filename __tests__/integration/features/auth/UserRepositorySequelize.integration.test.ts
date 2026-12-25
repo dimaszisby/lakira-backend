@@ -1,8 +1,13 @@
 import { UserRepositorySequelize } from "@/features/auth/infrastructure/persistence/UserRepositorySequelize.js";
 import { models, sequelize } from "@/infrastructure/db/models.js";
-import { createUserRow, truncateAllTables } from "../../helpers/db-fixtures.js";
+import {
+  PASSWORD_HASH,
+  createUserRow,
+  truncateAllTables,
+} from "../../helpers/db-fixtures.js";
 
 const repo = new UserRepositorySequelize();
+const OTHER_HASH = PASSWORD_HASH.replace("$2b$", "$2a$");
 
 describe("UserRepositorySequelize (integration)", () => {
   beforeEach(async () => {
@@ -14,14 +19,14 @@ describe("UserRepositorySequelize (integration)", () => {
     const user = await repo.create({
       email: "author@example.com",
       username: "author",
-      passwordHash: "bcrypt-hash",
+      passwordHash: PASSWORD_HASH,
       isPublicProfile: true,
     });
 
     expect(user.email).toBe("author@example.com");
     const row = await models.User.findByPk(user.id);
     expect(row).not.toBeNull();
-    expect(row?.password).toMatch(/^\$2[aby]\$\d{2}\$/);
+    expect(row?.password).toBe(PASSWORD_HASH);
     expect(row?.username).toBe("author");
   });
 
@@ -56,21 +61,21 @@ describe("UserRepositorySequelize (integration)", () => {
     const created = await repo.create({
       email: "edit@example.com",
       username: "edit",
-      passwordHash: "hash",
+      passwordHash: PASSWORD_HASH,
       isPublicProfile: true,
     });
 
     created.changeEmail("edited@example.com");
     created.changeUsername("edited");
     created.togglePublicProfile(false);
-    created.setPasswordHash("next");
+    created.setPasswordHash(OTHER_HASH);
 
     const saved = await sequelize.transaction((tx) => repo.save(created, tx));
     const row = await models.User.findByPk(saved.id);
 
     expect(row?.email).toBe("edited@example.com");
     expect(row?.username).toBe("edited");
-    expect(row?.password).toMatch(/^\$2[aby]\$\d{2}\$/);
+    expect(row?.password).toBe(OTHER_HASH);
     expect(row?.isPublicProfile).toBe(false);
     expect(saved.passwordHash).toBe(row?.password);
   });
@@ -85,12 +90,58 @@ describe("UserRepositorySequelize (integration)", () => {
       { where: { id: row.id } },
     );
 
-    stale!.setPasswordHash("NewPassword123!");
+    stale!.setPasswordHash(OTHER_HASH);
     await sequelize.transaction((tx) => repo.save(stale!, tx));
 
     const reloaded = await models.User.findByPk(row.id);
     expect(reloaded?.email).toBe("after@example.com");
-    expect(reloaded?.password).toMatch(/^\$2[aby]\$\d{2}\$/);
+    expect(reloaded?.password).toBe(OTHER_HASH);
+  });
+
+  // #437 J48: the model hashed what it was given, at a cost of its own, so a password that
+  // reached it unhashed was stored as if nothing were wrong. `PasswordHasher` hashes, and
+  // the model refuses anything else.
+  describe("a password that is not a hash", () => {
+    const PLAIN = "Plain-Passw0rd!";
+    const refusal = async (write: Promise<unknown>) => {
+      const error = await write.then(
+        () => undefined,
+        (e: Error) => e,
+      );
+      expect(error?.message).toMatch(/stores a password hash/);
+      expect(
+        JSON.stringify([error, error?.message, error?.stack]),
+      ).not.toContain(PLAIN);
+    };
+
+    it.each([
+      ["a plain password", PLAIN],
+      ["one that only starts like a hash", `$2b$10$${PLAIN}`],
+      ["an empty one", ""],
+    ])("is refused on create: %s", async (_label, passwordHash) => {
+      const email = "plain@example.com";
+      await refusal(
+        repo.create({
+          email,
+          username: "plain",
+          passwordHash,
+          isPublicProfile: true,
+        }),
+      );
+      expect(await repo.existsByEmail(email)).toBe(false);
+    });
+
+    it("is refused on save, and the old hash stays", async () => {
+      const row = await createUserRow();
+      const user = (await repo.findById(row.id))!;
+      user.setPasswordHash(PLAIN);
+
+      await refusal(sequelize.transaction((tx) => repo.save(user, tx)));
+
+      const kept = await models.User.findByPk(row.id);
+      expect(kept?.password).toBe(PASSWORD_HASH);
+      expect(kept?.passwordVersion).toBe(0);
+    });
   });
 
   // ADR-0109 (#387): every password write bumps the version in SQL, inside the
@@ -105,7 +156,7 @@ describe("UserRepositorySequelize (integration)", () => {
       const user = (await repo.findById(row.id))!;
       expect(user.passwordVersion).toBe(0);
 
-      user.setPasswordHash("NewPassword123!");
+      user.setPasswordHash(OTHER_HASH);
       const saved = await saveIn(user);
       expect(saved.passwordVersion).toBe(1);
     });
@@ -115,8 +166,8 @@ describe("UserRepositorySequelize (integration)", () => {
       const row = await createUserRow();
       const first = (await repo.findById(row.id))!;
       const second = (await repo.findById(row.id))!;
-      first.setPasswordHash("FirstPassword123!");
-      second.setPasswordHash("SecondPassword123!");
+      first.setPasswordHash(OTHER_HASH);
+      second.setPasswordHash(PASSWORD_HASH.replace("$2b$", "$2y$"));
 
       let commitA!: () => void;
       const aHeld = new Promise<void>((resolve) => {
@@ -158,7 +209,7 @@ describe("UserRepositorySequelize (integration)", () => {
     it("refuses a password save outside a transaction, writing nothing", async () => {
       const row = await createUserRow();
       const user = (await repo.findById(row.id))!;
-      user.setPasswordHash("NewPassword123!");
+      user.setPasswordHash(OTHER_HASH);
 
       await expect(repo.save(user)).rejects.toThrow("inside a transaction");
       expect((await repo.findById(row.id))?.passwordHash).toBe(

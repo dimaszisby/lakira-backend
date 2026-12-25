@@ -62,17 +62,22 @@ export const toDomainMetric = (metric: Metric): MetricDomain => {
 };
 
 /**
- * The `logCount` a list query computes. A Sequelize row holds a computed column
- * only in its dataValues, readable through `get`; as a property it is undefined,
- * so every metric listed with 0 (#251). A plain object carries it as a property.
+ * A column the list query computes. A Sequelize row holds one only in its
+ * dataValues, readable through `get`; as a property it is undefined, so every
+ * metric listed with a `logCount` of 0 (#251). A plain object carries it as a
+ * property.
  */
-export const logCountOf = (row: object): number => {
-  const value =
-    typeof (row as { get?: unknown }).get === "function"
-      ? (row as { get: (key: string) => unknown }).get("logCount")
-      : (row as { logCount?: unknown }).logCount;
-  return Number((value as number | string | undefined) ?? 0);
-};
+const computedOf = (row: object, column: string): unknown =>
+  typeof (row as { get?: unknown }).get === "function"
+    ? (row as { get: (key: string) => unknown }).get(column)
+    : (row as Record<string, unknown>)[column];
+
+export const logCountOf = (row: object): number =>
+  Number((computedOf(row, "logCount") as number | string | undefined) ?? 0);
+
+/** The name as Postgres lowers it, which is what the list sorts by (#437 J46). */
+export const nameLowerOf = (row: object): string | undefined =>
+  computedOf(row, "nameLower") as string | undefined;
 
 export const toDomainMetricLibrary = (
   metric: MetricWithAssociations & { logCount?: number | string },

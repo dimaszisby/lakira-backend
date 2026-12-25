@@ -11,19 +11,25 @@ import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransact
 import { MetricRow, toDomain } from "../mappers/MetricMapper.js";
 
 export class MetricRepositorySequelize implements MetricRepository {
+  /**
+   * Case-insensitive, as `uq_metrics_org_user_name` is (ADR-0106), and lowered by Postgres on
+   * both sides: JavaScript differs from it on some letters, so a name it had was missed here
+   * and met the index instead (#437 J46).
+   */
   async existsByName(
     userId: string,
     organizationId: string,
     name: string,
+    exceptId?: string,
   ): Promise<boolean> {
-    const normalized = name.trim().toLowerCase();
     const count = await models.Metric.count({
       where: {
         userId,
         organizationId,
+        ...(exceptId && { id: { [Op.ne]: exceptId } }),
         [Op.and]: Sequelize.where(
           Sequelize.fn("lower", Sequelize.col("name")),
-          normalized,
+          Sequelize.fn("lower", name.trim()),
         ),
       },
     });

@@ -16,6 +16,8 @@ import type { MessageQueuePort } from "@/shared/application/ports/MessageQueuePo
 import { NoopMessageQueue } from "@/shared/infrastructure/queue/NoopMessageQueue.js";
 import type { MessageIdempotencyPort } from "@/shared/application/ports/MessageIdempotencyPort.js";
 import { SequelizeMessageIdempotency } from "@/shared/infrastructure/queue/SequelizeMessageIdempotency.js";
+import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
+import { SequelizeTransactionPort } from "@/shared/infrastructure/persistence/SequelizeTransactionPort.js";
 import type { MetricAccessPort } from "./application/ports/MetricAccessPort.js";
 import type { MetricCacheInvalidationPort } from "./application/ports/MetricCacheInvalidationPort.js";
 import type { MetricLogStatsPort } from "./application/ports/MetricLogStatsPort.js";
@@ -32,6 +34,7 @@ export type MetricLogFeatureOverrides = {
   messageQueue?: MessageQueuePort;
   statsRepo?: MetricLogStatsPort;
   idempotency?: MessageIdempotencyPort;
+  tx?: TransactionPort;
 };
 
 export const buildMetricLogFeature = (
@@ -48,6 +51,7 @@ export const buildMetricLogFeature = (
     overrides.statsRepo ?? new MetricLogStatsRepositorySequelize();
   const idempotency =
     overrides.idempotency ?? new SequelizeMessageIdempotency();
+  const tx = overrides.tx ?? new SequelizeTransactionPort();
 
   return {
     createLog: new CreateMetricLog(repo, access, cache),
@@ -55,7 +59,13 @@ export const buildMetricLogFeature = (
     updateLog: new UpdateMetricLog(repo, cache),
     deleteLog: new DeleteMetricLog(repo, cache),
     getStats: new GetMetricLogStats(access, statsRepo),
-    generateDummyLogs: new GenerateDummyMetricLogs(access, cache, queue, repo),
+    generateDummyLogs: new GenerateDummyMetricLogs(
+      access,
+      cache,
+      queue,
+      repo,
+      tx,
+    ),
     listLogs: new ListMetricLogs(queryRepo),
     // The queue side of generateDummyLogs. Built here, from the same cache and
     // repository, so the worker cannot wire it differently (ADR-0056).

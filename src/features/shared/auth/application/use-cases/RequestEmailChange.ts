@@ -29,6 +29,7 @@ import type { TokenHasher } from "../ports/TokenHasher.js";
 export const EMAIL_CHANGE_TOKEN_TTL_HOURS = 24;
 export const EMAIL_UNCHANGED = "The new email must differ from the current one";
 export const EMAIL_IN_USE = "Email already in use";
+import { emailLink } from "../email-link.js";
 
 export type RequestEmailChangeInput = {
   userId: string;
@@ -204,15 +205,9 @@ export class RequestEmailChange {
     await this.emailChangeTokenRepo.setTokenHash(request.id, tokenHash, tx);
 
     const message = this.deps.buildEmail(
-      this.buildLink(rawToken),
+      emailLink(this.deps.frontendEmailChangeUrl, rawToken),
       EMAIL_CHANGE_TOKEN_TTL_HOURS,
     );
     return { to: request.newEmail, ...message };
-  }
-
-  private buildLink(rawToken: string): string {
-    const base = this.deps.frontendEmailChangeUrl;
-    const separator = base.includes("?") ? "&" : "?";
-    return `${base}${separator}token=${encodeURIComponent(rawToken)}`;
   }
 }

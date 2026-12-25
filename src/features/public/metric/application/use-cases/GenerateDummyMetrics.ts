@@ -1,6 +1,6 @@
 import { Metric } from "../../domain/entities/Metric.js";
 import { MetricRepository } from "../../domain/repositories/MetricRepository.js";
-import { CachePort } from "../ports/CachePort.js";
+import type { ClearMetricCaches } from "../clear-metric-caches.js";
 import { MetricSettingsPort } from "../ports/MetricSettingsPort.js";
 import { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 
@@ -16,7 +16,7 @@ export class GenerateDummyMetrics {
   constructor(
     private repo: MetricRepository,
     private settings: MetricSettingsPort,
-    private cache: CachePort,
+    private caches: ClearMetricCaches,
     private tx: TransactionPort,
   ) {}
 
@@ -51,9 +51,7 @@ export class GenerateDummyMetrics {
       return created;
     });
 
-    if (this.cache.isEnabled()) {
-      await this.cache.invalidateMetrics(userId, organizationId);
-    }
+    await this.caches.created({ userId, organizationId }, dummyMetrics);
 
     return dummyMetrics;
   }

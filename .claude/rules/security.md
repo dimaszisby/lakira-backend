@@ -111,8 +111,11 @@ deadline: the limiters' and counters' through `withinDeadline`, and a cache call
 3. The token must carry an organization claim, and the user must hold an active membership in
    that organization — otherwise 401
 4. Sets `req.user`, `req.organizationId` and `req.membership`
-5. Protected routes use `assertAuthenticated(req)` to narrow the type; role checks use
-   `requireOrgRole` / `assertHasOrgRole`
+5. Protected routes use `assertAuthenticated(req)` to narrow the type. A use case that has a role
+   rule decides it itself and the handler does not repeat it (#437 J49); a route with no use case
+   uses `requireOrgRole`
+6. A metric that is not the caller's is not found, whoever's it is: 404, never 403 (ADR-0140). A
+   feature that acts on another's metric asks `MetricAccessPort`
 
 A password reset or change revokes every refresh token the user has, in the transaction that
 writes the new hash; a change then issues the session making it a new one (ADR-0097). A new code

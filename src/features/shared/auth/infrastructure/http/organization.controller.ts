@@ -5,7 +5,6 @@ import AppError from "@/utils/AppError.js";
 import { runInRequest } from "@/utils/background-tasks.js";
 import { AuthRequest } from "@/types/request.context.js";
 import { assertAuthenticated } from "@/utils/auth-guards.js";
-import { assertHasOrgRole } from "./assertHasOrgRole.js";
 import { pickValidated } from "@/shared/middleware/validated.js";
 import { z } from "zod";
 import {
@@ -47,7 +46,6 @@ const createInvite = (feature: OrgFeature) =>
     if (req.membership.organizationId !== organizationId) {
       throw new AppError("Forbidden: not a member of this organization", 403);
     }
-    assertHasOrgRole(req, "owner", "admin");
 
     const inviterUserId = req.user.id;
     const inviterRole = req.membership.role;
@@ -87,8 +85,6 @@ const removeMembership = (feature: OrgFeature) =>
       params: { id: membershipId },
     } = pickMembershipId(req);
 
-    assertHasOrgRole(req, "owner");
-
     await feature.removeMembership.execute({
       membershipId,
       organizationId: req.membership.organizationId,
@@ -106,8 +102,6 @@ const changeMemberRole = (feature: OrgFeature) =>
       body: { role },
       params: { id: membershipId },
     } = pickChangeMemberRole(req);
-
-    assertHasOrgRole(req, "owner");
 
     await feature.changeMemberRole.execute({
       membershipId,

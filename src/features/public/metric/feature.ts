@@ -13,6 +13,8 @@ import type { MetricReadRepository } from "./application/ports/MetricReadReposit
 import type { CachePort } from "./application/ports/CachePort.js";
 import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 import type { MetricSettingsPort } from "./application/ports/MetricSettingsPort.js";
+import type { RelatedCaches } from "./application/ports/RelatedCachesPort.js";
+import { ClearMetricCaches } from "./application/clear-metric-caches.js";
 
 /**
  * What src/composition/ supplies: another feature's adapter (metric-access-wiring
@@ -20,6 +22,8 @@ import type { MetricSettingsPort } from "./application/ports/MetricSettingsPort.
  */
 export type MetricFeatureDeps = {
   settings: MetricSettingsPort;
+  /** The other features' caches that show a metric (#437). */
+  relatedCaches: RelatedCaches;
 };
 
 export type MetricFeatureOverrides = {
@@ -30,21 +34,24 @@ export type MetricFeatureOverrides = {
 };
 
 export const buildMetricFeature = (
-  { settings }: MetricFeatureDeps,
+  { settings, relatedCaches }: MetricFeatureDeps,
   overrides: MetricFeatureOverrides = {},
 ) => {
   const repo = overrides.repo ?? new MetricRepositorySequelize();
-  const cache = overrides.cache ?? new MetricCacheRedis();
+  const caches = new ClearMetricCaches(
+    overrides.cache ?? new MetricCacheRedis(),
+    relatedCaches,
+  );
   const tx = overrides.tx ?? new SequelizeTransactionPort();
   const readRepo = overrides.readRepo ?? new MetricReadRepositorySequelize();
 
   return {
-    createMetric: new CreateMetric(repo, settings, cache, tx),
-    updateMetric: new UpdateMetric(repo, cache),
-    deleteMetric: new DeleteMetric(repo, cache),
+    createMetric: new CreateMetric(repo, settings, caches, tx),
+    updateMetric: new UpdateMetric(repo, caches),
+    deleteMetric: new DeleteMetric(repo, caches),
     getMetricDetail: new GetMetricDetail(readRepo),
     listMetrics: new ListMetrics(readRepo),
-    generateDummyMetrics: new GenerateDummyMetrics(repo, settings, cache, tx),
+    generateDummyMetrics: new GenerateDummyMetrics(repo, settings, caches, tx),
   };
 };
 

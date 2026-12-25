@@ -104,12 +104,12 @@ const FEATURE = `^@/features/(?:${AUDIENCE}/)?[^/]+`;
 const EXT = "{ts,tsx,mts,cts,js,jsx,mjs,cjs}";
 
 // ADR-0045: a sibling may not import another feature's composition root — its index.ts
-// (the bare alias or /index.js) or its feature.ts. index.ts exists for src/server.ts;
-// public.ts is the cross-feature surface.
+// (the bare alias or /index.js) or its feature.ts. index.ts exists for src/app.ts, and
+// feature.ts for src/composition/; public.ts is the cross-feature surface.
 const SIBLING_COMPOSITION_ROOT = {
   regex: `${FEATURE}(?:/(?:index|feature)(?:\\.js)?)?$`,
   message:
-    "Import another feature through its public.ts, not its index.ts or feature.ts — those are the composition root, for src/server.ts only (ADR-0045).",
+    "Import another feature through its public.ts, not its index.ts or feature.ts — those are the composition root: index.ts is for src/app.ts, feature.ts for src/composition/ (ADR-0045).",
 };
 
 // Reaching into any feature's domain/application/infrastructure through the global
@@ -142,8 +142,8 @@ const FEATURE_DEEP_IMPORTS_EXCEPT_MODELS = {
 // `@utils/` alias (removed since, ADR-0092) and an extensionless relative path got past it
 // (audit-2026-10-10 V4).
 // Any import whose last segment is `AppError` or `AppError.js` is refused;
-// __tests__/unit/feature-boundaries.lint.test.ts proves each spelling in all four
-// inner layers.
+// __tests__/unit/feature-boundaries.apperror-and-forms.lint.test.ts proves each spelling
+// in all four inner layers.
 const INNER_LAYER_HTTP_ERROR = {
   regex: "(?:^|/)AppError(?:\\.js)?$",
   message:

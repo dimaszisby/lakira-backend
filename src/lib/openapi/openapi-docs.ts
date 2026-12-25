@@ -1601,9 +1601,6 @@ registry.registerPath({
     401: {
       $ref: "#/components/responses/UnauthorizedError",
     },
-    403: {
-      $ref: "#/components/responses/ForbiddenError",
-    },
     404: {
       $ref: "#/components/responses/NotFoundError",
     },
@@ -1671,9 +1668,6 @@ registry.registerPath({
     },
     401: {
       $ref: "#/components/responses/UnauthorizedError",
-    },
-    403: {
-      $ref: "#/components/responses/ForbiddenError",
     },
     404: {
       $ref: "#/components/responses/NotFoundError",
@@ -1919,9 +1913,6 @@ registry.registerPath({
     401: {
       $ref: "#/components/responses/UnauthorizedError",
     },
-    403: {
-      $ref: "#/components/responses/ForbiddenError",
-    },
     404: {
       $ref: "#/components/responses/NotFoundError",
     },
@@ -1964,9 +1955,6 @@ registry.registerPath({
     },
     401: {
       $ref: "#/components/responses/UnauthorizedError",
-    },
-    403: {
-      $ref: "#/components/responses/ForbiddenError",
     },
     409: {
       $ref: "#/components/responses/ConflictError",
@@ -2216,9 +2204,6 @@ registry.registerPath({
     },
     401: {
       $ref: "#/components/responses/UnauthorizedError",
-    },
-    403: {
-      $ref: "#/components/responses/ForbiddenError",
     },
     404: {
       $ref: "#/components/responses/NotFoundError",

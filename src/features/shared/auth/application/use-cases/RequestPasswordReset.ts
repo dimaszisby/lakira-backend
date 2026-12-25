@@ -17,6 +17,7 @@ import { EmailSender, type EmailMessage } from "../ports/EmailSender.js";
 import type { TokenHasher } from "../ports/TokenHasher.js";
 
 export const RESET_TOKEN_TTL_MINUTES = 15;
+import { emailLink } from "../email-link.js";
 
 export type RequestPasswordResetInput = {
   email: string;
@@ -158,7 +159,7 @@ export class RequestPasswordReset {
 
     await this.tokenRepo.create({ userId: user.id, tokenHash, expiresAt }, tx);
 
-    const link = this.buildResetLink(rawToken);
+    const link = emailLink(this.deps.frontendResetUrl, rawToken);
     const message = this.deps.buildEmail(link, ttlMinutes);
 
     return {
@@ -167,11 +168,5 @@ export class RequestPasswordReset {
       html: message.html,
       text: message.text,
     };
-  }
-
-  private buildResetLink(rawToken: string): string {
-    const base = this.deps.frontendResetUrl;
-    const separator = base.includes("?") ? "&" : "?";
-    return `${base}${separator}token=${encodeURIComponent(rawToken)}`;
   }
 }

@@ -19,7 +19,7 @@ export const METRIC_LOG_VALUE_RULE = {
 
 // A category's name: its length limits, read by the request schema and by
 // MetricCategoryName so the two cannot drift (#388, ADR-0110). Only the schema
-// also refuses control characters; the entity is off the HTTP path.
+// also refuses control characters, so what is no request may still hold one.
 export const METRIC_CATEGORY_NAME_RULE = {
   min: 1,
   max: 64,

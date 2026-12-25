@@ -16,12 +16,18 @@ import {
   buildMetricCategoryFeature,
   type MetricCategoryFeature,
 } from "@/features/metric-category/feature.js";
+import { AnalyticsVisualizationInvalidationAdapter } from "@/features/analytics/public.js";
+import { MetricCategoryCacheRedis } from "@/features/metric-category/public.js";
 import type { MetricLogFeature } from "@/features/metric-log/feature.js";
+import { DeletedMetricLogCacheRedis } from "@/features/metric-log/public.js";
 import {
   buildMetricSettingsFeature,
   type MetricSettingsFeature,
 } from "@/features/metric-settings/feature.js";
-import { DefaultMetricSettingsSequelize } from "@/features/metric-settings/public.js";
+import {
+  DefaultMetricSettingsSequelize,
+  MetricSettingsCacheRedis,
+} from "@/features/metric-settings/public.js";
 import { buildWiredAuthFeature } from "./auth.js";
 import { buildWiredMetricLogFeature } from "./metric-log.js";
 
@@ -60,6 +66,13 @@ export const buildWiredFeatures = ({
     // A new metric's settings row is written by metric-settings (ADR-0115).
     metric: buildMetricFeature({
       settings: new DefaultMetricSettingsSequelize(),
+      // A metric write clears what shows the metric elsewhere (#437).
+      relatedCaches: {
+        categories: new MetricCategoryCacheRedis(),
+        settings: new MetricSettingsCacheRedis(),
+        logs: new DeletedMetricLogCacheRedis(),
+        charts: new AnalyticsVisualizationInvalidationAdapter(),
+      },
     }),
     // A category write clears the metric caches: a metric shows its category (#424).
     metricCategory: buildMetricCategoryFeature({ metricCache }),

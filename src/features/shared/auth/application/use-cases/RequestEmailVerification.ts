@@ -6,6 +6,7 @@ import { EmailSender, type EmailMessage } from "../ports/EmailSender.js";
 import type { TokenHasher } from "../ports/TokenHasher.js";
 
 export const VERIFICATION_TOKEN_TTL_SEC = 86400;
+import { emailLink } from "../email-link.js";
 
 export type RequestEmailVerificationInput = {
   userId: string;
@@ -78,7 +79,7 @@ export class RequestEmailVerification {
 
     await this.tokenRepo.save({ userId: user.id, tokenHash, expiresAt }, tx);
 
-    const link = this.buildVerifyLink(rawToken);
+    const link = emailLink(this.deps.frontendVerifyUrl, rawToken);
     const ttlHours = Math.round(ttlSec / 3600);
     const message = this.deps.buildEmail(link, ttlHours);
 
@@ -88,11 +89,5 @@ export class RequestEmailVerification {
       html: message.html,
       text: message.text,
     };
-  }
-
-  private buildVerifyLink(rawToken: string): string {
-    const base = this.deps.frontendVerifyUrl;
-    const separator = base.includes("?") ? "&" : "?";
-    return `${base}${separator}token=${encodeURIComponent(rawToken)}`;
   }
 }

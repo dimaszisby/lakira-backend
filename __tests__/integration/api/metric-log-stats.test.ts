@@ -164,9 +164,9 @@ describe("GET /metric-logs/stats", () => {
 
     const foreign = await stats({ metricId: otherMetric.id });
     expect(foreign.status).toBe(404);
-    // A colleague's metric is in the organization but not the caller's: 403, as before.
+    // A colleague's metric is in the organization but not the caller's (ADR-0140).
     const colleagues = await stats({ metricId: colleagueMetric.id });
-    expect(colleagues.status).toBe(403);
+    expect(colleagues.status).toBe(404);
   });
 
   // AC-5: the range is part of the cache key, and a write clears every range. cacheMiddleware

@@ -29,6 +29,7 @@ import type { TokenHasher } from "../ports/TokenHasher.js";
  */
 export const PENDING_INVITE_EXISTS_MESSAGE =
   "An invitation is already pending for this email";
+import { emailLink } from "../email-link.js";
 
 export type InviteUserToOrganizationInput = {
   organizationId: string;
@@ -208,7 +209,7 @@ export class InviteUserToOrganization {
   }
 
   private message(to: string, rawToken: string): EmailMessage {
-    const link = this.buildInviteLink(rawToken);
+    const link = emailLink(this.deps.frontendInviteUrl, rawToken);
     const message = this.deps.buildEmail(link, this.ttlDays());
     return {
       to,
@@ -224,11 +225,5 @@ export class InviteUserToOrganization {
 
   private ttlDays(): number {
     return this.deps.ttlDays ?? 7;
-  }
-
-  private buildInviteLink(rawToken: string): string {
-    const base = this.deps.frontendInviteUrl;
-    const separator = base.includes("?") ? "&" : "?";
-    return `${base}${separator}token=${encodeURIComponent(rawToken)}`;
   }
 }

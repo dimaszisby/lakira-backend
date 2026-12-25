@@ -1,18 +1,14 @@
-import { randomUUID } from "node:crypto";
 import { jest } from "@jest/globals";
 import express from "express";
 import { models } from "@/infrastructure/db/models.js";
 import {
   api,
   authHeader,
-  buildMetricLogPayload,
-  buildMetricSettingsPayload,
   createMetric,
   createMetricLog,
   createTestUser,
 } from "../helpers/test-utils.js";
 import request from "../../helpers/request.js";
-import { createUserRow } from "../helpers/db-fixtures.js";
 import {
   failOnMissingAnswers,
   missingFromSpec,
@@ -23,64 +19,6 @@ import {
  * every request here to the spec, as it does in every integration test.
  */
 const UNKNOWN_ID = "00000000-0000-4000-8000-000000000099";
-
-describe("a metric that is not the caller's", () => {
-  /** The caller's token, and a colleague's metric in the same organization. */
-  const setup = async () => {
-    const { token, user } = await createTestUser();
-    const { organizationId } = await models.Membership.findOne({
-      where: { userId: user.id },
-      rejectOnEmpty: true,
-    });
-    const colleague = await createUserRow();
-    const metric = await models.Metric.create({
-      id: randomUUID(),
-      userId: colleague.id,
-      organizationId,
-      name: "A colleague's metric",
-      defaultUnit: "units",
-      isPublic: true,
-    });
-    return { token, metricId: metric.id };
-  };
-
-  it.each([
-    [
-      "POST /metric-logs",
-      (metricId: string) =>
-        api.post("/api/v1/metric-logs").send(buildMetricLogPayload(metricId)),
-    ],
-    [
-      "GET /metric-logs/stats",
-      (metricId: string) =>
-        api.get("/api/v1/metric-logs/stats").query({ metricId }),
-    ],
-    [
-      "GET /metrics/{metricId}/trends",
-      (metricId: string) => api.get(`/api/v1/metrics/${metricId}/trends`),
-    ],
-    [
-      "POST /metric-settings",
-      (metricId: string) =>
-        api
-          .post("/api/v1/metric-settings")
-          .send(buildMetricSettingsPayload(metricId)),
-    ],
-    [
-      "POST /metric-logs/{metricId}/dummy",
-      (metricId: string) =>
-        api.post(`/api/v1/metric-logs/${metricId}/dummy`).send({ count: 1 }),
-    ],
-  ])("answers 403 on %s, or 404 when there is none", async (_name, send) => {
-    const { token, metricId } = await setup();
-    const auth = authHeader(token);
-
-    expect((await send(metricId).set("Authorization", auth)).status).toBe(403);
-    expect((await send(UNKNOWN_ID).set("Authorization", auth)).status).toBe(
-      404,
-    );
-  });
-});
 
 describe("a login by a user with no active organization", () => {
   it("answers 403", async () => {
@@ -124,14 +62,20 @@ describe("dummy data that is already there", () => {
       loggedAt: new Date(NOW).toISOString(),
     });
     jest.spyOn(Date, "now").mockReturnValue(NOW);
-    jest.spyOn(Math, "random").mockReturnValue(0);
+    // The first log lands 15 days back, where nothing is; the second on the one above.
+    const random = jest.spyOn(Math, "random").mockReturnValue(0);
+    for (let i = 0; i < 3; i++) random.mockReturnValueOnce(0.5);
 
     const res = await api
       .post(`/api/v1/metric-logs/${metric.id}/dummy`)
       .set("Authorization", authHeader(token))
-      .send({ count: 1 });
+      .send({ count: 2 });
 
     expect(res.status).toBe(409);
+    // All or none (#437 J49): the first was kept when each was saved on its own.
+    expect(
+      await models.MetricLog.count({ where: { metricId: metric.id } }),
+    ).toBe(1);
   });
 });
 

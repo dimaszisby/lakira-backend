@@ -7,6 +7,7 @@ import { UserRepository } from "../../domain/repositories/UserRepository.js";
 import { MembershipRepository } from "../../domain/repositories/MembershipRepository.js";
 import { PasswordHasher } from "../ports/PasswordHasher.js";
 import { TokenProvider } from "../ports/TokenProvider.js";
+import { accessTokenPayload } from "../access-token-payload.js";
 import { AuthUser } from "../../domain/entities/AuthUser.js";
 import { IssueRefreshToken } from "./IssueRefreshToken.js";
 import type { LoginAttemptsPort } from "../ports/LoginAttemptsPort.js";
@@ -68,13 +69,9 @@ export class LoginUser {
       throw new ForbiddenError("No active organization membership");
     }
 
-    const token = this.tokenProvider.sign({
-      id: user.id,
-      email: user.email,
-      username: user.username,
-      organizationId: membership.organizationId,
-      pv: user.passwordVersion,
-    });
+    const token = this.tokenProvider.sign(
+      accessTokenPayload(user, membership.organizationId),
+    );
 
     // The version read in the same row as the hash just verified (ADR-0109): a
     // change that committed since leaves this session unable to refresh.

@@ -99,7 +99,7 @@ describe("MetricLogCacheRedis", () => {
     // The single-log key names the metric it was read under, so every metric's
     // entry for the log goes (query-values-mean-what-they-say D-05).
     expect(deleteCacheByPattern).toHaveBeenCalledWith(
-      "log:org-1:user-1:log-3:*",
+      "log:org-1:user-1:log-3:m:*",
     );
     expect(deleteCacheByPattern).toHaveBeenCalledTimes(4);
     expect(vizInvalidator.invalidateByMetric).toHaveBeenCalledWith(

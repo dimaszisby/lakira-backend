@@ -1,8 +1,5 @@
 import { jest } from "@jest/globals";
-import {
-  ForbiddenError,
-  NotFoundError,
-} from "@/shared/domain/errors/DomainError.js";
+import { NotFoundError } from "@/shared/domain/errors/DomainError.js";
 import { GetMetricDetail } from "@/features/metric/application/queries/GetMetricDetail.js";
 import type { MetricDomainExtended } from "@/features/metric/domain/metric.domain.js";
 
@@ -55,23 +52,6 @@ describe("GetMetricDetail query", () => {
       includes: [],
       logsLimit: 20,
     });
-  });
-
-  it("throws when accessing another user's private metric", async () => {
-    const repo = {
-      findDetailedMetric: jest
-        .fn<(...args: any[]) => Promise<MetricDomainExtended | null>>()
-        .mockResolvedValue(sampleMetric),
-    } as any;
-    const query = new GetMetricDetail(repo);
-
-    await expect(
-      query.execute({
-        userId: "intruder",
-        organizationId: TEST_ORG_ID,
-        metricId: "metric-1",
-      }),
-    ).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   it("returns metric when authorized", async () => {

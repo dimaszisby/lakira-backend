@@ -1,10 +1,6 @@
-import { ValidationError } from "@/shared/domain/errors/DomainError.js";
 import type { FillMode } from "../../domain/types.js";
-import {
-  resolveBucket,
-  BucketAlias,
-  type BucketSpec,
-} from "../../domain/buckets.js";
+import { resolveBucket, BucketAlias } from "../../domain/buckets.js";
+import { assertBounds } from "./assert-bounds.js";
 import type {
   VisualizationReadRepository,
   DashboardVizResponse,
@@ -55,26 +51,5 @@ export class GetDashboardVisualization {
       fill: input.fill ?? "none",
       limit,
     });
-  }
-}
-
-function assertBounds(
-  startISO: string,
-  endISO: string,
-  spec: BucketSpec,
-  maxBuckets: number,
-) {
-  const start = Date.parse(startISO);
-  const end = Date.parse(endISO);
-
-  if (Number.isNaN(start) || Number.isNaN(end) || end <= start) {
-    throw new ValidationError("Invalid date range");
-  }
-
-  const est = Math.ceil((end - start) / spec.approxMs) + 2;
-  if (est > maxBuckets) {
-    throw new ValidationError(
-      `Range too large for ${spec.iso} (~${est} buckets, max=${maxBuckets})`,
-    );
   }
 }
