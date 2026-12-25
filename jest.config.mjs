@@ -1,5 +1,6 @@
 // jest.config.mjs
 import { featureAliases } from "./scripts/feature-aliases.mjs";
+import { jestWorkers } from "./scripts/jest-workers.mjs";
 
 // The features' short aliases, from tsconfig.json (#391 Q46).
 const featureMapper = Object.fromEntries(
@@ -74,6 +75,9 @@ const coverageThreshold = (project) => {
 };
 
 export default {
+  // By CPUs and memory (#426). A flag wins: the integration and e2e scripts pass --runInBand,
+  // since each shares one database.
+  maxWorkers: jestWorkers(),
   // A worker whose heap passes this after a test file finishes is restarted before the next.
   // Workers once held about 1.4 GB each, while ts-jest type-checked in every one, and a 6 GB
   // Docker VM killed them; transpiled, the largest heap measured was 556 MB (#372). This is the

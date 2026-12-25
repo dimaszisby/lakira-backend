@@ -20,6 +20,15 @@
   worker that grows past it. Two things to recheck on upgrade: ts-jest 29 reaches CommonJS
   through a transpile path its source marks deprecated, and TypeScript 6 deprecates
   `moduleResolution: Node10`, which `tsconfig.jest.json` sets.
+- **Amended:** 2026-12-25, by #426. The number of workers follows memory as well as CPUs: three
+  quarters of the CPUs, or one worker for each GB, when that is less (`scripts/jest-workers.mjs`).
+  The unit scripts no longer pass `--maxWorkers=75%`, which would win over it. CI keeps its three.
+  Measured in a Linux container of 4 GB with Node told it had 16 CPUs: 12 workers, 10 of them
+  killed and 11 of 222 files failed, against 3 workers and every file passed. With 4 CPUs and
+  1 GB: 3 workers, 8 kills and 7 files failed, against 1 worker and every file passed.
+  A GB is what `JEST_WORKER_IDLE_MEMORY_LIMIT` lets a worker hold between files; the largest
+  process in those runs took 0.65 GB. That limit still acts only between files, and stays so: Jest
+  cannot restart a worker in the middle of one.
 
 ---
 
@@ -44,10 +53,10 @@ Security Delta Checks 51-67 s (npm ci 51 s, its checks 6 s)
 
 ## Decision
 
-- **The unit suite runs on workers:** `--maxWorkers=75%` in `test:unit` and `test:unit:coverage`,
-  which is three on CI's four CPUs. Locally, with coverage, it took 93 s against 262 s, with every
-  test passing and the thresholds met. Integration and e2e keep `--runInBand`, since they share one
-  database.
+- **The unit suite runs on workers:** `--maxWorkers=75%` in `test:unit` and `test:unit:coverage`
+  (since #426, a count that follows memory too), which is three on CI's four CPUs. Locally, with
+  coverage, it took 93 s against 262 s, with every test passing and the thresholds met. Integration
+  and e2e keep `--runInBand`, since they share one database.
 - **The ESLint boundary cases are in four files** of about 25-31 s each, which the workers share.
   Their helpers are in `__tests__/helpers/eslint-boundary-cases.ts`. All 75 tests remain.
 - **`node_modules` is cached** by the composite action `.github/actions/install-deps`, keyed on the
