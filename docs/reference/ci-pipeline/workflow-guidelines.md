@@ -322,9 +322,10 @@ When a job fails:
    - For detail, download the `schemathesis-contract-local` artifact and open the JUnit
      XML or the HAR. Note the artifact step has no `if: always()`, so it only uploads on
      green runs — the job log is the reliable source on failure,
-   - Check the run header: it must report **37 of 46 operations selected**. A lower count
-     usually means `tmp/contract-seed.json` is missing, which the seeded-ID hook absorbs
-     silently rather than erroring,
+   - To see what the run covered, read the `Operations:` line of its header. The count comes from
+     the tags and names that `tests/contract/schemathesis/scripts/run-local.js` selects,
+   - If the seeded routes answer 403 or 404, check that `tmp/contract-seed.json` exists: without
+     it the seeded-ID hook sends random ids and says nothing,
    - Decide whether the bug is in:
      - Backend implementation,
      - OpenAPI spec (an undocumented status code is a spec bug, not a test bug).

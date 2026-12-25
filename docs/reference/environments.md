@@ -92,7 +92,7 @@ Related secret names:
 
 ## 4. CI Environment (GitHub Actions)
 
-**Use case:** the `Lakira Backend CI` workflow (`checks` and `security_delta` in parallel → `tests` → `contract_local`).
+**Use case:** the `Lakira Backend CI` workflow (`checks` and `security_delta` in parallel; `unit`, `integration` and `contract_local` after `security_delta`).
 
 - **Backend runtime:**
   - Runs inside the `contract_local` job using `npm run start:test` on `http://localhost:4000`.
@@ -136,7 +136,7 @@ Related secret names:
   - `REDIS_URL=redis://localhost:6379`
   - `NODE_ENV=test`
   - `JWT_SECRET=${{ secrets.JWT_SECRET_TEST }}`
-  - `DISABLE_RATE_LIMITING=true` during `tests` and `contract_local` so Schemathesis sees 2xx/4xx responses instead of global 429 throttles. Leave unset in other environments to keep production limits enforced.
+  - `DISABLE_RATE_LIMITING=true` in `security_delta`, `unit`, `integration` and `contract_local`, so the suites and Schemathesis see 2xx/4xx responses instead of global 429 throttles. Leave unset in other environments to keep production limits enforced.
   - `ALLOW_TEST_HTTP_SERVER=true` is injected by `npm run start:test` so the HTTP server can bind to port `4000` even in `NODE_ENV=test`.
 
 Secrets to define in GitHub:

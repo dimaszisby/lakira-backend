@@ -44,6 +44,7 @@ See `docs/explanation/testing-strategy.md` for the full approach.
 Quick reference:
 
 ```bash
+npm run db:migrate:test     # once, and after every new migration
 npm test                    # unit + integration
 npm run test:unit           # unit only
 npm run test:integration    # integration (requires Docker services)
