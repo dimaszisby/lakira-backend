@@ -204,8 +204,8 @@ worker to send (ADR-0067, ADR-0069, ADR-0070, ADR-0099), and without a consumer 
 them. The worker sends them with the email settings above, so it needs the same `EMAIL_PROVIDER`,
 its key, `EMAIL_FROM`, `FRONTEND_VERIFY_URL`, `FRONTEND_RESET_URL`, `FRONTEND_INVITE_URL`,
 `FRONTEND_EMAIL_CHANGE_URL`, `EMAIL_VERIFICATION_TTL_SEC` and `INVITE_TOKEN_TTL_DAYS` as the
-server. Every publish gives up after 3 seconds; register, resend and the account notices then send
-in process after the response, and forgot-password, the invite and the email-change confirmation
+server. Every publish gives up after 3 seconds; register, resend, forgot-password and the account notices then send
+in process after the response, and the invite and the email-change confirmation
 send in the request, as with the queue off.
 
 The integration suite needs a reachable broker at the default address even though

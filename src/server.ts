@@ -1,6 +1,6 @@
 import { env } from "./config/envManager.js";
 import http from "http";
-import logger, { flushLogs, logUnhandledRejection } from "@/utils/logger.js";
+import logger, { logUnhandledRejection } from "@/utils/logger.js";
 import { APP_NAME, currentAppNameMismatch } from "@/config/app-name.js";
 
 // The app and its features: every feature built once, here, and handed to its
@@ -20,7 +20,8 @@ import { loadModels } from "./infrastructure/db/models.js";
 import { attachClientErrorHandler } from "@/shared/middleware/client-error.js";
 import * as Sentry from "@sentry/node";
 import { initSentry } from "./utils/sentry-init.js";
-import { createShutdown } from "./utils/shutdown.js";
+import { reportError } from "./utils/error-report.js";
+import { createShutdown, flushLogsAndReports } from "./utils/shutdown.js";
 import { buildServerShutdownSteps } from "./server-shutdown.js";
 
 // One publisher for every feature that queues work.
@@ -107,8 +108,11 @@ const startServer = async () => {
     attachClientErrorHandler(server);
   } catch (error) {
     logger.error("[SERVER ERROR] Server initialization failed:", error);
+    // Handled here, so no integration captures it; an API that cannot start is reported,
+    // as the worker is (#457, ADR-0103).
+    reportError(error, { phase: "startup" });
     // The line above is why it exits; flushed first, or it can be lost (audit X65).
-    await flushLogs();
+    await flushLogsAndReports();
     process.exit(1);
   }
 };

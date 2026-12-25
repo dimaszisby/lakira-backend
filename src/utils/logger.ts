@@ -363,22 +363,26 @@ export const logUnhandledRejection = (
 };
 
 /**
- * Winston writes asynchronously and `process.exit()` does not flush pending stream
- * writes, so without this the line describing a crash can be lost — precisely the
- * incident case ADR-0041 exists to serve. Bounded, so a wedged stdout cannot hang
- * shutdown indefinitely.
+ * Resolves once stdout has taken every line logged so far. A write to a pipe can still
+ * be pending when `process.exit()` runs, which drops it, so without this the line
+ * describing a crash can be lost — precisely the incident case ADR-0041 exists to
+ * serve. Bounded, so a wedged stdout cannot hang shutdown indefinitely.
  *
- * Lives here rather than in each caller because three separate exit paths need it:
- * server.ts, worker.ts, and redis-client.ts.
+ * The logger stays open: an exit also waits on Sentry, and a line logged meanwhile, by a
+ * second signal or a Redis still reconnecting, ended the process with code 7 when this
+ * closed it, before the report was sent (#463 G60).
  */
 export const flushLogs = (timeoutMs = 2000): Promise<void> =>
   new Promise((resolve) => {
     const bail = setTimeout(resolve, timeoutMs);
-    logger.once("finish", () => {
-      clearTimeout(bail);
-      resolve();
+    // The next turn, by when Winston has handed stdout what it held. stdout calls back in
+    // order, so an empty write is answered after every line before it.
+    setImmediate(() => {
+      process.stdout.write("", () => {
+        clearTimeout(bail);
+        resolve();
+      });
     });
-    logger.end();
   });
 
 export default logger;

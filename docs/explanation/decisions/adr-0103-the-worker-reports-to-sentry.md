@@ -31,6 +31,15 @@
 >   reports. A failed retry publish still parks the job, unless the job's own channel is what
 >   failed: then the broker redelivers it, and nothing is parked or reported.
 
+> **Status note (2026-12-25).** Three gaps closed (#457, #458, #463).
+>
+> - **Decision 6 now covers the API.** One that could not start said why on stdout only.
+> - **Decision 2's "never the body" now holds for a body that is not JSON.** The parser's error quoted part of it, and was
+>   reported as the refusal's cause. The refusal now has no cause.
+> - **A report is no longer lost to a late log line.** The flush closed the logger while Sentry was still sending, and the next
+>   line ended the process with exit code 7. `flushLogs` now waits for stdout and leaves the logger open. Closing it had not
+>   waited for stdout either, so a slow reader lost the last lines.
+
 ---
 
 ## Context

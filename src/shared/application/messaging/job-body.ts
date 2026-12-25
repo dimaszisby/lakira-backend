@@ -11,15 +11,17 @@ export const isUuid = (value: unknown): value is string =>
  * retry can fix parks at once: content that is not JSON, or JSON that is not an object
  * (kit queue-design-hardening, D-03). Every handler starts here, so none casts the
  * payload it was given.
+ *
+ * The refusal is reported to Sentry, and a report never carries the body (ADR-0103), so
+ * it leaves out the parser's error, which quotes the text it could not read (#458). The
+ * message itself waits in the parking queue.
  */
 export const readJobBody = (content: Buffer): Record<string, unknown> => {
   let body: unknown;
   try {
     body = JSON.parse(content.toString());
-  } catch (error) {
-    throw new TerminalMessageError("Refusing message with malformed JSON.", {
-      cause: error,
-    });
+  } catch {
+    throw new TerminalMessageError("Refusing message with malformed JSON.");
   }
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
     throw new TerminalMessageError(
