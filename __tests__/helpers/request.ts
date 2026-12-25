@@ -67,7 +67,22 @@ const routeThrough = <T>(target: T, serverFor: () => http.Server): T => {
   return target;
 };
 
-const asServer = (app: App) => () => http.createServer(app as RequestListener);
+/** What an app answered, by the request line it was sent. */
+export type Answer = { method: string; url: string; status: number };
+
+let onAnswer: (answer: Answer) => void = () => {};
+
+/** Hands each answer of every app under test to `listener`, the last one set. */
+export const watchAnswers = (listener: (answer: Answer) => void): void => {
+  onAnswer = listener;
+};
+
+const asServer = (app: App) => () =>
+  http.createServer((req, res) => {
+    const { method = "", url = "" } = req; // a router rewrites req.url
+    res.on("finish", () => onAnswer({ method, url, status: res.statusCode }));
+    (app as RequestListener)(req, res);
+  });
 
 // A server per request, as supertest builds for an app: requests from one handle
 // in flight together never share, or close, each other's server.

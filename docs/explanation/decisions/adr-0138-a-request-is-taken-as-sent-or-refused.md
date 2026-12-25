@@ -8,6 +8,9 @@
   and removes row 12 of [ADR-0061](./adr-0061-a-request-is-counted-before-its-body-is-parsed.md)
 - **Origin:** the plan for #423, approved by the owner on 2026-12-25, who chose decision 4
 
+> **Status note (2026-12-25).** Decision 4 now holds for `PUT /metric-logs/{id}` too (#436 J23). That route documented a
+> `metricId`, dropped it and answered 200, even for another metric. It may only name the log's own.
+
 ---
 
 ## Context

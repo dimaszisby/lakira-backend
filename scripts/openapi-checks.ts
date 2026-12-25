@@ -124,6 +124,14 @@ export const validateOpenApiDocument = (
         );
       }
 
+      // 8. Express answers a matching If-None-Match with 304 on any GET, the
+      //    probes included. The generator adds it (#436 J25, ADR-0118).
+      if (responses && method === "get" && !responses["304"]) {
+        problems.push(
+          `GET ${route} documents no 304 — a matching If-None-Match can get it on any GET`,
+        );
+      }
+
       const id = op.operationId;
       if (typeof id !== "string") continue;
       const previous = seen.get(id);

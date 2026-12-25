@@ -279,3 +279,51 @@ describe("metricId on PUT /metric-settings/{id} (#423 K27)", () => {
     expect(settings.toJSON()).toEqual(before);
   });
 });
+
+// The same rule on a log (#436 J23): it answered 200 and kept the log where it was.
+describe("metricId on PUT /metric-logs/{id} (#436 J23)", () => {
+  const setup = async () => {
+    const { token } = await createTestUser();
+    const { metric } = await createMetric(token);
+    const { metric: other } = await createMetric(token);
+    const { log } = await createMetricLog(token, metric.id, { logValue: 5 });
+    const put = (body: object) =>
+      api
+        .put(`/api/v1/metric-logs/${log.id}`)
+        .set("Authorization", authHeader(token))
+        .send(body);
+    return { metric, other, log, put };
+  };
+
+  it("is taken when it names the log's own metric, in either case", async () => {
+    const { metric, put } = await setup();
+
+    for (const metricId of [metric.id, metric.id.toUpperCase()]) {
+      const res = await put({ logValue: 7, metricId });
+      expect(res.status).toBe(200);
+      expect(res.body.data).toMatchObject({
+        logValue: 7,
+        metricId: metric.id,
+      });
+    }
+  });
+
+  it("is refused when it names another metric, and nothing is saved", async () => {
+    const { other, log, put } = await setup();
+    const row = await models.MetricLog.findByPk(log.id, {
+      rejectOnEmpty: true,
+    });
+    const before = row.toJSON();
+
+    for (const metricId of [other.id, UNKNOWN_ID]) {
+      const res = await put({ logValue: 7, metricId });
+      expect(res.status).toBe(400);
+      expect(res.body.message).toBe(
+        "metricId must be the metric this log belongs to.",
+      );
+    }
+
+    await row.reload();
+    expect(row.toJSON()).toEqual(before);
+  });
+});

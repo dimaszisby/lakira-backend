@@ -17,6 +17,7 @@ import {
 } from "@/features/metric-settings/infrastructure/http/schema.zod.js";
 import {
   metricLogBody,
+  metricLogUpdateBody,
   generateDummyMetricLogsBody,
 } from "@/features/metric-log/infrastructure/http/schema.zod.js";
 import { isIanaTimeZone, TZ_REGEX } from "@/utils/time-zone.js";
@@ -235,10 +236,10 @@ const cursorSortParam = (
   description = "Sort field (prefix with - for DESC)",
 ) => queryParamMetadata(name, description);
 
-// A cursor the list did not write answers 400 "Invalid cursor" (ADR-0112).
+// ADR-0112, decisions 3 and 4.
 const cursorAfterParam = queryParamMetadata(
   "after",
-  "The `nextCursor` of the previous page. Any other value answers 400.",
+  "The `nextCursor` of the previous page. Text that is no cursor answers 400. A cursor issued under another `sort` is ignored: the answer is the first page.",
 );
 
 const cursorIncludeTotalParam = queryParamMetadata(
@@ -946,7 +947,7 @@ export const CreateMetricLogRequestSchema = registerSchema(
 
 export const UpdateMetricLogRequestSchema = registerSchema(
   "UpdateMetricLogRequest",
-  metricLogBody.partial().openapi({
+  metricLogUpdateBody.openapi({
     example: {
       logValue: 12000,
       type: "manual",

@@ -676,6 +676,9 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
         case.path_parameters = _update(case.path_parameters, {"id": log_id})
         if method == "GET":
             case.query = _update(case.query, {"metricId": PRIMARY_METRIC_ID})
+        # As the settings below: an update takes only the log's own metric (ADR-0138).
+        if method == "PUT" and isinstance(case.body, dict) and "metricId" in case.body:
+            _set_case_body(case, {**case.body, "metricId": PRIMARY_METRIC_ID})
 
     if method == "GET" and _is_path(case, "/metric-logs"):
         case.query = _update(case.query, {"filter[metricId]": PRIMARY_METRIC_ID})

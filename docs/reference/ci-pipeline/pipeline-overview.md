@@ -129,7 +129,8 @@ Later, you may add:
   - `.github/workflows/backend-ci.yml`
   - `.github/workflows/fork-smoke.yml` — `Fork Smoke`, same triggers as `backend-ci.yml`. Bootstraps
     the checkout as a fork (`bootstrap-fork.sh --name my-app`), starts `db redis rabbitmq` from the
-    fork's own Compose file, then runs `migrate:development`, `db:migrate:test` and `npm test`.
+    fork's own Compose file, then runs the image smoke, lint, `format:check`, typecheck,
+    `docs:openapi:check`, `migrate:development`, `db:migrate:test` and `npm test`.
     It uses Compose rather than service containers on purpose: the credentials must flow from
     bootstrap through `.env` to `.env.test` (ADR-0051).
   - `.github/workflows/staging-check.yml` — `Staging Check`, once a day at 20:17 UTC and by hand. Runs the smoke suite

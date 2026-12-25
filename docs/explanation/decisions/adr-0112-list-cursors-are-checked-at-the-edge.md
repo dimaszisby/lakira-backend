@@ -10,6 +10,9 @@
 > **Status note (2026-12-25).** The cursor files moved from `infrastructure/http/` to `infrastructure/`
 > ([ADR-0139](./adr-0139-each-boundary-rule-is-proved-by-name.md), #424 K46): the repository reads a cursor too, and
 > persistence no longer imports from `http/`. The paths below are updated; nothing else changed.
+>
+> **Status note (2026-12-25, #436).** The spec said of `after` that any value but the last `nextCursor` answers 400, which
+> decision 4 never did. It now says that a cursor from another `sort` is ignored and gives the first page (J28).
 
 ---
 
@@ -52,7 +55,7 @@ four. Nothing in a query schema looked at the value.
 
 - A cursor is decoded twice per request, which costs microseconds.
 - `encode` writes the same bytes the repositories wrote, so a cursor issued before this still pages.
-- The spec says another value answers 400. The Schemathesis hook drops a generated `after` on these
+- The spec says what no list issued answers 400. The Schemathesis hook drops a generated `after` on these
   lists in a positive case, as it does on the organization lists (ADR-0104).
 - A new list declares its cursor with `defineListCursor` and its schema uses `zListCursor`.
 

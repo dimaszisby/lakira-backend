@@ -139,6 +139,8 @@ There is no `errorResponse()` helper: throw, and let `errorHandler` answer.
 
 - **200**: Successful GET/PUT/DELETE
 - **201**: Resource created (POST)
+- **304**: The client's `If-None-Match` matched. Express answers it on any GET, so the spec generator adds
+  it to every one, the probes included (ADR-0118)
 - **400**: Validation error, malformed JSON. The spec generator adds it to every operation but
   the `Health` probes, since `express.json` reads a body sent to any of them (ADR-0118)
 - **401**: Missing or invalid JWT
@@ -161,8 +163,11 @@ There is no `errorResponse()` helper: throw, and let `errorHandler` answer.
 A response header a client depends on is declared in the spec from the shared components in
 `src/lib/openapi/openapi-config.ts` (`components.headers`): a route that sets or clears the
 refresh cookie, or sends an `ETag`, points at one with `$ref`. A header marked `required` must be
-on every response of that status, or the contract gate fails. A route that answers 304 documents
-it with no body, and the `If-None-Match` request header that produces it.
+on every response of that status, or the contract gate fails. A route that writes its own
+304 documents it with no body, and the `If-None-Match` request header that produces it.
+
+What one operation alone can answer (a 403, 404 or 409 its use case throws) is written in its `registerPath`
+by hand. An integration test that gets a status its operation does not list fails, whatever it asserts (`jest.setup.ts`, ADR-0118).
 
 ## Error Handling
 

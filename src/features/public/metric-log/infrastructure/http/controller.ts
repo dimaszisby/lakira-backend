@@ -89,13 +89,13 @@ const updateLog = (feature: MetricLogFeature) =>
     assertAuthenticated(req);
 
     const { body, params } = pickValidated(updateMetricLogSchema)(req);
-    const { logValue, type, loggedAt } = body;
+    const { metricId, logValue, type, loggedAt } = body;
 
     const logDomain = await feature.updateLog.execute({
       userId: req.user.id,
       organizationId: req.user.organizationId,
       logId: params.id,
-      updates: { logValue, type, loggedAt },
+      updates: { metricId, logValue, type, loggedAt },
     });
 
     successResponse(

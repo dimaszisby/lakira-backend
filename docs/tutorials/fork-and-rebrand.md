@@ -52,6 +52,7 @@ What it does:
 | Renames an existing `.env`       | if you copied `.env` or `.env.test` from the templates first, their `lakira_` database users and names are renamed; no value you set is touched          |
 | Renames the Compose names        | containers, network and volumes take the `my_app_` prefix (`my_app_postgres_db`, `my_app_db_data_volume`), so the fork never shares the template's data  |
 | Removes `docs/internal/`         | the upstream project's working material, and turns each Markdown link into it into its text — pass `--keep-internal` to keep both                        |
+| Pads the Markdown tables         | whose columns the renames shifted, so `npm run format:check` passes                                                                                      |
 | Writes `FORKED-FROM.md`          | recording `git rev-parse HEAD` (see step 1)                                                                                                              |
 
 The short name is the full name minus a trailing `-backend`, so `my-app-backend` becomes `my-app`
@@ -181,8 +182,7 @@ verdict is **GOLD**: no P0 or P1 is open, the session-handling finding that held
 confirmed closed, and all six caveats hold closed. Read its open P2 findings before you ship. The
 production deploy gate cannot be passed by a pull-request merge, and there is no metrics or tracing
 beyond Sentry. The script generates `JWT_SECRET`, the database password and the broker login, not a
-Redis password (step 3). It leaves a few Markdown files that `npm run format:check` refuses: run
-`npx prettier --write` on the files it names. Other open findings are P3 hardening.
+Redis password (step 3). Other open findings are P3 hardening.
 
 The two findings that used to sit here are **closed**:
 

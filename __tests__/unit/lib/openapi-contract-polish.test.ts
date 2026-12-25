@@ -85,7 +85,12 @@ describe("OpenAPI: the error envelope's status (D-02)", () => {
       TooManyRequestsError: 429,
       InternalServerError: 500,
     };
-    expect(Object.keys(responses).sort()).toEqual(Object.keys(codes).sort());
+    // A 304 has no body, so no envelope.
+    expect(
+      Object.keys(responses)
+        .filter((name) => name !== "NotModified")
+        .sort(),
+    ).toEqual(Object.keys(codes).sort());
     for (const [name, code] of Object.entries(codes)) {
       const status =
         responses[name].content["application/json"].schema.properties.status;
@@ -149,6 +154,19 @@ describe("OpenAPI: the shared pipeline's answers (D-03, #374 Z20)", () => {
         undefined,
       ]);
     }
+  });
+
+  // #436 J25: Express answers a matching If-None-Match on any GET.
+  it("documents 304 on every GET, the probes included, and on nothing else", () => {
+    const names = (listed: boolean) =>
+      operations()
+        .filter(
+          ({ operation }) => Boolean(operation.responses["304"]) === listed,
+        )
+        .map(({ name }) => name);
+    expect(names(true).length).toBeGreaterThan(15);
+    expect(names(true).filter((name) => !name.startsWith("GET "))).toEqual([]);
+    expect(names(false).filter((name) => name.startsWith("GET "))).toEqual([]);
   });
 
   it("documents 500 on every operation, the probes included", () => {
