@@ -27,6 +27,20 @@ Each finding must include:
 - Command reference: inline command + output artifact path
 - Artifact reference: `tmp/security/<artifact>.json` or audit report path
 
+## What is public
+
+This repository is public, and so is every audit record, issue and pull request in it. Ask one question of
+each finding: **could someone use this against the API or a deployment before it is fixed?**
+
+| Answer | Where the detail goes                                    | What the audit record shows                                                                                                |
+| ------ | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Yes    | The owner, and a private advisory (`SECURITY.md`)        | `finding_id`, `severity`, `status` and `private: GHSA-…`. Every other column says `private`, and its control is `Withheld` |
+| No     | The findings log, and an issue once the owner has agreed | Everything                                                                                                                 |
+
+- A branch, a commit and a pull request name the advisory, and never how to use the hole.
+- When in doubt, it is private. Detail can be added after the fix is merged, and not taken back.
+- The framework test fails when a private finding shows more than that.
+
 ## Evidence Levels
 
 - Level 1 (minimum): static code/config proof.
@@ -44,7 +58,7 @@ For each audit cycle, retain outputs for at least:
 
 ## Traceability Rules
 
-- Every finding row must reference at least one control ID and one evidence item.
+- Every finding row must reference at least one control ID and one evidence item, except a private one.
 - Every remediation item must link back to one or more finding IDs.
 - Exceptions must include approver, expiry, and rationale.
 

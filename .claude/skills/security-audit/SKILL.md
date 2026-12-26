@@ -1,70 +1,39 @@
 ---
 name: security-audit
-description: Run the full security audit pipeline (framework tests, dependency delta, gate evaluation). Use when the user says "security audit", "security check", "pre-release security", or before a production release.
+description: Run the dated quarterly security audit, from start to record. Use when the user says "security audit" or "quarterly audit". For the quick check before a release, use security-gate.
 disable-model-invocation: true
 ---
 
-# Security Audit Pipeline
+# Security Audit
 
-Run the security checks defined in `docs/how-to/security/release-delta-sop.md`.
+Drive one dated audit run, by `docs/how-to/security/run-a-security-audit.md`. Read that page first: it holds the
+five steps. This skill adds only what is particular to Claude running them.
+
+Take the controls from `docs/reference/security/security-audit-master-checklist.md` every time, and name them by
+id. Never work from a list in this file, in a past run or from memory.
 
 ## Steps
 
-1. **Run security framework tests**:
+1. **Start.** Report the last completed run, how long ago it was, and what it left open. Work in a fresh clone,
+   with containers of your own on free ports. Never start the API or a script in a folder that holds the user's
+   `.env`.
 
-   ```bash
-   npm run test:unit:security-framework
-   ```
+2. **Plan.** Show the user the commit, the scope, how the controls are split, and each outside tool with its
+   version and that version's date. Ask whether to use reviewer subagents. Then stop until they agree.
 
-   Report pass/fail.
+3. **Assess.** A reviewer gets the code, its controls by id and the test steps, and not your opinion of them.
+   Check each result yourself before it counts. Run every probe, and say which ones ran.
 
-2. **Run the security delta gate** (combined delta check + gate evaluation):
+4. **Record.** Tell the user of a Critical or High as soon as it is confirmed. Decide for each finding whether it
+   is private (`docs/reference/security/evidence-standard.md` § What is public), and when in doubt it is. Give the
+   user a private one in the conversation, and never in a file git tracks. File an issue only for what they
+   confirm.
 
-   ```bash
-   npm run security:delta:gate
-   ```
+5. **Close.** Set the index row, run the framework test, and search the diff and the pull request's text for
+   anything private. Remove the containers you started.
 
-   This generates artifacts in `tmp/security/`:
-   - `security-delta-report.json`
-   - `security-gate-result.json`
-   - `npm-audit-production.json`
+## Never
 
-3. **Parse gate results**:
-
-   ```bash
-   cat tmp/security/security-gate-result.json
-   ```
-
-   - **Pass**: `blocking=0` — no unresolved High/Critical findings
-   - **Block**: any unresolved High/Critical findings
-
-4. **Report findings**:
-
-   ```
-   Security Audit Results:
-     PASS/FAIL Framework tests
-     PASS/FAIL Security delta gate
-
-   Gate decision: PASS / BLOCKED
-   Blocking findings: [count]
-   Non-blocking findings: [count]
-
-   Details: [list any High/Critical findings with descriptions]
-   ```
-
-5. **If blocked**, advise:
-   - Remediate findings and re-run
-   - If temporary exception needed: follow `docs/reference/security/security-exceptions-policy.md`
-
-6. **For production releases**, remind the user to update audit docs in `docs/internal/audits/security/`:
-   - `audit-checklist.md`
-   - `findings-log.md`
-   - `remediation-plan.md`
-   - `metrics-tracker.md`
-   - `portfolio-summary.md`
-
-   If no active audit run exists:
-
-   ```bash
-   npm run security:audit:init -- --date YYYY-MM-DD
-   ```
+- Test staging or production, or point a script at them.
+- Fix a finding in the API during the run.
+- Mark a control `Pass` because a tool reported nothing, before that tool has reported something it should.

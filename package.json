@@ -54,6 +54,8 @@
     "docs:openapi:check": "npm run docs:openapi:generate && git ls-files --error-unmatch docs/reference/api/lakira-backend-openapi.json && git diff --exit-code docs/reference/api/lakira-backend-openapi.json",
     "labels:sync": "tsx scripts/github/sync-labels.ts",
     "security:audit:init": "node scripts/security/init-audit-doc-kit.mjs",
+    "security:audit:seed": "dotenv -e .env.test -- tsx ./scripts/security/seed-audit.ts",
+    "security:audit:probe": "tsx ./scripts/security/audit-probes.ts",
     "security:delta:check": "node scripts/security/security-delta-check.mjs",
     "security:gate:evaluate": "node scripts/security/evaluate-gate.mjs",
     "security:delta:gate": "npm run security:delta:check && npm run security:gate:evaluate",

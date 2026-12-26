@@ -313,5 +313,6 @@ Checks` job re-raises a failed gate (`exit 1`), and the `Unit Tests`, `Integrati
   `contract_local` jobs each depend on that job, so a tripped gate stops the pipeline. The
   `Unit & Integration Tests` gate needs both suites (ADR-0081).
 - Security framework + gate policy: `docs/reference/security/`
-- Dated audit runs: `docs/internal/audits/security/`
+- Dated audit runs: `docs/internal/audits/security/`. How to run one, and what of it may be public:
+  `docs/how-to/security/run-a-security-audit.md`
 - Release SOP: `docs/how-to/security/release-delta-sop.md`

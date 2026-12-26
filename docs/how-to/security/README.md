@@ -8,9 +8,10 @@ Start here if you are new to the Lakira security audit framework.
 
 - `docs/how-to/security/security-framework-junior-guide.md`
 
-2. Command playbook:
+2. The quarterly audit, and how to test each control:
 
 - `docs/how-to/security/run-a-security-audit.md`
+- `docs/how-to/security/test-the-security-controls.md`
 
 3. Release process:
 
@@ -28,9 +29,11 @@ Start here if you are new to the Lakira security audit framework.
 
 ## Quick Start
 
+Before a release, and after any change to security scripts or dependencies (`/security-gate` in Claude Code):
+
 ```bash
-npm run security:audit:init -- --date YYYY-MM-DD
+npm run test:unit:security-framework
 npm run security:delta:gate
 ```
 
-Then update the current audit run docs under `docs/internal/audits/security/audit-YYYY-MM-DD/`.
+Every quarter, a full audit (`/security-audit`): `docs/how-to/security/run-a-security-audit.md`.

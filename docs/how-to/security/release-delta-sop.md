@@ -35,6 +35,8 @@ npm run test:unit:security-framework
 npm run security:delta:gate
 ```
 
+In Claude Code, `/security-gate` runs both and reads the result.
+
 Expected artifacts:
 
 - `tmp/security/security-delta-report.json`
