@@ -373,6 +373,49 @@ describe("MetricSettings entity", () => {
     });
   });
 
+  // ADR-0143: the request schemas refuse it first; code that skips them meets it here.
+  describe.each(["chartType", "color"] as const)(
+    "the length of %s",
+    (field) => {
+      const options = (length: number) => ({
+        showOnDashboard: true,
+        priority: 1,
+        chartType: "line",
+        color: "#fff",
+        [field]: "\u{1F3A8}".repeat(length),
+      });
+      const writes: [string, (length: number) => unknown][] = [
+        [
+          "a create",
+          (length) =>
+            MetricSettings.forCreate({
+              ...defaultMetricSettings("metric-1", "org-1"),
+              displayOptions: options(length),
+            }),
+        ],
+        [
+          "an update",
+          (length) =>
+            makeSettings().updateDetails({
+              displayOptions: { [field]: options(length)[field] },
+            }),
+        ],
+        [
+          "a display update",
+          (length) => makeSettings().updateDisplayOptions(options(length)),
+        ],
+      ];
+
+      it.each(writes)("is at most 64 characters on %s", (_name, write) => {
+        expect(() => write(64)).not.toThrow();
+        const error = refusalOf(() => write(65));
+        expect(error.message).toBe(
+          "A display option must be at most 64 characters",
+        );
+      });
+    },
+  );
+
   it("updates display options and marks achievement", () => {
     const settings = makeSettings();
     settings.updateDisplayOptions({

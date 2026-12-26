@@ -56,7 +56,6 @@ const getAllMetricSettingsViaCursor = (feature: Feature) =>
       nextCursor: result.nextCursor ?? null,
       sort: result.sort,
       limit: result.limit,
-      ...(result.q ? { q: result.q } : {}),
       ...(result.filter ? { filter: result.filter } : {}),
       ...(query.includeTotal ? { totalCount: result.totalCount ?? 0 } : {}),
     };

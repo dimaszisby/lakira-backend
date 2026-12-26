@@ -6,7 +6,8 @@ export const METRIC_SETTINGS_CURSOR_FEATURE = "metric-settings";
 // every value of that filter shared.
 // 4: string segments are encoded, so free text cannot stand for another segment
 // (query-values-mean-what-they-say D-03); a v3 entry is never read.
-export const METRIC_SETTINGS_CURSOR_VERSION = 4;
+// 5: `q`, which the list never searched by, is gone from the key and the page (ADR-0143).
+export const METRIC_SETTINGS_CURSOR_VERSION = 5;
 
 // `GET /metric-settings/:id`. Its route builds the key and every settings write deletes
 // it, both from here (api-tooling-residuals D-03).

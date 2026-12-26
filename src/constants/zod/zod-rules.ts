@@ -7,6 +7,7 @@ import {
   METRIC_CATEGORY_NAME_RULE,
   METRIC_DESCRIPTION_RULE,
   METRIC_LOG_VALUE_RULE,
+  METRIC_DISPLAY_TEXT_RULE,
   METRIC_NAME_RULE,
   METRIC_UNIT_RULE,
 } from "@/shared/constants/metric-constraints.js";
@@ -344,8 +345,14 @@ export const zAlertThresholdsOptional = z
   .min(0, { message: ZodMessages.metricSettings.alertThresholdMin })
   .max(100, { message: ZodMessages.metricSettings.alertThresholdMax })
   .optional();
+/** At most 64 code points as sent, as the entity and the table hold it (ADR-0143). */
+export const isDisplayTextWithinLimit = (value: string) =>
+  !exceedsUnicodeLength(value, METRIC_DISPLAY_TEXT_RULE.max);
 const zDisplayOptionText = z
   .string()
+  .refine(isDisplayTextWithinLimit, {
+    message: ZodMessages.metricSettings.displayOptionTooLong,
+  })
   .superRefine((value, ctx) => {
     if (hasInvalidControlChars(value) || hasUnpairedSurrogates(value)) {
       ctx.addIssue({
@@ -354,7 +361,10 @@ const zDisplayOptionText = z
       });
     }
   })
-  .openapi({ pattern: CONTROL_CHARS_PATTERN_SOURCE });
+  .openapi({
+    pattern: CONTROL_CHARS_PATTERN_SOURCE,
+    maxLength: METRIC_DISPLAY_TEXT_RULE.max,
+  });
 const displayOptionFields = {
   showOnDashboard: z.boolean(),
   priority: z.number().int().min(1).max(1000),

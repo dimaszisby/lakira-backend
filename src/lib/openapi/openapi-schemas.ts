@@ -32,6 +32,10 @@ import {
 } from "@/constants/zod/zod-rules.js";
 import { ZodMessages } from "@/constants/zod/zod-messages.js";
 import { EMAIL_RULE } from "@/shared/constants/credential-rules.js";
+import {
+  METRIC_DISPLAY_TEXT_RULE,
+  METRIC_TREND_RULE,
+} from "@/shared/constants/metric-constraints.js";
 
 // openapi3-ts's `SchemaObject`, which the generator's metadata takes, has no `if`,
 // `then`, `else` or `propertyNames`, though OpenAPI 3.1 allows them: such rules are cast
@@ -388,7 +392,6 @@ export const MetricSettingsCursorQueryParamsSchema = z.object({
     ] as const)
     .optional()
     .openapi(cursorSortParam()),
-  q: cursorSearchSchema.optional(),
   after: z.string().optional().openapi(cursorAfterParam),
   includeTotal: z.boolean().optional().openapi(cursorIncludeTotalParam),
   filter: z
@@ -1018,10 +1021,12 @@ export const MetricDisplayOptionsSchema = z.object({
   priority: z.number().int().min(1).max(1000).openapi({ example: 1 }),
   chartType: z
     .string()
+    .max(METRIC_DISPLAY_TEXT_RULE.max)
     .regex(CONTROL_CHARS_REGEX)
     .openapi({ example: "line", pattern: CONTROL_CHARS_PATTERN }),
   color: z
     .string()
+    .max(METRIC_DISPLAY_TEXT_RULE.max)
     .regex(CONTROL_CHARS_REGEX)
     .openapi({ example: "#E897A3", pattern: CONTROL_CHARS_PATTERN }),
 });
@@ -1161,11 +1166,12 @@ export const UpdateMetricSettingsRequestSchema = registerSchema(
 const displayOptionPatchTextSchema = z
   .string()
   .min(1)
+  .max(METRIC_DISPLAY_TEXT_RULE.max)
   .regex(NOT_BLANK_TEXT_REGEX)
   .openapi({
     pattern: NOT_BLANK_TEXT_PATTERN,
     description:
-      "Trimmed, then checked: whitespace alone, a control character inside the text, or an unpaired UTF-16 surrogate is refused with 400.",
+      "At most 64 characters as sent. Trimmed, then checked: whitespace alone, a control character inside the text, or an unpaired UTF-16 surrogate is refused with 400.",
   });
 
 const MetricDisplayOptionsPatchSchema = z
@@ -1204,10 +1210,13 @@ export const UpdateDisplayOptionsRequestSchema = registerSchema(
 
 export const MetricSettingsCursorResponseSchema = registerSchema(
   "MetricSettingsCursorResponse",
-  z.object({
-    items: z.array(MetricSettingsSchema),
-    ...CursorMetaSchema,
-  }),
+  // This list has no search (ADR-0143).
+  z
+    .object({
+      items: z.array(MetricSettingsSchema),
+      ...CursorMetaSchema,
+    })
+    .omit({ q: true }),
 );
 
 // A detail relation is null when `include` did not load it, as well as when the metric
@@ -1252,7 +1261,10 @@ export const TrendDataPointSchema = registerSchema(
 
 export const TrendResponseSchema = registerSchema(
   "TrendResponse",
-  z.array(TrendDataPointSchema),
+  z.array(TrendDataPointSchema).max(METRIC_TREND_RULE.maxPoints).openapi({
+    description:
+      "The logs of the last 30 days, oldest first. A metric with more than 1,000 of them gets the newest 1,000.",
+  }),
 );
 
 // Analytics Schemas

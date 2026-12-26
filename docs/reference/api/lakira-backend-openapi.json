@@ -1615,11 +1615,13 @@
               },
               "chartType": {
                 "type": "string",
+                "maxLength": 64,
                 "pattern": "^[^\\u0000-\\u001F\\u007F]*$",
                 "example": "line"
               },
               "color": {
                 "type": "string",
+                "maxLength": 64,
                 "pattern": "^[^\\u0000-\\u001F\\u007F]*$",
                 "example": "#E897A3"
               }
@@ -1708,11 +1710,13 @@
                   },
                   "chartType": {
                     "type": "string",
+                    "maxLength": 64,
                     "pattern": "^[^\\u0000-\\u001F\\u007F]*$",
                     "default": "line"
                   },
                   "color": {
                     "type": "string",
+                    "maxLength": 64,
                     "pattern": "^[^\\u0000-\\u001F\\u007F]*$",
                     "default": "#E897A3"
                   }
@@ -1791,11 +1795,13 @@
                   },
                   "chartType": {
                     "type": "string",
+                    "maxLength": 64,
                     "pattern": "^[^\\u0000-\\u001F\\u007F]*$",
                     "default": "line"
                   },
                   "color": {
                     "type": "string",
+                    "maxLength": 64,
                     "pattern": "^[^\\u0000-\\u001F\\u007F]*$",
                     "default": "#E897A3"
                   }
@@ -1915,10 +1921,12 @@
                   },
                   "chartType": {
                     "type": "string",
+                    "maxLength": 64,
                     "pattern": "^[^\\u0000-\\u001F\\u007F]*$"
                   },
                   "color": {
                     "type": "string",
+                    "maxLength": 64,
                     "pattern": "^[^\\u0000-\\u001F\\u007F]*$"
                   }
                 },
@@ -1987,10 +1995,12 @@
                   },
                   "chartType": {
                     "type": "string",
+                    "maxLength": 64,
                     "pattern": "^[^\\u0000-\\u001F\\u007F]*$"
                   },
                   "color": {
                     "type": "string",
+                    "maxLength": 64,
                     "pattern": "^[^\\u0000-\\u001F\\u007F]*$"
                   }
                 },
@@ -2116,14 +2126,16 @@
               "chartType": {
                 "type": "string",
                 "minLength": 1,
+                "maxLength": 64,
                 "pattern": "^[\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]*[^\\u0000-\\u001F\\u007F\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF](?:[^\\u0000-\\u001F\\u007F]*[^\\u0000-\\u001F\\u007F\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF])?[\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]*$",
-                "description": "Trimmed, then checked: whitespace alone, a control character inside the text, or an unpaired UTF-16 surrogate is refused with 400."
+                "description": "At most 64 characters as sent. Trimmed, then checked: whitespace alone, a control character inside the text, or an unpaired UTF-16 surrogate is refused with 400."
               },
               "color": {
                 "type": "string",
                 "minLength": 1,
+                "maxLength": 64,
                 "pattern": "^[\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]*[^\\u0000-\\u001F\\u007F\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF](?:[^\\u0000-\\u001F\\u007F]*[^\\u0000-\\u001F\\u007F\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF])?[\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]*$",
-                "description": "Trimmed, then checked: whitespace alone, a control character inside the text, or an unpaired UTF-16 surrogate is refused with 400."
+                "description": "At most 64 characters as sent. Trimmed, then checked: whitespace alone, a control character inside the text, or an unpaired UTF-16 surrogate is refused with 400."
               }
             },
             "additionalProperties": false,
@@ -2161,11 +2173,6 @@
             "type": "integer",
             "example": 20,
             "description": "Page size used in the request"
-          },
-          "q": {
-            "type": "string",
-            "example": "sleep",
-            "description": "Search term applied, if any"
           },
           "filter": {
             "type": "object",
@@ -2260,7 +2267,9 @@
         "type": "array",
         "items": {
           "$ref": "#/components/schemas/TrendDataPoint"
-        }
+        },
+        "maxItems": 1000,
+        "description": "The logs of the last 30 days, oldest first. A metric with more than 1,000 of them gets the newest 1,000."
       },
       "VisualizationResponse": {
         "type": "object",
@@ -5754,17 +5763,6 @@
           },
           {
             "schema": {
-              "type": "string",
-              "minLength": 1,
-              "pattern": "[^\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
-            },
-            "required": false,
-            "name": "q",
-            "in": "query",
-            "description": "Optional free-text search term (trimmed; must be at least 1 character)."
-          },
-          {
-            "schema": {
               "type": "string"
             },
             "required": false,
@@ -6172,11 +6170,13 @@
                             },
                             "chartType": {
                               "type": "string",
+                              "maxLength": 64,
                               "pattern": "^[^\\u0000-\\u001F\\u007F]*$",
                               "example": "line"
                             },
                             "color": {
                               "type": "string",
+                              "maxLength": 64,
                               "pattern": "^[^\\u0000-\\u001F\\u007F]*$",
                               "example": "#E897A3"
                             }

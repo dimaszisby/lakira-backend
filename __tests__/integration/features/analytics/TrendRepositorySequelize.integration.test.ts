@@ -43,12 +43,39 @@ describe("TrendRepositorySequelize (integration)", () => {
       metricId: metric.id,
       organizationId: TEST_ORG_ID,
       since: daysAgo(30),
+      limit: 1000,
     });
 
     expect(points).toEqual([
       { date: backfilled, value: 72 },
       { date: recent, value: 71 },
     ]);
+  });
+
+  // ADR-0143.
+  it("keeps the newest points when there are more than the limit, oldest first", async () => {
+    const user = await createUserRow();
+    const metric = await createMetricRow({ userId: user.id, name: "Weight" });
+    for (const [days, logValue] of [
+      [2, 82],
+      [3, 83],
+      [1, 81],
+    ]) {
+      await createMetricLogRow({
+        metricId: metric.id,
+        logValue,
+        loggedAt: daysAgo(days),
+      });
+    }
+
+    const points = await repo.findTrendPoints({
+      metricId: metric.id,
+      organizationId: TEST_ORG_ID,
+      since: daysAgo(30),
+      limit: 2,
+    });
+
+    expect(points.map(({ value }) => value)).toEqual([82, 81]);
   });
 
   it("excludes a log logged before the window, however recently inserted", async () => {
@@ -64,6 +91,7 @@ describe("TrendRepositorySequelize (integration)", () => {
       metricId: metric.id,
       organizationId: TEST_ORG_ID,
       since: daysAgo(30),
+      limit: 1000,
     });
 
     expect(points).toEqual([]);

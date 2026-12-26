@@ -206,6 +206,9 @@ and display configuration:
 | `is_achieved` / `is_active`    | boolean                          | no   | `false` / `true`                                                             |
 | `display_options`              | jsonb                            | no   | `{"color":"#E897A3","priority":1,"chartType":"line","showOnDashboard":true}` |
 
+`display_options` holds a `chartType` and a `color` of at most 64 characters each
+(`chk_metric_settings_display_text_length`, ADR-0143).
+
 ---
 
 ## System

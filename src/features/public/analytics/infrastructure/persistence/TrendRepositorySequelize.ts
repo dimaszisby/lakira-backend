@@ -17,14 +17,16 @@ export class TrendRepositorySequelize implements TrendRepository {
       },
       // A trend is over when values were logged, so a backfilled log lands on its
       // own date. `id` breaks ties (kit deterministic-query-ordering, ADR-0052).
+      // Newest first, so that the limit drops the oldest (ADR-0143).
       order: [
-        ["loggedAt", "ASC"],
-        ["id", "ASC"],
+        ["loggedAt", "DESC"],
+        ["id", "DESC"],
       ],
+      limit: criteria.limit,
       attributes: ["id", "loggedAt", "logValue"],
     });
 
-    return logs.map(
+    return logs.reverse().map(
       (log: MetricLog): TrendPoint => ({
         date: log.loggedAt,
         value: log.logValue,

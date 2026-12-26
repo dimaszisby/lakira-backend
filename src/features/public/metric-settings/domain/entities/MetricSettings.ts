@@ -1,4 +1,7 @@
+import { ZodMessages } from "@/constants/zod/zod-messages.js";
+import { METRIC_DISPLAY_TEXT_RULE } from "@/shared/constants/metric-constraints.js";
 import { ValidationError } from "@/shared/domain/errors/DomainError.js";
+import { getUnicodeLength } from "@/shared/utils/text-validation.js";
 import { deadlineIsAfterStart } from "../time-frame.js";
 
 export type DisplayOptionsProps = {
@@ -191,6 +194,18 @@ const settleGroups = (stored: Groups, sent: Partial<Groups>): Groups => {
   };
 };
 
+/** A chart type and a colour are any text, but short (ADR-0143). */
+const refuseLongDisplayText = (display: DisplayOptionsProps) => {
+  for (const field of ["chartType", "color"] as const) {
+    if (getUnicodeLength(display[field] ?? "") > METRIC_DISPLAY_TEXT_RULE.max) {
+      throw new ValidationError(
+        ZodMessages.metricSettings.displayOptionTooLong,
+        { field: `displayOptions.${field}` },
+      );
+    }
+  }
+};
+
 export class MetricSettings {
   private constructor(private props: MetricSettingsProps) {}
 
@@ -222,7 +237,10 @@ export class MetricSettings {
    * The values a new row is stored with: what its flags turn off is empty, and what they
    * turn on is complete (ADR-0133). The row's id and dates are the database's.
    */
-  static forCreate<Values extends Groups>(values: Values): Values {
+  static forCreate<
+    Values extends Groups & Pick<MetricSettingsProps, "displayOptions">,
+  >(values: Values): Values {
+    refuseLongDisplayText(values.displayOptions);
     return { ...values, ...settleGroups(values, values) };
   }
 
@@ -235,12 +253,14 @@ export class MetricSettings {
       chartType = current.chartType,
       color = current.color,
     } = displayOptions ?? {};
+    const display = { showOnDashboard, priority, chartType, color };
+    refuseLongDisplayText(display);
 
     this.props = {
       ...this.props,
       ...settleGroups(this.props, update),
       isActive,
-      displayOptions: { showOnDashboard, priority, chartType, color },
+      displayOptions: display,
     };
     this.touch();
   }
@@ -251,6 +271,7 @@ export class MetricSettings {
   }
 
   updateDisplayOptions(display: DisplayOptionsProps) {
+    refuseLongDisplayText(display);
     this.props.displayOptions = {
       showOnDashboard: Boolean(display.showOnDashboard),
       priority: display.priority ?? null,

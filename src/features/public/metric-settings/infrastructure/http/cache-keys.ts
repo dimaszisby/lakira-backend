@@ -15,8 +15,8 @@ import {
 /**
  * Cache key for `GET /metric-settings`, built from the validated query — the
  * same value the handler queries with. The hand-rolled key it replaces read raw
- * `req.query` and left out `filter.isActive` and `q`, which the repository
- * applies, so those filters shared one entry (kit list-cache-key-filters, D-04).
+ * `req.query` and left out `filter.isActive`, which the repository applies, so
+ * its two values shared one entry (kit list-cache-key-filters, D-04).
  */
 export const metricSettingsCursorCacheKey = (req: AuthRequest) => {
   // Throws without a tenant; cacheMiddleware then skips the cache
@@ -32,7 +32,6 @@ export const metricSettingsCursorCacheKey = (req: AuthRequest) => {
     segments: [
       ["l", query.limit],
       ["s", query.sort],
-      ["q", query.q ?? ""],
       ["fm", query.filter?.metricId ?? ""],
       ["fa", query.filter?.isActive],
       ["after", query.after ?? ""],
