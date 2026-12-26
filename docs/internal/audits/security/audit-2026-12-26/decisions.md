@@ -32,6 +32,15 @@
   the fix.
 - Related finding IDs: `SEC-20261226-001`
 
+## ADR-005 - A fix after the run changes the finding, not the control (Accepted 2026-12-26)
+
+- Context: two Medium findings were fixed after the run closed. The record describes `debadeb`.
+- Decision: a finding's status, its remediation row and the counts follow the fix. A control keeps the result
+  this run gave it, until the next run tests it again.
+- Consequences: `LC-CICD-02` stays `Partial`. The row of `SEC-20261226-002` stays private until staging runs the
+  fix, as for `SEC-20261226-001`.
+- Related finding IDs: `SEC-20261226-002`, `SEC-20261226-005`
+
 ## Definition of Done
 
 - All material risk, scope, or exception decisions are logged here.

@@ -3,7 +3,9 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { setTimeout as sleep } from "node:timers/promises";
 import { evaluateCorsMethodsRule } from "./cors-methods-rule.mjs";
+import { scanWithRetries } from "./npm-audit-scan.mjs";
 
 const ROOT = process.cwd();
 // Where the CORS options are set (ADR-0061); rule CFG-CORS-001 reads the methods list here.
@@ -16,6 +18,13 @@ const DEFAULT_AUDIT_RAW = path.join(
   ROOT,
   "tmp/security/npm-audit-production.json",
 );
+
+// evaluate-gate.mjs writes it beside the report.
+const GATE_RESULT = "security-gate-result.json";
+
+const AUDIT_ARGS = ["audit", "--production", "--json"];
+const AUDIT_TIMEOUT_MS = 60_000;
+const AUDIT_RETRY_WAIT_MS = 2_000;
 
 const parseArgs = () => {
   const args = process.argv.slice(2);
@@ -35,12 +44,10 @@ const parseArgs = () => {
   return out;
 };
 
-const severityOrder = ["critical", "high", "medium", "low", "info"];
-
+// One it does not know stays as it is, and the gate blocks it (#506).
 const normalizeSeverity = (value) => {
-  const v = String(value ?? "low").toLowerCase();
-  if (v === "moderate") return "medium";
-  return severityOrder.includes(v) ? v : "low";
+  const v = String(value ?? "unknown").toLowerCase();
+  return v === "moderate" ? "medium" : v;
 };
 
 const addDays = (date, days) => {
@@ -77,24 +84,40 @@ const parseJsonSafely = (raw) => {
 };
 
 const runNpmAudit = async (auditRawPath, nowIso) => {
-  const result = spawnSync("npm", ["audit", "--production", "--json"], {
-    cwd: ROOT,
-    encoding: "utf8",
-    shell: false,
-    maxBuffer: 1024 * 1024 * 16,
+  let result;
+  const { answer, failure } = await scanWithRetries({
+    ask: () => {
+      // Offline, npm skips the request and prints a clean answer, so the setting is
+      // turned off whatever the environment or an .npmrc says.
+      result = spawnSync("npm", [...AUDIT_ARGS, "--offline=false"], {
+        cwd: ROOT,
+        encoding: "utf8",
+        shell: false,
+        maxBuffer: 1024 * 1024 * 16,
+        timeout: AUDIT_TIMEOUT_MS,
+      });
+      // npm is missing, or did not finish in time.
+      if (result.error) return { error: { summary: result.error.message } };
+      return (
+        parseJsonSafely((result.stdout || "").trim()) ??
+        parseJsonSafely((result.stderr || "").trim())
+      );
+    },
+    wait: () => sleep(AUDIT_RETRY_WAIT_MS),
   });
 
-  const rawOut = (result.stdout || "").trim();
-  const rawErr = (result.stderr || "").trim();
-  const parsed = parseJsonSafely(rawOut) ?? parseJsonSafely(rawErr) ?? {};
-
   await fs.mkdir(path.dirname(auditRawPath), { recursive: true });
-  await fs.writeFile(auditRawPath, JSON.stringify(parsed, null, 2), "utf8");
+  await fs.writeFile(auditRawPath, JSON.stringify(answer, null, 2), "utf8");
 
-  const vulnerabilities = parsed.vulnerabilities ?? {};
+  if (failure !== null) {
+    throw new Error(
+      `The dependency scan did not run, so nothing is known about the packages: ${failure}. If npm's registry was down, run this again once it answers.`,
+    );
+  }
+
   const findings = [];
 
-  for (const [pkg, vuln] of Object.entries(vulnerabilities)) {
+  for (const [pkg, vuln] of Object.entries(answer.vulnerabilities)) {
     const severity = normalizeSeverity(vuln?.severity);
     const cveOrGhsa = Array.isArray(vuln?.via)
       ? vuln.via
@@ -141,9 +164,8 @@ const runNpmAudit = async (auditRawPath, nowIso) => {
   }
 
   return {
-    command: "npm audit --production --json",
+    command: `npm ${AUDIT_ARGS.join(" ")}`,
     exitCode: result.status ?? 1,
-    hadParseableOutput: Object.keys(parsed).length > 0,
     vulnerabilitiesCount: findings.length,
     findings,
   };
@@ -397,6 +419,9 @@ const main = async () => {
   const nowIso = new Date().toISOString();
 
   await fs.mkdir(path.dirname(output), { recursive: true });
+  // A run that fails must not leave an earlier run's answer to be read as its own.
+  await fs.rm(output, { force: true });
+  await fs.rm(path.join(path.dirname(output), GATE_RESULT), { force: true });
 
   const npmAudit = await runNpmAudit(auditRaw, nowIso);
   const staticChecks = await runStaticChecks(nowIso);

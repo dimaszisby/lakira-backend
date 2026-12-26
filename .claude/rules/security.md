@@ -317,7 +317,10 @@ and unexpired, never `UPDATE … WHERE id` alone.
   Critical/High findings trip it, **not** that it is non-blocking: the `Security Delta
 Checks` job re-raises a failed gate (`exit 1`), and the `Unit Tests`, `Integration Tests` and
   `contract_local` jobs each depend on that job, so a tripped gate stops the pipeline. The
-  `Unit & Integration Tests` gate needs both suites (ADR-0081).
+  `Unit & Integration Tests` gate needs both suites (ADR-0081). It passes only when a scan ran and
+  every finding was judged (#506): an answer of `npm audit` that is no scan, a report or a policy
+  without its lists, and a severity or a status the policy does not name all fail it. A new check
+  that reads a tool's output says how it tells "nothing found" from "did not run"
 - Security framework + gate policy: `docs/reference/security/`
 - Dated audit runs: `docs/internal/audits/security/`. How to run one, and what of it may be public:
   `docs/how-to/security/run-a-security-audit.md`

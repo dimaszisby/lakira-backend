@@ -220,6 +220,8 @@ each row, also remove the lock or the condition in a copy, and check that the te
 | One email change link       | `auth-credential-changes.test.ts`      | two confirmations racing each other change the email once                  |
 | One invite link             | `organization-membership.test.ts`      | creates one membership when two accepts race with one invite               |
 | Two invites for one address | `organization-membership.test.ts`      | AC-1: two concurrent invites leave one invite                              |
+| An accept and a removal     | `invite-sender-rights.test.ts`         | refuses an accept that waited for it                                       |
+| An invite and a removal     | `invite-sender-rights.test.ts`         | refuses an invite that was saved just after it                             |
 | One refresh cookie          | `auth-session-family-ordering.test.ts` | a spent cookie ends the token a rotation was issuing when it was presented |
 | A refresh and a logout      | `auth-session-family-ordering.test.ts` | a logout ends the token a rotation was issuing when it arrived             |
 | Sign-in guesses             | `auth-lockout.test.ts`                 | judges at most 5 of 30 parallel wrong guesses                              |
@@ -229,6 +231,8 @@ What to remove, one at a time, in a copy:
 
 - **The four links:** the condition that the link is unused, in the repository's `spend` or `spendVoidingOthers`.
 - **Two invites:** the unique index, in the copy's migration and a new database.
+- **An accept and a removal:** the call to `deletePendingSentBy` in `RemoveMembership`.
+- **An invite and a removal:** the check of `senderMayStillInvite` in `AcceptInvite`.
 - **One refresh cookie:** the family lock in `findByTokenHashForUpdate`. The one in `revokeFamily` changes nothing
   here, since the look-up has already taken it.
 - **A refresh and a logout:** the family lock in `revokeFamily`.
@@ -277,6 +281,7 @@ docker run --rm -i --cap-drop ALL --network none -v "$PWD/node_modules:/scan/nod
 1. Run `npm run test:unit:security-framework`.
 2. Run the gate with a registry that does not answer: `npm_config_registry=http://127.0.0.1:9 npm run security:delta:gate`.
 3. Give the evaluator a report of `{}`. Passes when both fail.
+4. Run the gate with `npm_config_offline=true`. Passes when it finds as much as without it.
 
 ### LC-CICD-03: what the workflows run
 

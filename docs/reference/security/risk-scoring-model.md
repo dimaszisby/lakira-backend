@@ -74,3 +74,7 @@ Resolved means either:
 
 - Verified/Closed, or
 - Accepted with valid exception approval and non-expired date per policy.
+
+Any other status counts as open, one the policy does not name included. So does `Fixed`, which the findings log
+uses before a fix is verified. A severity the policy does not name blocks. A dependency scan that did not run
+fails the gate: it says nothing about the packages.
