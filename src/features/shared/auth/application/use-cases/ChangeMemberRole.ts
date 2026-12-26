@@ -5,7 +5,11 @@ import {
 } from "@/shared/domain/errors/DomainError.js";
 import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 import { MembershipRepository } from "../../domain/repositories/MembershipRepository.js";
-import type { MembershipRole } from "../../domain/entities/Membership.js";
+import type { OrganizationInviteRepository } from "../../domain/repositories/OrganizationInviteRepository.js";
+import {
+  canInvite,
+  type MembershipRole,
+} from "../../domain/entities/Membership.js";
 
 export type ChangeMemberRoleInput = {
   membershipId: string;
@@ -17,6 +21,7 @@ export type ChangeMemberRoleInput = {
 export class ChangeMemberRole {
   constructor(
     private membershipRepo: MembershipRepository,
+    private inviteRepo: OrganizationInviteRepository,
     private tx: TransactionPort,
   ) {}
 
@@ -51,6 +56,16 @@ export class ChangeMemberRole {
       if (membership.isOwner() && ownerCount <= 1) {
         throw new ValidationError(
           "Cannot demote the last owner of the organization",
+        );
+      }
+
+      // A role that may not invite ends the invites its holder sent (ADR-0144), before the
+      // membership is written, as a removal does.
+      if (!canInvite(input.newRole)) {
+        await this.inviteRepo.deletePendingSentBy(
+          membership.userId,
+          membership.organizationId,
+          tx,
         );
       }
 

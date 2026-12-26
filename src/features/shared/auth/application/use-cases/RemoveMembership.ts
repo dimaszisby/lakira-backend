@@ -5,6 +5,8 @@ import {
 } from "@/shared/domain/errors/DomainError.js";
 import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 import { MembershipRepository } from "../../domain/repositories/MembershipRepository.js";
+import type { OrganizationInviteRepository } from "../../domain/repositories/OrganizationInviteRepository.js";
+import type { UserRepository } from "../../domain/repositories/UserRepository.js";
 
 export type RemoveMembershipInput = {
   membershipId: string;
@@ -16,6 +18,8 @@ export type RemoveMembershipInput = {
 export class RemoveMembership {
   constructor(
     private membershipRepo: MembershipRepository,
+    private inviteRepo: OrganizationInviteRepository,
+    private userRepo: UserRepository,
     private tx: TransactionPort,
   ) {}
 
@@ -52,6 +56,23 @@ export class RemoveMembership {
       if (membership.isOwner() && ownerCount <= 1) {
         throw new ValidationError(
           "Cannot remove the last owner of the organization",
+        );
+      }
+
+      // The invites this person sent, and the one that waits for their own address, end
+      // with the membership (ADR-0144). Before it is deleted: an accept takes the invite
+      // first too, so the two cannot deadlock.
+      await this.inviteRepo.deletePendingSentBy(
+        membership.userId,
+        membership.organizationId,
+        tx,
+      );
+      const user = await this.userRepo.findById(membership.userId, tx);
+      if (user) {
+        await this.inviteRepo.deletePendingByEmailAndOrg(
+          user.email,
+          membership.organizationId,
+          tx,
         );
       }
 

@@ -119,6 +119,7 @@ const invite = async (feature: ReturnType<typeof setup>["feature"]) => {
     role: "member",
     inviterUserId: inviter.id,
     inviterRole: "owner",
+    inviterPasswordVersion: 0,
   });
 };
 
@@ -542,6 +543,7 @@ describe("an email whose publish timed out after reaching the broker", () => {
             role: "member",
             inviterUserId: inviter.id,
             inviterRole: "owner",
+            inviterPasswordVersion: 0,
           });
         },
       ],

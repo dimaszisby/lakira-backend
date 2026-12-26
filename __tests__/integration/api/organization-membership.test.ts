@@ -352,7 +352,7 @@ describe("Organization Membership API", () => {
       });
 
       it("AC-1: a save that skips the check is refused with the same 409", async () => {
-        const { token } = await createTestUser();
+        const { token, user } = await createTestUser();
         const orgId = decodeOrgId(token);
         const repo = new OrganizationInviteRepositorySequelize();
         const row = (tokenHash: string) => ({
@@ -361,6 +361,8 @@ describe("Organization Membership API", () => {
           role: "member" as const,
           tokenHash,
           expiresAt: new Date(Date.now() + 60_000),
+          invitedByUserId: user.id as string,
+          inviterPasswordVersion: 0,
         });
 
         await repo.save(row("a".repeat(64)));
@@ -374,7 +376,7 @@ describe("Organization Membership API", () => {
 
       // #319 Y66: the job sends a link only for a token it stored.
       it("stores a new token only on a pending invite, and says whether it did", async () => {
-        const { token } = await createTestUser();
+        const { token, user } = await createTestUser();
         const orgId = decodeOrgId(token);
         const repo = new OrganizationInviteRepositorySequelize();
         const saved = await repo.save({
@@ -383,6 +385,8 @@ describe("Organization Membership API", () => {
           role: "member" as const,
           tokenHash: "a".repeat(64),
           expiresAt: new Date(Date.now() + 60_000),
+          invitedByUserId: user.id as string,
+          inviterPasswordVersion: 0,
         });
 
         await expect(
@@ -532,7 +536,14 @@ describe("Organization Membership API", () => {
           models.Membership.findAll({
             where: { organizationId: orgId, userId: row!.id },
           });
-        return { orgId, email: payload.email, rawToken, accept, memberships };
+        return {
+          orgId,
+          ownerId: owner.user.id as string,
+          email: payload.email,
+          rawToken,
+          accept,
+          memberships,
+        };
       };
 
       // Waits until some statement waits on a row lock: the accept's spend,
@@ -551,7 +562,7 @@ describe("Organization Membership API", () => {
       };
 
       it("refuses an accept whose invite a re-invite deleted while it ran", async () => {
-        const { orgId, email, rawToken, accept, memberships } =
+        const { orgId, ownerId, email, rawToken, accept, memberships } =
           await invitedUser("admin");
         const repo = new OrganizationInviteRepositorySequelize();
         const replacementRaw = crypto.randomBytes(32).toString("base64url");
@@ -571,6 +582,8 @@ describe("Organization Membership API", () => {
                 .update(replacementRaw)
                 .digest("hex"),
               expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+              invitedByUserId: ownerId,
+              inviterPasswordVersion: 0,
             },
             reinvite,
           );

@@ -1,6 +1,7 @@
 import { jest } from "@jest/globals";
 import { ChangeMemberRole } from "@/features/auth/application/use-cases/ChangeMemberRole.js";
 import { MembershipRepository } from "@/features/auth/domain/repositories/MembershipRepository.js";
+import type { OrganizationInviteRepository } from "@/features/auth/domain/repositories/OrganizationInviteRepository.js";
 import { Membership } from "@/features/auth/domain/entities/Membership.js";
 import { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 
@@ -28,11 +29,20 @@ const build = () => {
     save: jest.fn(),
     delete: jest.fn(),
   };
+  const inviteRepo: jest.Mocked<OrganizationInviteRepository> = {
+    save: jest.fn(),
+    findById: jest.fn(),
+    findByTokenHash: jest.fn(),
+    deletePendingByEmailAndOrg: jest.fn(),
+    deletePendingSentBy: jest.fn(),
+    replaceTokenHash: jest.fn(),
+    spend: jest.fn(),
+  };
   const tx: jest.Mocked<TransactionPort> = {
     runInTransaction: jest.fn().mockImplementation((fn: any) => fn("fake-tx")),
   } as never;
-  const sut = new ChangeMemberRole(membershipRepo, tx);
-  return { sut, membershipRepo };
+  const sut = new ChangeMemberRole(membershipRepo, inviteRepo, tx);
+  return { sut, membershipRepo, inviteRepo };
 };
 
 describe("ChangeMemberRole", () => {
@@ -169,5 +179,66 @@ describe("ChangeMemberRole", () => {
     expect(
       membershipRepo.countOwnersForUpdate.mock.invocationCallOrder[0],
     ).toBeLessThan(membershipRepo.findById.mock.invocationCallOrder[0]);
+  });
+
+  // ADR-0144: a role that may not invite ends the invites its holder sent.
+  it("deletes the invites of someone who becomes a member, before the role is written", async () => {
+    const { sut, membershipRepo, inviteRepo } = build();
+    membershipRepo.findById.mockResolvedValue(
+      makeMembership({ role: "admin" }),
+    );
+
+    await sut.execute({
+      membershipId: "mem-1",
+      organizationId: "org-1",
+      newRole: "member",
+      actorRole: "owner",
+    });
+
+    expect(inviteRepo.deletePendingSentBy).toHaveBeenCalledWith(
+      "user-target",
+      "org-1",
+      "fake-tx",
+    );
+    expect(
+      inviteRepo.deletePendingSentBy.mock.invocationCallOrder[0],
+    ).toBeLessThan(membershipRepo.save.mock.invocationCallOrder[0]);
+  });
+
+  it.each([
+    { from: "owner" as const, to: "admin" as const },
+    { from: "member" as const, to: "admin" as const },
+  ])("keeps the invites of $from who becomes $to", async ({ from, to }) => {
+    const { sut, membershipRepo, inviteRepo } = build();
+    membershipRepo.countOwnersForUpdate.mockResolvedValue(2);
+    membershipRepo.findById.mockResolvedValue(makeMembership({ role: from }));
+
+    await sut.execute({
+      membershipId: "mem-1",
+      organizationId: "org-1",
+      newRole: to,
+      actorRole: "owner",
+    });
+
+    expect(membershipRepo.save).toHaveBeenCalled();
+    expect(inviteRepo.deletePendingSentBy).not.toHaveBeenCalled();
+  });
+
+  it("deletes no invite when the demotion is refused", async () => {
+    const { sut, membershipRepo, inviteRepo } = build();
+    membershipRepo.countOwnersForUpdate.mockResolvedValue(1);
+    membershipRepo.findById.mockResolvedValue(
+      makeMembership({ role: "owner" }),
+    );
+
+    await expect(
+      sut.execute({
+        membershipId: "mem-1",
+        organizationId: "org-1",
+        newRole: "member",
+        actorRole: "owner",
+      }),
+    ).rejects.toMatchObject({ kind: "validation" });
+    expect(inviteRepo.deletePendingSentBy).not.toHaveBeenCalled();
   });
 });

@@ -162,6 +162,12 @@ username, so nothing the inviter wrote reaches that address. A username is a han
 (`USERNAME_RULE`): registration checks it, and a profile save checks it only when the name changes
 (ADR-0101). Every other route leaves the gate to forks (ADR-0018).
 
+An invite works only while its sender could still send it (ADR-0144). It records them and the `pv` of the
+session that sent it, and `AcceptInvite` checks both, and their role, after the spend. A removal deletes the
+invites the person sent and the one to their own address, and a change to a role that may not invite deletes
+the ones they sent, each before it writes the membership. A new path that ends a membership or a role does the
+same. Who may invite is `canInvite` (`Membership.ts`), nowhere else.
+
 An organization keeps at least one owner. A role change and a removal take `countOwnersForUpdate`
 first in their transaction, which locks the owners' rows, and only then read the membership, so two
 owners who act on each other at once go one after the other (#389). A new path that demotes, removes

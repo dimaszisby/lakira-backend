@@ -8,6 +8,10 @@ export type OrganizationInviteProps = {
   tokenHash: string;
   expiresAt: Date;
   acceptedAt: Date | null;
+  /** Who sent it. Null on an invite from before ADR-0144, which cannot be accepted. */
+  invitedByUserId: string | null;
+  /** The version of the password the sender's session was opened with (ADR-0144). */
+  inviterPasswordVersion: number | null;
   createdAt: Date;
 };
 
@@ -38,6 +42,12 @@ export class OrganizationInvite {
   }
   get acceptedAt() {
     return this.props.acceptedAt;
+  }
+  get invitedByUserId() {
+    return this.props.invitedByUserId;
+  }
+  get inviterPasswordVersion() {
+    return this.props.inviterPasswordVersion;
   }
   get createdAt() {
     return this.props.createdAt;
