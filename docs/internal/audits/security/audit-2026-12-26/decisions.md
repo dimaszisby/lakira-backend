@@ -34,12 +34,14 @@
 
 ## ADR-005 - A fix after the run changes the finding, not the control (Accepted 2026-12-26)
 
-- Context: the three Medium findings were fixed after the run closed. The record describes `debadeb`.
+- Context: the three Medium findings and two of the Low were fixed after the run closed. The record describes
+  `debadeb`.
 - Decision: a finding's status, its remediation row and the counts follow the fix. A control keeps the result
   this run gave it, until the next run tests it again.
-- Consequences: `LC-CICD-02` and `LC-CICD-03` stay `Partial`. The row of `SEC-20261226-002` stays private until
-  staging runs the fix, as for `SEC-20261226-001`.
-- Related finding IDs: `SEC-20261226-002`, `SEC-20261226-005`, `SEC-20261226-006`
+- Consequences: `LC-AUTH-01`, `LC-INPUT-01`, `LC-CICD-02` and `LC-CICD-03` stay `Partial`. The row of
+  `SEC-20261226-002` stays private until staging runs the fix, as for `SEC-20261226-001`.
+- Related finding IDs: `SEC-20261226-002`, `SEC-20261226-005`, `SEC-20261226-006`, `SEC-20261226-009`,
+  `SEC-20261226-010`
 
 ## Definition of Done
 

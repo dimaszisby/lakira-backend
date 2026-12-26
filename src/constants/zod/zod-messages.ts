@@ -116,6 +116,7 @@ export const ZodMessages = {
     tooManyBuckets: (bucket: string, estimate: number, max: number) =>
       `Range too large for ${bucket} (~${estimate} buckets, max=${max})`,
     invalidTimeZone: "Invalid IANA time zone",
+    invalidMetricId: "Invalid metric ID format",
   },
   passwordReset: {
     tokenRequired: "Reset token is required",

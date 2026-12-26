@@ -5,6 +5,7 @@ import {
 } from "../metric-category-cursor.js";
 import { ZodMessages } from "@/constants/zod/zod-messages.js";
 import {
+  zGuid,
   zMetricCategoryName,
   zMetricCategoryColor,
   zMetricCategoryIcon,
@@ -36,7 +37,7 @@ export const metricCategoryBody = z.object({
 });
 
 export const metricCategoryParams = z.object({
-  id: z.string().guid({ message: ZodMessages.metricCategory.invalidId }),
+  id: zGuid(ZodMessages.metricCategory.invalidId),
 });
 
 const filterObject = z

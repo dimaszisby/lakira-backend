@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
-import { z } from "zod";
 import { zEmail } from "@/constants/zod/zod-rules.js";
+import { EMAIL_RULE } from "@/shared/constants/credential-rules.js";
 import { APP_SHORT_NAME } from "@/config/app-name.js";
 import { RefreshTokenCrypto } from "@/features/shared/auth/infrastructure/providers/RefreshTokenCrypto.js";
 
@@ -59,7 +59,7 @@ const bodyOf = (route: string): Schema => {
 };
 
 describe("request patterns in the OpenAPI spec (#364)", () => {
-  it("gives every request email zod's own pattern, so it admits nothing zEmail refuses", () => {
+  it("gives every request email the pattern zEmail checks, so it admits nothing zEmail refuses", () => {
     // Every request body the spec names, each email field in it (review L4).
     const requestEmails = Object.entries(spec.components.schemas)
       .filter(([name]) => name.endsWith("Request"))
@@ -72,19 +72,22 @@ describe("request patterns in the OpenAPI spec (#364)", () => {
     for (const { at, value } of requestEmails) {
       expect({ at, pattern: value.pattern }).toEqual({
         at,
-        pattern: z.regexes.email.source,
+        pattern: EMAIL_RULE.pattern,
       });
     }
     expect(bodyOf("/auth/forgot-password").properties!.email!.pattern).toBe(
-      z.regexes.email.source,
+      EMAIL_RULE.pattern,
     );
 
-    const re = new RegExp(z.regexes.email.source);
+    const re = new RegExp(EMAIL_RULE.pattern);
     for (const address of [
       "3UCteAovth0J%Q@A.COM",
       "a%b@example.com",
       "jane@example.com",
       "jane.doe+tag@example.co.uk",
+      `${"a".repeat(65)}@example.com`,
+      "jane@example-.com",
+      `jane@${"b".repeat(64)}.com`,
     ]) {
       expect({ address, spec: re.test(address) }).toEqual({
         address,

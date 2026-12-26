@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { ZodMessages } from "@/constants/zod/zod-messages.js";
-import { zQueryInteger, zUTCDateTime } from "@/constants/zod/zod-rules.js";
+import {
+  zGuid,
+  zQueryInteger,
+  zUTCDateTime,
+} from "@/constants/zod/zod-rules.js";
 import { env } from "@/config/envManager.js";
 import { resolveBucket } from "../../domain/buckets.js";
 import {
@@ -213,7 +217,7 @@ const DashboardVisualizationQuery = DashboardVisualizationQueryBase.transform(
 );
 
 export const getVisualizationSchema = z.object({
-  params: z.object({ metricId: z.string().guid("Invalid metric ID format") }),
+  params: z.object({ metricId: zGuid(ZodMessages.analytics.invalidMetricId) }),
   query: VisualizationQuery,
 });
 

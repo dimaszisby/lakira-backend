@@ -399,6 +399,24 @@ describe("Architecture enforcement", () => {
       expect(offenders).toEqual([]);
     });
 
+    // #509, ADR-0146: `zGuid` reads an id in lower case, as Postgres returns it. The spec's
+    // schemas, which only describe, are apart.
+    it("checks a request's id through zGuid only", () => {
+      const checks = parsed.flatMap(({ file, source }) =>
+        file.startsWith("lib/openapi/") || !/from "zod"/.test(source.text)
+          ? []
+          : nodesOf(source)
+              .filter(
+                (node) =>
+                  ts.isCallExpression(node) &&
+                  ts.isPropertyAccessExpression(node.expression) &&
+                  /^(?:guid|uuid(?:v\d)?)$/.test(node.expression.name.text),
+              )
+              .map(() => file),
+      );
+      expect(checks).toEqual(["constants/zod/zod-rules.ts"]);
+    });
+
     // H42: one place turns a stored row into the domain. The category cache does it too, from
     // the JSON it stored.
     it("rebuilds an entity from stored data in a mapper only", () => {

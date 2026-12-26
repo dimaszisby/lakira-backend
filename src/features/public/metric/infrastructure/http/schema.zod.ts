@@ -2,6 +2,7 @@ import { z } from "zod";
 import { metricCursor, METRIC_LIST_SORTS } from "../metric-cursor.js";
 import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
 import {
+  zGuid,
   zUUID,
   zMetricName,
   zMetricCategoryId,
@@ -50,7 +51,7 @@ const FilterSchema = z
 
 /** ===== Base pieces ===== */
 export const metricParams = z.object({ id: zUUID });
-export const metricTrendParams = z.object({ metricId: z.string().guid() });
+export const metricTrendParams = z.object({ metricId: zGuid() });
 
 export const metricBody = z.object({
   categoryId: zMetricCategoryId.optional(),

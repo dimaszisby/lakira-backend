@@ -1,3 +1,5 @@
+import { Sequelize } from "sequelize";
+import { initUser } from "@/features/shared/auth/infrastructure/persistence/models/user.sequelize.js";
 import {
   zEmail,
   zNewPassword,
@@ -21,10 +23,77 @@ const issues = (rule: typeof zEmail | typeof zPassword, value: unknown) => {
   return result.success ? [] : result.error.issues.map((i) => i.message);
 };
 
+/** An address of that length which only its length can be refused for. */
 const emailOf = (length: number) => {
-  const domain = "@example.com";
-  return `${"a".repeat(length - domain.length)}${domain}`;
+  const local = "a".repeat(64);
+  const parts = `${"b".repeat(63)}.`.repeat(2);
+  const rest = length - `${local}@${parts}.com`.length;
+  return `${local}@${parts}${"c".repeat(rest)}.com`;
 };
+
+/** Characters taken from a set by a seeded generator, so a failure repeats. */
+const generator = (seed: number) => {
+  let state = seed;
+  const next = () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 2 ** 32;
+  };
+  const below = (max: number) => Math.floor(next() * max);
+  const text = (from: string, length: number) =>
+    Array.from({ length }, () => from[below(from.length)]).join("");
+  return { below, text };
+};
+
+// #509 (ADR-0146): the user model has a check of its own, `isEmail`, and what it alone refused
+// was a 500 on registration.
+describe("the address rule and the user model's (#509)", () => {
+  // The model itself, on a connection nothing opens.
+  const User = initUser(new Sequelize({ dialect: "postgres", logging: false }));
+  const model = (address: string) =>
+    User.build({ email: address } as never)
+      .validate({ fields: ["email"] })
+      .then(
+        () => true,
+        () => false,
+      );
+  const schema = (address: string) => zEmail.safeParse(address).success;
+
+  it.each([
+    ["64 characters before the @", `${"a".repeat(64)}@example.com`, true],
+    ["65 characters before the @", `${"a".repeat(65)}@example.com`, false],
+    ["a domain part that ends in a hyphen", "jane@example-.com", false],
+    ["a domain part of 63 characters", `jane@${"b".repeat(63)}.com`, true],
+    ["a domain part of 64 characters", `jane@${"b".repeat(64)}.com`, false],
+    ["a top-level domain of 63 letters", `jane@b.${"c".repeat(63)}`, true],
+    ["a top-level domain of 64 letters", `jane@b.${"c".repeat(64)}`, false],
+    ["a hyphen inside a domain part", "jane.doe+tag@my--site.co.uk", true],
+    ["a domain in punycode", "jane@xn--80ak6aa92e.com", true],
+  ])("agree on %s", async (_what, address, accepted) => {
+    expect({
+      schema: schema(address),
+      model: await model(address),
+    }).toEqual({
+      schema: accepted,
+      model: accepted,
+    });
+  });
+
+  it("agree on 20,000 generated addresses: the schema admits none the model refuses", async () => {
+    const { below, text } = generator(509);
+    let admitted = 0;
+    const refusedByModel: string[] = [];
+    for (let i = 0; i < 20_000; i++) {
+      const local = text("abYZ09_'+-.", 1 + below(i % 3 ? 8 : 70));
+      const domain = text("abZ09-.", 1 + below(i % 4 ? 12 : 80));
+      const address = `${local}@${domain}.${text("abZ", 2 + below(i % 5 ? 3 : 66))}`;
+      if (!schema(address)) continue;
+      admitted++;
+      if (!(await model(address))) refusedByModel.push(address);
+    }
+    expect(admitted).toBeGreaterThan(1_000);
+    expect(refusedByModel).toEqual([]);
+  });
+});
 
 describe("credential rules", () => {
   it("accepts an email of 254 characters and refuses one of 255", () => {

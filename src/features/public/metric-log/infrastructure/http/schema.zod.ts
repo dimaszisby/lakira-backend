@@ -2,6 +2,7 @@ import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
 import {
   zLogType,
   zPositiveFloat,
+  zGuid,
   zUUID,
   zISODateTime,
   zStrictBooleanQuery,
@@ -54,7 +55,7 @@ const FilterSchema = z
   .strict();
 
 export const metricLogParams = z.object({
-  id: z.string().guid({ message: ZodMessages.metricLog.invalidId }),
+  id: zGuid(ZodMessages.metricLog.invalidId),
 });
 
 export const metricLogBody = z.object({
@@ -131,7 +132,7 @@ export const aggregatedStatsQuery = z.object({
 
 export const createMetricLogSchema = z.object({ body: metricLogBody });
 export const updateMetricLogSchema = z.object({
-  params: z.object({ id: z.string().guid() }),
+  params: z.object({ id: zGuid() }),
   body: metricLogUpdateBody,
 });
 
