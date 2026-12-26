@@ -45,7 +45,8 @@ Since ADR-0145, Dependabot does that for the actions, and it can for the image.
 
 ## Consequences
 
-- The same scan lists 1 flaw, `uuid`, which `dependency-policy.md` already covers. The image went from 116 MB to 90 MB.
+- The same scan lists 1 flaw, `uuid`, which `dependency-policy.md` already covers. The image went from
+  116 MB to 90 MB, compressed.
 - **A Node security release no longer arrives by itself.** It waits for Dependabot's pull request, a week or more. A
   serious one is a change by hand: `docs/reference/security/dependency-policy.md` § The Production Image.
 - Two builds of one commit can still differ in Alpine's packages.
