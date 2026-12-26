@@ -16,6 +16,7 @@ import { createShutdown, flushLogsAndReports } from "./utils/shutdown.js";
 import { disconnectRedis } from "./utils/redis-client.js";
 import { buildWorkerShutdownSteps } from "./worker-shutdown.js";
 import { currentAppNameMismatch } from "./config/app-name.js";
+import { warnWhenConnectionsAreInClearText } from "./config/connection-warnings.js";
 import { initSentry } from "./utils/sentry-init.js";
 import { reportError } from "./utils/error-report.js";
 
@@ -46,6 +47,8 @@ const startWorker = async (): Promise<void> => {
       nameMismatch,
     );
   }
+
+  warnWhenConnectionsAreInClearText(env, (message) => logger.warn(message));
 
   loadModels();
   await sequelize.authenticate();

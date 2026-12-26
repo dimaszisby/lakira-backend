@@ -41,13 +41,14 @@ Six files read `process.env` themselves, and `architecture.test.ts` fails on a s
 - Rate limits: `RATE_LIMIT_GLOBAL_MAX`, `RATE_LIMIT_USER_MAX`, `RATE_LIMIT_ANALYTICS_MAX`,
   `RATE_LIMIT_LOGIN_MAX`, `RATE_LIMIT_AUTH_SESSION_MAX` and the rest in `docs/reference/configuration.md`
 - Feature flags: `ENABLE_DUMMY_ENDPOINTS`, `ALLOW_TEST_HTTP_SERVER`, `ENABLE_REDIS_INTEGRATION`
-- HTTP: `REQUEST_BODY_LIMIT` (default: `"1mb"`), `SWAGGER_REQUIRE_AUTH`
+- HTTP: `REQUEST_BODY_LIMIT` (default: `"1mb"`, at most `10mb`), `SWAGGER_REQUIRE_AUTH`
 
 ## Adding New Env Variables
 
 1. Add to Zod schema in `src/config/zodEnv.ts` with type, default, and description. A default
    that a `.transform` comes before is `.prefault("…")`, so it is parsed like a value that was set
-   (ADR-0083); the security gate reads `SWAGGER_REQUIRE_AUTH` and `DISABLE_RATE_LIMITING` as either
+   (ADR-0083); the security gate loads the schema and reads the defaults of `SWAGGER_REQUIRE_AUTH`
+   and `DISABLE_RATE_LIMITING` (#510)
 2. Use in code via `const env = loadEnvOrExit(); env.YOUR_VAR`
 3. Add to `.env.test.example` if needed for test setup
 4. If sensitive, it auto-masks in logs — the live pattern is `SENSITIVE_KEY_PATTERN` in

@@ -100,7 +100,9 @@ deadline: the limiters' and counters' through `withinDeadline`, and a cache call
 
 - `DISABLE_RATE_LIMITING=true` disables all limiters (test/fuzzing only). Startup refuses it
   when `NODE_ENV` is `production` or `staging` — see ADR-0036 for the full refused set, which
-  covers staging too except `EMAIL_PROVIDER=mailpit` and `DB_SSL_REJECT_UNAUTHORIZED=false`.
+  covers staging too except `EMAIL_PROVIDER=mailpit`, `ENABLE_DUMMY_ENDPOINTS=true` and
+  `DB_SSL_REJECT_UNAUTHORIZED=false`. Redis or RabbitMQ in clear text is a warning in production
+  (`src/config/connection-warnings.ts`), since a private network makes it right.
   Production refuses an unverified database certificate; staging may opt out, with a warning,
   and `DB_SSL_CA` gives a private CA to trust
 
