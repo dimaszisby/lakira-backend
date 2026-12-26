@@ -13,6 +13,10 @@
 > `Sentry.init` lives in `initSentry` (`src/utils/sentry-init.ts`), which both entry points call
 > ([ADR-0103](./adr-0103-the-worker-reports-to-sentry.md), #313). Both run the unhandled-rejection
 > integration in mode `none`, and the worker runs without `Dedupe`.
+>
+> **Status note (2026-12-26).** Decision 1 is now held by the type (#307). `SENTRY_DATA_COLLECTION` is an
+> `ExhaustiveDataCollection`, which `@sentry/node` has since 11.26, so a category that an update adds fails typecheck until it
+> is named. The first was `mcp`, the content of MCP requests and answers, added in 11.9: named, and off.
 
 ---
 

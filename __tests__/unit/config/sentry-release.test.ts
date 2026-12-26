@@ -61,6 +61,7 @@ describe("Sentry.init on 11 (sentry-11-data-collection)", () => {
       urlQueryParams: false,
       graphQL: { document: false, variables: false },
       genAI: { inputs: false, outputs: false },
+      mcp: { inputs: false, outputs: false },
       databaseQueryData: false,
       queues: false,
       stackFrameVariables: false,
