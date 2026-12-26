@@ -216,6 +216,43 @@ describe("Metric Settings API", () => {
     });
   });
 
+  // ADR-0143.
+  it.each(["chartType", "color"])(
+    "refuses a %s over 64 characters with 400, and changes nothing",
+    async (field) => {
+      const displayOptions = { [field]: "a".repeat(65) };
+      const read = () =>
+        api
+          .get(`/api/v1/metric-settings/${baseSettingsId}`)
+          .set("Authorization", authHeader(token));
+      const before = (await read()).body.data;
+
+      const answers = [
+        await api
+          .patch(`/api/v1/metric-settings/${baseSettingsId}/display`)
+          .set("Authorization", authHeader(token))
+          .send({ displayOptions }),
+        await api
+          .put(`/api/v1/metric-settings/${baseSettingsId}`)
+          .set("Authorization", authHeader(token))
+          .send({ displayOptions }),
+      ];
+
+      expect(answers.map(({ status }) => status)).toEqual([400, 400]);
+      expect((await read()).body.data).toEqual(before);
+    },
+  );
+
+  // ADR-0143: it was accepted, repeated in the answer, and searched nothing.
+  it("refuses a search of the list with 400", async () => {
+    const res = await api
+      .get("/api/v1/metric-settings")
+      .set("Authorization", authHeader(token))
+      .query({ q: "focus" });
+
+    expect(res.status).toBe(400);
+  });
+
   // #390 Q24 (ADR-0132): a partial `displayOptions` reset the fields it left out to the
   // defaults, and `showOnDashboard` to false behind them.
   describe("a PUT with only some display options", () => {

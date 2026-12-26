@@ -12,6 +12,17 @@ export const METRIC_DESCRIPTION_RULE = {
   max: 512,
 };
 
+// A metric's chart type and colour: any text, but short. Read by the request schemas and by
+// the MetricSettings entity; the table has the same limit, as a CHECK (ADR-0143).
+export const METRIC_DISPLAY_TEXT_RULE = {
+  max: 64,
+};
+
+// How many points `GET /metrics/{id}/trends` returns at most: the newest (ADR-0143).
+export const METRIC_TREND_RULE = {
+  maxPoints: 1000,
+};
+
 export const METRIC_LOG_VALUE_RULE = {
   min: 0,
   max: 1_000_000,

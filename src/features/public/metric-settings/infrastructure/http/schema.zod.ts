@@ -15,6 +15,7 @@ import {
   zAlertThresholdsOptional,
   zDisplayOptions,
   zDisplayOptionsUpdate,
+  isDisplayTextWithinLimit,
   zStrictBooleanQuery,
   zListCursor,
   zQueryInteger,
@@ -247,10 +248,6 @@ const metricSettingsCursorBase = z
   .object({
     limit: zQueryInteger({ min: 1, max: 100 }).default(20),
     sort: z.enum(METRIC_SETTINGS_LIST_SORTS).default("-createdAt"),
-    q: z.preprocess(
-      (v) => (typeof v === "string" ? v.trim() : v),
-      z.string().min(1).optional(),
-    ),
     after: zListCursor(metricSettingsCursor),
     includeTotal: zStrictBooleanQuery.optional().default(false),
   })
@@ -269,7 +266,6 @@ const listMetricSettingsViaCursorQuery = metricSettingsCursorBase
     return {
       limit: value.limit,
       sort: value.sort,
-      q: value.q,
       after: value.after,
       includeTotal: value.includeTotal,
       filter: Object.keys(filter).length ? filter : undefined,
@@ -282,6 +278,9 @@ export const listMetricSettingsViaCursorSchema = z.object({
 
 const displayOptionTextPatch = z
   .string()
+  .refine(isDisplayTextWithinLimit, {
+    message: ZodMessages.metricSettings.displayOptionTooLong,
+  })
   .trim()
   .min(1, { message: ZodMessages.metricSettings.invalidDisplayOptions })
   .superRefine((value, ctx) => {

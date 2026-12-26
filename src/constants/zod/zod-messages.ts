@@ -79,6 +79,7 @@ export const ZodMessages = {
     invalidMetricId: "Invalid metric ID",
     invalidMetricSettingsId: "Invalid metric settings ID",
     invalidDisplayOptions: "Display options contain invalid characters",
+    displayOptionTooLong: "A display option must be at most 64 characters",
     displayOptionRequired:
       "Provide at least one display option field to update.",
     startDateRequired: "startDate is required when timeFrameEnabled is true.",

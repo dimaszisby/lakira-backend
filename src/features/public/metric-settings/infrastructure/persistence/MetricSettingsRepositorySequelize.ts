@@ -199,7 +199,6 @@ export class MetricSettingsRepositorySequelize implements MetricSettingsReposito
       nextCursor,
       sort: opts.sort,
       limit: pageSize,
-      ...(opts.q ? { q: opts.q } : {}),
       ...(opts.filter ? { filter: opts.filter } : {}),
       ...(opts.includeTotal ? { totalCount } : {}),
     };

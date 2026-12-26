@@ -181,6 +181,7 @@ promoted from kit `D-NN` entries again (ADR-0043 from `registration-session`, AD
 | [ADR-0140](./adr-0140-a-metric-that-is-not-the-callers-is-not-found.md)                  | A metric that is not the caller's is not found, on every route                                                            | Accepted                                            | 2026-12-25 | issue #437                                        |
 | [ADR-0141](./adr-0141-readiness-follows-redis-required.md)                               | Readiness follows `REDIS_REQUIRED`, and production may set it either way                                                  | Accepted                                            | 2026-12-25 | issue #438, issue #417                            |
 | [ADR-0142](./adr-0142-only-the-api-stops-over-a-lost-redis.md)                           | Only the API stops over a lost Redis; the job worker keeps running                                                        | Accepted                                            | 2026-12-25 | issue #447                                        |
+| [ADR-0143](./adr-0143-a-metrics-display-text-and-trend-are-limited.md)                   | A metric's display text and its trend have a longest size                                                                 | Accepted                                            | 2026-12-26 | GHSA-87mp-p97v-v4wv                               |
 
 ## Adding one
 

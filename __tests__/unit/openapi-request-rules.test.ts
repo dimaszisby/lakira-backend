@@ -10,7 +10,6 @@ import {
   metricLogBody,
 } from "@/features/public/metric-log/infrastructure/http/schema.zod.js";
 import {
-  listMetricSettingsViaCursorSchema,
   settingsBody,
   settingsBodyPartial,
   updateDisplayOptionsSchema,
@@ -34,6 +33,11 @@ type Schema = {
   description?: string;
   required?: string[];
   additionalProperties?: boolean;
+  $ref?: string;
+  maxLength?: number;
+  maxItems?: number;
+  items?: Schema;
+  oneOf?: Schema[];
   properties?: Record<string, Schema>;
   if?: Schema;
   then?: Schema;
@@ -46,8 +50,12 @@ type Schema = {
   anyOf?: Schema[];
 };
 type Parameter = { name: string; in: string; description?: string };
+type Operation = {
+  parameters?: Parameter[];
+  requestBody?: { content: Record<string, { schema: Schema }> };
+};
 type Spec = {
-  paths: Record<string, Record<string, { parameters?: Parameter[] }>>;
+  paths: Record<string, Record<string, Operation>>;
   components: { schemas: Record<string, Schema> };
 };
 
@@ -90,6 +98,64 @@ function* walk(node: unknown): Generator<Schema> {
     for (const value of Object.values(node)) yield* walk(value);
   }
 }
+
+/** The text fields of a request body, by path, that state no longest value. */
+function* unboundedText(schema: Schema, at: string): Generator<string> {
+  if (schema.$ref) {
+    yield* unboundedText(schemas[schema.$ref.split("/").pop()!]!, at);
+    return;
+  }
+  const bounded =
+    schema.maxLength !== undefined ||
+    schema.enum !== undefined ||
+    schema.const !== undefined ||
+    ["uuid", "date-time", "date"].includes(schema.format ?? "");
+  if ([schema.type].flat().includes("string") && !bounded) yield at;
+  for (const [name, property] of Object.entries(schema.properties ?? {})) {
+    yield* unboundedText(property, `${at}.${name}`);
+  }
+  if (schema.items) yield* unboundedText(schema.items, `${at}[]`);
+  for (const part of [schema.allOf, schema.anyOf, schema.oneOf].flat()) {
+    if (part) yield* unboundedText(part, at);
+  }
+}
+
+// ADR-0143.
+describe("the longest value a request may send", () => {
+  // Compared or hashed, never stored as sent. A field that is stored gets a limit instead.
+  const NEVER_STORED = [
+    "password",
+    "passwordConfirmation",
+    "currentPassword",
+    "token",
+  ];
+
+  it("is stated for every text field of every request body", () => {
+    const unbounded = Object.entries(spec.paths).flatMap(([route, methods]) =>
+      Object.entries(methods).flatMap(([method, { requestBody }]) =>
+        Object.values(requestBody?.content ?? {}).flatMap(({ schema }) => [
+          ...unboundedText(schema, `${method.toUpperCase()} ${route} body`),
+        ]),
+      ),
+    );
+    // Proves the walk reads the spec: these are there today.
+    expect(unbounded).toContain("POST /auth/login body.password");
+    expect(
+      unbounded.filter(
+        (at) => !NEVER_STORED.includes(at.slice(at.lastIndexOf(".") + 1)),
+      ),
+    ).toEqual([]);
+  });
+
+  it("is 64 for the two display options, and 1,000 points for a trend", () => {
+    const patch =
+      schemas.UpdateDisplayOptionsRequest!.properties!.displayOptions!;
+    for (const field of ["chartType", "color"]) {
+      expect(patch.properties![field]!.maxLength).toBe(64);
+    }
+    expect(schemas.TrendResponse!.maxItems).toBe(1000);
+  });
+});
 
 describe("request rules in the OpenAPI spec (#371)", () => {
   it("refuses the profile's two credentials by name, and leaves the body open as the route does", () => {
@@ -432,12 +498,6 @@ describe("patterns the contract run reads (#390 Q21)", () => {
       schema: parameter("/metric-logs", "q"),
       route: (text: string) =>
         accepts(listMetricLogsViaCursorSchema)({ query: { q: text } }),
-    },
-    {
-      name: "/metric-settings q",
-      schema: parameter("/metric-settings", "q"),
-      route: (text: string) =>
-        accepts(listMetricSettingsViaCursorSchema)({ query: { q: text } }),
     },
   ])("admits on $name exactly the searches the route accepts", (search) => {
     const pattern = new RegExp(search.schema.pattern!);

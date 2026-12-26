@@ -26,6 +26,10 @@ Atomic field validators use `z` prefix:
 - `zMetricCategoryName`, `zMetricCategoryColor`, `zMetricCategoryIcon` — category fields. The
   name is built from `METRIC_CATEGORY_NAME_RULE`, which `MetricCategoryName` reads too (ADR-0110)
 - `zGoalType`, `zGoalValue` — metric settings
+- `zDisplayOptions`, `zDisplayOptionsUpdate` — a metric's display options. The chart type and the colour are
+  at most 64 characters (`METRIC_DISPLAY_TEXT_RULE`), which the entity and a CHECK hold too. **Every text
+  field of a request body states a longest size:** `openapi-request-rules.test.ts` fails on one that does
+  not, passwords and link tokens aside (ADR-0143)
 - `zPositiveFloat`, `zLogType` — metric log fields
 - `zDateOptional`, `zISODateTime` — date/time. A date in a request uses
   `zISODateTime`, `zUTCDateTime` (`Z` only) or `zDateOptional` (a day too), which hold it to years 1

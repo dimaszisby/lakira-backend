@@ -58,7 +58,6 @@ export type ListMetricSettingsOptions = {
   organizationId: string;
   limit: number;
   sort: SortParam;
-  q?: string;
   filter?: { metricId?: string; isActive?: boolean };
   after?: string;
   includeTotal?: boolean;
@@ -69,7 +68,6 @@ export type ListMetricSettingsResult = {
   nextCursor?: string;
   sort: SortParam;
   limit: number;
-  q?: string;
   filter?: { metricId?: string; isActive?: boolean };
   totalCount?: number;
 };

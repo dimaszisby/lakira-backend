@@ -77,6 +77,7 @@ describe("GetMetricTrend", () => {
     const call = ctx.trendRepo.findTrendPoints.mock.calls[0][0] as any;
     expect(call.metricId).toBe(BASE.metricId);
     expect(call.organizationId).toBe(BASE.organizationId);
+    expect(call.limit).toBe(1000);
     // since should be ~30 days ago
     const expectedSince = new Date(before);
     expectedSince.setDate(expectedSince.getDate() - 30);
