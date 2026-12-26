@@ -88,6 +88,7 @@ export const makeAuthMiddleware = (
       req.user = toUserDomain(authUser, membership.organizationId);
       req.organizationId = membership.organizationId;
       req.tokenPasswordVersion = claims.passwordVersion;
+      req.sessionId = claims.sessionId;
       req.membership = {
         id: membership.id,
         role: membership.role,

@@ -21,6 +21,8 @@ export const PASSWORD_UNCHANGED =
 
 export type ChangePasswordInput = {
   userId: string;
+  /** The session the access token names, whose wrong passwords are counted (ADR-0148). */
+  callerSessionId: string | null;
   /** The organization of the session making the change, which it re-issues. */
   organizationId: string;
   userAgent?: string | null;
@@ -67,6 +69,7 @@ export class ChangePassword {
 
     await this.confirmCurrentPassword.execute({
       user,
+      sessionId: input.callerSessionId,
       currentPassword: input.currentPassword,
     });
 

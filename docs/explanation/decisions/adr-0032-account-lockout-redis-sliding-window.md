@@ -4,6 +4,10 @@
 - **Date:** 2026-05-18
 - **Origin:** `ADR-001` in the Production readiness kit — [`production-readiness`](../../internal/initiatives/production-readiness/decisions.md)
 
+> **Status note (2026-12-27).** Decision 4 is amended by
+> [ADR-0148](./adr-0148-a-reset-ends-the-lockout-and-sessions-count-apart.md): a completed
+> password reset clears the count too.
+
 > **Status note (2026-12-14).** The count is taken by `LoginUser`, not the edge: it reserves
 > through `LoginAttemptsPort` before it looks the address up, and the refusal is a
 > `TooManyAttemptsError` that the error handler answers 429 with `Retry-After` (#320 R7,

@@ -173,6 +173,23 @@ describe("LoginUser use case", () => {
     expect(refreshTokenRepo.save.mock.calls[0]![0].passwordVersion).toBe(4);
   });
 
+  // ADR-0148: wrong passwords are counted per session, so the token names its own.
+  it("names the session it opens in the access token", async () => {
+    const { sut, repo, membershipRepo, hasher, token, refreshTokenRepo } =
+      build();
+    repo.findByEmail.mockResolvedValue(makeUser());
+    membershipRepo.findDefaultByUser.mockResolvedValue(makeMembership());
+    hasher.compare.mockResolvedValue(true);
+
+    await sut.execute({ email: "user@example.com", password: "Password123!" });
+
+    const { familyId } = refreshTokenRepo.save.mock.calls[0]![0];
+    expect(familyId).toEqual(expect.any(String));
+    expect(token.sign).toHaveBeenCalledWith(
+      expect.objectContaining({ sid: familyId }),
+    );
+  });
+
   // #386: every attempt is counted before it is judged, so a refusal here records
   // nothing more, and only a verified password clears the count.
   // #320 R7 (ADR-0116): the count was the HTTP controller's; the use case takes it,

@@ -114,7 +114,9 @@ family's first token. A refresh or a switch restarts the 14 days, never the 30
 
 A user lists their open sessions, one per family, and ends one or all the others with their current
 password. Each ends through its own family's lock, so one that is refreshing at that moment ends too
-([ADR-0131](../decisions/adr-0131-a-user-lists-and-ends-their-own-sessions.md)).
+([ADR-0131](../decisions/adr-0131-a-user-lists-and-ends-their-own-sessions.md)). An access token names its
+session, and wrong passwords are counted per session, so none can keep another from being ended
+([ADR-0148](../decisions/adr-0148-a-reset-ends-the-lockout-and-sessions-count-apart.md)).
 
 An email-change token is minted by its job, not the request, so the raw token never travels on
 the queue, and it is spent by one conditional update. The pending row keeps the old address, so

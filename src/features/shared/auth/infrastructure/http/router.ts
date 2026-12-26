@@ -6,6 +6,7 @@ import {
   passwordResetEmailRateLimiter,
   passwordResetIpRateLimiter,
   userRateLimiter,
+  credentialRateLimiter,
   switchOrgRateLimiter,
   emailVerificationEmailRateLimiter,
   emailVerificationIpRateLimiter,
@@ -60,13 +61,13 @@ export const createAuthRouter = (feature: AuthFeature) => {
     validate(updateUserSchema),
     controller.updateProfile,
   );
-  // Asks for the current password; wrong ones are bounded per user by the
+  // Asks for the current password; wrong ones are bounded per session by the
   // credential counter `ConfirmCurrentPassword` reserves from (credential-changes
-  // D-01, D-04, ADR-0116).
+  // D-01, D-04, ADR-0116), and so are its requests (ADR-0148).
   router.post(
     "/change-password",
     authMiddleware,
-    userRateLimiter,
+    credentialRateLimiter,
     requireJsonObjectBody(),
     validate(changePasswordSchema),
     controller.changePassword,
@@ -136,17 +137,18 @@ export const createAuthRouter = (feature: AuthFeature) => {
   );
 
   // The caller's sessions (ADR-0131). Ending one asks for the current password, as a
-  // credential change does, and counts wrong ones with it.
+  // credential change does, and counts wrong ones with it. Limited per session, so none
+  // can keep another from ending it (ADR-0148).
   router.get(
     "/sessions",
     authMiddleware,
-    userRateLimiter,
+    credentialRateLimiter,
     controller.listSessions,
   );
   router.post(
     "/sessions/end-others",
     authMiddleware,
-    userRateLimiter,
+    credentialRateLimiter,
     requireJsonObjectBody(),
     validate(endOtherSessionsSchema),
     controller.endOtherSessions,
@@ -154,7 +156,7 @@ export const createAuthRouter = (feature: AuthFeature) => {
   router.post(
     "/sessions/:id/end",
     authMiddleware,
-    userRateLimiter,
+    credentialRateLimiter,
     requireJsonObjectBody(),
     validate(endSessionSchema),
     controller.endSession,

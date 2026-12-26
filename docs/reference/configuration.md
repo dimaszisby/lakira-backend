@@ -220,26 +220,33 @@ after `<app>-test`, so a local worker may keep running.
 
 ## Rate limiting
 
-| Variable                                  | Type    | Default | Window           |
-| ----------------------------------------- | ------- | ------- | ---------------- |
-| `RATE_LIMIT_GLOBAL_MAX`                   | number  | `100`   | 15 min, per IP   |
-| `RATE_LIMIT_USER_MAX`                     | number  | `50`    | 15 min, per user |
-| `RATE_LIMIT_ANALYTICS_MAX`                | number  | `30`    | 1 min            |
-| `RATE_LIMIT_SWITCH_ORG_MAX`               | number  | `10`    | 15 min           |
-| `RATE_LIMIT_EMAIL_VERIFICATION_EMAIL_MAX` | number  | `3`     | per email        |
-| `RATE_LIMIT_EMAIL_VERIFICATION_IP_MAX`    | number  | `10`    | per IP           |
-| `RATE_LIMIT_PASSWORD_RESET_EMAIL_MAX`     | number  | `3`     | per email        |
-| `RATE_LIMIT_PASSWORD_RESET_IP_MAX`        | number  | `10`    | per IP           |
-| `RATE_LIMIT_REGISTER_IP_MAX`              | number  | `10`    | 1 h, per IP      |
-| `RATE_LIMIT_LOGIN_MAX`                    | number  | `50`    | 15 min, per IP   |
-| `RATE_LIMIT_AUTH_SESSION_MAX`             | number  | `50`    | 15 min, per IP   |
-| `RATE_LIMIT_EMAIL_CHANGE_USER_MAX`        | number  | `5`     | 1 h, per user    |
-| `RATE_LIMIT_INVITE_USER_MAX`              | number  | `20`    | 1 h, per user    |
-| `DISABLE_RATE_LIMITING`                   | boolean | `false` |                  |
+| Variable                                  | Type    | Default | Window            |
+| ----------------------------------------- | ------- | ------- | ----------------- |
+| `RATE_LIMIT_GLOBAL_MAX`                   | number  | `100`   | 15 min, per IP    |
+| `RATE_LIMIT_USER_MAX`                     | number  | `50`    | 15 min, per user  |
+| `RATE_LIMIT_ANALYTICS_MAX`                | number  | `30`    | 1 min             |
+| `RATE_LIMIT_SWITCH_ORG_MAX`               | number  | `10`    | 15 min            |
+| `RATE_LIMIT_EMAIL_VERIFICATION_EMAIL_MAX` | number  | `3`     | per email         |
+| `RATE_LIMIT_EMAIL_VERIFICATION_IP_MAX`    | number  | `10`    | per IP            |
+| `RATE_LIMIT_PASSWORD_RESET_EMAIL_MAX`     | number  | `3`     | 15 min, per email |
+| `RATE_LIMIT_PASSWORD_RESET_IP_MAX`        | number  | `10`    | 1 h, per IP       |
+| `RATE_LIMIT_REGISTER_IP_MAX`              | number  | `10`    | 1 h, per IP       |
+| `RATE_LIMIT_LOGIN_MAX`                    | number  | `50`    | 15 min, per IP    |
+| `RATE_LIMIT_AUTH_SESSION_MAX`             | number  | `50`    | 15 min, per IP    |
+| `RATE_LIMIT_EMAIL_CHANGE_USER_MAX`        | number  | `5`     | 1 h, per user     |
+| `RATE_LIMIT_INVITE_USER_MAX`              | number  | `20`    | 1 h, per user     |
+| `DISABLE_RATE_LIMITING`                   | boolean | `false` |                   |
 
 > `RATE_LIMIT_LOGIN_MAX` bounds `POST /auth/login`, and `RATE_LIMIT_AUTH_SESSION_MAX` bounds
 > `POST /auth/refresh` and `POST /auth/logout` together, each per client IP in a bucket of its own:
 > none of the three has a user to count by (`api-tooling-residuals` D-08).
+>
+> `RATE_LIMIT_USER_MAX` also bounds, per user **and session** and in a bucket of its own,
+> `POST /auth/change-password` and the three `/auth/sessions` routes, so one session never uses up
+> what another needs to end it (ADR-0148).
+>
+> `RATE_LIMIT_PASSWORD_RESET_EMAIL_MAX` has the window of a reset link's life, 15 minutes: while a
+> request is refused, the link in the newest email still works (ADR-0148).
 >
 > `RATE_LIMIT_EMAIL_CHANGE_USER_MAX` bounds `POST /auth/change-email` per user, since each request
 > mails an address the caller names; `POST /auth/confirm-email-change` shares

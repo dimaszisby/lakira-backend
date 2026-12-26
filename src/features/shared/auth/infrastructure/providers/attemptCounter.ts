@@ -20,19 +20,19 @@ export interface LockoutRedisClient {
   del(key: string | string[]): Promise<unknown>;
 }
 
-export type AttemptCounterOptions = {
+export type AttemptCounterOptions<Subject> = {
   /** The Redis key for a subject. Never an address in clear (ADR-0032). */
-  keyOf: (subject: string) => string;
+  keyOf: (subject: Subject) => string;
   threshold: number;
   ttlSeconds: number;
   /** The refusal's message once the threshold is reached. */
   message: string;
   events: { triggered: string; unavailable: string };
   /** What the `triggered` line names the subject by: an id or a hash, never an address. */
-  meta: (subject: string) => Record<string, unknown>;
+  meta: (subject: Subject) => Record<string, unknown>;
 };
 
-export type AttemptCounter = {
+export type AttemptCounter<Subject> = {
   /**
    * Counts this attempt before it is judged, and refuses it with a
    * `TooManyAttemptsError` once the count passes the threshold. Concurrent attempts each take a number, so at
@@ -40,8 +40,8 @@ export type AttemptCounter = {
    * `reset`. Reading the count, then recording a failure after the judgment, let
    * parallel guesses all read the same count (credential-changes D-04, #386).
    */
-  reserve(subject: string, redis: LockoutRedisClient): Promise<void>;
-  reset(subject: string, redis: LockoutRedisClient): Promise<void>;
+  reserve(subject: Subject, redis: LockoutRedisClient): Promise<void>;
+  reset(subject: Subject, redis: LockoutRedisClient): Promise<void>;
 };
 
 /**
@@ -60,9 +60,9 @@ export type AttemptCounter = {
  * attempt Redis cannot count is let through uncounted, as before ADR-0121: a
  * contract or fuzzing run with no Redis guesses wrong passwords by design.
  */
-export const makeAttemptCounter = (
-  options: AttemptCounterOptions,
-): AttemptCounter => {
+export const makeAttemptCounter = <Subject = string>(
+  options: AttemptCounterOptions<Subject>,
+): AttemptCounter<Subject> => {
   // The memory stands in for one Redis client: the process has one, and a test
   // that builds its own client starts from nothing.
   type Fallback = { memory: FixedWindowCounts; inMemory: boolean };

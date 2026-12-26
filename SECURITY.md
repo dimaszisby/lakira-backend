@@ -53,7 +53,8 @@ This template publishes its own readiness assessment rather than implying it has
 Security-relevant items already known and tracked — please do not re-report these:
 
 - The login lockout counts per instance, not across them, while Redis is down, and a stranger can
-  lock a victim's account by failing logins for it.
+  lock a victim's account by failing logins for it. A completed password reset ends the lock, and
+  failing logins again starts a new one (ADR-0148).
 - With `REDIS_REQUIRED=true`, the default, the API restarts about every 30 seconds while Redis is down,
   and each restart starts the login lockout and the rate limits from zero: five more password guesses
   for an address each time. `REDIS_REQUIRED=false` keeps the counts for the whole outage (ADR-0141).

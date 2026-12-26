@@ -270,6 +270,7 @@ describe("an email whose publish timed out after reaching the broker", () => {
       const email = `moved-${user.id}@example.com`;
       await feature.requestEmailChange.execute({
         userId: user.id,
+        callerSessionId: null,
         currentPassword: "Current1!",
         email,
       });
@@ -409,6 +410,7 @@ describe("an email whose publish timed out after reaching the broker", () => {
 
       await feature.requestEmailChange.execute({
         userId: user.id,
+        callerSessionId: null,
         currentPassword: "Current1!",
         email,
       });
@@ -553,6 +555,7 @@ describe("an email whose publish timed out after reaching the broker", () => {
           const user = await createUserRow({ password: "Current1!" });
           await feature.requestEmailChange.execute({
             userId: user.id,
+            callerSessionId: null,
             currentPassword: "Current1!",
             email: `moved-${user.id}@example.com`,
           });

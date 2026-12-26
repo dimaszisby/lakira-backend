@@ -61,7 +61,7 @@ export class RegisterUser {
     // A registration is one unit of work: the user, their organization, the
     // owning membership, and the refresh token that starts their session. A
     // partial registration leaves an account nobody can sign into.
-    const { user, org, rawRefreshToken, refreshExpiresAt } =
+    const { user, org, sessionId, rawRefreshToken, refreshExpiresAt } =
       await this.tx.runInTransaction(async (tx) => {
         const user = await this.repo.create(
           { email, username, passwordHash, isPublicProfile },
@@ -100,12 +100,15 @@ export class RegisterUser {
         return {
           user,
           org,
+          sessionId: refreshToken.familyId,
           rawRefreshToken: rawToken,
           refreshExpiresAt: refreshToken.expiresAt,
         };
       });
 
-    const token = this.tokenProvider.sign(accessTokenPayload(user, org.id));
+    const token = this.tokenProvider.sign(
+      accessTokenPayload(user, org.id, sessionId),
+    );
 
     return { user, token, rawRefreshToken, refreshExpiresAt };
   }
