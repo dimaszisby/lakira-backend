@@ -1,6 +1,7 @@
 import {
   ForbiddenError,
   NotFoundError,
+  UnauthorizedError,
 } from "@/shared/domain/errors/DomainError.js";
 import { randomUUID } from "node:crypto";
 import logger from "@/utils/logger.js";
@@ -15,6 +16,8 @@ import type { MessageQueuePort } from "@/shared/application/ports/MessageQueuePo
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 import { OrganizationInviteRepository } from "../../domain/repositories/OrganizationInviteRepository.js";
 import { OrganizationRepository } from "../../domain/repositories/OrganizationRepository.js";
+import type { UserRepository } from "../../domain/repositories/UserRepository.js";
+import { canInvite } from "../../domain/entities/Membership.js";
 import { EmailSender, type EmailMessage } from "../ports/EmailSender.js";
 import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 import type {
@@ -37,6 +40,8 @@ export type InviteUserToOrganizationInput = {
   role: InviteRole;
   inviterUserId: string;
   inviterRole: string;
+  /** The version the sender's access token was signed under, never the user's current one. */
+  inviterPasswordVersion: number;
 };
 
 /** The whole message: which invite to email. No address, no token (durable-invite-email D-01). */
@@ -60,6 +65,7 @@ export class InviteUserToOrganization {
   constructor(
     private inviteRepo: OrganizationInviteRepository,
     private orgRepo: OrganizationRepository,
+    private userRepo: UserRepository,
     private emailSender: EmailSender,
     private queue: MessageQueuePort,
     private idempotency: MessageIdempotencyPort,
@@ -74,12 +80,22 @@ export class InviteUserToOrganization {
    * ADR-0093). The email goes out only after that commit, so a link that arrives names a
    * saved invite, however late (ADR-0134): from the worker when the queue is on
    * (ADR-0070), otherwise in the request, holding no connection (ADR-0105).
+   *
+   * The invite records its sender and the password version of their session, which
+   * `AcceptInvite` checks: it works only while they could still send it (ADR-0144).
    */
   async execute(input: InviteUserToOrganizationInput): Promise<void> {
-    if (input.inviterRole !== "owner" && input.inviterRole !== "admin") {
+    if (!canInvite(input.inviterRole)) {
       throw new ForbiddenError(
         "Forbidden: only owner or admin can invite members",
       );
+    }
+
+    // An access token from before a password change lives out its TTL, but an invite
+    // it sent could not be accepted: refused here, as a switch refuses one (ADR-0109).
+    const inviter = await this.userRepo.findById(input.inviterUserId);
+    if (inviter?.passwordVersion !== input.inviterPasswordVersion) {
+      throw new UnauthorizedError("Unauthorized: Session ended");
     }
 
     const org = await this.orgRepo.findById(input.organizationId);
@@ -99,6 +115,8 @@ export class InviteUserToOrganization {
       role: input.role,
       tokenHash,
       expiresAt: new Date(now.getTime() + ttlDays * 24 * 60 * 60 * 1000),
+      invitedByUserId: input.inviterUserId,
+      inviterPasswordVersion: input.inviterPasswordVersion,
     };
 
     // Every pending invite for the address goes, expired or not: the unique index

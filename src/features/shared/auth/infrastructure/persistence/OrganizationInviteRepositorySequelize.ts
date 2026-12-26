@@ -39,6 +39,8 @@ export class OrganizationInviteRepositorySequelize implements OrganizationInvite
           role: data.role,
           tokenHash: data.tokenHash,
           expiresAt: data.expiresAt,
+          invitedByUserId: data.invitedByUserId,
+          inviterPasswordVersion: data.inviterPasswordVersion,
         },
         { transaction },
       );
@@ -85,6 +87,21 @@ export class OrganizationInviteRepositorySequelize implements OrganizationInvite
         ],
       },
       transaction: tx as Transaction | undefined,
+    });
+  }
+
+  async deletePendingSentBy(
+    userId: string,
+    organizationId: string,
+    tx: PersistenceTransaction,
+  ): Promise<void> {
+    await models.OrganizationInvite.destroy({
+      where: {
+        invitedByUserId: userId,
+        organizationId,
+        acceptedAt: { [Op.is]: null },
+      },
+      transaction: tx as Transaction,
     });
   }
 

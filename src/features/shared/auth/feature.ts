@@ -252,6 +252,7 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
   const inviteUserToOrganization = new InviteUserToOrganization(
     inviteRepo,
     orgRepo,
+    repo,
     emailSender,
     messageQueue,
     idempotency,
@@ -378,8 +379,13 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
       tx,
       linkTokens,
     ),
-    removeMembership: new RemoveMembership(membershipRepo, tx),
-    changeMemberRole: new ChangeMemberRole(membershipRepo, tx),
+    removeMembership: new RemoveMembership(
+      membershipRepo,
+      inviteRepo,
+      repo,
+      tx,
+    ),
+    changeMemberRole: new ChangeMemberRole(membershipRepo, inviteRepo, tx),
     listOrganizationMembers: new ListOrganizationMembers(membershipRepo, repo),
     listUserOrganizations: new ListUserOrganizations(membershipRepo, orgRepo),
   };

@@ -12,6 +12,9 @@
 - **Origin:** the plan of #373, approved by the owner on 2026-12-15, who chose the invite budget
   over accepting it and asked for verify-email to be made atomic too
 
+> **Status note (2026-12-26).** After the spend, an accept also checks that the invite's sender may still
+> invite ([ADR-0144](./adr-0144-an-invite-ends-with-its-senders-right-to-invite.md)).
+
 > **Status note (2026-12-24).** Two requests at once no longer leave two live links (#392, Q64):
 > `RequestPasswordReset` and `RequestEmailVerification` take the user's row lock first, in the transaction
 > that voids the earlier links and adds the new one, with the queue on or off. A transaction alone did

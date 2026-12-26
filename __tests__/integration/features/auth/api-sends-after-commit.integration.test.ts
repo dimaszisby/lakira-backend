@@ -65,6 +65,7 @@ describe("with the queue off, the API sends after its transaction commits (ADR-0
           role: "member",
           inviterUserId: user.id,
           inviterRole: "owner",
+          inviterPasswordVersion: 0,
         });
       } else if (path === "email change") {
         await feature.requestEmailChange.execute({
@@ -102,6 +103,7 @@ describe("with the queue off, the API sends after its transaction commits (ADR-0
       role: "member",
       inviterUserId: inviter.id,
       inviterRole: "owner",
+      inviterPasswordVersion: 0,
     });
 
     // Read through another connection: committed, so nothing is held.
@@ -128,6 +130,7 @@ describe("with the queue off, the API sends after its transaction commits (ADR-0
         role: "member",
         inviterUserId: inviter.id,
         inviterRole: "owner",
+        inviterPasswordVersion: 0,
       });
     const pending = () =>
       count(

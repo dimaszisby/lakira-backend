@@ -19,6 +19,9 @@
 > **Status note (2026-12-23).** A pending email change carries the version too
 > ([ADR-0125](./adr-0125-an-email-change-carries-its-password-version.md)).
 
+> **Status note (2026-12-26).** An invite carries the version too, and sending one refuses an access token whose
+> `pv` is behind the user's, as a switch does ([ADR-0144](./adr-0144-an-invite-ends-with-its-senders-right-to-invite.md)).
+
 > **Status note (2026-12-25).** The third option below is still not taken: the gap it would narrow is finding K4 (#422), which
 > is accepted. Comparing `pv` in `authMiddleware` covers a password change or reset only: an access token also outlives a
 > logout, a session limit and a session ended from the list (ADR-0131). It also needs the frontend first. From reading its proxy, a

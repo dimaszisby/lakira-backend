@@ -12,5 +12,7 @@ export const toDomainOrganizationInvite = (
     tokenHash: row.tokenHash,
     expiresAt: row.expiresAt,
     acceptedAt: row.acceptedAt,
+    invitedByUserId: row.invitedByUserId,
+    inviterPasswordVersion: row.inviterPasswordVersion,
     createdAt: row.createdAt ?? new Date(0),
   });

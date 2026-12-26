@@ -6,6 +6,9 @@ import type { TransactionPort } from "@/shared/application/ports/TransactionPort
 import { OrganizationInviteRepository } from "../../domain/repositories/OrganizationInviteRepository.js";
 import { MembershipRepository } from "../../domain/repositories/MembershipRepository.js";
 import { UserRepository } from "../../domain/repositories/UserRepository.js";
+import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
+import type { OrganizationInvite } from "../../domain/entities/OrganizationInvite.js";
+import { canInvite } from "../../domain/entities/Membership.js";
 import type { TokenHasher } from "../ports/TokenHasher.js";
 
 export type AcceptInviteInput = {
@@ -58,6 +61,11 @@ export class AcceptInvite {
       ) {
         throw new ValidationError(GENERIC_ERROR);
       }
+      // After the spend, whose lock a removal's delete waits for: what is read here is
+      // what the last removal, demotion or password change to commit left (ADR-0144).
+      if (!(await this.senderMayStillInvite(invite, tx))) {
+        throw new ValidationError(GENERIC_ERROR);
+      }
 
       const existingMembership = await this.membershipRepo.findByUserAndOrg(
         user.id,
@@ -76,5 +84,28 @@ export class AcceptInvite {
         tx,
       );
     });
+  }
+
+  /**
+   * An invite works only while its sender could still send it (ADR-0144): they exist, their
+   * password is the one their session was opened with, and their role here may invite.
+   * A removal and a demotion delete the invites they see; this also refuses one that was
+   * being saved meanwhile, and one with no sender recorded.
+   */
+  private async senderMayStillInvite(
+    invite: OrganizationInvite,
+    tx: PersistenceTransaction,
+  ): Promise<boolean> {
+    if (!invite.invitedByUserId) return false;
+
+    const sender = await this.userRepo.findById(invite.invitedByUserId, tx);
+    if (sender?.passwordVersion !== invite.inviterPasswordVersion) return false;
+
+    const membership = await this.membershipRepo.findByUserAndOrg(
+      invite.invitedByUserId,
+      invite.organizationId,
+      tx,
+    );
+    return membership !== null && canInvite(membership.role);
   }
 }

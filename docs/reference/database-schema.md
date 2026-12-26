@@ -80,15 +80,17 @@ Unique on `(user_id, organization_id)` — one membership per user per organizat
 
 ### `organization_invites`
 
-| Column            | Type         | Null | Default             | Notes                                                                                  |
-| ----------------- | ------------ | ---- | ------------------- | -------------------------------------------------------------------------------------- |
-| `id`              | uuid         | no   | `gen_random_uuid()` | PK                                                                                     |
-| `organization_id` | uuid         | no   |                     | → `organizations` **CASCADE**                                                          |
-| `email`           | varchar(255) | no   |                     | invitee; one unaccepted invite per organization and email, case-insensitive (ADR-0064) |
-| `role`            | varchar(20)  | no   |                     | role granted on accept                                                                 |
-| `token_hash`      | char(64)     | no   |                     | unique; SHA-256 of the raw token                                                       |
-| `expires_at`      | timestamptz  | no   |                     |                                                                                        |
-| `accepted_at`     | timestamptz  | yes  |                     | null while pending                                                                     |
+| Column                     | Type         | Null | Default             | Notes                                                                                                |
+| -------------------------- | ------------ | ---- | ------------------- | ---------------------------------------------------------------------------------------------------- |
+| `id`                       | uuid         | no   | `gen_random_uuid()` | PK                                                                                                   |
+| `organization_id`          | uuid         | no   |                     | → `organizations` **CASCADE**                                                                        |
+| `email`                    | varchar(255) | no   |                     | invitee; one unaccepted invite per organization and email, case-insensitive (ADR-0064)               |
+| `role`                     | varchar(20)  | no   |                     | role granted on accept                                                                               |
+| `token_hash`               | char(64)     | no   |                     | unique; SHA-256 of the raw token                                                                     |
+| `expires_at`               | timestamptz  | no   |                     |                                                                                                      |
+| `accepted_at`              | timestamptz  | yes  |                     | null while pending                                                                                   |
+| `invited_by_user_id`       | uuid         | yes  |                     | → `users` **SET NULL**; the sender. Null on an invite from before ADR-0144, which cannot be accepted |
+| `inviter_password_version` | integer      | yes  |                     | the version of the password the sender's session was opened with (ADR-0144)                          |
 
 ---
 
@@ -230,7 +232,8 @@ Migration bookkeeping. Do not modify by hand.
 
 ## Delete behaviour
 
-Deleting a **user** cascades to their memberships, tokens, metrics, and categories.
+Deleting a **user** cascades to their memberships, tokens, metrics, and categories. An invite they sent
+keeps its row and loses its sender.
 
 Deleting an **organization** is deliberately hard:
 

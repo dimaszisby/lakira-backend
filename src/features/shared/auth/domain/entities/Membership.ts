@@ -1,6 +1,13 @@
 export type MembershipRole = "owner" | "admin" | "member";
 export type MembershipStatus = "active" | "invited" | "removed";
 
+/**
+ * Who may invite into an organization. One rule for sending an invite, for accepting it,
+ * and for what a demotion ends (ADR-0144).
+ */
+export const canInvite = (role: string): boolean =>
+  role === "owner" || role === "admin";
+
 export type MembershipProps = {
   id: string;
   userId: string;

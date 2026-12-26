@@ -57,6 +57,9 @@ const createInvite = (feature: OrgFeature) =>
         role,
         inviterUserId,
         inviterRole,
+        // The version this access token holds, so an invite from before a password
+        // change ends with it (ADR-0144).
+        inviterPasswordVersion: req.tokenPasswordVersion ?? 0,
       }),
     );
 

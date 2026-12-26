@@ -4,6 +4,8 @@ import { createHash } from "node:crypto";
 import { InviteUserToOrganization } from "@/features/auth/application/use-cases/InviteUserToOrganization.js";
 import { OrganizationInviteRepository } from "@/features/auth/domain/repositories/OrganizationInviteRepository.js";
 import { OrganizationRepository } from "@/features/auth/domain/repositories/OrganizationRepository.js";
+import type { UserRepository } from "@/features/auth/domain/repositories/UserRepository.js";
+import { AuthUser } from "@/features/auth/domain/entities/AuthUser.js";
 import { EmailSender } from "@/features/auth/application/ports/EmailSender.js";
 import { Organization } from "@/features/auth/domain/entities/Organization.js";
 import { OrganizationInvite } from "@/features/auth/domain/entities/OrganizationInvite.js";
@@ -37,6 +39,19 @@ const makeOrg = () =>
     deletedAt: null,
   });
 
+const makeInviter = (passwordVersion = 0) =>
+  AuthUser.fromPersistence({
+    id: "user-1",
+    email: "inviter@example.com",
+    username: "inviter",
+    passwordHash: "hash",
+    passwordVersion,
+    isPublicProfile: true,
+    createdAt: NOW,
+    updatedAt: NOW,
+    deletedAt: null,
+  });
+
 const INVITE_ID = "6f1c2a4e-8b3d-4e5f-9a7b-1c2d3e4f5a6b";
 
 const makePendingInvite = (
@@ -50,6 +65,8 @@ const makePendingInvite = (
     tokenHash: "hash",
     expiresAt: new Date(NOW.getTime() + 7 * 24 * 60 * 60 * 1000),
     acceptedAt: null,
+    invitedByUserId: "user-1",
+    inviterPasswordVersion: 0,
     createdAt: NOW,
     ...overrides,
   });
@@ -100,6 +117,7 @@ const build = ({ queueEnabled = false } = {}) => {
     findById: jest.fn(),
     findByTokenHash: jest.fn(),
     deletePendingByEmailAndOrg: jest.fn(),
+    deletePendingSentBy: jest.fn(),
     replaceTokenHash: jest.fn(async () => true),
     spend: jest.fn(),
   };
@@ -107,6 +125,16 @@ const build = ({ queueEnabled = false } = {}) => {
     findById: jest.fn(),
     findByIds: jest.fn(),
     create: jest.fn(),
+  };
+  const userRepo: jest.Mocked<UserRepository> = {
+    existsByEmail: jest.fn(),
+    existsByUsername: jest.fn(),
+    findById: jest.fn(async () => makeInviter()),
+    findByIdForUpdate: jest.fn(),
+    findByIds: jest.fn(),
+    findByEmail: jest.fn(),
+    create: jest.fn(),
+    save: jest.fn(),
   };
   const emailSender: jest.Mocked<EmailSender> = {
     send: jest.fn(async () => {
@@ -133,6 +161,7 @@ const build = ({ queueEnabled = false } = {}) => {
   const sut = new InviteUserToOrganization(
     inviteRepo,
     orgRepo,
+    userRepo,
     emailSender,
     queue,
     idempotency.port,
@@ -149,6 +178,7 @@ const build = ({ queueEnabled = false } = {}) => {
     sut,
     inviteRepo,
     orgRepo,
+    userRepo,
     emailSender,
     queue,
     buildEmailMock,
@@ -163,6 +193,7 @@ const input = {
   role: "member" as const,
   inviterUserId: "user-1",
   inviterRole: "owner",
+  inviterPasswordVersion: 0,
 };
 
 const linkTokens = new LinkTokenCrypto();
@@ -182,6 +213,7 @@ describe("InviteUserToOrganization", () => {
       role: "member",
       inviterUserId: "user-1",
       inviterRole: "owner",
+      inviterPasswordVersion: 0,
     });
 
     expect(orgRepo.findById).toHaveBeenCalledWith("org-1");
@@ -217,6 +249,7 @@ describe("InviteUserToOrganization", () => {
         role: "member",
         inviterUserId: "user-1",
         inviterRole: "admin",
+        inviterPasswordVersion: 0,
       }),
     ).resolves.toBeUndefined();
   });
@@ -231,6 +264,7 @@ describe("InviteUserToOrganization", () => {
         role: "member",
         inviterUserId: "user-1",
         inviterRole: "member",
+        inviterPasswordVersion: 0,
       }),
     ).rejects.toMatchObject({ kind: "forbidden" });
   });
@@ -246,9 +280,49 @@ describe("InviteUserToOrganization", () => {
         role: "member",
         inviterUserId: "user-1",
         inviterRole: "owner",
+        inviterPasswordVersion: 0,
       }),
     ).rejects.toMatchObject({ kind: "not_found" });
   });
+
+  // ADR-0144: the version is the one the sender's session was opened with, so accepting
+  // can tell an invite from before a password change.
+  it("records the sender and the password version of their session", async () => {
+    const { sut, inviteRepo, orgRepo, userRepo } = build();
+    userRepo.findById.mockResolvedValue(makeInviter(3));
+    orgRepo.findById.mockResolvedValue(makeOrg());
+    inviteRepo.save.mockResolvedValue(makePendingInvite());
+
+    await sut.execute({ ...input, inviterPasswordVersion: 3 });
+
+    expect(inviteRepo.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        invitedByUserId: "user-1",
+        inviterPasswordVersion: 3,
+      }),
+      TX,
+    );
+  });
+
+  it.each([
+    { sender: "whose password changed since", found: makeInviter(1) },
+    { sender: "who is gone", found: null },
+  ])(
+    "answers 401 to a sender $sender, and saves and sends nothing",
+    async ({ found }) => {
+      const { sut, inviteRepo, orgRepo, userRepo, emailSender } = build();
+      userRepo.findById.mockResolvedValue(found);
+      orgRepo.findById.mockResolvedValue(makeOrg());
+
+      await expect(sut.execute(input)).rejects.toMatchObject({
+        kind: "unauthorized",
+      });
+
+      expect(inviteRepo.deletePendingByEmailAndOrg).not.toHaveBeenCalled();
+      expect(inviteRepo.save).not.toHaveBeenCalled();
+      expect(emailSender.send).not.toHaveBeenCalled();
+    },
+  );
 
   // Issue #249, ADR-0093: re-inviting replaces a pending invite, chosen by the
   // frontend (its O-14). The earlier invite goes, with its token, in the same
@@ -291,6 +365,7 @@ describe("InviteUserToOrganization", () => {
       role: "member",
       inviterUserId: "user-1",
       inviterRole: "owner",
+      inviterPasswordVersion: 0,
     });
 
     expect(inviteRepo.deletePendingByEmailAndOrg).toHaveBeenCalledWith(
@@ -327,6 +402,7 @@ describe("InviteUserToOrganization", () => {
           role: "member",
           inviterUserId: "user-1",
           inviterRole: "owner",
+          inviterPasswordVersion: 0,
         }),
       ).rejects.toMatchObject({ statusCode: 409 });
       expect(emailSender.send).not.toHaveBeenCalled();
@@ -346,6 +422,7 @@ describe("InviteUserToOrganization", () => {
       role: "admin",
       inviterUserId: "user-1",
       inviterRole: "owner",
+      inviterPasswordVersion: 0,
     });
 
     const savedData = inviteRepo.save.mock.calls[0][0];
@@ -367,6 +444,7 @@ describe("InviteUserToOrganization", () => {
         role: "member",
         inviterUserId: "user-1",
         inviterRole: "owner",
+        inviterPasswordVersion: 0,
       }),
     ).rejects.toThrow("SMTP down");
     expect(inviteRepo.save).toHaveBeenCalledTimes(1);
