@@ -290,8 +290,10 @@ uvx zizmor@1.33.1 --offline .github
 ```
 
 Then read each workflow for what a linter cannot judge: which jobs hold a secret, whether a pull request from a
-fork can start one, and whether an action from outside GitHub is worth its access. An action pinned by a tag
-runs whatever its owner points the tag at next.
+fork can start one, and whether an action from outside GitHub is worth its access.
+
+`ci-workflow-shape.test.ts` fails on a secret set outside the step that uses it, and on an action that is not pinned
+by commit. Check that Dependabot's monthly pull request is not left open.
 
 ### LC-RUNTIME-01: production refuses unsafe settings
 

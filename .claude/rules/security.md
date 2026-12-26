@@ -321,6 +321,10 @@ Checks` job re-raises a failed gate (`exit 1`), and the `Unit Tests`, `Integrati
   every finding was judged (#506): an answer of `npm audit` that is no scan, a report or a policy
   without its lists, and a severity or a status the policy does not name all fail it. A new check
   that reads a tool's output says how it tells "nothing found" from "did not run"
+- A workflow sets a secret on the step that uses it, never on a job or the workflow, and pins an action by its
+  full commit with its version in a comment (ADR-0145). `ci-workflow-shape.test.ts` holds the list of steps
+  and their secrets: a new one is added there. A job a pull request runs reads none, since a run from a fork
+  or from Dependabot has none
 - Security framework + gate policy: `docs/reference/security/`
 - Dated audit runs: `docs/internal/audits/security/`. How to run one, and what of it may be public:
   `docs/how-to/security/run-a-security-audit.md`

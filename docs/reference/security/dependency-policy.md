@@ -71,6 +71,24 @@ When upstream fixes are unavailable, document compensating controls (feature fla
 - **Quarterly:** Refresh major dev-tooling train (Jest, ESLint) in a dedicated PR with release notes, following the doc kit pattern (plan/checklist/decisions).
 - **Ad hoc:** Immediately when GitHub reports Critical/High runtime issues.
 
+## GitHub Actions And The Contract Job's Python Packages
+
+Both are pinned to exact content
+([ADR-0145](../../explanation/decisions/adr-0145-a-secret-reaches-one-step-and-an-action-is-pinned.md)).
+
+- **GitHub Actions** are pinned by commit. Dependabot opens one pull request a month with the newer versions, for
+  releases at least a week old. Read each action's release notes before merging, above all for a new major version: the
+  deploy jobs use the same actions, and they run only on `staging` and `main`.
+- **Python packages** are pinned with hashes in `tests/contract/schemathesis/requirements.txt`, which is generated. To
+  change one, edit `requirements.in` beside it and run this from the repository root with
+  [uv](https://docs.astral.sh/uv/), then `npm run contract:local:gate`:
+
+  ```bash
+  uv pip compile tests/contract/schemathesis/requirements.in --generate-hashes --universal --python-version 3.11 -o tests/contract/schemathesis/requirements.txt
+  ```
+
+  It keeps every version it can. Add `--upgrade --exclude-newer <a week ago, as YYYY-MM-DD>` to renew them all.
+
 ## Change Control Expectations
 
 - Never run `npm audit fix --force` on main or release branches.
