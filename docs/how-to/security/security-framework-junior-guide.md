@@ -111,6 +111,7 @@ Each audit run folder must include:
 
 ## Where To Go Next
 
-- Script commands and examples: `docs/how-to/security/run-a-security-audit.md`
+- The audit step by step, and its scripts: `docs/how-to/security/run-a-security-audit.md`
+- How to test a control: `docs/how-to/security/test-the-security-controls.md`
 - Deep framework lifecycle: `docs/reference/security/security-audit-framework.md`
 - Gate behavior: `docs/reference/security/ci-gate-policy.json`

@@ -109,12 +109,14 @@ migration follows [roll back a remote migration](../how-to/ci-cd/roll-back-a-rem
 
 ## Security
 
-| Command                          | Does                                                     |
-| -------------------------------- | -------------------------------------------------------- |
-| `npm run security:delta:check`   | Dependency vulnerability delta                           |
-| `npm run security:gate:evaluate` | Evaluate findings against `security/ci-gate-policy.json` |
-| `npm run security:delta:gate`    | Both, in order                                           |
-| `npm run security:audit:init`    | Scaffold a dated audit run from the template             |
+| Command                          | Does                                                                                                         |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `npm run security:delta:check`   | Dependency vulnerability delta                                                                               |
+| `npm run security:gate:evaluate` | Evaluate findings against `security/ci-gate-policy.json`                                                     |
+| `npm run security:delta:gate`    | Both, in order                                                                                               |
+| `npm run security:audit:init`    | Scaffold a dated audit run from the template                                                                 |
+| `npm run security:audit:seed`    | Create a database on this machine for the audit's probes, with two organizations. Refuses any other host     |
+| `npm run security:audit:probe`   | Test the local API with it: `-- <probe>` for one ([steps](../how-to/security/test-the-security-controls.md)) |
 
 ## Documentation
 

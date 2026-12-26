@@ -38,7 +38,8 @@ Out of scope for this v1 framework:
 - Junior/new developer guides: `docs/how-to/security/`
   - Guide index: `docs/how-to/security/README.md`
   - Framework basics: `docs/how-to/security/security-framework-junior-guide.md`
-  - Script usage: `docs/how-to/security/run-a-security-audit.md`
+  - The audit, step by step: `docs/how-to/security/run-a-security-audit.md`
+  - Test steps by control: `docs/how-to/security/test-the-security-controls.md`
   - Release delta SOP: `docs/how-to/security/release-delta-sop.md`
   - Branch model workflow: `docs/how-to/security/audit-branch-model.md`
 
