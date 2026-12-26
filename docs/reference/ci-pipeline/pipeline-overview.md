@@ -87,8 +87,9 @@ The workflow (`name: Lakira Backend CI`) has these jobs:
    seed (#370). It starts its own server, so it does not wait for the tests
 7. **image_smoke** (`Build and smoke the production image`) – Runs `scripts/image-smoke.sh`, which
    builds the production `Dockerfile` and checks the image by running it: non-root user, runtime
-   dependencies only, `NODE_ENV` defaulting to `production`, `/health` and `/ready` served in
-   production mode against its own TLS Postgres and Redis, and a clean stop on SIGTERM (ADR-0055).
+   dependencies only and no package manager (ADR-0147), `NODE_ENV` defaulting to `production`,
+   `/health` and `/ready` served in production mode against its own TLS Postgres and Redis, and a
+   clean stop on SIGTERM (ADR-0055).
    It then starts the worker, `node dist/worker.js`, from the same image against its own RabbitMQ,
    waits until every work queue has a consumer, and stops it cleanly (#319 Y63). It is the only
    place CI builds the image; the image is not pushed or deployed. It waits for no other job

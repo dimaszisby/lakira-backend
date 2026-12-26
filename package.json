@@ -6,7 +6,7 @@
     "typecheck": "tsc --noEmit",
     "prepare": "husky",
     "build": "tsc -p tsconfig.build.json && node ./scripts/resolve-build-aliases.mjs",
-    "docker:build": "docker build --pull -t lakira-backend:local .",
+    "docker:build": "docker build --no-cache -t lakira-backend:local .",
     "docker:smoke": "bash scripts/image-smoke.sh",
     "start": "NODE_ENV=production node dist/server.js",
     "start:staging": "NODE_ENV=staging node dist/server.js",
@@ -72,6 +72,9 @@
   "type": "module",
   "engines": {
     "node": "24.x"
+  },
+  "scarfSettings": {
+    "enabled": false
   },
   "description": "",
   "dependencies": {

@@ -7,6 +7,9 @@
 - **Origin:** finding `SEC-20261226-006` of the security audit of 2026-12-26 (Medium). The owner chose Dependabot with
   plain test values that day, and approved the rest with the plan
 
+> **Status note (2026-12-27).** Decision 4 says that Dependabot updates GitHub Actions only. It also updates the production
+> image's Node release now ([ADR-0147](./adr-0147-the-production-image-is-pinned-and-holds-no-package-manager.md), #510).
+
 ---
 
 ## Context

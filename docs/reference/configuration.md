@@ -37,18 +37,18 @@ secrets to end in one of the suffix words, or add a term to that module.
 
 ## Core
 
-| Variable                 | Type                                                             | Default                                                                              |
-| ------------------------ | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `NODE_ENV`               | `development` \| `test` \| `staging` \| `production`, any case   | `development`; the production image sets `production` (ADR-0050)                     |
-| `PORT`                   | number                                                           | `5000`                                                                               |
-| `JWT_SECRET`             | string, 32+ characters in staging and production                 | **required**                                                                         |
-| `ACCESS_TOKEN_TTL_SEC`   | number                                                           | `900` (15 min)                                                                       |
-| `REFRESH_TOKEN_TTL_DAYS` | number                                                           | `14` — days a session may go unused (ADR-0130)                                       |
-| `SESSION_MAX_DAYS`       | whole number, 1 or more, and at least `REFRESH_TOKEN_TTL_DAYS`   | `30` — days from sign-in to the end of a session, however much it is used (ADR-0130) |
-| `CORS_ORIGIN`            | comma-separated origins; each kept as its origin, a path refused | optional — comma-separated allowlist (ADR-0088)                                      |
-| `TRUST_PROXY`            | whole number, 0 or more; blank refused                           | `1` — proxy hops in front of the app                                                 |
-| `REQUEST_BODY_LIMIT`     | string                                                           | `1mb`                                                                                |
-| `DEFAULT_TZ`             | IANA time zone name or `UTC`; an offset is refused               | `Asia/Jakarta`                                                                       |
+| Variable                 | Type                                                             | Default                                                                                    |
+| ------------------------ | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `NODE_ENV`               | `development` \| `test` \| `staging` \| `production`, any case   | `development`; the production image sets `production` (ADR-0050)                           |
+| `PORT`                   | number                                                           | `5000`                                                                                     |
+| `JWT_SECRET`             | string, 32+ characters in staging and production                 | **required**                                                                               |
+| `ACCESS_TOKEN_TTL_SEC`   | whole number, 1 to 3600                                          | `900` (15 min). A token of an ended session works until it expires, so an hour is the most |
+| `REFRESH_TOKEN_TTL_DAYS` | number                                                           | `14` — days a session may go unused (ADR-0130)                                             |
+| `SESSION_MAX_DAYS`       | whole number, 1 or more, and at least `REFRESH_TOKEN_TTL_DAYS`   | `30` — days from sign-in to the end of a session, however much it is used (ADR-0130)       |
+| `CORS_ORIGIN`            | comma-separated origins; each kept as its origin, a path refused | optional — comma-separated allowlist (ADR-0088)                                            |
+| `TRUST_PROXY`            | whole number, 0 or more; blank refused                           | `1` — proxy hops in front of the app                                                       |
+| `REQUEST_BODY_LIMIT`     | a size in `kb` or `mb`, or a number of bytes, up to `10mb`       | `1mb`                                                                                      |
+| `DEFAULT_TZ`             | IANA time zone name or `UTC`; an offset is refused               | `Asia/Jakarta`                                                                             |
 
 > `NODE_ENV` is read in any case: `Production` runs as `production`, and every default that
 > depends on it, such as `DB_SSL_REJECT_UNAUTHORIZED`, follows the lowercase name.
@@ -118,6 +118,10 @@ the per-environment URL is selected by `NODE_ENV`.
 | `REDIS_REQUIRED`           | boolean | `false` in test, else `true`                    |
 | `ENABLE_REDIS_INTEGRATION` | boolean | `false`                                         |
 
+Without a `rediss://` URL the connection is in clear text, password included. Production starts with
+it and says so in its log at every start, unless Redis is on the same machine. That is right on a
+private network only (ADR-0036).
+
 `REDIS_REQUIRED=true` means "stop rather than serve for long without Redis", **not** "exit on the
 first error". A lost connection is retried with backoff for about **30 seconds** (35 attempts,
 `min(retries * 50, 2000)` ms apart); only if that budget is exhausted does the process log the
@@ -176,7 +180,8 @@ Disabled by default; the app substitutes a no-op queue so nothing else has to ch
 With `RABBITMQ_URL` set, the connection uses it as given and ignores `RABBITMQ_USER` and
 `RABBITMQ_PASSWORD`. A URL that names no user and password logs in as `guest`. In production with
 `RABBITMQ_ENABLED=true`, startup refuses a `guest` user or password in whichever of the two the
-connection will use (ADR-0036).
+connection will use (ADR-0036). Without an `amqps://` URL the connection is in clear text, and
+production says so at every start, as for Redis.
 
 `RABBITMQ_PREFETCH` is how many unacked messages each worker queue holds: the jobs in flight on
 that queue, sends included, and those waiting for one of the worker's `DB_POOL_MAX` slots. Lower it
@@ -258,7 +263,7 @@ after `<app>-test`, so a local worker may keep running.
 > production-unsafe switches listed in
 > [ADR-0036](../explanation/decisions/adr-0036-refuse-production-unsafe-env-switches.md):
 > `ALLOW_TEST_HTTP_SERVER=true`, `SWAGGER_REQUIRE_AUTH=false`, `SKIP_DB_LIFECYCLE=true`,
-> `LOG_LEVEL=silly`, `DB_LOGGING=true`, `DB_SSL_REJECT_UNAUTHORIZED=false` (production only), `EMAIL_PROVIDER=mailpit` (ADR-0048; production only), a loopback `FRONTEND_EMAIL_CHANGE_URL` (ADR-0099; production only, staging warns), `EMAIL_PROVIDER=console` (ADR-0049), and default `guest` RabbitMQ credentials when `RABBITMQ_ENABLED=true`. Every one of them is refused in staging too, except the three marked production only. The process exits before binding a
+> `LOG_LEVEL=silly`, `DB_LOGGING=true`, `ENABLE_DUMMY_ENDPOINTS=true` (production only), `DB_SSL_REJECT_UNAUTHORIZED=false` (production only), `EMAIL_PROVIDER=mailpit` (ADR-0048; production only), a loopback `FRONTEND_EMAIL_CHANGE_URL` (ADR-0099; production only, staging warns), `EMAIL_PROVIDER=console` (ADR-0049), and default `guest` RabbitMQ credentials when `RABBITMQ_ENABLED=true`. Every one of them is refused in staging too, except the four marked production only. The process exits before binding a
 > listener and logs a structured `[ENV_ERROR]` line naming the offending variable.
 >
 > `JWT_SECRET` is on the same list for its strength: when `NODE_ENV` is `production` or `staging`,
@@ -315,7 +320,7 @@ like every other URL. Startup refuses one that holds a user or a password, in ev
 | `SENTRY_TRACES_SAMPLE_RATE` | number from 0 to 1; anything else refused (ADR-0089)                       | `0`                                             |
 | `APP_RELEASE`               | string                                                                     | `"unknown"` (falls back to `RENDER_GIT_COMMIT`) |
 | `SWAGGER_REQUIRE_AUTH`      | boolean                                                                    | `true`                                          |
-| `ENABLE_DUMMY_ENDPOINTS`    | boolean                                                                    | `true` in development/test, else `false`        |
+| `ENABLE_DUMMY_ENDPOINTS`    | boolean; `true` is refused in production                                   | `true` in development/test, else `false`        |
 | `ALLOW_TEST_HTTP_SERVER`    | boolean                                                                    | `false`                                         |
 | `JEST_TIMEOUT`              | number                                                                     | `30000`                                         |
 
