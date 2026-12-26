@@ -184,6 +184,7 @@ promoted from kit `D-NN` entries again (ADR-0043 from `registration-session`, AD
 | [ADR-0143](./adr-0143-a-metrics-display-text-and-trend-are-limited.md)                   | A metric's display text and its trend have a longest size                                                                 | Accepted                                            | 2026-12-26 | GHSA-87mp-p97v-v4wv                               |
 | [ADR-0144](./adr-0144-an-invite-ends-with-its-senders-right-to-invite.md)                | An invite ends with its sender's right to invite                                                                          | Accepted                                            | 2026-12-26 | GHSA-jh7x-6vr9-q3qp                               |
 | [ADR-0145](./adr-0145-a-secret-reaches-one-step-and-an-action-is-pinned.md)              | A secret reaches the step that uses it, and an action is pinned by commit                                                 | Accepted                                            | 2026-12-26 | #507                                              |
+| [ADR-0146](./adr-0146-ids-in-lower-case-and-the-models-address-limits.md)                | An id is read in lower case, and an address keeps the user model's limits                                                 | Accepted                                            | 2026-12-26 | issue #509                                        |
 
 ## Adding one
 

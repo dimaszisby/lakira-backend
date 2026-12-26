@@ -5,6 +5,7 @@ import {
   authHeader,
   buildUserPayload,
   createTestUser,
+  markEmailVerified,
 } from "../helpers/test-utils.js";
 
 /**
@@ -14,7 +15,8 @@ import {
  * Login takes a password of any length, so one set before the cap still works.
  */
 
-const LONG_EMAIL = `${"a".repeat(300)}@example.com`;
+// Every part of it is within its own limit, so only the whole is too long (#509).
+const LONG_EMAIL = `jane@${`${"b".repeat(60)}.`.repeat(5)}com`;
 // 25 characters, 75 bytes: under any character limit, over the byte limit.
 const MULTIBYTE_73_PLUS = "€".repeat(25);
 const BYTES_72 = "€".repeat(24);
@@ -103,6 +105,65 @@ describe("credential limits (#317 Y10)", () => {
 
     expect(res.status).toBe(401);
   });
+});
+
+/**
+ * #509 (ADR-0146): the request schemas let through addresses the user model refuses. A
+ * registration with one answered 500; an email change or an invite was accepted and mailed.
+ */
+describe("an address the account cannot hold (#509)", () => {
+  const ADDRESSES = [
+    ["65 characters before the @", `${"a".repeat(65)}@example.com`],
+    ["a domain part that ends in a hyphen", "jane@example-.com"],
+    ["a domain part of 64 characters", `jane@${"b".repeat(64)}.com`],
+  ];
+
+  it.each(ADDRESSES)(
+    "is refused with 400 on every route: %s",
+    async (_, email) => {
+      const { token, payload, user } = await createTestUser();
+      await markEmailVerified(user.id as string);
+      const { organizationId } = JSON.parse(
+        Buffer.from(token.split(".")[1]!, "base64url").toString(),
+      ) as { organizationId: string };
+
+      const answers = {
+        register: await api
+          .post("/api/v1/auth/register")
+          .send(buildUserPayload({ email })),
+        login: await api
+          .post("/api/v1/auth/login")
+          .send({ email, password: payload.password }),
+        forgotPassword: await api
+          .post("/api/v1/auth/forgot-password")
+          .send({ email }),
+        changeEmail: await api
+          .post("/api/v1/auth/change-email")
+          .set("Authorization", authHeader(token))
+          .send({ email, currentPassword: payload.password }),
+        invite: await api
+          .post(`/api/v1/organizations/${organizationId}/invites`)
+          .set("Authorization", authHeader(token))
+          .send({ email, role: "member" }),
+      };
+
+      const refused = { status: 400, fields: ["email"] };
+      expect(
+        Object.fromEntries(
+          Object.entries(answers).map(([route, res]) => [
+            route,
+            { status: res.status, fields: fields(res) },
+          ]),
+        ),
+      ).toEqual({
+        register: refused,
+        login: refused,
+        forgotPassword: refused,
+        changeEmail: refused,
+        invite: refused,
+      });
+    },
+  );
 });
 
 /**

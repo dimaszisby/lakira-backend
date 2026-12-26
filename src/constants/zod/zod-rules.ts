@@ -38,9 +38,16 @@ const UUID_PATTERN =
   "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$";
 const UUID_REGEX = new RegExp(UUID_PATTERN);
 
-export const zUUID = z
-  .string()
-  .guid({ message: ZodMessages.common.invalidUUID })
+/**
+ * An id in a request, whatever its version, read in lower case. Postgres takes an id in capitals
+ * and answers with it in lower case, while the code compares ids and names cache entries as
+ * text, so one kept as typed was not found, or named an entry no write cleared (#509,
+ * ADR-0146). Every id a request holds is checked through this.
+ */
+export const zGuid = (message?: string) =>
+  z.string().guid({ message }).toLowerCase();
+
+export const zUUID = zGuid(ZodMessages.common.invalidUUID)
   .regex(UUID_REGEX, { message: ZodMessages.common.invalidUUID })
   .openapi({ format: "uuid", pattern: UUID_PATTERN });
 
@@ -126,7 +133,10 @@ export const zUsername = z
   .openapi({ example: "jane.doe" });
 export const zEmail = z
   .string()
-  .email({ message: ZodMessages.user.emailInvalid })
+  .email({
+    message: ZodMessages.user.emailInvalid,
+    pattern: new RegExp(EMAIL_RULE.pattern),
+  })
   .max(EMAIL_RULE.max, { message: ZodMessages.user.emailMax });
 // Login's password. Its minimum stays at 6, so a password set before a new one
 // needed 8 still signs in (#467, ADR-0129).
@@ -257,16 +267,14 @@ export const zMetricCategoryIcon = z
   })
   .openapi({ pattern: NO_NUL_BYTE_PATTERN });
 
-export const zMetricCategoryId = z
-  .string()
-  .guid({ message: ZodMessages.metric.invalidCategoryId })
+export const zMetricCategoryId = zGuid(ZodMessages.metric.invalidCategoryId)
   .regex(UUID_REGEX, { message: ZodMessages.metric.invalidCategoryId })
   .openapi({ format: "uuid" })
   .nullable()
   .optional();
-export const zMetricOriginalId = z
-  .string()
-  .guid({ message: ZodMessages.metric.invalidOriginalMetricId })
+export const zMetricOriginalId = zGuid(
+  ZodMessages.metric.invalidOriginalMetricId,
+)
   .regex(UUID_REGEX, { message: ZodMessages.metric.invalidOriginalMetricId })
   .openapi({ format: "uuid" })
   .nullable()

@@ -44,9 +44,6 @@ type SchemaRule = Record<string, unknown>;
 const schemaRules = (rules: SchemaRule) => rules as Partial<ZodOpenAPIMetadata>;
 
 // Common Schemas
-// zod's own email check, the one every request schema runs (`zEmail`). The spec's copy allowed
-// `%`, which zod refuses, so it admitted addresses the API answered 400 (#364).
-const EMAIL_PATTERN = z.regexes.email.source;
 const UUID_PATTERN =
   "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$";
 const UUID_REGEX = new RegExp(UUID_PATTERN);
@@ -74,12 +71,14 @@ const NOT_BLANK_TEXT_REGEX = new RegExp(NOT_BLANK_TEXT_PATTERN);
 const SEARCH_PATTERN = `[^${TRIM_WHITESPACE}]`;
 const SEARCH_REGEX = new RegExp(SEARCH_PATTERN);
 
+// The pattern every request schema checks (`zEmail`). The spec's own copy once allowed `%`, so it
+// admitted addresses the API answered 400 (#364).
 const emailSchema = (example: string) =>
   z
     .string()
     .email()
     .max(EMAIL_RULE.max)
-    .openapi({ example, format: "email", pattern: EMAIL_PATTERN });
+    .openapi({ example, format: "email", pattern: EMAIL_RULE.pattern });
 
 export const UuidSchema = registerSchema(
   "Uuid",
