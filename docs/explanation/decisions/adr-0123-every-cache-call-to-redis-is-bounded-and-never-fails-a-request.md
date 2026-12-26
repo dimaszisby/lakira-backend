@@ -12,6 +12,16 @@
   switches came from the live check, and SCAN's side and the walk's budget from the pull request's
   review
 
+> **Status note (2026-12-25).** A metric write clears what the other features cached about the metric (#437 J42, J43). It
+> cleared only the metric's own list and entry, and a delete did so before the row was gone. So a category's count was wrong
+> for up to 10 minutes, a deleted metric's settings and logs answered for up to 5, and a chart kept an old unit for 2.
+> `ClearMetricCaches` in the metric feature lists what each write changes. Each feature that owns the keys clears them through
+> an adapter that `src/composition/` hands in, all at once and after the commit.
+
+> **Status note (2026-12-25, #447 H63).** While Redis is silent, a read or a store waits 50 ms rather than 500, from the
+> second command on ([ADR-0121](./adr-0121-a-rate-limiter-counts-in-memory-while-redis-is-not-ready.md)'s note has the rule).
+> A clear always gets the full 500 ms, and its walk the 2 s: given up early, it would leave old entries until their TTL.
+
 ---
 
 ## Context

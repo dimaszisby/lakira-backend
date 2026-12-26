@@ -1,5 +1,5 @@
 /**
- * @file src/types/domain/metric.domain.ts
+ * @file src/features/public/metric/domain/metric.domain.ts
  * @description Defines the domain model interfaces related to Metrics.
  * These represent metrics, library views of metrics, and extended metric details
  * within the core business logic, decoupled from database or API specifics.

@@ -17,16 +17,25 @@ import {
 } from "@/features/metric-settings/infrastructure/http/schema.zod.js";
 import {
   metricLogBody,
+  metricLogUpdateBody,
   generateDummyMetricLogsBody,
 } from "@/features/metric-log/infrastructure/http/schema.zod.js";
 import { isIanaTimeZone, TZ_REGEX } from "@/utils/time-zone.js";
 import {
+  REQUEST_DATE_RANGE,
+  requestDatePattern,
+  zISODateTime,
   zNewPassword,
   zPassword,
   zPasswordConfirmation,
   zUsername,
 } from "@/constants/zod/zod-rules.js";
+import { ZodMessages } from "@/constants/zod/zod-messages.js";
 import { EMAIL_RULE } from "@/shared/constants/credential-rules.js";
+import {
+  METRIC_DISPLAY_TEXT_RULE,
+  METRIC_TREND_RULE,
+} from "@/shared/constants/metric-constraints.js";
 
 // openapi3-ts's `SchemaObject`, which the generator's metadata takes, has no `if`,
 // `then`, `else` or `propertyNames`, though OpenAPI 3.1 allows them: such rules are cast
@@ -35,18 +44,14 @@ type SchemaRule = Record<string, unknown>;
 const schemaRules = (rules: SchemaRule) => rules as Partial<ZodOpenAPIMetadata>;
 
 // Common Schemas
-// zod's own email check, the one every request schema runs (`zEmail`). The spec's copy allowed
-// `%`, which zod refuses, so it admitted addresses the API answered 400 (#364).
-const EMAIL_PATTERN = z.regexes.email.source;
 const UUID_PATTERN =
   "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$";
 const UUID_REGEX = new RegExp(UUID_PATTERN);
 // zod's own `datetime()` rule, the one the analytics routes run: UTC with a `Z`, an
-// uppercase `T`, and no offset. Spelled with `[0-9]`, since the contract run generates
-// from it with Python's `re`, whose `\d` takes any Unicode digit (#371).
-const UTC_DATETIME_PATTERN = z.regexes
-  .datetime({ precision: null, offset: false, local: false })
-  .source.replaceAll("\\d", "[0-9]");
+// uppercase `T`, and no offset (#371), in the range every request date has (ADR-0137).
+const UTC_DATETIME_PATTERN = requestDatePattern(
+  z.regexes.datetime({ precision: null, offset: false, local: false }),
+);
 const CONTROL_CHARS_PATTERN = "^[^\\u0000-\\u001F\\u007F]*$";
 const CONTROL_CHARS_REGEX = new RegExp(CONTROL_CHARS_PATTERN);
 // What the display-option patch admits: the route trims the text, then refuses it empty or
@@ -66,12 +71,14 @@ const NOT_BLANK_TEXT_REGEX = new RegExp(NOT_BLANK_TEXT_PATTERN);
 const SEARCH_PATTERN = `[^${TRIM_WHITESPACE}]`;
 const SEARCH_REGEX = new RegExp(SEARCH_PATTERN);
 
+// The pattern every request schema checks (`zEmail`). The spec's own copy once allowed `%`, so it
+// admitted addresses the API answered 400 (#364).
 const emailSchema = (example: string) =>
   z
     .string()
     .email()
     .max(EMAIL_RULE.max)
-    .openapi({ example, format: "email", pattern: EMAIL_PATTERN });
+    .openapi({ example, format: "email", pattern: EMAIL_RULE.pattern });
 
 export const UuidSchema = registerSchema(
   "Uuid",
@@ -144,14 +151,14 @@ const validateAbsoluteRange = (
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ["end"],
-      message: "Provide end when start is supplied.",
+      message: ZodMessages.analytics.endRequired,
     });
   }
   if (!start && end) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ["start"],
-      message: "Provide start when end is supplied.",
+      message: ZodMessages.analytics.startRequired,
     });
   }
   if (start && end) {
@@ -161,14 +168,14 @@ const validateAbsoluteRange = (
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["start"],
-        message: "Invalid start ISO timestamp",
+        message: ZodMessages.analytics.invalidStartTimestamp,
       });
     }
     if (Number.isNaN(endValue)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["end"],
-        message: "Invalid end ISO timestamp",
+        message: ZodMessages.analytics.invalidEndTimestamp,
       });
     }
     if (
@@ -179,7 +186,7 @@ const validateAbsoluteRange = (
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["end"],
-        message: "end must be after start",
+        message: ZodMessages.analytics.endAfterStart,
       });
     }
   }
@@ -196,16 +203,11 @@ export const MetricIdQuerySchema = z.object({
 
 // GET /metric-logs/stats (ADR-0079): the range is half-open, by when a value was logged.
 const statsBoundSchema = (name: string, description: string) =>
-  z
-    .string()
-    .datetime({ offset: true })
-    .optional()
-    .openapi({
-      ...queryParamMetadata(name, description),
-      format: "date-time",
-      example:
-        name === "startDate" ? "2025-01-01T00:00:00Z" : "2025-02-01T00:00:00Z",
-    });
+  zISODateTime.optional().openapi({
+    ...queryParamMetadata(name, `${description} ${REQUEST_DATE_RANGE}`),
+    example:
+      name === "startDate" ? "2025-01-01T00:00:00Z" : "2025-02-01T00:00:00Z",
+  });
 
 export const MetricLogStatsQuerySchema = MetricIdQuerySchema.extend({
   startDate: statsBoundSchema(
@@ -238,10 +240,10 @@ const cursorSortParam = (
   description = "Sort field (prefix with - for DESC)",
 ) => queryParamMetadata(name, description);
 
-// A cursor the list did not write answers 400 "Invalid cursor" (ADR-0112).
+// ADR-0112, decisions 3 and 4.
 const cursorAfterParam = queryParamMetadata(
   "after",
-  "The `nextCursor` of the previous page. Any other value answers 400.",
+  "The `nextCursor` of the previous page. Text that is no cursor answers 400. A cursor issued under another `sort` is ignored: the answer is the first page.",
 );
 
 const cursorIncludeTotalParam = queryParamMetadata(
@@ -389,7 +391,6 @@ export const MetricSettingsCursorQueryParamsSchema = z.object({
     ] as const)
     .optional()
     .openapi(cursorSortParam()),
-  q: cursorSearchSchema.optional(),
   after: z.string().optional().openapi(cursorAfterParam),
   includeTotal: z.boolean().optional().openapi(cursorIncludeTotalParam),
   filter: z
@@ -514,8 +515,8 @@ export const SessionSchema = registerSchema(
       .nullable()
       .openapi({
         description:
-          "The `User-Agent` sent with that last use, or null. Text the client chose: show it as " +
-          "text, never as markup",
+          "The `User-Agent` sent with that last use, cut to 512 characters, or null. Text the " +
+          "client chose: show it as text, never as markup",
         example: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)",
       }),
     isCurrent: z.boolean().openapi({
@@ -667,7 +668,7 @@ export const RegisterRequestSchema = registerSchema(
       isPublicProfile: z.boolean().optional().openapi({ example: true }),
     })
     .refine((data) => data.password === data.passwordConfirmation, {
-      message: "Passwords do not match",
+      message: ZodMessages.user.passwordMismatch,
       path: ["passwordConfirmation"],
     }),
 );
@@ -704,7 +705,7 @@ export const ChangePasswordRequestSchema = registerSchema(
       }),
     })
     .refine((data) => data.password === data.passwordConfirmation, {
-      message: "Passwords do not match",
+      message: ZodMessages.user.passwordMismatch,
       path: ["passwordConfirmation"],
     }),
 );
@@ -747,7 +748,7 @@ export const ResetPasswordRequestSchema = registerSchema(
       }),
     })
     .refine((data) => data.password === data.passwordConfirmation, {
-      message: "Passwords do not match",
+      message: ZodMessages.user.passwordMismatch,
       path: ["passwordConfirmation"],
     }),
 );
@@ -949,7 +950,7 @@ export const CreateMetricLogRequestSchema = registerSchema(
 
 export const UpdateMetricLogRequestSchema = registerSchema(
   "UpdateMetricLogRequest",
-  metricLogBody.partial().openapi({
+  metricLogUpdateBody.openapi({
     example: {
       logValue: 12000,
       type: "manual",
@@ -1019,10 +1020,12 @@ export const MetricDisplayOptionsSchema = z.object({
   priority: z.number().int().min(1).max(1000).openapi({ example: 1 }),
   chartType: z
     .string()
+    .max(METRIC_DISPLAY_TEXT_RULE.max)
     .regex(CONTROL_CHARS_REGEX)
     .openapi({ example: "line", pattern: CONTROL_CHARS_PATTERN }),
   color: z
     .string()
+    .max(METRIC_DISPLAY_TEXT_RULE.max)
     .regex(CONTROL_CHARS_REGEX)
     .openapi({ example: "#E897A3", pattern: CONTROL_CHARS_PATTERN }),
 });
@@ -1162,11 +1165,12 @@ export const UpdateMetricSettingsRequestSchema = registerSchema(
 const displayOptionPatchTextSchema = z
   .string()
   .min(1)
+  .max(METRIC_DISPLAY_TEXT_RULE.max)
   .regex(NOT_BLANK_TEXT_REGEX)
   .openapi({
     pattern: NOT_BLANK_TEXT_PATTERN,
     description:
-      "Trimmed, then checked: whitespace alone, a control character inside the text, or an unpaired UTF-16 surrogate is refused with 400.",
+      "At most 64 characters as sent. Trimmed, then checked: whitespace alone, a control character inside the text, or an unpaired UTF-16 surrogate is refused with 400.",
   });
 
 const MetricDisplayOptionsPatchSchema = z
@@ -1181,7 +1185,7 @@ const MetricDisplayOptionsPatchSchema = z
     if (!Object.keys(value).length) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Provide at least one display option field to update.",
+        message: ZodMessages.metricSettings.displayOptionRequired,
         path: [],
       });
     }
@@ -1205,10 +1209,13 @@ export const UpdateDisplayOptionsRequestSchema = registerSchema(
 
 export const MetricSettingsCursorResponseSchema = registerSchema(
   "MetricSettingsCursorResponse",
-  z.object({
-    items: z.array(MetricSettingsSchema),
-    ...CursorMetaSchema,
-  }),
+  // This list has no search (ADR-0143).
+  z
+    .object({
+      items: z.array(MetricSettingsSchema),
+      ...CursorMetaSchema,
+    })
+    .omit({ q: true }),
 );
 
 // A detail relation is null when `include` did not load it, as well as when the metric
@@ -1253,7 +1260,10 @@ export const TrendDataPointSchema = registerSchema(
 
 export const TrendResponseSchema = registerSchema(
   "TrendResponse",
-  z.array(TrendDataPointSchema),
+  z.array(TrendDataPointSchema).max(METRIC_TREND_RULE.maxPoints).openapi({
+    description:
+      "The logs of the last 30 days, oldest first. A metric with more than 1,000 of them gets the newest 1,000.",
+  }),
 );
 
 // Analytics Schemas
@@ -1384,7 +1394,7 @@ export const DashboardVisualizationResponseSchema = registerSchema(
 const FillEnumSchema = z.enum(["none", "zero", "nan"]);
 const RelativeLastWindowSchema = z
   .string()
-  .regex(/^[1-9][0-9]*(h|d|w|m|y)$/, "Use format like 7d, 30d, 12m, 1y")
+  .regex(/^[1-9][0-9]*(h|d|w|m|y)$/, ZodMessages.analytics.invalidLast)
   .optional();
 
 const VisualizationQueryRawSchema = z
@@ -1400,10 +1410,10 @@ const VisualizationQueryRawSchema = z
     tz: z
       .string()
       .min(1)
-      .regex(TZ_REGEX, { message: "Invalid IANA time zone" })
+      .regex(TZ_REGEX, { message: ZodMessages.analytics.invalidTimeZone })
       .optional()
       .refine((value) => value === undefined || isIanaTimeZone(value), {
-        message: "Invalid IANA time zone",
+        message: ZodMessages.analytics.invalidTimeZone,
       })
       .openapi({
         param: {
@@ -1433,7 +1443,7 @@ const VisualizationQueryRawSchema = z
           in: "query",
           required: false,
           description:
-            "Absolute start, a UTC date-time ending in `Z`: an offset such as `+07:00` is refused with 400. Send it with `end` and without `last`: a request with only one of `start` and `end` is refused with 400, and so is a range of more than `VIZ_MAX_BUCKETS` buckets of `bucket`.",
+            "Absolute start, a UTC date-time ending in `Z`, in years 1 to 9999: an offset such as `+07:00` is refused with 400. Send it with `end` and without `last`: a request with only one of `start` and `end` is refused with 400, and so is a range of more than `VIZ_MAX_BUCKETS` buckets of `bucket`.",
         },
       }),
     end: z
@@ -1447,7 +1457,7 @@ const VisualizationQueryRawSchema = z
           in: "query",
           required: false,
           description:
-            "Absolute end, a UTC date-time ending in `Z`, strictly after `start`. An `end` at or before `start` is refused with 400, and so is one sent without `start`.",
+            "Absolute end, a UTC date-time ending in `Z`, in years 1 to 9999, strictly after `start`. An `end` at or before `start` is refused with 400, and so is one sent without `start`.",
         },
       }),
     last: RelativeLastWindowSchema.openapi({

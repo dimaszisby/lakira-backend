@@ -55,23 +55,6 @@ describe("Membership entity", () => {
     });
   });
 
-  describe("isAdmin", () => {
-    it("returns true for admin", () => {
-      const m = makeMembership({ role: "admin" });
-      expect(m.isAdmin()).toBe(true);
-    });
-
-    it("returns true for owner (owner implies admin)", () => {
-      const m = makeMembership({ role: "owner" });
-      expect(m.isAdmin()).toBe(true);
-    });
-
-    it("returns false for member", () => {
-      const m = makeMembership({ role: "member" });
-      expect(m.isAdmin()).toBe(false);
-    });
-  });
-
   describe("isActive", () => {
     it("returns true for active status", () => {
       const m = makeMembership({ status: "active" });

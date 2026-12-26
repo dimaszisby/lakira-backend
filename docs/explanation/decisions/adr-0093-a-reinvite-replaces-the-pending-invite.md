@@ -11,6 +11,8 @@
   (#373 Z2). The replacement also wins against an accept already in flight: the accept spends the
   invite in one conditional update, in the transaction that creates the membership, so an accept
   whose invite the re-invite deleted answers 400 and creates nothing.
+- **Extended:** 2026-12-26, by [ADR-0144](./adr-0144-an-invite-ends-with-its-senders-right-to-invite.md).
+  An invite also ends when its sender may no longer invite.
 
 > **Status note (2026-12-24).** "With the queue off" is reversed by
 > [ADR-0134](./adr-0134-an-invite-is-saved-before-it-is-sent.md) (#392): the replacement commits, then the

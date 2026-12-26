@@ -29,7 +29,9 @@ cp .env.test.example .env.test
 ```
 
 `.env.test` is only needed for `npm test`; the second copy is here so the tutorial and the test
-suites work from the same starting point. Both files are gitignored.
+suites work from the same starting point. Both files are gitignored. The tests also need RabbitMQ
+and a migrated test database, which this tutorial does not set up:
+[Run the test suites](../how-to/testing/run-the-test-suites.md).
 
 One file, `.env`, drives local development: `docker compose` reads it, the `migrate:*` scripts read
 it, and `scripts/bootstrap-fork.sh` writes to it. That is not a style preference — Docker Compose's

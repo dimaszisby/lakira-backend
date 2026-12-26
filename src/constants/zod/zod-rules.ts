@@ -7,11 +7,13 @@ import {
   METRIC_CATEGORY_NAME_RULE,
   METRIC_DESCRIPTION_RULE,
   METRIC_LOG_VALUE_RULE,
+  METRIC_DISPLAY_TEXT_RULE,
   METRIC_NAME_RULE,
   METRIC_UNIT_RULE,
 } from "@/shared/constants/metric-constraints.js";
 import { USERNAME_RULE } from "@/shared/constants/username-rule.js";
 import { parseQueryNumber } from "@/shared/utils/query-number.js";
+import { isStorableDate } from "@/shared/utils/storable-date.js";
 import {
   EMAIL_RULE,
   NEW_PASSWORD_RULE,
@@ -20,6 +22,7 @@ import {
 import {
   getUnicodeLength,
   hasInvalidControlChars,
+  hasNulByte,
   hasUnpairedSurrogates,
 } from "@/shared/utils/text-validation.js";
 
@@ -35,27 +38,86 @@ const UUID_PATTERN =
   "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$";
 const UUID_REGEX = new RegExp(UUID_PATTERN);
 
-export const zUUID = z
-  .string()
-  .guid({ message: ZodMessages.common.invalidUUID })
+/**
+ * An id in a request, whatever its version, read in lower case. Postgres takes an id in capitals
+ * and answers with it in lower case, while the code compares ids and names cache entries as
+ * text, so one kept as typed was not found, or named an entry no write cleared (#509,
+ * ADR-0146). Every id a request holds is checked through this.
+ */
+export const zGuid = (message?: string) =>
+  z.string().guid({ message }).toLowerCase();
+
+export const zUUID = zGuid(ZodMessages.common.invalidUUID)
   .regex(UUID_REGEX, { message: ZodMessages.common.invalidUUID })
   .openapi({ format: "uuid", pattern: UUID_PATTERN });
+
+const ISO_DATE_TIME = z.regexes.datetime({ precision: null, offset: true });
+export const REQUEST_DATE_RANGE = "Years 1 to 9999, in UTC.";
+
+/**
+ * The spec's pattern for a request date: one of zod's own forms, in the range. The contract run
+ * sends what a pattern admits, whatever `format` says, so it states the whole form. No date the
+ * API refuses fits it: year 0 does not, nor the first and last day with an offset that can move
+ * them out of the range. Spelled with `[0-9]`, since that run reads it with Python's `re`,
+ * whose `\d` takes any Unicode digit (#371).
+ */
+export const requestDatePattern = (...forms: RegExp[]): string => {
+  const outOfRange = "0000|0001-01-01T.*[+]|9999-12-31T.*-";
+  const either = forms.map(({ source }) => source.slice(1, -1)).join("|");
+  return `^(?!${outOfRange})(?:${either})$`.replaceAll("\\d", "[0-9]");
+};
+
+const inStorableRange = (text: string) => isStorableDate(new Date(text));
+
+/** `abort`, or the rules that compare two dates would run on a refused one. */
+const OUT_OF_RANGE = {
+  message: ZodMessages.common.dateOutOfRange,
+  abort: true,
+};
+
+/**
+ * An ISO 8601 date and time with an offset or `Z`, in years 1 to 9999 in UTC (ADR-0137).
+ * `abort` keeps a value of another form to one message.
+ */
+export const zISODateTime = z
+  .string()
+  .datetime({ offset: true, abort: true })
+  .refine(inStorableRange, OUT_OF_RANGE)
+  .openapi({
+    format: "date-time",
+    pattern: requestDatePattern(ISO_DATE_TIME),
+    description: REQUEST_DATE_RANGE,
+  });
+
+/** As `zISODateTime`, in UTC with a `Z` only: a bound of the analytics range. */
+export const zUTCDateTime = (invalid: string) =>
+  z
+    .string()
+    .datetime({ message: invalid, abort: true })
+    .refine(inStorableRange, OUT_OF_RANGE);
+
+/**
+ * A day (`2025-01-31`, midnight UTC) or a date and time with an offset, read as a `Date`; a
+ * blank is none. Never `z.coerce.date()`, which is `new Date(value)`: it reads 5 as 1970,
+ * 30 February as 2 March, and a text with no zone in the host's (ADR-0137).
+ */
 export const zDateOptional = z
   .preprocess(
     (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
-    z.coerce.date().optional(),
+    z
+      .union([z.iso.date(), z.iso.datetime({ offset: true })], {
+        message: ZodMessages.common.invalidDate,
+      })
+      .refine(inStorableRange, OUT_OF_RANGE)
+      .transform((text) => new Date(text))
+      .optional(),
   )
-  .refine((date) => date === undefined || !isNaN(date.getTime()), {
-    message: ZodMessages.common.invalidDate,
-  })
   .openapi({
     type: "string",
     format: "date-time",
+    pattern: requestDatePattern(z.regexes.date, ISO_DATE_TIME),
     example: "2023-01-01T00:00:00Z",
   });
-export const zISODateTime = z.string().datetime({ offset: true });
-export const zISODate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-export const zISOTime = z.string().regex(/^\d{2}:\d{2}:\d{2}$/);
 
 /**
  * export const zMetricCategoryId = zUUID.optional().nullable();
@@ -71,7 +133,10 @@ export const zUsername = z
   .openapi({ example: "jane.doe" });
 export const zEmail = z
   .string()
-  .email({ message: ZodMessages.user.emailInvalid })
+  .email({
+    message: ZodMessages.user.emailInvalid,
+    pattern: new RegExp(EMAIL_RULE.pattern),
+  })
   .max(EMAIL_RULE.max, { message: ZodMessages.user.emailMax });
 // Login's password. Its minimum stays at 6, so a password set before a new one
 // needed 8 still signs in (#467, ADR-0129).
@@ -173,15 +238,15 @@ export const zMetricCategoryName = z
     minLength: METRIC_CATEGORY_NAME_RULE.min,
     maxLength: METRIC_CATEGORY_NAME_RULE.max,
   });
-// Sequelize writes a NUL byte into the SQL as the two characters "\\0", so the
-// row would hold something other than what was sent (#388 review M1).
-const hasNoNulByte = (value: string) => !value.includes("\u0000");
+const hasNoNulByte = (value: string) => !hasNulByte(value);
 // The spec says so too, so the contract run never sends one as valid
 // (ADR-0104); the fuzzer found the gap on PUT /metric-categories/{id}.
 const NO_NUL_BYTE_PATTERN = "^[^\\u0000]*$";
 export const zMetricCategoryColor = z
   .string()
-  .min(1, { message: ZodMessages.metricCategory.colorRequired })
+  .min(METRIC_CATEGORY_COLOR_RULE.min, {
+    message: ZodMessages.metricCategory.colorRequired,
+  })
   .max(METRIC_CATEGORY_COLOR_RULE.max, {
     message: ZodMessages.metricCategory.colorTooLong,
   })
@@ -191,7 +256,9 @@ export const zMetricCategoryColor = z
   .openapi({ pattern: NO_NUL_BYTE_PATTERN });
 export const zMetricCategoryIcon = z
   .string()
-  .min(1, { message: ZodMessages.metricCategory.iconRequired })
+  .min(METRIC_CATEGORY_ICON_RULE.min, {
+    message: ZodMessages.metricCategory.iconRequired,
+  })
   .max(METRIC_CATEGORY_ICON_RULE.max, {
     message: ZodMessages.metricCategory.iconTooLong,
   })
@@ -199,18 +266,15 @@ export const zMetricCategoryIcon = z
     message: ZodMessages.metricCategory.invalidCharacters,
   })
   .openapi({ pattern: NO_NUL_BYTE_PATTERN });
-export const zMetricCategoryDeletedAt = zDateOptional.optional().nullable();
 
-export const zMetricCategoryId = z
-  .string()
-  .guid({ message: ZodMessages.metric.invalidCategoryId })
+export const zMetricCategoryId = zGuid(ZodMessages.metric.invalidCategoryId)
   .regex(UUID_REGEX, { message: ZodMessages.metric.invalidCategoryId })
   .openapi({ format: "uuid" })
   .nullable()
   .optional();
-export const zMetricOriginalId = z
-  .string()
-  .guid({ message: ZodMessages.metric.invalidOriginalMetricId })
+export const zMetricOriginalId = zGuid(
+  ZodMessages.metric.invalidOriginalMetricId,
+)
   .regex(UUID_REGEX, { message: ZodMessages.metric.invalidOriginalMetricId })
   .openapi({ format: "uuid" })
   .nullable()
@@ -263,12 +327,10 @@ export const zMetricDefaultUnit = z
     maxLength: METRIC_UNIT_RULE.max,
   });
 export const zMetricIsPublic = z.boolean().optional().default(false);
-export const zMetricDeletedAt = z.date().optional();
 
 /**
  * * Metric Settings
  */
-export const zGoalEnabled = z.boolean().optional().default(false);
 const goalTypeEnum = z.enum(["cumulative", "incremental"]);
 const goalTypeNullable = z.union([goalTypeEnum, z.null()]);
 export const zGoalTypeRequired = goalTypeEnum;
@@ -278,10 +340,6 @@ const goalValueSchema = z
   .positive(ZodMessages.metricSettings.goalValuePositive);
 export const zGoalValueRequired = goalValueSchema;
 export const zGoalValue = goalValueSchema.optional().nullable();
-export const zTimeFrameEnabled = z.boolean().optional().default(false);
-export const zStartDate = zDateOptional.optional().nullable();
-export const zDeadlineDate = zDateOptional.optional().nullable();
-export const zAlertEnabled = z.boolean().optional().default(false);
 export const zAlertThresholds = z
   .number()
   .int({ message: ZodMessages.metricSettings.invalidAlertThreshold })
@@ -295,8 +353,14 @@ export const zAlertThresholdsOptional = z
   .min(0, { message: ZodMessages.metricSettings.alertThresholdMin })
   .max(100, { message: ZodMessages.metricSettings.alertThresholdMax })
   .optional();
+/** At most 64 code points as sent, as the entity and the table hold it (ADR-0143). */
+export const isDisplayTextWithinLimit = (value: string) =>
+  !exceedsUnicodeLength(value, METRIC_DISPLAY_TEXT_RULE.max);
 const zDisplayOptionText = z
   .string()
+  .refine(isDisplayTextWithinLimit, {
+    message: ZodMessages.metricSettings.displayOptionTooLong,
+  })
   .superRefine((value, ctx) => {
     if (hasInvalidControlChars(value) || hasUnpairedSurrogates(value)) {
       ctx.addIssue({
@@ -305,7 +369,10 @@ const zDisplayOptionText = z
       });
     }
   })
-  .openapi({ pattern: CONTROL_CHARS_PATTERN_SOURCE });
+  .openapi({
+    pattern: CONTROL_CHARS_PATTERN_SOURCE,
+    maxLength: METRIC_DISPLAY_TEXT_RULE.max,
+  });
 const displayOptionFields = {
   showOnDashboard: z.boolean(),
   priority: z.number().int().min(1).max(1000),
@@ -453,7 +520,7 @@ export const zListCursor = (codec: { decode: (raw: string) => unknown }) =>
       if (codec.decode(trimmed) === null) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: "Invalid cursor",
+          message: ZodMessages.common.invalidCursor,
         });
         return z.NEVER;
       }

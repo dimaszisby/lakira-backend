@@ -108,7 +108,14 @@ describe("response headers in the OpenAPI spec", () => {
     },
   );
 
-  it("declares a response header on those eight operations and no other, 429s aside", () => {
+  // #436 J25. The two analytics reads say it in their own words.
+  it("gives the 304 every other GET shares an ETag", () => {
+    expect(
+      Object.keys(spec.components.responses?.NotModified?.headers ?? {}),
+    ).toEqual(["ETag"]);
+  });
+
+  it("declares a response header on those eight operations and no other, 429s and shared 304s aside", () => {
     const withHeaders = Object.entries(spec.paths).flatMap(([route, item]) =>
       Object.entries(item)
         .filter(([, operation]) =>

@@ -37,11 +37,20 @@ export const flushLogsAndReports = async (): Promise<void> => {
   ]);
 };
 
+/**
+ * How a process stops. `clean`: it was asked to, and exits 0. `failed`: it can't go on, a
+ * required Redis gone for good, but its state is sound, so its work in progress is finished
+ * as on a clean stop. `crashed`: an error nothing caught, after which its state is unknown
+ * and nothing is waited for. The last two exit 1, so the platform restarts it. The exit code
+ * alone could not tell them apart, and a lost Redis cut off emails being sent (#425 K64).
+ */
+export type StopKind = "clean" | "failed" | "crashed";
+
 interface ShutdownOptions {
   /** Prefix for the log lines, e.g. "SERVER". */
   label: string;
-  /** Closes the process's resources. Receives the first call's exit code. */
-  steps: (exitCode: number) => Promise<void>;
+  /** Closes the process's resources. Receives the first call's kind. */
+  steps: (kind: StopKind) => Promise<void>;
   timeoutMs?: number;
   exit?: (code: number) => void;
   flush?: () => Promise<void>;
@@ -60,10 +69,10 @@ export const createShutdown = ({
   let running: Promise<void> | null = null;
   let exitCode = 0;
 
-  const run = async (): Promise<void> => {
+  const run = async (kind: StopKind): Promise<void> => {
     const finished = (async () => {
       try {
-        await steps(exitCode);
+        await steps(kind);
         logger.info(`[${label}] Cleanup completed. Exiting.`);
       } catch (error) {
         logger.error(`[${label}] Error during shutdown:`, error);
@@ -103,15 +112,15 @@ export const createShutdown = ({
     }
   };
 
-  return (reason: string, code = 0): Promise<void> => {
+  return (reason: string, kind: StopKind = "clean"): Promise<void> => {
     // A crash during a graceful stop is not hidden by the stop's exit code.
-    exitCode = exitCode || code;
+    if (kind !== "clean") exitCode = 1;
     if (running) {
       logger.warn(`[${label}] Already shutting down (${reason}).`);
       return running;
     }
     logger.info(`[${label}] Received ${reason}, shutting down...`);
-    running = run();
+    running = run(kind);
     return running;
   };
 };

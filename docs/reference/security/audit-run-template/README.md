@@ -37,6 +37,8 @@ Use:
 - Command evidence should reference artifact paths under `tmp/security/` or the current audit folder.
 - Finding IDs should follow: `SEC-YYYYMMDD-###`.
 
+The checklist and the control matrix are filled from the master checklist, one row for each control.
+
 ## Definition of Done
 
 An initialized run is valid when all required files exist and placeholders are replaced with real audit metadata.

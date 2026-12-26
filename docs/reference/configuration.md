@@ -9,10 +9,11 @@ Three properties follow from that:
   immediately with a field-level error, rather than failing later at first use.
 - **Read once.** The parsed object is cached; changing `process.env` after boot has no effect.
   Tests call `resetEnvCacheForTesting()` to clear it.
-- **Never read directly.** Application code uses `env.X`, never `process.env.X`. This is a
-  convention, not a lint rule: ESLint bans `process.env` only in `__tests__/**` (use `withTestEnv`
-  there). The known exceptions in `src/` are `src/config/app-name.ts` and `src/utils/logger.ts`,
-  which load before `envManager` and so cannot use it.
+- **Never read directly.** Application code uses `env.X`, never `process.env.X`. Six files under
+  `src/` do read it, and `architecture.test.ts` fails on a seventh: the four in `src/config/` that
+  load and check the environment or configure `sequelize-cli`, and `src/config/app-name.ts` and
+  `src/utils/logger.ts`, which must not make every import of the logger validate it.
+  `.claude/rules/environment.md` lists them. In `__tests__/**` ESLint bans it: use `withTestEnv`.
 
 **Two things have no default: `JWT_SECRET`, and a database connection.** The database needs
 either a `DATABASE_URL` (or its per-environment variant) or all of `DB_USER`, `DB_PASSWORD` and
@@ -82,10 +83,10 @@ the per-environment URL is selected by `NODE_ENV`.
 > `LOG_LEVEL` is one of `error`, `warn`, `info`, `http`, `verbose`, `debug`, `silly`; each level
 > includes the ones above it. Production defaults to `http` rather than `info` so the HTTP
 > access-log lines are included — at `info` they would be silently dropped. `silly` is **refused**
-> in production (ADR-0036). `DB_LOGGING=true` routes SQL through `logger.debug`, so it only
+> in staging and production (ADR-0036). `DB_LOGGING=true` routes SQL through `logger.debug`, so it only
 > produces output when `LOG_LEVEL` is `debug` or lower. It is a development tool: the statement
-> text carries the values of its `WHERE` clause, so it is **refused** in production (ADR-0036) and
-> has no effect in staging or test. It also decides whether development migrations print their SQL
+> text carries the values of its `WHERE` clause, so it is **refused** in staging and production
+> (ADR-0036) and has no effect in test. It also decides whether development migrations print their SQL
 > (`src/config/config.cjs`); they do not by default.
 >
 > Logs go to **stdout only**; the app writes no log files (ADR-0041). Access-log lines carry the
@@ -99,7 +100,7 @@ the per-environment URL is selected by `NODE_ENV`.
 > left for migrations and an admin session. (2) A worker job holds one connection for its
 > transaction, so a worker runs at most `DB_POOL_MAX` job transactions at once, across all its
 > queues (ADR-0100); a job frees its slot when its transaction settles, so an email's send, which
-> holds no connection, holds no slot, and a slow provider holds back no other job (ADR-0119). Both must be whole numbers, `DB_POOL_MAX` 1 or more, and `DB_POOL_MIN` cannot be more than
+> holds no connection, holds no slot, and a slow provider holds back no other queue's jobs (ADR-0119). Both must be whole numbers, `DB_POOL_MAX` 1 or more, and `DB_POOL_MIN` cannot be more than
 > `DB_POOL_MAX`; startup refuses otherwise. The migrations (`config.cjs`) open one connection and
 > do not read them.
 
@@ -117,28 +118,42 @@ the per-environment URL is selected by `NODE_ENV`.
 | `REDIS_REQUIRED`           | boolean | `false` in test, else `true`                    |
 | `ENABLE_REDIS_INTEGRATION` | boolean | `false`                                         |
 
-`REDIS_REQUIRED=true` means "the app cannot serve correctly without Redis", **not** "exit on the
+`REDIS_REQUIRED=true` means "stop rather than serve for long without Redis", **not** "exit on the
 first error". A lost connection is retried with backoff for about **30 seconds** (35 attempts,
 `min(retries * 50, 2000)` ms apart); only if that budget is exhausted does the process log the
 reason and stop through its shutdown, draining and flushing its logs, and exit `1`, so the platform
-restarts it. The API and the worker each stop this way: the client never reconnects after giving
-up, and the worker's dummy-log job clears the metric cache through it (#319 Y67). A Redis restart or a cold start reconnects
-without dropping the process.
+restarts it. A Redis restart or a cold start reconnects without dropping the process.
+
+Only the API stops this way. The job worker sends email without Redis, so it keeps running and retrying whatever the setting
+says (ADR-0142).
 
 With `REDIS_REQUIRED=false` the app degrades instead: it logs and continues after the same retry
 budget, and keeps trying Redis every **5 seconds** for as long as it is gone, so it uses Redis again
 within about 5 s of its return, without a restart (ADR-0122). Past the budget it logs the outage
-once, not each attempt. Treat `false` as a temporary measure rather than a setting.
+once, not each attempt.
+
+Production may set either (ADR-0141). Choose by what a long Redis outage should cost:
+
+| `REDIS_REQUIRED` | The API while Redis is gone                          | The limits and the login lockout                                                         |
+| ---------------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `true`           | Stops after about 30 s, and again after each restart | Start from zero at each restart, so an address gets five more password guesses each time |
+| `false`          | Keeps answering, without its caches                  | Keep counting for the whole outage, on each instance apart                               |
+
+With one instance, `false` keeps both the API and its limits. With several, a limit is as many times wider until Redis is
+back.
 
 Whatever `REDIS_REQUIRED` says, while Redis is not ready (down, reconnecting, or past the budget
-with `false`) or a command takes over 500 ms, the app keeps answering without it (ADR-0121):
+with `false`) or a command takes over 500 ms, the app keeps answering without it (ADR-0121). After one command goes
+unanswered the next ones wait 50 ms each, until Redis answers again, so a silent Redis adds under a second to a login. Only a
+cache clear after a write always gets the full 500 ms. Without Redis:
 
 - the rate limiters, the login lockout and the credential counter count in the process's memory,
   **per instance**, which is weaker than it sounds in a multi-instance deployment: each limit is
   as many times wider as there are instances. The switch is logged once each way;
 - caching is skipped, and so is a cache invalidation, which leaves an entry written before the
   outage to expire on its TTL;
-- `/api/v1/ready` answers `503` at once.
+- `/api/v1/ready` says `"status": "degraded"` and `"redis": "fail"`. It answers `503` with `true`, and `200` with `false`,
+  since the API serves without Redis then (ADR-0141). A database that does not answer is a `503` either way.
 
 The client queues nothing while it is not ready, so nothing waits on the retry budget.
 
@@ -165,7 +180,9 @@ connection will use (ADR-0036).
 
 `RABBITMQ_PREFETCH` is how many unacked messages each worker queue holds: the jobs in flight on
 that queue, sends included, and those waiting for one of the worker's `DB_POOL_MAX` slots. Lower it
-to limit how many emails a worker sends at once (ADR-0119).
+to limit how many emails a worker sends at once (ADR-0119). It is also where a slow provider is felt:
+with that many sends open on a queue, its next email waits for one to end, 10 s at most. Other queues
+go on.
 
 A failed job is retried up to `RABBITMQ_MAX_RETRIES` times, waiting `RABBITMQ_RETRY_BASE_DELAY_MS`
 before the first retry and doubling each time (capped at 5 minutes), then parked. `0` parks on the
@@ -180,14 +197,15 @@ it is an opt-in Compose service (`docker compose --profile worker up -d`) that s
 own `environment:`, so the `app` service keeps the synchronous fallback. Only the worker enables
 the queue.
 
-**Do not set `RABBITMQ_ENABLED=true` on the server where no worker runs.** The server then queues
+**Do not set `RABBITMQ_ENABLED=true` on the server where no worker runs,** which today is every deployed
+environment ([`environments.md` § 7](environments.md#7-the-job-worker)). The server then queues
 the verification, password-reset, invite and email-change emails and the account notices for the
 worker to send (ADR-0067, ADR-0069, ADR-0070, ADR-0099), and without a consumer nobody receives
 them. The worker sends them with the email settings above, so it needs the same `EMAIL_PROVIDER`,
 its key, `EMAIL_FROM`, `FRONTEND_VERIFY_URL`, `FRONTEND_RESET_URL`, `FRONTEND_INVITE_URL`,
 `FRONTEND_EMAIL_CHANGE_URL`, `EMAIL_VERIFICATION_TTL_SEC` and `INVITE_TOKEN_TTL_DAYS` as the
-server. Every publish gives up after 3 seconds; register, resend and the account notices then send
-in process after the response, and forgot-password, the invite and the email-change confirmation
+server. Every publish gives up after 3 seconds; register, resend, forgot-password and the account notices then send
+in process after the response, and the invite and the email-change confirmation
 send in the request, as with the queue off.
 
 The integration suite needs a reachable broker at the default address even though
@@ -278,7 +296,7 @@ its HTTP API, so tokens can be read in its inbox or from a test
 It is refused when `NODE_ENV=production` and allowed in staging for the VPS stack
 ([ADR-0048](../explanation/decisions/adr-0048-mailpit-for-local-outbound-email.md)). The Compose
 `app` service always uses it. `MAILPIT_URL` ends in `url`, so it is masked in environment dumps
-like every other URL.
+like every other URL. Startup refuses one that holds a user or a password, in every environment.
 
 ## Analytics & visualization
 

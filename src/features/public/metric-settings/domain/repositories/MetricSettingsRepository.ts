@@ -26,6 +26,11 @@ export interface MetricSettingsRepository {
     data: CreateMetricSettingsDTO,
     tx?: PersistenceTransaction,
   ): Promise<MetricSettings>;
+  /** One statement for a batch of new metrics' rows (#424 K42). */
+  createMany(
+    data: CreateMetricSettingsDTO[],
+    tx?: PersistenceTransaction,
+  ): Promise<void>;
   findByMetricId(
     organizationId: string,
     metricId: string,
@@ -53,7 +58,6 @@ export type ListMetricSettingsOptions = {
   organizationId: string;
   limit: number;
   sort: SortParam;
-  q?: string;
   filter?: { metricId?: string; isActive?: boolean };
   after?: string;
   includeTotal?: boolean;
@@ -64,7 +68,6 @@ export type ListMetricSettingsResult = {
   nextCursor?: string;
   sort: SortParam;
   limit: number;
-  q?: string;
   filter?: { metricId?: string; isActive?: boolean };
   totalCount?: number;
 };

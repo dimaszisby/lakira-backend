@@ -2,6 +2,7 @@ import {
   UnauthorizedError,
   ValidationError,
 } from "@/shared/domain/errors/DomainError.js";
+import { METRIC_TREND_RULE } from "@/shared/constants/metric-constraints.js";
 import type { MetricAccessPort } from "../ports/MetricAccessPort.js";
 import type { TrendRepository, TrendPoint } from "../ports/TrendRepository.js";
 
@@ -42,6 +43,7 @@ export class GetMetricTrend {
       metricId,
       organizationId,
       since,
+      limit: METRIC_TREND_RULE.maxPoints,
     });
   }
 }

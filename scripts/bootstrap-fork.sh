@@ -35,7 +35,8 @@
 #   4. Sets APP_NAME=<new-name> in .env, and creates .env.test from its template.
 #   5. Removes docs/internal/ (upstream working material), and turns each
 #      Markdown link into it into its text; --keep-internal opts out of both.
-#   6. Drops FORKED-FROM.md with the upstream commit SHA.
+#   6. Pads the Markdown tables the renames shifted, so format:check passes.
+#   7. Drops FORKED-FROM.md with the upstream commit SHA.
 #
 # The script is idempotent: running it twice changes nothing, except that a
 # second run creates .env or .env.test if they are missing (a fresh checkout of a
@@ -730,9 +731,18 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# 6. Drop FORKED-FROM.md
+# 6. Pad the Markdown tables again
+#
+# A name of another length shifts the columns of every table it stands in, and
+# so does a link that became its text. format:check refused four files of a new
+# fork for it (#436 J20). On the first run only: later the tables are the fork's.
 # ---------------------------------------------------------------------------
-UPSTREAM_SHA=$(git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null || echo "unknown")
+node "$REPO_ROOT/scripts/align-markdown-tables.js" "$REPO_ROOT"
+
+# ---------------------------------------------------------------------------
+# 7. Drop FORKED-FROM.md
+# ---------------------------------------------------------------------------
+UPSTREAM_SHA=$(git -C "$REPO_ROOT" rev-parse --verify HEAD 2>/dev/null || echo "unknown")
 cat > "$REPO_ROOT/FORKED-FROM.md" <<EOF
 # Forked From
 

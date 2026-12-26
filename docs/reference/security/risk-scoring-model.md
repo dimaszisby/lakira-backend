@@ -37,6 +37,19 @@ If matrix and CVSS disagree, use the higher severity unless documented and appro
 - Medium: mitigation plan within 30 days
 - Low: planned backlog within 90 days
 
+## Severity In The Issue Tracker
+
+A finding that becomes an issue gets the tracker's own severity, which decides what is worked on next
+(`docs/reference/issue-tracker.md`):
+
+| Finding        | Issue label |
+| -------------- | ----------- |
+| Critical, High | `sev:P1`    |
+| Medium         | `sev:P2`    |
+| Low            | `sev:P3`    |
+
+The owner is told of a Critical or High finding when it is confirmed, not when the audit ends.
+
 ## Status Model
 
 - Open: finding confirmed; remediation not started
@@ -61,3 +74,7 @@ Resolved means either:
 
 - Verified/Closed, or
 - Accepted with valid exception approval and non-expired date per policy.
+
+Any other status counts as open, one the policy does not name included. So does `Fixed`, which the findings log
+uses before a fix is verified. A severity the policy does not name blocks. A dependency scan that did not run
+fails the gate: it says nothing about the packages.

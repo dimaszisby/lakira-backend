@@ -1,10 +1,12 @@
 import { Response } from "express";
+import { z } from "zod";
 import {
   createMetricSchema,
   deleteMetricSchema,
   generateDummyMetricsSchema,
   getAllMetricsViaCursorSchema,
   getMetricSchema,
+  metricTrendParams,
   updateMetricSchema,
 } from "./schema.zod.js";
 import type { MetricFeature } from "../../feature.js";
@@ -22,6 +24,8 @@ import { assertAuthenticated } from "@/utils/auth-guards.js";
 import type { MetricTrendPort } from "../../application/ports/MetricTrendPort.js";
 import { pickValidated } from "@/shared/middleware/validated.js";
 import { metricDetailIncludes } from "./detail-includes.js";
+
+const pickMetricTrend = pickValidated(z.object({ params: metricTrendParams }));
 
 const createMetric = (feature: MetricFeature) =>
   catchAsync(async (req: AuthRequest, res: Response) => {
@@ -100,9 +104,6 @@ const getUserDetailMetricById = (feature: MetricFeature) =>
       includes,
       logsLimit,
     });
-    if (!metric) {
-      throw new AppError("Metric not found", 404);
-    }
 
     let dto;
     try {
@@ -178,16 +179,11 @@ const handleMetricTrend = (metricTrend: MetricTrendPort) =>
   catchAsync(async (req: AuthRequest, res: Response) => {
     assertAuthenticated(req);
 
-    const rawMetricId = req.params.metricId ?? req.params.id;
-    const metricId = Array.isArray(rawMetricId) ? rawMetricId[0] : rawMetricId;
-    if (!metricId) {
-      throw new AppError("Metric id is required", 400);
-    }
-
+    const { params } = pickMetricTrend(req);
     const data = await metricTrend.execute({
       userId: req.user.id,
       organizationId: req.user.organizationId,
-      metricId,
+      metricId: params.metricId,
     });
 
     successResponse(res, 200, data);

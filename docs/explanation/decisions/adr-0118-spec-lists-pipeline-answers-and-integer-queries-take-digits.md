@@ -10,6 +10,16 @@
 - **Origin:** the plan of #374, approved by the owner on 2026-12-15, who chose to document the
   pipeline's answers on each operation and the production HTTPS 403 once
 
+> **Status note (2026-12-25).** Two statements below changed with [ADR-0138](./adr-0138-a-request-is-taken-as-sent-or-refused.md)
+> (#423). Decision 3's "a repeated parameter included" was not true over HTTP until then: `hpp()` reduced it to its last value
+> before the schema saw it. And the dummy-data `count` fields no longer keep `z.coerce.number()`: they are `z.number().int()`.
+>
+> **Status note (2026-12-25, #436).** The generator also adds a `304` to every GET, the probes included: Express puts an `ETag` on
+> each 200 and answers a matching `If-None-Match`, and the spec said so on the two analytics routes only (J25).
+> `openapi-checks.ts` fails on a GET without it. What one operation alone can answer is still written by hand, and nine such
+> answers were missing (J21). So `jest.setup.ts` now holds every request the integration suite sends to the spec: a test that
+> gets a status its operation does not list fails, and names both.
+
 ---
 
 ## Context

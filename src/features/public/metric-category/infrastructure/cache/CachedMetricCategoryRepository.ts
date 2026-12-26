@@ -45,8 +45,13 @@ export class CachedMetricCategoryRepository implements MetricCategoryRepository 
     return this.inner.findById(userId, organizationId, id);
   }
 
-  existsByName(userId: string, organizationId: string, name: string) {
-    return this.inner.existsByName(userId, organizationId, name);
+  existsByName(
+    userId: string,
+    organizationId: string,
+    name: string,
+    exceptId?: string,
+  ) {
+    return this.inner.existsByName(userId, organizationId, name, exceptId);
   }
 
   create(

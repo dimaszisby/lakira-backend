@@ -1,6 +1,7 @@
 import { NotFoundError } from "@/shared/domain/errors/DomainError.js";
 import { models } from "@/infrastructure/db/models.js";
-import { InstanceError, Op, Sequelize, Transaction } from "sequelize";
+import { reloadRow } from "@/shared/infrastructure/persistence/reload-row.js";
+import { Op, Sequelize, Transaction } from "sequelize";
 import {
   CreateMetricDTO,
   MetricRepository,
@@ -10,19 +11,25 @@ import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransact
 import { MetricRow, toDomain } from "../mappers/MetricMapper.js";
 
 export class MetricRepositorySequelize implements MetricRepository {
+  /**
+   * Case-insensitive, as `uq_metrics_org_user_name` is (ADR-0106), and lowered by Postgres on
+   * both sides: JavaScript differs from it on some letters, so a name it had was missed here
+   * and met the index instead (#437 J46).
+   */
   async existsByName(
     userId: string,
     organizationId: string,
     name: string,
+    exceptId?: string,
   ): Promise<boolean> {
-    const normalized = name.trim().toLowerCase();
     const count = await models.Metric.count({
       where: {
         userId,
         organizationId,
+        ...(exceptId && { id: { [Op.ne]: exceptId } }),
         [Op.and]: Sequelize.where(
           Sequelize.fn("lower", Sequelize.col("name")),
-          normalized,
+          Sequelize.fn("lower", name.trim()),
         ),
       },
     });
@@ -136,14 +143,7 @@ export class MetricRepositorySequelize implements MetricRepository {
       originalMetricId: snapshot.originalMetricId ?? null,
       isPublic: snapshot.isPublic,
     });
-    try {
-      await instance.reload();
-    } catch (error) {
-      if (error instanceof InstanceError) {
-        throw new NotFoundError("Metric not found");
-      }
-      throw error;
-    }
+    await reloadRow(instance, "Metric not found");
 
     return toDomain({
       id: instance.id,

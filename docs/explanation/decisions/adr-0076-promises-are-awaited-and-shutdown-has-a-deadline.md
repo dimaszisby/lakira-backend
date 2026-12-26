@@ -14,6 +14,13 @@
 > the drain kept taking deliveries (audit 2026-10-20, X60). It now cancels on the channel that
 > registered the consumer, and a reconnect during the drain does not consume again.
 
+> **Status note (2026-12-25).** Decision 2's `shutdown(reason, exitCode)` is `shutdown(reason, kind)`
+> (#425, K64), and the steps receive the kind. `clean`, the default, exits 0. `failed` exits 1 and
+> `crashed` exits 1, and only `crashed` skips the drain. One exit code stood for both, so a required Redis
+> gone for good cut off the emails being sent, in the API and in the worker. The bounds of decision 3 are
+> unchanged. The API's steps are in `src/server-shutdown.ts`, apart from the entry point as the worker's
+> are, so a test can run them.
+
 ---
 
 ## Context

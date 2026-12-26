@@ -40,6 +40,10 @@
 > S2 to S4). It runs in parallel and is not a required check, so it holds up no merge. Running it only
 > when the bootstrap script or the env templates change stays rejected, for the reason under Options
 > considered.
+>
+> **Status note (2026-12-25).** `Fork Smoke` also runs `format:check` (#436 J20). Four Markdown files of a new fork failed it, since
+> a rename shifts the columns of a table, and the tutorial told the reader to run Prettier on them. Bootstrap now pads the
+> tables itself (`scripts/align-markdown-tables.js`), on its first run only.
 
 ## Context
 

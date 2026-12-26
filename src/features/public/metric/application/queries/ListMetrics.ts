@@ -1,4 +1,4 @@
-import { ForbiddenError } from "@/shared/domain/errors/DomainError.js";
+import { UnauthorizedError } from "@/shared/domain/errors/DomainError.js";
 import type {
   ListMetricsResult,
   ListOpts,
@@ -9,7 +9,7 @@ export class ListMetrics {
   constructor(private repo: MetricReadRepository) {}
 
   async execute(options: ListOpts): Promise<ListMetricsResult> {
-    if (!options.userId) throw new ForbiddenError("User not authenticated");
+    if (!options.userId) throw new UnauthorizedError("User not authenticated");
     return this.repo.listMetrics(options);
   }
 }

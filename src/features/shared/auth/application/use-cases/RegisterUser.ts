@@ -7,6 +7,7 @@ import { OrganizationRepository } from "../../domain/repositories/OrganizationRe
 import { MembershipRepository } from "../../domain/repositories/MembershipRepository.js";
 import { PasswordHasher } from "../ports/PasswordHasher.js";
 import { TokenProvider } from "../ports/TokenProvider.js";
+import { accessTokenPayload } from "../access-token-payload.js";
 import { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 import { IssueRefreshToken } from "./IssueRefreshToken.js";
 import { AuthUser } from "../../domain/entities/AuthUser.js";
@@ -104,13 +105,7 @@ export class RegisterUser {
         };
       });
 
-    const token = this.tokenProvider.sign({
-      id: user.id,
-      email: user.email,
-      username: user.username,
-      organizationId: org.id,
-      pv: user.passwordVersion,
-    });
+    const token = this.tokenProvider.sign(accessTokenPayload(user, org.id));
 
     return { user, token, rawRefreshToken, refreshExpiresAt };
   }

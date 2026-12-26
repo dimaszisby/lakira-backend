@@ -7,6 +7,7 @@ import { validateOpenApiDocument } from "../../../scripts/openapi-checks.js";
 // case below breaks the valid document one way and finds that check's problem.
 const ok = { description: "OK" };
 const limited = { description: "Too many requests" };
+const notModified = { description: "Not modified" };
 
 // Loose on purpose: each case reaches into it to break one thing.
 const validDocument = (): Record<string, any> => ({
@@ -24,6 +25,7 @@ const validDocument = (): Record<string, any> => ({
               },
             },
           },
+          "304": notModified,
           "400": ok,
           "413": ok,
           "415": ok,
@@ -45,7 +47,10 @@ const validDocument = (): Record<string, any> => ({
       },
     },
     "/health": {
-      get: { tags: ["Health"], responses: { "200": ok, "500": ok } },
+      get: {
+        tags: ["Health"],
+        responses: { "200": ok, "304": notModified, "500": ok },
+      },
     },
   },
   components: { schemas: { Thing: { type: "object" } } },
@@ -152,6 +157,21 @@ describe("validateOpenApiDocument", () => {
       },
       /GET \/health documents no 500/,
     ],
+    // #436 J25: Express answers a matching If-None-Match on any GET.
+    [
+      "a GET with no 304",
+      (doc) => {
+        delete doc.paths["/things"].get.responses["304"];
+      },
+      /GET \/things documents no 304/,
+    ],
+    [
+      "a probe with no 304",
+      (doc) => {
+        delete doc.paths["/health"].get.responses["304"];
+      },
+      /GET \/health documents no 304/,
+    ],
     [
       "an unreferenced schema",
       (doc) => {
@@ -174,7 +194,11 @@ describe("validateOpenApiDocument", () => {
   it("exempts the Health probes from the 429 and the parser's answers, as they run ahead of both", () => {
     expect(
       problemsOf((doc) => {
-        doc.paths["/health"].get.responses = { "200": ok, "500": ok };
+        doc.paths["/health"].get.responses = {
+          "200": ok,
+          "304": notModified,
+          "500": ok,
+        };
       }),
     ).toEqual([]);
   });

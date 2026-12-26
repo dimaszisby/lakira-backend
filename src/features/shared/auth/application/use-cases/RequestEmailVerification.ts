@@ -1,4 +1,3 @@
-import logger from "@/utils/logger.js";
 import { UserRepository } from "../../domain/repositories/UserRepository.js";
 import { EmailVerificationTokenRepository } from "../../domain/repositories/EmailVerificationTokenRepository.js";
 import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
@@ -7,6 +6,7 @@ import { EmailSender, type EmailMessage } from "../ports/EmailSender.js";
 import type { TokenHasher } from "../ports/TokenHasher.js";
 
 export const VERIFICATION_TOKEN_TTL_SEC = 86400;
+import { emailLink } from "../email-link.js";
 
 export type RequestEmailVerificationInput = {
   userId: string;
@@ -36,21 +36,15 @@ export class RequestEmailVerification {
     private deps: RequestEmailVerificationDeps,
   ) {}
 
-  /** In process, after the commit: a failed send is logged, not retried. */
+  /**
+   * In process, after the commit. A failed send is not retried: it reaches the background
+   * task this runs in, which logs and reports it (#425 K65).
+   */
   async execute(input: RequestEmailVerificationInput): Promise<void> {
     const email = await this.tx.runInTransaction((tx) =>
       this.prepareInTransaction(input.userId, tx),
     );
-    if (!email) return;
-
-    try {
-      await this.emailSender.send(email);
-    } catch (error) {
-      logger.error("Failed to send verification email", {
-        userId: input.userId,
-        error,
-      });
-    }
+    if (email) await this.emailSender.send(email);
   }
 
   /** Sends a message `prepareInTransaction` built. */
@@ -85,7 +79,7 @@ export class RequestEmailVerification {
 
     await this.tokenRepo.save({ userId: user.id, tokenHash, expiresAt }, tx);
 
-    const link = this.buildVerifyLink(rawToken);
+    const link = emailLink(this.deps.frontendVerifyUrl, rawToken);
     const ttlHours = Math.round(ttlSec / 3600);
     const message = this.deps.buildEmail(link, ttlHours);
 
@@ -95,11 +89,5 @@ export class RequestEmailVerification {
       html: message.html,
       text: message.text,
     };
-  }
-
-  private buildVerifyLink(rawToken: string): string {
-    const base = this.deps.frontendVerifyUrl;
-    const separator = base.includes("?") ? "&" : "?";
-    return `${base}${separator}token=${encodeURIComponent(rawToken)}`;
   }
 }

@@ -2,7 +2,7 @@ import { randomUUID } from "crypto";
 import { MetricReadRepositorySequelize } from "@/features/metric/infrastructure/persistence/repositories/MetricReadRepositorySequelize.js";
 import { MetricRepositorySequelize } from "@/features/metric/infrastructure/persistence/repositories/MetricRepositorySequelize.js";
 import { models } from "@/infrastructure/db/models.js";
-import { runInTransaction } from "../../helpers/db-fixtures.js";
+import { PASSWORD_HASH, runInTransaction } from "../../helpers/db-fixtures.js";
 
 const readRepo = new MetricReadRepositorySequelize();
 const writeRepo = new MetricRepositorySequelize();
@@ -21,7 +21,7 @@ async function createOrgWithUser(orgId: string) {
     id: userId,
     email: `${uniqueSuffix()}@test.com`,
     username: `user-${uniqueSuffix()}`,
-    password: "hash",
+    password: PASSWORD_HASH,
     isPublicProfile: true,
   });
   await models.Membership.create({

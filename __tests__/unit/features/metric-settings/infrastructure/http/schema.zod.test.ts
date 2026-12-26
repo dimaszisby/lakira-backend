@@ -86,10 +86,12 @@ describe("metric-settings schemas", () => {
     const result = settingsBody.safeParse({
       ...baseSettings,
       timeFrameEnabled: true,
-      startDate: new Date("2025-01-10"),
-      deadlineDate: new Date("2025-01-05"),
+      startDate: "2025-01-10",
+      deadlineDate: "2025-01-05",
     });
-    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((i) => i.path.join("."))).toEqual([
+      "deadlineDate",
+    ]);
   });
 
   // zod 4 applies a default inside .optional(): an update that left the options out reset
@@ -131,6 +133,46 @@ describe("metric-settings schemas", () => {
     }
   });
 
+  // ADR-0143. Counted in code points, as the entity and the database count them.
+  describe.each(["chartType", "color"])("the length of %s", (field) => {
+    const accepts = (text: string) => ({
+      create: settingsBody.safeParse({
+        ...baseSettings,
+        displayOptions: { [field]: text },
+      }).success,
+      update: settingsBodyPartial.safeParse({
+        displayOptions: { [field]: text },
+      }).success,
+      patch: updateDisplayOptionsSchema.safeParse({
+        params: { id: uuid },
+        body: { displayOptions: { [field]: text } },
+      }).success,
+    });
+
+    it.each([
+      ["64 letters", "a".repeat(64), true],
+      ["65 letters", "a".repeat(65), false],
+      ["64 letters and a space", `${"a".repeat(64)} `, false],
+      ["64 emoji", "\u{1F3A8}".repeat(64), true],
+      ["65 emoji", "\u{1F3A8}".repeat(65), false],
+    ])("takes %s on every route that sets it: %#", (_name, text, ok) => {
+      expect(accepts(text)).toEqual({ create: ok, update: ok, patch: ok });
+    });
+
+    it("names the field it refuses", () => {
+      const result = updateDisplayOptionsSchema.safeParse({
+        params: { id: uuid },
+        body: { displayOptions: { [field]: "a".repeat(65) } },
+      });
+      expect(result.error?.issues).toEqual([
+        expect.objectContaining({
+          path: ["body", "displayOptions", field],
+          message: "A display option must be at most 64 characters",
+        }),
+      ]);
+    });
+  });
+
   it("fills the displayOptions a create leaves out", () => {
     const parsed = settingsBody.parse({
       ...baseSettings,
@@ -165,7 +207,6 @@ describe("metric-settings schemas", () => {
     const parsed = listMetricSettingsViaCursorSchema.shape.query.parse({
       limit: "50",
       sort: "-updatedAt",
-      q: " focus ",
       after: cursor,
       includeTotal: "true",
       "filter[metricId]": uuid,
@@ -174,9 +215,19 @@ describe("metric-settings schemas", () => {
 
     expect(parsed.limit).toBe(50);
     expect(parsed.sort).toBe("-updatedAt");
-    expect(parsed.q).toBe("focus");
     expect(parsed.filter).toEqual({ metricId: uuid, isActive: true });
     expect(parsed.after).toBe(cursor);
+  });
+
+  // ADR-0143: the list searched nothing, and answered as if it had.
+  it("refuses a search, which the list does not do", () => {
+    const result = listMetricSettingsViaCursorSchema.shape.query.safeParse({
+      q: "focus",
+    });
+    expect(result.error?.issues[0]).toMatchObject({
+      code: "unrecognized_keys",
+      keys: ["q"],
+    });
   });
 
   // #317 Q20 (ADR-0112): a cursor the list did not write is a 400, not a 500

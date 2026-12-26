@@ -102,6 +102,9 @@ The workflow (`name: Lakira Backend CI`) has these jobs:
     login round trip as production's own smoke account (`main` branch only; #319). It needs the
     `PRODUCTION_BASE_URL`, `PRODUCTION_SMOKE_EMAIL` and `PRODUCTION_SMOKE_PASSWORD` secrets
 
+**Neither deploy job deploys the job worker.** Nothing hosts one yet, so the queue stays off in every deployed environment:
+[`environments.md` § 7](../environments.md#7-the-job-worker).
+
 Both deploy jobs post their hook with `curl --fail`, so a hook that answers an error fails the job,
 and append `&ref=${GITHUB_SHA}`, so Render deploys the run's own commit rather than the branch's
 head. The three `smoke_production` secrets are repository secrets: the job has no `environment:`.
@@ -129,7 +132,8 @@ Later, you may add:
   - `.github/workflows/backend-ci.yml`
   - `.github/workflows/fork-smoke.yml` — `Fork Smoke`, same triggers as `backend-ci.yml`. Bootstraps
     the checkout as a fork (`bootstrap-fork.sh --name my-app`), starts `db redis rabbitmq` from the
-    fork's own Compose file, then runs `migrate:development`, `db:migrate:test` and `npm test`.
+    fork's own Compose file, then runs the image smoke, lint, `format:check`, typecheck,
+    `docs:openapi:check`, `migrate:development`, `db:migrate:test` and `npm test`.
     It uses Compose rather than service containers on purpose: the credentials must flow from
     bootstrap through `.env` to `.env.test` (ADR-0051).
   - `.github/workflows/staging-check.yml` — `Staging Check`, once a day at 20:17 UTC and by hand. Runs the smoke suite
@@ -188,6 +192,11 @@ Detailed mapping (URLs, env vars, secrets) is maintained in:
 - `npm run start:test` should assume those migrations have already run.
 - Staging and production are migrated only by `migrate:staging:ci` and `migrate:production:ci`, in
   their deploy jobs (ADR-0090). There are no hand-run scripts for them (#319).
+- A migration there waits at most 10 s for a lock, then fails the job with `canceling statement due to lock timeout`, before the
+  release goes out (`src/config/config.cjs`, #447 H71). Re-run the job: finished migrations are skipped.
+  The limit is sent as the connection opens, which a pooler such as PgBouncer can refuse: give CI the database's direct URL.
+- A job that times out between the migration and the deploy hook leaves the new schema under the old release. That is accepted: it
+  is a gap of seconds, a re-run closes it, and the old release runs on the new schema in every deploy, until the new one is up.
 - If migrations require extra flags (e.g. skipping data seeds), document them in `package.json` scripts before updating workflows.
 
 > Special Note for Codex: Do not modify migration commands inside workflows without updating this subsection and the corresponding scripts.

@@ -2,6 +2,7 @@ import { jest } from "@jest/globals";
 import {
   NotFoundError,
   UnauthorizedError,
+  ValidationError,
 } from "@/shared/domain/errors/DomainError.js";
 import { UpdateMetricSettings } from "@/features/metric-settings/application/use-cases/UpdateMetricSettings.js";
 import { MetricSettingsRepository } from "@/features/metric-settings/domain/repositories/MetricSettingsRepository.js";
@@ -16,6 +17,7 @@ const TEST_ORG_ID = "org-test-id";
 const setup = () => {
   const repo: RepoMock = {
     create: jest.fn(),
+    createMany: jest.fn<MetricSettingsRepository["createMany"]>(),
     findByMetricId: jest.fn(),
     findById: jest.fn(),
     save: jest.fn(),
@@ -35,7 +37,12 @@ describe("UpdateMetricSettings", () => {
   it("throws when user is missing", async () => {
     const { sut } = setup();
     await expect(
-      sut.execute("", TEST_ORG_ID, "settings-1", { goalEnabled: false }),
+      sut.execute({
+        userId: "",
+        organizationId: TEST_ORG_ID,
+        settingsId: "settings-1",
+        changes: { goalEnabled: false },
+      }),
     ).rejects.toBeInstanceOf(UnauthorizedError);
   });
 
@@ -44,10 +51,46 @@ describe("UpdateMetricSettings", () => {
     repo.findById.mockResolvedValue(null);
 
     await expect(
-      sut.execute("user-1", TEST_ORG_ID, "settings-unknown", {}),
+      sut.execute({
+        userId: "user-1",
+        organizationId: TEST_ORG_ID,
+        settingsId: "settings-unknown",
+        changes: {},
+      }),
     ).rejects.toBeInstanceOf(NotFoundError);
 
     expect(repo.save).not.toHaveBeenCalled();
+  });
+
+  // #423 K27 (ADR-0138): it was ignored, so a request that named another metric answered 200.
+  it("refuses another metric's id, and takes the settings' own in either case", async () => {
+    const { sut, repo, cache } = setup();
+    const entity = buildMetricSettings({
+      id: "settings-7",
+      metricId: "aaaaaaaa-0000-4000-8000-00000000000a",
+    });
+    repo.findById.mockResolvedValue(entity);
+    repo.save.mockResolvedValue(entity);
+    const update = (metricId: string) =>
+      sut.execute({
+        userId: "user-1",
+        organizationId: TEST_ORG_ID,
+        settingsId: "settings-7",
+        changes: {
+          metricId,
+          alertEnabled: false,
+        },
+      });
+
+    await expect(
+      update("bbbbbbbb-0000-4000-8000-00000000000b"),
+    ).rejects.toBeInstanceOf(ValidationError);
+    expect(repo.save).not.toHaveBeenCalled();
+    expect(cache.invalidate).not.toHaveBeenCalled();
+
+    await update(entity.metricId);
+    await update(entity.metricId.toUpperCase());
+    expect(repo.save).toHaveBeenCalledTimes(2);
   });
 
   // dto-and-display-options-polish D-03 (audit T6): no request can carry isActive, and
@@ -59,9 +102,14 @@ describe("UpdateMetricSettings", () => {
     repo.save.mockResolvedValue(entity);
     cache.invalidate.mockResolvedValue();
 
-    await sut.execute("user-1", TEST_ORG_ID, "settings-6", {
-      // @ts-expect-error isActive is not an update field
-      isActive: false,
+    await sut.execute({
+      userId: "user-1",
+      organizationId: TEST_ORG_ID,
+      settingsId: "settings-6",
+      changes: {
+        // @ts-expect-error isActive is not an update field
+        isActive: false,
+      },
     });
 
     expect(entity.snapshot().isActive).toBe(true);
@@ -98,12 +146,12 @@ describe("UpdateMetricSettings", () => {
       },
     };
 
-    const result = await sut.execute(
-      "user-1",
-      TEST_ORG_ID,
-      "settings-5",
-      payload,
-    );
+    const result = await sut.execute({
+      userId: "user-1",
+      organizationId: TEST_ORG_ID,
+      settingsId: "settings-5",
+      changes: payload,
+    });
 
     expect(updateSpy).toHaveBeenCalledWith({
       goalEnabled: true,

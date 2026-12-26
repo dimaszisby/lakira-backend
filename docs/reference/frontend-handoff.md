@@ -48,12 +48,14 @@ Secret naming already used in docs:
 
 ### Field limits the frontend mirrors
 
-- **An email** is at most 254 characters on every route that takes one; longer answers 400 on
-  `email`. **A new password** (register, change-password, reset-password) is 8 characters to 72
-  bytes in UTF-8, bcrypt's limit; shorter or longer answers 400 on `password` (ADR-0129, #467). A
-  character outside ASCII is two to four bytes, so cap the field by bytes, or at 18 characters of
-  any kind. Login takes a password from 6 characters up, with no upper limit, so one set under the
-  older rules still signs in: do not hold the login form to the new-password rule (ADR-0111, #317).
+- **An email** is at most 254 characters on every route that takes one, with at most 64 before the
+  `@` and at most 63 in each part of the domain, none of which starts or ends with a hyphen; any
+  other answers 400 on `email` (ADR-0146). The spec states the rule as a pattern.
+- **A new password** (register, change-password, reset-password) is 8 characters to 72 bytes in
+  UTF-8, bcrypt's limit; shorter or longer answers 400 on `password` (ADR-0129, #467). A character
+  outside ASCII is two to four bytes, so cap the field by bytes, or at 18 characters of any kind.
+  Login takes a password from 6 characters up, with no upper limit, so one set under the older
+  rules still signs in: do not hold the login form to the new-password rule (ADR-0111, #317).
 - **Forgot-password** answers 200 before it does anything, for every address; a reset email may
   arrive a moment after the answer (ADR-0111).
 - **A category's name** (`POST` and `PUT /metric-categories`) is trimmed, then must be 1 to 64
@@ -83,6 +85,7 @@ Secret naming already used in docs:
 - `POST /api/v1/auth/logout` revokes the refresh-token family of the cookie the request carries,
   server-side, and clears the cookie. Without the cookie it revokes nothing; a browser on the API's
   origin sends it, and a server-side caller sends it itself (ADR-0096).
+  A `500` means the session may not have ended; the cookie is kept, so the call can be repeated (#435).
   The FE should also drop its in-memory access token.
 - A password change is `POST /api/v1/auth/change-password` with `currentPassword`, `password`
   and `passwordConfirmation` (ADR-0098). `PUT /api/v1/auth/profile` changes only `username` and
@@ -115,9 +118,9 @@ Secret naming already used in docs:
   - `id` stays the same through every refresh and switch. A password change starts a new session.
   - `startedAt` is the sign-in. `lastUsedAt` is the last sign-in, refresh or switch, so it can trail
     real use by the access token's lifetime.
-  - `userAgent` is the raw header of that last use, or `null`: text the client chose, so show it as
-    text. **A server that refreshes for a browser must send the browser's `User-Agent`,** or the entry
-    names the server after the first refresh.
+  - `userAgent` is the raw header of that last use, cut to 512 characters, or `null`: text the client
+    chose, so show it as text. **A server that refreshes for a browser must send the browser's
+    `User-Agent`,** or the entry names the server after the first refresh.
   - `isCurrent` is true for the session of the refresh cookie the request carries, and false on every
     entry without one.
 - `POST /api/v1/auth/sessions/{id}/end` ends one session, and
@@ -229,7 +232,7 @@ Minimum gate before FE production promotion:
 ### Example post-deploy smoke sequence
 
 ```bash
-curl -fsS "$STAGING_HEALTH_URL"
+curl -fsS "$STAGING_BASE_URL/health"
 
 TOKEN=$(curl -fsS -X POST "$STAGING_BASE_URL/auth/login" \
   -H "content-type: application/json" \

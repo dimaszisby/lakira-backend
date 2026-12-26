@@ -1,16 +1,8 @@
-import {
-  Model,
-  DataTypes,
-  Sequelize,
-  Optional,
-  BelongsToGetAssociationMixin,
-  NonAttribute,
-} from "sequelize";
+import { Model, DataTypes, Sequelize, Optional } from "sequelize";
 import {
   MetricDisplayOptions,
   MetricSettingsAttributesBase,
 } from "@/types/db/metric-settings.types.js";
-import type { Metric } from "@/features/metric/infrastructure/persistence/models/metric.sequelize.js";
 import type { DbModels } from "@/infrastructure/db/types.js";
 import { calendarDay } from "../../../domain/time-frame.js";
 
@@ -62,9 +54,6 @@ export class MetricSettings
   declare displayOptions: MetricDisplayOptions;
   declare createdAt?: Date;
   declare updatedAt?: Date;
-
-  declare metric?: NonAttribute<Metric>;
-  declare getMetric: BelongsToGetAssociationMixin<Metric>;
 
   static initModel(sequelize: Sequelize) {
     MetricSettings.init(

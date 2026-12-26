@@ -6,7 +6,11 @@ import { setImmediate } from "timers";
 import app from "./src/server.js";
 import sequelize from "./src/config/db.js";
 import { disconnectRedis } from "./src/utils/redis-client.js";
-import request from "./__tests__/helpers/request.js";
+import request, { watchAnswers } from "./__tests__/helpers/request.js";
+import {
+  failOnMissingAnswers,
+  holdToTheSpec,
+} from "./__tests__/integration/helpers/answers-in-the-spec.js";
 import { env } from "./src/config/envManager.js";
 import logger from "./src/utils/logger.js";
 import { drainBackgroundTasks } from "./src/utils/background-tasks.js";
@@ -54,6 +58,12 @@ if (!skipDbLifecycle) {
     await disconnectRedis();
   });
 }
+
+/**
+ * Every answer a test gets must be one the spec lists (#436 J21)
+ */
+watchAnswers(holdToTheSpec);
+afterEach(failOnMissingAnswers);
 
 /**
  * Clean Up Database After Each Test (Truncate Tables)

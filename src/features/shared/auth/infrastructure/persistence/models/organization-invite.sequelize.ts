@@ -9,12 +9,15 @@ export interface OrganizationInviteAttributes {
   tokenHash: string;
   expiresAt: Date;
   acceptedAt: Date | null;
+  /** Null on an invite from before ADR-0144, which cannot be accepted. */
+  invitedByUserId: string | null;
+  inviterPasswordVersion: number | null;
   createdAt?: Date;
 }
 
 export type OrganizationInviteCreationAttributes = Optional<
   OrganizationInviteAttributes,
-  "id" | "acceptedAt"
+  "id" | "acceptedAt" | "invitedByUserId" | "inviterPasswordVersion"
 >;
 
 export class OrganizationInvite
@@ -31,6 +34,8 @@ export class OrganizationInvite
   declare tokenHash: string;
   declare expiresAt: Date;
   declare acceptedAt: Date | null;
+  declare invitedByUserId: string | null;
+  declare inviterPasswordVersion: number | null;
   declare createdAt?: Date;
 
   static initModel(sequelize: Sequelize) {
@@ -67,6 +72,14 @@ export class OrganizationInvite
         },
         acceptedAt: {
           type: DataTypes.DATE,
+          allowNull: true,
+        },
+        invitedByUserId: {
+          type: DataTypes.UUID,
+          allowNull: true,
+        },
+        inviterPasswordVersion: {
+          type: DataTypes.INTEGER,
           allowNull: true,
         },
       },

@@ -81,7 +81,7 @@ Each job holds one database connection for its transaction, so the worker runs a
 holding nothing
 ([ADR-0100](../decisions/adr-0100-the-worker-runs-no-more-jobs-than-its-pool-holds.md)). A job
 frees its slot when its transaction settles, so an email's send, which holds no connection, holds
-back no other job
+back no other queue's jobs. Its own queue waits once `RABBITMQ_PREFETCH` sends are open
 ([ADR-0119](../decisions/adr-0119-a-job-frees-its-slot-when-its-transaction-settles.md)).
 
 ## Request path through the API server
@@ -96,14 +96,14 @@ graph LR
     helm --> trace["disallow TRACE"] --> cors["cors"]
     cors --> https["HTTPS required<br/><small>production only; 403; after /health, /ready</small>"]
     https --> rl["global rate limiter"]
-    rl --> json["express.json"] --> cookie["cookie-parser"] --> hpp["hpp"]
-    hpp --> route["feature router"] --> auth["authMiddleware<br/><small>per route</small>"]
+    rl --> json["express.json"] --> cookie["cookie-parser"]
+    cookie --> route["feature router"] --> auth["authMiddleware<br/><small>per route</small>"]
     auth --> zod["Zod validation"] --> ctrl["controller"] --> uc["use case"]
     uc --> err["error handler"] --> resp["response"]
 
     classDef sec fill:#8250df,stroke:#6639ac,color:#fff
     classDef app fill:#1f6feb,stroke:#1a4f8a,color:#fff
-    class helm,https,hpp,trace,cors,rl,auth sec
+    class helm,https,trace,cors,rl,auth sec
     class route,zod,ctrl,uc app
 ```
 
@@ -129,7 +129,7 @@ Redelivery makes at-least-once the default, so handlers must be idempotent. The
 ## What Redis holds
 
 Visualization caches, rate-limit counters, and login-lockout counters — all recomputable. Losing
-Redis costs latency and resets counters; it loses no durable state.
+Redis costs latency, and the counters go on in memory from zero (ADR-0121); it loses no durable state.
 
 Every cache key carries `organizationId` as well as `userId`
 ([ADR-0035](../decisions/adr-0035-tenant-scoped-cache-keys.md), closed the 2026-06-05 P0 in

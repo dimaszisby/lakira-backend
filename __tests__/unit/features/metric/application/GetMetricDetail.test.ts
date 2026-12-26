@@ -1,7 +1,13 @@
 import { jest } from "@jest/globals";
-import { ForbiddenError } from "@/shared/domain/errors/DomainError.js";
+import { NotFoundError } from "@/shared/domain/errors/DomainError.js";
 import { GetMetricDetail } from "@/features/metric/application/queries/GetMetricDetail.js";
 import type { MetricDomainExtended } from "@/features/metric/domain/metric.domain.js";
+
+// Jest compares two errors by message alone, so the class is named too.
+const notFound = (message: string) => ({
+  constructor: NotFoundError,
+  message,
+});
 
 const TEST_ORG_ID = "org-test-id";
 
@@ -23,7 +29,8 @@ const sampleMetric: MetricDomainExtended = {
 };
 
 describe("GetMetricDetail query", () => {
-  it("returns null when repo misses metric", async () => {
+  // #424 K43: it returned null, and the handler chose the 404.
+  it("throws not found when repo misses metric", async () => {
     const repo = {
       findDetailedMetric: jest
         .fn<(...args: any[]) => Promise<MetricDomainExtended | null>>()
@@ -31,13 +38,13 @@ describe("GetMetricDetail query", () => {
     } as any;
     const query = new GetMetricDetail(repo);
 
-    const result = await query.execute({
-      userId: "user-1",
-      organizationId: TEST_ORG_ID,
-      metricId: "missing",
-    });
-
-    expect(result).toBeNull();
+    await expect(
+      query.execute({
+        userId: "user-1",
+        organizationId: TEST_ORG_ID,
+        metricId: "missing",
+      }),
+    ).rejects.toMatchObject(notFound("Metric not found"));
     expect(repo.findDetailedMetric).toHaveBeenCalledWith({
       userId: "user-1",
       organizationId: TEST_ORG_ID,
@@ -45,23 +52,6 @@ describe("GetMetricDetail query", () => {
       includes: [],
       logsLimit: 20,
     });
-  });
-
-  it("throws when accessing another user's private metric", async () => {
-    const repo = {
-      findDetailedMetric: jest
-        .fn<(...args: any[]) => Promise<MetricDomainExtended | null>>()
-        .mockResolvedValue(sampleMetric),
-    } as any;
-    const query = new GetMetricDetail(repo);
-
-    await expect(
-      query.execute({
-        userId: "intruder",
-        organizationId: TEST_ORG_ID,
-        metricId: "metric-1",
-      }),
-    ).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   it("returns metric when authorized", async () => {

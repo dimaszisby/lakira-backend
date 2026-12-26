@@ -1,26 +1,15 @@
 import { Op, Transaction } from "sequelize";
 import { models } from "@/infrastructure/db/models.js";
+import { NotFoundError } from "@/shared/domain/errors/DomainError.js";
+import { reloadRow } from "@/shared/infrastructure/persistence/reload-row.js";
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
-import { AuthUser } from "../../domain/entities/AuthUser.js";
+import type { AuthUser } from "../../domain/entities/AuthUser.js";
 import {
   CreateUserDTO,
   UserRepository,
 } from "../../domain/repositories/UserRepository.js";
 import type { User } from "./models/user.sequelize.js";
-
-const toDomain = (row: User): AuthUser =>
-  AuthUser.fromPersistence({
-    id: row.id,
-    email: row.email,
-    username: row.username,
-    passwordHash: row.password,
-    isPublicProfile: row.isPublicProfile ?? !!row.isPublicProfile,
-    emailVerifiedAt: row.emailVerifiedAt ?? null,
-    passwordVersion: row.passwordVersion ?? 0,
-    createdAt: row.createdAt ?? new Date(0),
-    updatedAt: row.updatedAt ?? new Date(0),
-    deletedAt: row.deletedAt ?? null,
-  });
+import { toDomainUser } from "../mappers/UserMapper.js";
 
 export class UserRepositorySequelize implements UserRepository {
   async existsByEmail(
@@ -46,7 +35,7 @@ export class UserRepositorySequelize implements UserRepository {
     const user = await models.User.findByPk(id, {
       transaction: tx as Transaction | undefined,
     });
-    return user ? toDomain(user) : null;
+    return user ? toDomainUser(user) : null;
   }
 
   async findByIdForUpdate(
@@ -59,7 +48,7 @@ export class UserRepositorySequelize implements UserRepository {
       lock: Transaction.LOCK.NO_KEY_UPDATE,
       transaction: tx as Transaction,
     });
-    return user ? toDomain(user) : null;
+    return user ? toDomainUser(user) : null;
   }
 
   async findByIds(ids: string[]): Promise<AuthUser[]> {
@@ -67,12 +56,12 @@ export class UserRepositorySequelize implements UserRepository {
     const rows = await models.User.findAll({
       where: { id: { [Op.in]: ids } },
     });
-    return rows.map(toDomain);
+    return rows.map(toDomainUser);
   }
 
   async findByEmail(email: string): Promise<AuthUser | null> {
     const user = await models.User.findOne({ where: { email } });
-    return user ? toDomain(user) : null;
+    return user ? toDomainUser(user) : null;
   }
 
   async create(
@@ -90,7 +79,7 @@ export class UserRepositorySequelize implements UserRepository {
       { transaction },
     );
     await created.reload({ transaction });
-    return toDomain(created);
+    return toDomainUser(created);
   }
 
   async save(user: AuthUser, tx?: PersistenceTransaction): Promise<AuthUser> {
@@ -103,7 +92,7 @@ export class UserRepositorySequelize implements UserRepository {
       throw new Error("A password is saved only inside a transaction.");
     }
     const row = await models.User.findByPk(user.id, { transaction });
-    if (!row) throw new Error("User not found");
+    if (!row) throw new NotFoundError("User not found");
     // Only what the use case changed: a field it merely read may have been
     // changed since by another request, and writing it would undo that
     // (credential-changes D-11).
@@ -139,7 +128,7 @@ export class UserRepositorySequelize implements UserRepository {
         transaction,
       });
     }
-    await row.reload({ transaction });
-    return toDomain(row);
+    await reloadRow(row, "User not found", transaction);
+    return toDomainUser(row);
   }
 }

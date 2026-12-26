@@ -128,8 +128,9 @@ describe("a job's slot is freed when its transaction settles, against a broker",
    * Two reset jobs whose sends are held, then a job that sends nothing, on two
    * consumers sharing the worker's slots. `freesAtCommit: false` hands the
    * reset handler a context without `afterTransaction`, as before ADR-0119.
+   * `prefetch` is the reset queue's own; fewer than the jobs, and only that many send.
    */
-  const start = async (freesAtCommit: boolean) => {
+  const start = async (freesAtCommit: boolean, prefetch = SLOTS) => {
     const slots = new JobSlots(SLOTS);
     const sender = new HeldEmailSender();
     held = sender;
@@ -146,6 +147,7 @@ describe("a job's slot is freed when its transaction settles, against a broker",
         slots,
         queue: RESET_QUEUE,
         handler: resetHandler,
+        prefetch,
         retryBaseDelayMs: HELD_RETRY_MS,
       }),
       new RabbitMQConsumer({
@@ -176,7 +178,7 @@ describe("a job's slot is freed when its transaction settles, against a broker",
         { messageId: randomUUID(), persistent: false },
       );
     }
-    await until(() => sender.inFlight === SLOTS, "both sends to be held");
+    await until(() => sender.inFlight === prefetch, "the sends to be held");
 
     await inspector.sendToQueue(OTHER_QUEUE, Buffer.from("{}"), {
       messageId: randomUUID(),
@@ -209,6 +211,25 @@ describe("a job's slot is freed when its transaction settles, against a broker",
       for (const queue of [RESET_QUEUE, OTHER_QUEUE]) {
         expect(await takeHeldRetries(inspector, queue)).toBe(0);
       }
+    },
+    TIMEOUT_MS * 3,
+  );
+
+  // #438 J68: the prefetch counts a queue's sends, so a slow provider does hold back the
+  // later jobs of the queue it sends from. Another queue's jobs go on.
+  it(
+    "holds back the next job of its own queue past the prefetch, and no other queue's",
+    async () => {
+      const { sender, other } = await start(true, 1);
+
+      await until(() => other.done, "the other queue's job to run");
+      expect(sender.inFlight).toBe(1);
+      expect(sender.sent).toHaveLength(0);
+      // The second reset job is still in its queue: the broker has not handed it over.
+      expect((await inspector.checkQueue(RESET_QUEUE)).messageCount).toBe(1);
+
+      sender.releaseAll();
+      await until(() => sender.sent.length === SLOTS, "both emails to send");
     },
     TIMEOUT_MS * 3,
   );

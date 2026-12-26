@@ -59,6 +59,23 @@ describe("OpenAPI: the probes (D-01)", () => {
   it("documents /ready's 503, the probe document outside the envelope", () => {
     expect(find("GET /ready").responses["503"]).toBeDefined();
   });
+
+  // ADR-0141: with REDIS_REQUIRED=false a 200 can carry a failed Redis check.
+  it("lets /ready's 200 say degraded, and its 503 say nothing else", () => {
+    const statusOf = (code: string) =>
+      (
+        find("GET /ready").responses[code] as {
+          content: {
+            "application/json": {
+              schema: { properties: { status: { enum: string[] } } };
+            };
+          };
+        }
+      ).content["application/json"].schema.properties.status.enum;
+
+    expect(statusOf("200")).toEqual(["ok", "degraded"]);
+    expect(statusOf("503")).toEqual(["degraded"]);
+  });
 });
 
 describe("OpenAPI: the error envelope's status (D-02)", () => {
@@ -85,7 +102,12 @@ describe("OpenAPI: the error envelope's status (D-02)", () => {
       TooManyRequestsError: 429,
       InternalServerError: 500,
     };
-    expect(Object.keys(responses).sort()).toEqual(Object.keys(codes).sort());
+    // A 304 has no body, so no envelope.
+    expect(
+      Object.keys(responses)
+        .filter((name) => name !== "NotModified")
+        .sort(),
+    ).toEqual(Object.keys(codes).sort());
     for (const [name, code] of Object.entries(codes)) {
       const status =
         responses[name].content["application/json"].schema.properties.status;
@@ -149,6 +171,19 @@ describe("OpenAPI: the shared pipeline's answers (D-03, #374 Z20)", () => {
         undefined,
       ]);
     }
+  });
+
+  // #436 J25: Express answers a matching If-None-Match on any GET.
+  it("documents 304 on every GET, the probes included, and on nothing else", () => {
+    const names = (listed: boolean) =>
+      operations()
+        .filter(
+          ({ operation }) => Boolean(operation.responses["304"]) === listed,
+        )
+        .map(({ name }) => name);
+    expect(names(true).length).toBeGreaterThan(15);
+    expect(names(true).filter((name) => !name.startsWith("GET "))).toEqual([]);
+    expect(names(false).filter((name) => name.startsWith("GET "))).toEqual([]);
   });
 
   it("documents 500 on every operation, the probes included", () => {

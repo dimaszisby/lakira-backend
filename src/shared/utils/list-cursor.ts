@@ -1,3 +1,5 @@
+import { isStorableDate } from "./storable-date.js";
+
 /**
  * The `after` cursor of a list: opaque base64url of the JSON
  * `{ sort, id, <the sort's key> }` of the last row a page read (ADR-0112).
@@ -43,16 +45,10 @@ export type ListCursorCodec<S extends string, F extends ListCursorFields> = {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/**
- * A date as `encode` writes one, `toISOString`, in years 1 to 9999. JavaScript
- * also writes year 0 and signed six-digit years that way; Postgres has no
- * year 0, and refused one with a 500 (#317 PR 2 review M1).
- */
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+/** A date as `encode` writes one, `toISOString`, in the range a request date has. */
 const isIsoDate = (value: string): boolean => {
-  if (!ISO_DATE.test(value) || value.startsWith("0000-")) return false;
-  const time = Date.parse(value);
-  return Number.isFinite(time) && new Date(time).toISOString() === value;
+  const date = new Date(value);
+  return isStorableDate(date) && date.toISOString() === value;
 };
 
 /**

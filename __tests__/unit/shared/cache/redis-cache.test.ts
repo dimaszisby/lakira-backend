@@ -172,6 +172,27 @@ describe("redis-cache (ADR-0123)", () => {
       );
     });
 
+    // #447 H63: past the first missed deadline Redis gets a short one, but not for a clear. One
+    // given up early leaves an old entry showing until its TTL.
+    it("gives a clear the whole deadline when Redis is already silent", async () => {
+      client.get.mockReturnValue(never());
+      client.del.mockReturnValue(never());
+      client.scan.mockReturnValue(never());
+      const first = readCache("k", mode);
+      await jest.advanceTimersByTimeAsync(500);
+      await first;
+
+      const settled: string[] = [];
+      void readCache("k", mode).then(() => settled.push("read"));
+      void deleteCacheKey("k", mode).then(() => settled.push("delete"));
+      void deleteCacheByPattern("k:*", mode).then(() => settled.push("walk"));
+
+      await jest.advanceTimersByTimeAsync(499);
+      expect(settled).toEqual(["read"]);
+      await jest.advanceTimersByTimeAsync(1);
+      expect(settled.sort()).toEqual(["delete", "read", "walk"]);
+    });
+
     it("deletes nothing after the deadline", async () => {
       client.del.mockReturnValue(never());
 

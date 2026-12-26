@@ -132,6 +132,7 @@ describe("Metric log controller", () => {
     expect(getLogExecute).toHaveBeenCalledWith({
       userId,
       logId,
+      metricId,
     });
     expect(res.status).toHaveBeenCalledWith(200);
   });

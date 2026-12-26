@@ -108,8 +108,9 @@ export const openApiDocument = {
       },
       ETag: {
         description:
-          "A strong validator for the response body: a quoted digest that changes whenever the body does. " +
-          "Send it back in `If-None-Match` to get a 304 when nothing changed.",
+          "A validator for the response body: a quoted digest that changes whenever the body does. " +
+          "Send it back in `If-None-Match` to get a 304 when nothing changed. Every GET sends one with its 200: " +
+          "a strong one on the analytics routes, a weak one, starting with `W/`, on the others.",
         required: true,
         schema: { type: "string" },
         example: '"mJ3k0sVw2xQ9uYtR1aBcDeFgHiJ"',
@@ -162,6 +163,11 @@ export const openApiDocument = {
     // `status` is an enum in each: `envelopeStatus` sends `fail` for a 4xx and
     // `error` otherwise, and nothing else writes it (openapi-contract-polish D-02).
     responses: {
+      NotModified: {
+        description:
+          "Not modified: `If-None-Match` matched the current `ETag`, or was `*`. No body; reuse the stored response. Any GET can return this.",
+        headers: { ETag: { $ref: "#/components/headers/ETag" } },
+      },
       UnauthorizedError: {
         description: "Authentication required or invalid token",
         content: {

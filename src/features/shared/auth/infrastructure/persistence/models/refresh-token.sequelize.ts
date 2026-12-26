@@ -1,5 +1,6 @@
 import { Model, DataTypes, Sequelize, Optional } from "sequelize";
 import type { DbModels } from "@/infrastructure/db/types.js";
+import { USER_AGENT_MAX_LENGTH } from "../../../domain/entities/RefreshToken.js";
 
 export interface RefreshTokenAttributes {
   id: string;
@@ -91,7 +92,7 @@ export class RefreshToken
           allowNull: true,
         },
         userAgent: {
-          type: DataTypes.STRING(512),
+          type: DataTypes.STRING(USER_AGENT_MAX_LENGTH),
           allowNull: true,
         },
         ip: {

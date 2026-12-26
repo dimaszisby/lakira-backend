@@ -7,7 +7,7 @@ import {
   CreateMetricDTO,
   MetricRepository,
 } from "../../domain/repositories/MetricRepository.js";
-import { CachePort } from "../ports/CachePort.js";
+import type { ClearMetricCaches } from "../clear-metric-caches.js";
 import { MetricSettingsPort } from "../ports/MetricSettingsPort.js";
 import { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 
@@ -17,7 +17,7 @@ export class CreateMetric {
   constructor(
     private repo: MetricRepository,
     private settings: MetricSettingsPort,
-    private cache: CachePort,
+    private caches: ClearMetricCaches,
     private tx: TransactionPort,
   ) {}
 
@@ -58,13 +58,10 @@ export class CreateMetric {
     // After commit, never inside the transaction: a Redis that hangs held a
     // pooled connection per create, and a reader between the clear and the
     // commit cached the list without the new metric (#433 J61, ADR-0123).
-    if (this.cache.isEnabled()) {
-      await this.cache.invalidateMetrics(
-        metric.userId,
-        input.organizationId,
-        metric.id,
-      );
-    }
+    await this.caches.created(
+      { userId: metric.userId, organizationId: input.organizationId },
+      [metric],
+    );
 
     return metric;
   }

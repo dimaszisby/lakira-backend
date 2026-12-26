@@ -65,7 +65,10 @@ export class ChangePassword {
     const user = await this.userRepo.findById(input.userId);
     if (!user) throw new NotFoundError("User not found");
 
-    await this.confirmCurrentPassword.execute(user, input.currentPassword);
+    await this.confirmCurrentPassword.execute({
+      user,
+      currentPassword: input.currentPassword,
+    });
 
     if (await this.hasher.compare(input.password, user.passwordHash)) {
       throw new ValidationError(PASSWORD_UNCHANGED, { field: "password" });

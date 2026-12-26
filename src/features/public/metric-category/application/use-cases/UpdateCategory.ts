@@ -5,7 +5,8 @@ import {
 } from "@/shared/domain/errors/DomainError.js";
 import { MetricCategoryRepository } from "../../domain/repositories/MetricCategoryRepository.js";
 import { CachePort } from "../ports/CachePort.js";
-import { categoryEntryKey, categoryListPattern } from "../cache.constants.js";
+import type { MetricCacheInvalidationPort } from "../ports/MetricCacheInvalidationPort.js";
+import { clearCategoryCaches } from "../clear-category-caches.js";
 
 type Input = {
   userId: string;
@@ -20,6 +21,7 @@ export class UpdateCategory {
   constructor(
     private repo: MetricCategoryRepository,
     private cache: CachePort,
+    private metricCache: MetricCacheInvalidationPort,
   ) {}
 
   async execute({
@@ -42,10 +44,15 @@ export class UpdateCategory {
       throw new NotFoundError("Metric Category not found");
     }
 
-    // Names compare case-insensitively (ADR-0106): a rename that changes only
-    // the case is the category's own name, not another's.
-    if (name && name.toLowerCase() !== current.name.toLowerCase()) {
-      const exists = await this.repo.existsByName(userId, organizationId, name);
+    // The database compares, and leaves this category out: a change of case only is its own
+    // name, and which names are that is Postgres's to say (ADR-0106, #437 J46).
+    if (name && name !== current.name) {
+      const exists = await this.repo.existsByName(
+        userId,
+        organizationId,
+        name,
+        categoryId,
+      );
       if (exists) {
         throw new ConflictError("Metric Category name already exists");
       }
@@ -57,16 +64,10 @@ export class UpdateCategory {
       icon,
     });
 
-    if (this.cache.isEnabled()) {
-      await this.cache.delByPattern(
-        categoryListPattern(userId, organizationId),
-      );
-      // The key its GET writes; this once left out the organization, so nothing
-      // matched (api-tooling-residuals D-03, register row B-90).
-      await this.cache.delete(
-        categoryEntryKey(organizationId, userId, categoryId),
-      );
-    }
+    await clearCategoryCaches(
+      { cache: this.cache, metricCache: this.metricCache },
+      { userId, organizationId, categoryId },
+    );
 
     return updated;
   }

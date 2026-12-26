@@ -37,7 +37,10 @@ features/{name}/
   `domain/` (ADR-0058, decision 6). A type both layers need is declared in the domain; the
   transaction handle a repository accepts is `PersistenceTransaction` from
   `@/shared/domain/PersistenceTransaction.js`, and nothing else declares it
-- **Application layer** depends on domain only, uses port interfaces for external concerns
+- **Application layer** depends on domain only, uses port interfaces for external concerns. A use
+  case's or query's `execute` takes one argument, an object of named fields or a lone value:
+  `execute(userId, organizationId, id)` compiles with two of them swapped (`architecture.test.ts`,
+  #446). Handed no user, it throws `UnauthorizedError`
 - **Neither inner layer speaks HTTP.** Domain and application code throws a `DomainError` subclass
   from `@/shared/domain/errors/DomainError.js` (`ValidationError`, `UnauthorizedError`,
   `ForbiddenError`, `NotFoundError`, `ConflictError`, and `TooManyAttemptsError`, which carries
@@ -46,18 +49,23 @@ features/{name}/
   `src/shared/middleware/error.ts` maps the kind to a status. Lint refuses an `AppError`
   import in `domain/` and `application/`, in features and in `src/shared` (ADR-0068), and in
   any `infrastructure/persistence/`: a repository throws `NotFoundError` or `ConflictError` too,
-  and a plain `Error` for a broken invariant (#375 Z42). Code that
+  and a plain `Error` for a broken invariant (#375 Z42), which `architecture.test.ts` lists. A row
+  that is gone is a `NotFoundError`, also when it goes between the write and the read after it:
+  reload through `reloadRow` (`src/shared/infrastructure/persistence/`, #424 K44). Code that
   reacts to an error reads its kind, never a status
 - Both are lint-enforced (ADR-0058, ADR-0074), in every file under `src/` whatever its
   extension. `domain/` and `application/` import **only from a list** in `eslint.config.mjs`
   (`DOMAIN_IMPORTS`, `APPLICATION_IMPORTS`): `node:crypto`, the shared kernel, shared constants,
-  `@/types/domain/`, `@/constants/zod/zod-messages.js`, another feature's `contract.ts` (never its
-  `public.ts`), and for the application the logger, `date-io`, cache keys, `envManager` and
-  `app-name`. No third-party package. A relative path is judged by where it lands (ADR-0078): into
-  the file's own layer, the application into its feature's domain, or onto the list. An import
-  with an `infrastructure` path segment is rejected too, relative ones included. A new entry on a
-  list needs a reason. `src/shared/{domain,application}` and `src/types/domain`
-  take the same lists, and `src/shared/constants` takes the domain's (#320 Y42). What to use instead:
+  `@/types/domain/`, `@/constants/zod/zod-messages.js`, `@/shared/utils/text-validation.js`, another
+  feature's `contract.ts` (never its `public.ts`), and for the application the logger, `client-ip`,
+  `date-io`, cache keys, `envManager` and `app-name`. No third-party package. A relative path is
+  judged by where it lands (ADR-0078): into the file's own layer, the application into its
+  feature's domain, or onto the list. An import with an `infrastructure` path segment is rejected
+  too, relative ones included. A new entry on a list needs a reason.
+  `src/shared/{domain,application}` and `src/types/domain` take the same lists, and
+  `src/shared/constants` takes the domain's (#320 Y42). Each single file on a list, such as the
+  logger, takes the domain's too, unless `LEAF_MODULE_IMPORTS` names what it imports
+  (ADR-0139). What to use instead:
   - a use case declares its own input type; it does not take a DTO type from `infrastructure/http/`
   - a queue handler takes `IncomingMessage` from `@/shared/application/ports/MessageHandlerPort.js`
   - exchange and routing-key names come from `@/shared/application/messaging/job-routes.js`
@@ -66,7 +74,7 @@ features/{name}/
   `public.ts`; `src/infrastructure/db/` through one model file;
   `src/lib/openapi/` through one `http/schema.zod` file. Every other file under `src/` imports no
   feature, `public.ts` included: a type that needs a feature's type lives in a feature. Within
-  features, the frozen model exception names its six files
+  features, the frozen model exception names its three files
 - **One spelling per module** (ADR-0074, ADR-0078): an `@/` path with a `.` or `..` segment or a
   doubled slash, or one starting `src/`, is rejected; it hid which feature it reached. `@/` is the
   only prefix: `@utils/` and `@config/` are refused, since the build never rewrote them (ADR-0092).
@@ -85,7 +93,11 @@ features/{name}/
   time (`x["con" + "structor"]`) cannot be read by a lint rule, so they are a tripwire, not a
   proof, and review is the rest. A file that truly needs a lazy import gets a named exemption in
   `eslint.config.mjs`
-- **Infrastructure layer** implements domain interfaces and wires to frameworks. A token for
+- **Infrastructure layer** implements domain interfaces and wires to frameworks. `persistence/`
+  imports nothing from `http/`: what both need sits beside them in `infrastructure/`, as a list's
+  cursor does (ADR-0139). A handler reads its input through `pickValidated`, never `req.params`,
+  `req.query` or `req.body`, and holds no rule about a resource: a query or use case throws the
+  `NotFoundError` (#424 K43). A token for
   an emailed link is minted and hashed through the `TokenHasher` port (`LinkTokenCrypto`), as a
   refresh token is (`RefreshTokenCrypto`); `architecture.test.ts` fails on `createHash` or
   `randomBytes` in an `application/` (#375 Z43)
@@ -134,7 +146,8 @@ The application runs as two processes, `src/server.ts` and `src/worker.ts`. When
 an adapter that another feature provides, it is wired once in `src/composition/`
 (`buildWiredMetricLogFeature`), and both entry points call that function. The same holds for a
 feature only the server uses: a `feature.ts` imports no other feature. What composition must supply
-is the factory's first parameter, `deps` (`{ metricAccess }`; metric's is `{ settings }`), ahead
+is the factory's first parameter, `deps` (`{ metricAccess }`; metric's is `{ settings }`,
+metric-category's `{ metricCache }`), ahead
 of the optional overrides (`metric-access-wiring` D-01, D-03); `architecture.test.ts` fails on a
 `feature.ts` that imports another feature.
 
@@ -153,7 +166,8 @@ A feature writes another feature's table only through that feature's adapter, wi
 `DefaultMetricSettingsSequelize`. Every model is reachable as `models.<Name>` with no import, so
 `architecture.test.ts` reads those uses: a write to another feature's model fails, and the files
 that read one (a join, a count) are a frozen list, changed on purpose in the pull request that
-adds one.
+adds one. Raw SQL is read the same way, with a list of its own (#426 Y45): write a table's name out in
+the SQL, never from a variable, which the test cannot read and refuses.
 
 ## Export Convention
 
@@ -175,7 +189,8 @@ Three surfaces per feature (ADR-0045, ADR-0078):
   feature's `index.ts`, bare alias or `feature.ts`, and anything under its `domain/`,
   `application/` or `infrastructure/`. Both spellings are checked: the short alias (`@/features/metric/...`) and the
   full path (`@/features/public/metric/...`). `__tests__/unit/feature-boundaries.lint.test.ts`
-  proves each rule rejects, and `architecture.test.ts` catches a relative import that crosses into
+  proves each rule rejects, `feature-boundaries.by-rule.lint.test.ts` proves it by name in every
+  kind of file (ADR-0139), and `architecture.test.ts` catches a relative import that crosses into
   another feature.
 - **A port belongs to the feature that consumes it** (ADR-0023), so a contract carries no port.
   If a feature needs something from another, it declares the interface in its own
@@ -208,7 +223,9 @@ Lint enforces it (ADR-0076): `no-floating-promises` and `no-misused-promises` ar
 linted file. A promise is awaited, handed to `runInBackground`, given a `.catch` that handles the
 failure, or marked `void` with a comment saying why nothing awaits it. Shutdown itself goes through
 `createShutdown` (`src/utils/shutdown.ts`): it runs once, within one deadline, and ends by sending
-the logs and what Sentry holds, so an entry point passes no `flush` of its own (ADR-0103).
+the logs and what Sentry holds, so an entry point passes no `flush` of its own (ADR-0103). It is told how
+the process stops: `clean`, `failed` or `crashed`. Only `crashed`, an error nothing caught, skips the wait
+for work in progress; a required Redis gone for good is `failed` (ADR-0076).
 
 A handler that awaits work which sends an email runs it through `runInRequest(label, task)`, in the
 same file (ADR-0134). Shutdown cuts a connection still open at its bound while the handler runs on;
@@ -216,6 +233,8 @@ the drain waits for what is registered here, and nothing else. The invite and th
 
 - The label names the work in logs and in the drain-timeout warning; keep it stable.
 - `meta` is logged on failure. Ids only — never an email address or a token.
+- A failure is also reported to Sentry, tagged with the label alone, so the label is a fixed name, never
+  input. The task lets its failure out: one that catches it loses the report (#425).
 - The work is not durable: a crash loses it. Anything that must not be lost belongs on the queue.
 - The verification email is on the queue (ADR-0067): `ScheduleEmailVerification` publishes a job
   the worker sends, and falls back to `runInBackground` only when the queue is off or a publish

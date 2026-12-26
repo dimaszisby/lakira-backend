@@ -58,7 +58,10 @@ describe("GET /metric-categories through the list cache", () => {
 
   beforeEach(async () => {
     cache = new JsonCache();
-    app = appWith({ metricCategory: buildMetricCategoryFeature({ cache }) });
+    const metricCache = { invalidateAllMetrics: async () => undefined };
+    app = appWith({
+      metricCategory: buildMetricCategoryFeature({ metricCache }, { cache }),
+    });
     ({ token } = await createTestUser());
   });
 

@@ -24,6 +24,13 @@ const buildSslOptions = () => ({
   ...(sslCa() ? { ca: sslCa() } : {}),
 });
 
+// How long a migration waits for a table's lock before Postgres refuses it. A
+// waiting ALTER TABLE holds up every later read of that table, so the running
+// release stops answering for as long as one long query holds the lock, and
+// nothing ended the wait but the deploy job's own limit. Refused, the deploy
+// fails before the release goes out, and a re-run tries again (#447 H71).
+const MIGRATION_LOCK_TIMEOUT_MS = 10_000;
+
 const config = {
   development: {
     url: process.env.DEVELOPMENT_DATABASE_URL,
@@ -55,6 +62,7 @@ const config = {
     logging: false,
     dialectOptions: {
       ssl: buildSslOptions(),
+      lock_timeout: MIGRATION_LOCK_TIMEOUT_MS,
     },
   },
   production: {
@@ -65,6 +73,7 @@ const config = {
     logging: false,
     dialectOptions: {
       ssl: buildSslOptions(),
+      lock_timeout: MIGRATION_LOCK_TIMEOUT_MS,
     },
   },
 };

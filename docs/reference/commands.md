@@ -37,17 +37,20 @@ Run these before pushing; CI runs the same four.
 ## Tests
 
 ```bash
-npm test        # unit, then integration — the canonical order
+npm run db:migrate:test   # once, and after every new migration; npm test does not migrate
+npm test                  # unit, then integration — the canonical order
 ```
 
-| Command                                | Needs    | Does                                      |
-| -------------------------------------- | -------- | ----------------------------------------- |
-| `npm run test:unit`                    | —        | Unit suites, no database, across workers  |
-| `npm run test:integration`             | Postgres | Full wiring against a real DB             |
-| `npm run test:e2e`                     | Postgres | End-to-end                                |
-| `npm run test:coverage`                | Postgres | Both layers with coverage                 |
-| `npm run integration:local`            | Postgres | Migrate the test DB, then integration     |
-| `npm run test:unit:security-framework` | —        | Validates the security audit docs' schema |
+| Command                                | Needs              | Does                                      |
+| -------------------------------------- | ------------------ | ----------------------------------------- |
+| `npm run test:unit`                    | —                  | Unit suites, no database, across workers  |
+| `npm run test:integration`             | Postgres, RabbitMQ | Full wiring against a real DB             |
+| `npm run test:e2e`                     | Postgres           | End-to-end                                |
+| `npm run test:coverage`                | Postgres, RabbitMQ | Both layers with coverage                 |
+| `npm run integration:local`            | Postgres, RabbitMQ | Migrate the test DB, then integration     |
+| `npm run test:unit:security-framework` | —                  | Validates the security audit docs' schema |
+
+The integration suites that need Redis are skipped unless `ENABLE_REDIS_INTEGRATION=true`, which CI sets.
 
 A single file:
 
@@ -80,6 +83,10 @@ python3.12 -m venv .venv-schemathesis
 .venv-schemathesis/bin/pip install -r tests/contract/schemathesis/requirements.txt
 ```
 
+To send only some operations, name them as the spec does: `SCHEMATHESIS_LOCAL_ENDPOINTS`, or `SCHEMATHESIS_STAGING_ENDPOINTS` for
+the staging run, takes a list such as `GET /metrics,PUT /metric-settings/{id}`. It replaces the default tags, and a name the spec
+does not have stops the run before a request is sent.
+
 ## Migrations
 
 Scripts are named after the **full** environment (`development`, not `dev`):
@@ -102,12 +109,14 @@ migration follows [roll back a remote migration](../how-to/ci-cd/roll-back-a-rem
 
 ## Security
 
-| Command                          | Does                                                     |
-| -------------------------------- | -------------------------------------------------------- |
-| `npm run security:delta:check`   | Dependency vulnerability delta                           |
-| `npm run security:gate:evaluate` | Evaluate findings against `security/ci-gate-policy.json` |
-| `npm run security:delta:gate`    | Both, in order                                           |
-| `npm run security:audit:init`    | Scaffold a dated audit run from the template             |
+| Command                          | Does                                                                                                         |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `npm run security:delta:check`   | Dependency vulnerability delta                                                                               |
+| `npm run security:gate:evaluate` | Evaluate findings against `security/ci-gate-policy.json`                                                     |
+| `npm run security:delta:gate`    | Both, in order                                                                                               |
+| `npm run security:audit:init`    | Scaffold a dated audit run from the template                                                                 |
+| `npm run security:audit:seed`    | Create a database on this machine for the audit's probes, with two organizations. Refuses any other host     |
+| `npm run security:audit:probe`   | Test the local API with it: `-- <probe>` for one ([steps](../how-to/security/test-the-security-controls.md)) |
 
 ## Documentation
 

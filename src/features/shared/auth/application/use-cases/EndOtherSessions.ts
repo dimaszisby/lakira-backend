@@ -45,7 +45,10 @@ export class EndOtherSessions {
       throw new UnauthorizedError("Unauthorized: Session ended");
     }
 
-    await this.confirmCurrentPassword.execute(user, input.currentPassword);
+    await this.confirmCurrentPassword.execute({
+      user,
+      currentPassword: input.currentPassword,
+    });
 
     const open = await this.refreshTokenRepo.findOpenFamilyIds(
       user.id,

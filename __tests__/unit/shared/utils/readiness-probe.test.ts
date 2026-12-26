@@ -8,10 +8,11 @@ const TIMEOUT = 2000;
 
 type Check = jest.Mock<() => Promise<unknown>>;
 
-const build = (db: Check, redis: Check) => {
+const build = (db: Check, redis: Check, optional?: ("db" | "redis")[]) => {
   let clock = 1_000_000;
   const probe = createReadinessProbe({
     checks: { db, redis },
+    optional,
     timeoutMs: TIMEOUT,
     windowMs: WINDOW,
     now: () => clock,
@@ -51,8 +52,46 @@ describe("createReadinessProbe", () => {
     const { probe } = build(db, redis);
 
     await expect(probe()).resolves.toEqual({
+      ready: false,
       ok: false,
       checks: { db: "ok", redis: "fail" },
+    });
+  });
+
+  // #438 J66, ADR-0141: Redis is optional with REDIS_REQUIRED=false.
+  it("stays ready, not ok, when an optional check fails", async () => {
+    const redis: Check = jest.fn(() => Promise.reject(new Error("down")));
+    const { probe } = build(ok(), redis, ["redis"]);
+
+    await expect(probe()).resolves.toEqual({
+      ready: true,
+      ok: false,
+      checks: { db: "ok", redis: "fail" },
+    });
+  });
+
+  it("stays ready when an optional check never settles", async () => {
+    jest.useFakeTimers();
+    const { probe } = build(ok(), deferred().check, ["redis"]);
+
+    const pending = probe();
+    await jest.advanceTimersByTimeAsync(TIMEOUT);
+
+    await expect(pending).resolves.toEqual({
+      ready: true,
+      ok: false,
+      checks: { db: "ok", redis: "fail" },
+    });
+  });
+
+  it("is not ready when a required check fails beside an optional one", async () => {
+    const db: Check = jest.fn(() => Promise.reject(new Error("down")));
+    const { probe } = build(db, ok(), ["redis"]);
+
+    await expect(probe()).resolves.toEqual({
+      ready: false,
+      ok: false,
+      checks: { db: "fail", redis: "ok" },
     });
   });
 
@@ -113,6 +152,7 @@ describe("createReadinessProbe", () => {
 
     advance(1);
     expect(await probe()).toEqual({
+      ready: true,
       ok: true,
       checks: { db: "ok", redis: "ok" },
     });
@@ -126,6 +166,7 @@ describe("createReadinessProbe", () => {
     const { probe } = build(db, ok());
 
     await expect(probe()).resolves.toEqual({
+      ready: false,
       ok: false,
       checks: { db: "fail", redis: "ok" },
     });
@@ -140,6 +181,7 @@ describe("createReadinessProbe", () => {
     const pending = probe();
     await jest.advanceTimersByTimeAsync(TIMEOUT);
     await expect(pending).resolves.toEqual({
+      ready: false,
       ok: false,
       checks: { db: "fail", redis: "ok" },
     });
@@ -147,6 +189,7 @@ describe("createReadinessProbe", () => {
     // Past the window, the hung check is still out: report fail, start nothing.
     advance(WINDOW);
     await expect(probe()).resolves.toEqual({
+      ready: false,
       ok: false,
       checks: { db: "fail", redis: "ok" },
     });
@@ -162,6 +205,7 @@ describe("createReadinessProbe", () => {
     expect(db.check).toHaveBeenCalledTimes(2);
     db.resolve();
     await expect(next).resolves.toEqual({
+      ready: true,
       ok: true,
       checks: { db: "ok", redis: "ok" },
     });

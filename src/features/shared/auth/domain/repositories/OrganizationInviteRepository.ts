@@ -10,6 +10,8 @@ export type CreateOrganizationInviteDTO = {
   role: InviteRole;
   tokenHash: string;
   expiresAt: Date;
+  invitedByUserId: string;
+  inviterPasswordVersion: number;
 };
 
 export interface OrganizationInviteRepository {
@@ -30,6 +32,12 @@ export interface OrganizationInviteRepository {
     email: string,
     organizationId: string,
     tx?: PersistenceTransaction,
+  ): Promise<void>;
+  /** Deletes every unaccepted invite this user sent into the organization (ADR-0144). */
+  deletePendingSentBy(
+    userId: string,
+    organizationId: string,
+    tx: PersistenceTransaction,
   ): Promise<void>;
   /**
    * The token is minted when the email is sent (durable-invite-email D-02). True when

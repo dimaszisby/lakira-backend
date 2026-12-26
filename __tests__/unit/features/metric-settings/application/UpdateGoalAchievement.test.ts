@@ -16,6 +16,7 @@ const TEST_ORG_ID = "org-test-id";
 const setup = () => {
   const repo: RepoMock = {
     create: jest.fn(),
+    createMany: jest.fn<MetricSettingsRepository["createMany"]>(),
     findByMetricId: jest.fn(),
     findById: jest.fn(),
     save: jest.fn(),
@@ -35,7 +36,11 @@ describe("UpdateGoalAchievement", () => {
   it("requires authenticated user", async () => {
     const { sut } = setup();
     await expect(
-      sut.execute("", TEST_ORG_ID, "settings-1"),
+      sut.execute({
+        userId: "",
+        organizationId: TEST_ORG_ID,
+        settingsId: "settings-1",
+      }),
     ).rejects.toBeInstanceOf(UnauthorizedError);
   });
 
@@ -44,7 +49,11 @@ describe("UpdateGoalAchievement", () => {
     repo.findById.mockResolvedValue(null);
 
     await expect(
-      sut.execute("user-1", TEST_ORG_ID, "settings-1"),
+      sut.execute({
+        userId: "user-1",
+        organizationId: TEST_ORG_ID,
+        settingsId: "settings-1",
+      }),
     ).rejects.toBeInstanceOf(NotFoundError);
     expect(repo.save).not.toHaveBeenCalled();
   });
@@ -61,7 +70,11 @@ describe("UpdateGoalAchievement", () => {
     repo.save.mockResolvedValue(entity);
     cache.invalidate.mockResolvedValue();
 
-    const result = await sut.execute("user-2", TEST_ORG_ID, "settings-12");
+    const result = await sut.execute({
+      userId: "user-2",
+      organizationId: TEST_ORG_ID,
+      settingsId: "settings-12",
+    });
 
     expect(markSpy).toHaveBeenCalled();
     expect(repo.save).toHaveBeenCalledWith(TEST_ORG_ID, entity);

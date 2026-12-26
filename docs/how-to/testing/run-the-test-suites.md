@@ -28,6 +28,12 @@ npm run test:unit:coverage               # fails below the unit coverage thresho
 npm run test:integration:coverage        # fails below the integration coverage thresholds
 ```
 
+**The suites that need Redis are skipped** unless you ask for them, as CI does:
+
+```bash
+ENABLE_REDIS_INTEGRATION=true npm run test:integration
+```
+
 **Running one file or one test.** A bare path after `--` does **not** filter; pass it explicitly:
 
 ```bash
@@ -35,8 +41,15 @@ npm run test:integration -- --runTestsByPath __tests__/integration/api/auth.test
 npm run test:unit -- --runTestsByPath __tests__/unit/config/app-name.test.ts -t "strips a trailing"
 ```
 
-A worker may keep running during the tests: the integration suite takes an app name of its own,
-`<app>-test`, so its queues are not the ones that worker reads (`jest.setup.integration-env.ts`).
+**The unit suite runs on several workers:** three quarters of your CPUs, or one for each GB of memory
+when that is less, so it slows down on a machine that is short of memory. To choose the number yourself:
+
+```bash
+npm run test:unit -- --maxWorkers=2
+```
+
+The app's job worker may keep running during the tests: the integration suite takes an app name of its
+own, `<app>-test`, so its queues are not the ones that worker reads (`jest.setup.integration-env.ts`).
 Two integration runs at once still clash, on the queues and on the test database. Full command
 list: `docs/reference/commands.md`.
 

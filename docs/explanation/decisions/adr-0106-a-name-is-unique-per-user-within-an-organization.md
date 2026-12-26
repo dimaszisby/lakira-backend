@@ -8,6 +8,12 @@
   pending invite on its organization
 - **Origin:** the plan for #369, approved by the owner on 2026-12-02
 
+> **Status note (2026-12-25).** Decision 4 now holds for every comparison of names (#437 J46). The metric check lower-cases
+> in Postgres too, and a rename is checked whenever the name changes at all: the query leaves out the row being renamed, so
+> no use case decides in JavaScript which names are the same. The name sort had the same mismatch and it was worse: the page
+> cursor carried JavaScript's lower case, so a list sorted by `-name` never got past a name such as "ΣΑΣ". The cursor now
+> carries what Postgres sorted by.
+
 ---
 
 ## Context

@@ -157,7 +157,7 @@ Infrastructure → Application → Domain
 
 **Middleware Stack**
 
-- Security middleware (helmet, hpp) applied globally, not per-route
+- Security middleware (helmet, cors) applied globally, not per-route
 - Authentication middleware applied at the router level, not inside controllers
 - Rate limiting configured per sensitivity tier (global / user / analytics)
 - `assertAuthenticated(req)` used to narrow `req.user` type after `authMiddleware` — no manual `if (!req.user)` checks
@@ -243,7 +243,7 @@ Look specifically for these patterns that indicate the architecture is eroding:
 - Sequelize types (`WhereOptions`, `Op`, `FindOptions`) in application or domain layers
 - Express types (`Request`, `Response`) in application or domain layers
 - JWT or bcrypt imports outside of `infrastructure/providers/`
-- Environment variable access (`process.env`) outside of `src/config/`
+- Environment variable access (`process.env`) outside the six files `.claude/rules/environment.md` lists
 
 **Consistency Violations**
 

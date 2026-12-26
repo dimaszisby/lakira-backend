@@ -133,10 +133,10 @@ describe("mountHttpPipeline: the order of the global middleware", () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
       // Text arrives as sent; encoding is the renderer's job (ADR-0082).
-      // hpp keeps the last of a repeated key.
+      // A repeated key arrives as the list it is, for the route's schema to refuse (ADR-0138).
       body: { name: "<script>x</script>" },
       cookies: { session: "abc" },
-      query: { sort: "id", q: "a<b" },
+      query: { sort: ["name", "id"], q: "a<b" },
     });
   });
 

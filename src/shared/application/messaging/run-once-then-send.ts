@@ -12,7 +12,7 @@ export type RunOnceThenSendOptions = {
   /**
    * Called once the job's transaction has settled, committed or rolled back, whatever the
    * outcome, and before the send: the worker frees the job's slot there, so a slow send
-   * holds back no other job (ADR-0119).
+   * holds back no other queue's jobs (ADR-0119).
    */
   afterTransaction?: () => void;
 };

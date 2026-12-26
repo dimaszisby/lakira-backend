@@ -14,6 +14,7 @@ import {
 } from "../../../application/ports/MetricReadRepository.js";
 import {
   logCountOf,
+  nameLowerOf,
   toDomainMetricLibrary,
   toExtendedMetricDomain,
 } from "../mappers/MetricReadMapper.js";
@@ -28,7 +29,7 @@ import {
   FindOptions,
 } from "sequelize";
 import type { Metric as MetricModel } from "../models/metric.sequelize.js";
-import { metricCursor } from "../../http/metric-cursor.js";
+import { metricCursor } from "../../metric-cursor.js";
 
 type MetricListCursor = NonNullable<ReturnType<typeof metricCursor.decode>>;
 
@@ -48,7 +49,7 @@ export class MetricReadRepositorySequelize implements MetricReadRepository {
     const cursor = after ? metricCursor.decode(after) : null;
     const where = buildWhere(userId, organizationId, q, filter);
 
-    const attributes = baseAttributesWithLogCount() as FindAttributeOptions;
+    const attributes = listAttributes() as FindAttributeOptions;
     const order = buildOrder(field, dir);
     const pageSize = Math.min(Math.max(limit || 20, 1), 100);
 
@@ -100,7 +101,7 @@ export class MetricReadRepositorySequelize implements MetricReadRepository {
         id: last.id,
         createdAt: last.createdAt?.toISOString(),
         updatedAt: last.updatedAt?.toISOString(),
-        nameLower: last.name?.toLowerCase(),
+        nameLower: nameLowerOf(last),
         logCount: logCountOf(last),
       };
       nextCursor = metricCursor.encode(payload);
@@ -214,11 +215,15 @@ const LOG_COUNT_SQL =
   '(SELECT COUNT(*) FROM "public"."metric_logs" ml ' +
   'WHERE ml."metric_id" = "Metric"."id")';
 
-function baseAttributesWithLogCount(): (string | ProjectionAlias)[] {
+/** What the name sort orders by and pages by: Postgres's `lower()`, on both sides (#437 J46). */
+const nameLowerSql = () => Sequelize.fn("lower", Sequelize.col("Metric.name"));
+
+function listAttributes(): (string | ProjectionAlias)[] {
   const logCount: ProjectionAlias = [
     Sequelize.literal(LOG_COUNT_SQL),
     "logCount",
   ];
+  const nameLower: ProjectionAlias = [nameLowerSql(), "nameLower"];
   return [
     "id",
     "createdAt",
@@ -231,6 +236,7 @@ function baseAttributesWithLogCount(): (string | ProjectionAlias)[] {
     "deletedAt",
     "isPublic",
     logCount,
+    nameLower,
   ];
 }
 
@@ -306,7 +312,7 @@ function buildCursorPredicate(
     }
     case "name": {
       const N = cursor.nameLower ?? "";
-      const lowerColumn = Sequelize.fn("LOWER", Sequelize.col("Metric.name"));
+      const lowerColumn = nameLowerSql();
       return {
         [Op.or]: [
           Sequelize.where(lowerColumn, {
@@ -343,7 +349,7 @@ function buildOrder(field: SortField, dir: Dir): OrderItem[] {
   switch (field) {
     case "name":
       return [
-        [Sequelize.fn("lower", Sequelize.col("Metric.name")), dir],
+        [nameLowerSql(), dir],
         ["id", dir],
       ];
     case "logCount":

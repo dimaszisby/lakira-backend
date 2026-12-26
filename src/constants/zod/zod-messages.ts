@@ -8,10 +8,13 @@ export const ZodMessages = {
   common: {
     invalidUUID: "Invalid UUID",
     invalidDate: "Invalid date format",
+    dateOutOfRange: "Must be in years 1 to 9999, in UTC",
     positiveNumber: "Must be a positive number",
     searchQueryMin: "Search query must be at least 1 character",
     queryInteger: "Must be a whole number written in digits",
     queryNumber: "Must be a number written in digits, such as 12.5",
+    invalidCursor: "Invalid cursor",
+    fieldRequired: "Provide at least one field to update.",
   },
   api: {
     minLength: (field: string, min: number) =>
@@ -40,6 +43,8 @@ export const ZodMessages = {
       "The password is changed with POST /auth/change-password",
     emailNotChangedHere: "The email is changed with POST /auth/change-email",
     emailChangeTokenRequired: "Email change token is required",
+    verificationTokenRequired: "Verification token is required",
+    invitationTokenRequired: "Invitation token is required",
   },
   metricCategory: {
     invalidId: "Invalid Metric Category ID",
@@ -61,6 +66,8 @@ export const ZodMessages = {
     invalidCategoryId: "Invalid categoryId",
     invalidOriginalMetricId: "Invalid originalMetricId",
     invalidMetricId: "Invalid Metric ID",
+    invalidInclude:
+      "include must be 'flat' | 'full' or a CSV of: settings,category,logs",
   },
   metricSettings: {
     invalidGoalValue: "Goal value must be a valid number",
@@ -72,6 +79,18 @@ export const ZodMessages = {
     invalidMetricId: "Invalid metric ID",
     invalidMetricSettingsId: "Invalid metric settings ID",
     invalidDisplayOptions: "Display options contain invalid characters",
+    displayOptionTooLong: "A display option must be at most 64 characters",
+    displayOptionRequired:
+      "Provide at least one display option field to update.",
+    startDateRequired: "startDate is required when timeFrameEnabled is true.",
+    deadlineDateRequired:
+      "deadlineDate is required when timeFrameEnabled is true.",
+    // An update that turns the time frame on carries both dates itself.
+    startDateInRequest:
+      "Include startDate when enabling time frame (timeFrameEnabled=true) in this request.",
+    deadlineDateInRequest:
+      "Include deadlineDate when enabling time frame (timeFrameEnabled=true) in this request.",
+    deadlineAfterStart: "deadlineDate must be on a later day than startDate.",
   },
   metricLog: {
     invalidId: "Invalid Metric Log ID",
@@ -82,6 +101,22 @@ export const ZodMessages = {
     logValueTooLarge: "Log value exceeds the supported range",
     logTypeInvalid: "Invalid log type",
     logDateInvalid: "Invalid date format",
+  },
+  analytics: {
+    invalidStartDate: "Invalid start date format",
+    invalidEndDate: "Invalid end date format",
+    invalidStartTimestamp: "Invalid start ISO timestamp",
+    invalidEndTimestamp: "Invalid end ISO timestamp",
+    startRequired: "Provide start when end is supplied.",
+    endRequired: "Provide end when start is supplied.",
+    endAfterStart: "end must be after start",
+    lastOrRange: "Provide either last or start/end, not both.",
+    invalidLast: "Use format like 7d, 30d, 12m, 1y",
+    lastTooLarge: "Relative range is too large.",
+    tooManyBuckets: (bucket: string, estimate: number, max: number) =>
+      `Range too large for ${bucket} (~${estimate} buckets, max=${max})`,
+    invalidTimeZone: "Invalid IANA time zone",
+    invalidMetricId: "Invalid metric ID format",
   },
   passwordReset: {
     tokenRequired: "Reset token is required",

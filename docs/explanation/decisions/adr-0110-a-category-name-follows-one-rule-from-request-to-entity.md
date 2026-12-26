@@ -8,6 +8,10 @@
 - **Origin:** the owner chose the domain's limit of 64 over the column's 255, and to bound color
   and icon at their columns, in the plan for #388 on 2026-12-09
 
+> **Status note (2026-12-25).** Decision 3 now holds in the entity too (#424 K40). `MetricCategoryColor` took hex colors only,
+> and `MetricCategoryIcon` cut an icon to two UTF-16 units. Both now take what the request takes, from the same constants: 1 to
+> 255 characters, no NUL byte, no format. The owner kept colors without a format when closing #410 on 2026-12-24.
+
 ---
 
 ## Context

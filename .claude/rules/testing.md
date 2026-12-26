@@ -24,6 +24,10 @@ without ESM support. A test with a type error still runs: `npm run typecheck`, w
 Docker VM killed them (#372). `npm run test:unit` also sets `JEST_WORKER_IDLE_MEMORY_LIMIT=1GB`:
 a worker whose heap passes it after a test file finishes is restarted before the next.
 
+The number of workers comes from `scripts/jest-workers.mjs`: three quarters of the CPUs, or one for
+each GB of memory when that is less (#426, ADR-0094). Leave `--maxWorkers` out of the npm scripts: it
+wins over the config, and a percentage counts CPUs alone. Pass it by hand to choose for one run.
+
 ## Coverage Thresholds
 
 `npm run test:unit:coverage` and `npm run test:integration:coverage` exit non-zero when coverage
@@ -88,6 +92,9 @@ describe("MyUseCase", () => {
   `Parse Error: Expected HTTP/` or `socket hang up` (#243). The helper listens on `127.0.0.1`.
   A server a test starts by hand does the same: `listen(0, LOOPBACK)`. A unit test fails on
   either rule broken
+- Every request sent through that helper is held to the spec: a test that gets a status its operation
+  does not list in `src/lib/openapi/openapi-docs.ts` fails and names both, whatever it asserts
+  (`answers-in-the-spec.ts`, ADR-0118). Add the answer to the spec, not an exception to the check
 - DB fixtures in `__tests__/integration/helpers/db-fixtures.ts` (`createUserRow`, `createMetricRow`,
   `truncateAllTables`, …)
 - A test of an ordered query forces the case it checks: explicit ids and timestamps, arranged so

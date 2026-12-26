@@ -79,6 +79,36 @@ describe("config.cjs and DB_SSL_REJECT_UNAUTHORIZED", () => {
     },
   );
 
+  // #447 H71: a migration waiting for a table's lock holds up every later read of that table, and
+  // had no limit but the deploy job's own.
+  it.each(["staging", "production"])(
+    "limits how long a %s migration waits for a lock",
+    (name) => {
+      const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "config-cjs-"));
+      try {
+        const result = spawnSync(
+          process.execPath,
+          [
+            "-e",
+            `process.stdout.write(String(require(${JSON.stringify(CONFIG)}).${name}.dialectOptions.lock_timeout))`,
+          ],
+          {
+            cwd,
+            encoding: "utf-8",
+            env: {
+              NODE_ENV: name,
+              [`${name.toUpperCase()}_DATABASE_URL`]:
+                "postgres://app@db.example:5432/app",
+            },
+          },
+        );
+        expect(result.stdout).toBe("10000");
+      } finally {
+        fs.rmSync(cwd, { recursive: true, force: true });
+      }
+    },
+  );
+
   it("hands the migrations the CA in DB_SSL_CA (D-04)", () => {
     const ca =
       "-----BEGIN CERTIFICATE-----\nMIIBfake\n-----END CERTIFICATE-----";

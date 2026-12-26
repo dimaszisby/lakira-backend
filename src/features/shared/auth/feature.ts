@@ -129,8 +129,8 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
   const emailChangeTokenRepo = new EmailChangeTokenRepositorySequelize();
   const hasher = overrides.passwordHasher ?? new BcryptPasswordHasher();
   const token = new JwtTokenProvider();
-  // Bounded: the worker sends a queued email inside its job's transaction (ADR-0077);
-  // this process sends after the commit (ADR-0105).
+  // Bounded: a send holds no transaction (ADR-0105, ADR-0108), but a request, a job's retry
+  // or a shutdown may be waiting for it.
   const emailSender =
     overrides.emailSender ?? new TimeoutEmailSender(buildEmailSender());
 
@@ -252,6 +252,7 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
   const inviteUserToOrganization = new InviteUserToOrganization(
     inviteRepo,
     orgRepo,
+    repo,
     emailSender,
     messageQueue,
     idempotency,
@@ -378,8 +379,13 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
       tx,
       linkTokens,
     ),
-    removeMembership: new RemoveMembership(membershipRepo, tx),
-    changeMemberRole: new ChangeMemberRole(membershipRepo, tx),
+    removeMembership: new RemoveMembership(
+      membershipRepo,
+      inviteRepo,
+      repo,
+      tx,
+    ),
+    changeMemberRole: new ChangeMemberRole(membershipRepo, inviteRepo, tx),
     listOrganizationMembers: new ListOrganizationMembers(membershipRepo, repo),
     listUserOrganizations: new ListUserOrganizations(membershipRepo, orgRepo),
   };

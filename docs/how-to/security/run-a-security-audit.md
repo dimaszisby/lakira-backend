@@ -1,47 +1,83 @@
-# Security Scripts Usage Guide (Junior Friendly)
+# Run a security audit
 
-## Purpose
+A full audit runs every quarter
+([framework](../../reference/security/security-audit-framework.md)), in five steps. In Claude Code, the
+`/security-audit` skill follows this page. The quick check before a release is another thing: the
+[release SOP](./release-delta-sop.md), or `/security-gate`.
 
-This guide is a practical command playbook for the security framework scripts.
+Two rules hold throughout:
 
-Use these commands from repo root.
+- **Everything you write is public.** Read
+  [What is public](../../reference/security/evidence-standard.md#what-is-public) before you record a finding.
+- **The audit fixes nothing in the API.** Each finding is a task of its own. What it may fix is itself: a test
+  step that is wrong or missing.
 
-## Prerequisites
+## 1. Start
 
-- Node dependencies installed (`npm ci`).
-- You are at repository root.
-- `docs/reference/security/ci-gate-policy.json` exists.
+1. Read `docs/internal/audits/security/index.md` for the last completed run, and what it left open. A run that
+   is planned or in progress is not one to compare with.
+2. Create the record on a new branch, dated the day the audit starts:
 
-## Script Overview
+   ```bash
+   npm run security:audit:init -- --date YYYY-MM-DD
+   ```
 
-Scripts live in `scripts/security/` and are exposed in `package.json`:
+   Its checklist and control matrix have one row for each control of the master checklist.
 
-- `npm run security:audit:init`
-- `npm run security:delta:check`
-- `npm run security:gate:evaluate`
-- `npm run security:delta:gate`
-- `npm run test:unit:security-framework`
+3. Add the run to the index as `In progress`. A fork has no index: create it with the columns
+   `Audit Date`, `Folder`, `Type`, `Status` and `Highlights`.
+4. Start a local stack in a fresh clone
+   ([Test the security controls](./test-the-security-controls.md#start-a-local-stack)). Note the commit you
+   audit.
 
-## 1. Initialize A New Audit Run
+## 2. Plan
 
-Create a full audit doc kit for a specific date:
+In `audit-plan.md`, write the commit, the scope, who does what, and the tools with their exact versions. Split
+the controls so that each has one person or reviewer, and nobody reviews a part they have just changed. Compare
+`threat-model.md` with the last run's, and add what the API has gained since: routes, roles, jobs, services.
+
+## 3. Assess
+
+1. Run every gate of `.claude/rules/workflow.md`, the security ones included, and record each by name.
+2. Take each control in turn. Test it by its steps in
+   [Test the security controls](./test-the-security-controls.md), or by its Verification Method where it has
+   none yet. Then write those steps.
+3. Check every finding yourself, against the running API, before it counts. What a tool or a reviewer reports is
+   a claim.
+4. Grade it by the [risk model](../../reference/security/risk-scoring-model.md). Tell the owner of a Critical or
+   High when it is confirmed.
+
+## 4. Record
+
+1. Give each control a status and its evidence, in the checklist and the control matrix. One that passes needs
+   evidence too.
+2. Write each finding in `findings-log.md`, public or private, and each public one in `remediation-plan.md`. A
+   private one goes to the owner and an advisory first.
+3. Carry over what the last run left open, and what `SECURITY.md` accepts. Say whether each still holds.
+4. Show the owner the list of public findings. File an issue for each one they confirm, with the severity
+   label of the risk model.
+
+## 5. Close
+
+1. Fill in the other files. `decisions.md` and `incidents.md` may say `None`, and no file is left as the template
+   made it.
+2. Set the run to `Completed` in the index. The framework test then checks its records.
+3. Run `npm run test:unit:security-framework`.
+4. Search the whole diff and the pull request's text for the title and the place of each private finding, and
+   for tokens, addresses and ids.
+
+## The scripts
+
+Scripts live in `scripts/security/` and run from the repository root, after `npm ci`. The list is in
+[Commands](../../reference/commands.md).
+
+To replace a run's files with the templates again, which discards what was written in them:
 
 ```bash
-npm run security:audit:init -- --date 2026-03-01
+npm run security:audit:init -- --date YYYY-MM-DD --force
 ```
 
-Expected result:
-
-- New folder created: `docs/internal/audits/security/audit-2026-03-01/`
-- All required markdown artifacts generated.
-
-If folder already exists and you want to overwrite template targets:
-
-```bash
-npm run security:audit:init -- --date 2026-03-01 --force
-```
-
-## 2. Run Security Delta Checks
+### Run Security Delta Checks
 
 Run dependency + static guardrail checks and write machine-readable output:
 
@@ -54,7 +90,7 @@ Outputs:
 - `tmp/security/security-delta-report.json`
 - `tmp/security/npm-audit-production.json`
 
-## 3. Evaluate CI Gate Policy
+### Evaluate CI Gate Policy
 
 Evaluate findings against soft-gate rules:
 
@@ -69,9 +105,9 @@ Output:
 Behavior:
 
 - Exit code `0`: pass
-- Exit code `1`: blocked (usually unresolved High/Critical)
+- Exit code `1`: blocked by an unresolved High/Critical finding, or nothing could be judged
 
-## 4. Run Delta + Gate Together
+### Run Delta + Gate Together
 
 Shortcut command:
 
@@ -81,7 +117,7 @@ npm run security:delta:gate
 
 Use this before creating PRs that touch security-sensitive code.
 
-## 5. Validate Framework Test Cases
+### Validate Framework Test Cases
 
 Run the reusable framework validation suite (template completeness, schema conformance, and gate-policy simulation):
 
@@ -95,7 +131,7 @@ Use this whenever you change:
 - `docs/reference/security/audit-run-template/*`
 - `docs/reference/security/ci-gate-policy.json`
 
-## How To Read Results Quickly
+### How To Read Results Quickly
 
 From `tmp/security/security-delta-report.json`:
 
@@ -108,16 +144,6 @@ From `tmp/security/security-gate-result.json`:
 - `passed`
 - `blockingFindings[]`
 - `backlogWarnings[]`
-
-## Recommended Junior Workflow
-
-1. Initialize audit run folder.
-2. Run delta checks.
-3. Run gate evaluation.
-4. Copy findings into `findings-log.md` with owner/SLA.
-5. Create/update `remediation-plan.md`.
-6. Re-run delta+gate after fixes.
-7. Update `metrics-tracker.md`, `decisions.md`, and `audit/index.md`.
 
 ## Troubleshooting
 
@@ -140,6 +166,16 @@ Fix:
 - Remediate finding, then re-run `npm run security:delta:gate`.
 - If truly temporary, use formal exception process from `docs/reference/security/security-exceptions-policy.md`.
 
+### The dependency scan did not run
+
+Cause: `npm audit` gave no scan in three tries. The message names the reason, and npm's own answer is in
+`tmp/security/npm-audit-production.json`.
+
+Fix:
+
+- If npm's registry is down, wait and run it again. In CI, re-run the job.
+- Do not look for a vulnerable package: the packages were not checked.
+
 ### No output file generated
 
 Cause: wrong path or command failed early.
@@ -158,6 +194,7 @@ Fix:
 
 ## Related Docs
 
+- Test steps by control: `docs/how-to/security/test-the-security-controls.md`
 - Junior framework overview: `docs/how-to/security/security-framework-junior-guide.md`
 - Framework lifecycle: `docs/reference/security/security-audit-framework.md`
 - Master checklist: `docs/reference/security/security-audit-master-checklist.md`

@@ -5,20 +5,14 @@ import {
 } from "@/shared/cache/redis-cache.js";
 import { CacheInvalidationPort } from "../../application/ports/CacheInvalidationPort.js";
 import type { MetricCacheInvalidationPort } from "../../application/ports/MetricCacheInvalidationPort.js";
-import { cursorCacheNamespace } from "@/shared/cache/keys.js";
 import {
-  METRIC_SETTINGS_CURSOR_FEATURE,
   metricSettingEntryKey,
+  metricSettingsListPattern,
 } from "../../application/cache.constants.js";
 import {
   logCacheInvalidation,
   logCacheInvalidationError,
 } from "@/shared/cache/logging.js";
-
-const METRIC_SETTINGS_CURSOR_NAMESPACE_ALL = cursorCacheNamespace(
-  METRIC_SETTINGS_CURSOR_FEATURE,
-  "*",
-);
 
 export class MetricSettingsCacheInvalidator implements CacheInvalidationPort {
   constructor(private readonly metricCache: MetricCacheInvalidationPort) {}
@@ -40,9 +34,7 @@ export class MetricSettingsCacheInvalidator implements CacheInvalidationPort {
         // The list cache (kit list-cache-key-filters, D-05). This used to clear
         // `metricSettings:<org>:<user>:*`, a key format nothing writes, so the
         // list served pre-write pages for up to its 300 s TTL.
-        deleteCacheByPattern(
-          `${METRIC_SETTINGS_CURSOR_NAMESPACE_ALL}:${userId}:org:${organizationId}:*`,
-        ),
+        deleteCacheByPattern(metricSettingsListPattern(userId, organizationId)),
         ...(settingsId
           ? [
               deleteCacheKey(

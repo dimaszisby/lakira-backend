@@ -57,12 +57,12 @@ describeRedis(
         await redisClient.set(key, "{}");
       }
 
-      await buildWiredFeatures().metricSettings.updateSettings.execute(
-        user.id,
-        TEST_ORG_ID,
-        settings.id,
-        { goalEnabled: true, goalType: "cumulative", goalValue: 10 },
-      );
+      await buildWiredFeatures().metricSettings.updateSettings.execute({
+        userId: user.id,
+        organizationId: TEST_ORG_ID,
+        settingsId: settings.id,
+        changes: { goalEnabled: true, goalType: "cumulative", goalValue: 10 },
+      });
 
       expect(await redisClient.exists(listPage)).toBe(0);
       expect(await redisClient.exists(entry)).toBe(0);

@@ -15,7 +15,8 @@ Applied in this order by `mountHttpPipeline` (`src/shared/middleware/http-pipeli
 6. `/api/v1/health` and `/api/v1/ready` — ahead of the limiter, so a platform probe is never
    throttled, and ahead of the parsers, so a probe reads no body. `/ready` runs its database and
    Redis checks at most once per 2 s window (`src/shared/utils/readiness-probe.ts`); a new check
-   added to it goes through that probe
+   added to it goes through that probe. A check the API serves without is `optional` there: it is
+   reported, and `/ready` stays 200, as for Redis with `REDIS_REQUIRED=false` (ADR-0141)
 7. HTTPS required — production only. Plain HTTP gets `403`, never a redirect: a redirect built
    from `Host` goes wherever the client says. Below the probes, so a platform health check without
    `x-forwarded-proto` still passes (`error-envelope-residuals` D-10). The check is `req.secure`
@@ -25,11 +26,16 @@ Applied in this order by `mountHttpPipeline` (`src/shared/middleware/http-pipeli
 9. `express.json()` — body parsing. **Nothing above this line reads a request body**: a request
    is counted before it is parsed
 10. `cookie-parser` — needed for the refresh-token cookie
-11. `hpp()` — prevent HTTP parameter pollution
 
 A new global middleware is added in `mountHttpPipeline` and nowhere else; one that reads the body
-goes below the limiter. No other file under `src/` imports a body or cookie parser, `helmet`,
-`hpp` or `cors`, and `architecture.test.ts` fails on one that does.
+goes below the limiter. No other file under `src/` imports a body or cookie parser, `helmet`
+or `cors`, and `architecture.test.ts` fails on one that does.
+
+A query parameter sent twice stays a list, which the route's schema refuses with a 400 (ADR-0138,
+which removed `hpp`). So only the validation middleware reads `req.query`, and `req.params` (#424 K43): a
+handler takes the validated ones, and `architecture.test.ts` fails on one that reads a raw one. `req.body`
+is read by two more, ahead of validation: the limiters, for the address they count, and
+`requireJsonObjectBody`.
 
 No middleware rewrites input. Text is stored as sent and encoded where it is rendered: React in
 the frontend, `escapeHtml` in each email template. A field that must not hold markup says so in its
@@ -80,10 +86,12 @@ server logs the value in use once it listens.
 
 Store: in-memory under `NODE_ENV=test`; everywhere else `RedisOrMemoryStore`, which counts in Redis
 while the client is ready, and in the process's memory, per instance, while it is not, or a command
-fails or takes over 500 ms (`withinDeadline`), whatever `REDIS_REQUIRED` says. `REDIS_REQUIRED`
-decides only whether the process stops after the client's retry budget. The switch is logged once
+fails or takes over 500 ms (`withinDeadline`), whatever `REDIS_REQUIRED` says. Once one goes unanswered,
+the next get 50 ms each until Redis answers: a request sends several in a row (#447 H63). `REDIS_REQUIRED`
+decides only whether the API stops after the client's retry budget; the job worker never does (ADR-0142). The switch is logged once
 each way, never per request, and limits stop being shared across instances until Redis is back
-(twelve-factor TF-12, ADR-0121). A caller of Redis tests `isRedisReady()`, never `isOpen`, which is
+(twelve-factor TF-12, ADR-0121). That memory holds 50,000 keys per limiter or counter at most, and forgets
+the oldest past it (#435 J6). A caller of Redis tests `isRedisReady()`, never `isOpen`, which is
 true while the client reconnects; the client queues nothing offline, so a command sent while it is
 not ready fails at once. A ready client can still hang or refuse writes, so every command has a
 deadline: the limiters' and counters' through `withinDeadline`, and a cache call through
@@ -105,8 +113,11 @@ deadline: the limiters' and counters' through `withinDeadline`, and a cache call
 3. The token must carry an organization claim, and the user must hold an active membership in
    that organization — otherwise 401
 4. Sets `req.user`, `req.organizationId` and `req.membership`
-5. Protected routes use `assertAuthenticated(req)` to narrow the type; role checks use
-   `requireOrgRole` / `assertHasOrgRole`
+5. Protected routes use `assertAuthenticated(req)` to narrow the type. A use case that has a role
+   rule decides it itself and the handler does not repeat it (#437 J49); a route with no use case
+   uses `requireOrgRole`
+6. A metric that is not the caller's is not found, whoever's it is: 404, never 403 (ADR-0140). A
+   feature that acts on another's metric asks `MetricAccessPort`
 
 A password reset or change revokes every refresh token the user has, in the transaction that
 writes the new hash; a change then issues the session making it a new one (ADR-0097). A new code
@@ -121,6 +132,9 @@ its own and voids the rest in one statement, `spendVoidingOthers` (ADR-0117). A 
 a reset or verification link takes the user's row with `findByIdForUpdate` before it voids the
 earlier ones, as `prepareInTransaction` does: without the lock two requests at once each leave a
 working link, and in the other order it deadlocks with a confirmed email change (#392, #415).
+
+Logout answers 500 and keeps the cookie when it could not end the session (#435 J3): a path that ends
+one never reports a failure as done.
 
 A session's family rotates and ends one at a time (ADR-0124): `findByTokenHashForUpdate` and
 `revokeFamily` each take the family's lock before they read its rows, so an ended family holds no token
@@ -147,6 +161,12 @@ address the caller names. The invite email names no organization, whose name is 
 username, so nothing the inviter wrote reaches that address. A username is a handle
 (`USERNAME_RULE`): registration checks it, and a profile save checks it only when the name changes
 (ADR-0101). Every other route leaves the gate to forks (ADR-0018).
+
+An invite works only while its sender could still send it (ADR-0144). It records them and the `pv` of the
+session that sent it, and `AcceptInvite` checks both, and their role, after the spend. A removal deletes the
+invites the person sent and the one to their own address, and a change to a role that may not invite deletes
+the ones they sent, each before it writes the membership. A new path that ends a membership or a role does the
+same. Who may invite is `canInvite` (`Membership.ts`), nowhere else.
 
 An organization keeps at least one owner. A role change and a removal take `countOwnersForUpdate`
 first in their transaction, which locks the owners' rows, and only then read the membership, so two
@@ -216,12 +236,13 @@ and unexpired, never `UPDATE … WHERE id` alone.
   worker both call; `architecture.test.ts` fails on another `Sentry.init`. A report from queue
   code goes through `reportError`, tagged with ids only: a queue, a channel, a message id, a
   reason (ADR-0103)
-- What Sentry collects on its own is set by `SENTRY_DATA_COLLECTION` in
-  `src/utils/sentry-scrub.ts`: every category of `@sentry/node` 11's `dataCollection`, named and
-  off (ADR-0071). An unnamed one is on, bound query parameters included, so a new category the
-  SDK adds is named there too. `Sentry.init` pins `traceLifecycle: "stream"`, and leaves capturing
-  a server error to `errorHandler` (`expressIntegration({ shouldHandleError: false })`): the
-  integration would capture at the throw and send a domain error, a 4xx, as a 5xx
+- What Sentry collects on its own is set by `SENTRY_DATA_COLLECTION` in `src/utils/sentry-scrub.ts`:
+  every category of `@sentry/node` 11's `dataCollection`, named and off (ADR-0071). An unnamed one
+  is on, bound query parameters included, so a new category the SDK adds is named there too:
+  typecheck fails until it is (`ExhaustiveDataCollection`, #307). `Sentry.init` pins
+  `traceLifecycle: "stream"`, and leaves capturing a server error to `errorHandler`
+  (`expressIntegration({ shouldHandleError: false })`): the integration would capture at the throw
+  and send a domain error, a 4xx, as a 5xx
 - Everything Sentry would send passes through `src/utils/sentry-scrub.ts` first: events through
   `scrubSentryEvent`, streamed spans, logs and metrics through their own hooks, since none
   reaches `beforeSend`. `Sentry.init` spreads `SENTRY_SCRUB_HOOKS`, so a new hook goes in that object; a
@@ -282,7 +303,10 @@ and unexpired, never `UPDATE … WHERE id` alone.
 - `EMAIL_PROVIDER=console` logs every email body, tokens included. Startup refuses it unless
   `NODE_ENV` is `development` or `test` (ADR-0049). Email adapters never log the recipient.
 - `EMAIL_PROVIDER=mailpit` sends every email, tokens included, to a local catcher. Startup
-  refuses it when `NODE_ENV=production` (ADR-0048); staging may use it.
+  refuses it when `NODE_ENV=production` (ADR-0048); staging may use it. `MAILPIT_URL` holds no login:
+  `fetch` quotes one whole in its error, so startup refuses it (#435 J5).
+- A provider's error text never goes into an error or a log: it can repeat what it was sent. Keep its
+  code and status, as `ResendEmailSender` does, and check that its library prints nothing itself (#422)
 - Passwords hashed with bcrypt via `PasswordHasher` port
 
 ## Security CI Pipeline
@@ -293,7 +317,15 @@ and unexpired, never `UPDATE … WHERE id` alone.
   Critical/High findings trip it, **not** that it is non-blocking: the `Security Delta
 Checks` job re-raises a failed gate (`exit 1`), and the `Unit Tests`, `Integration Tests` and
   `contract_local` jobs each depend on that job, so a tripped gate stops the pipeline. The
-  `Unit & Integration Tests` gate needs both suites (ADR-0081).
+  `Unit & Integration Tests` gate needs both suites (ADR-0081). It passes only when a scan ran and
+  every finding was judged (#506): an answer of `npm audit` that is no scan, a report or a policy
+  without its lists, and a severity or a status the policy does not name all fail it. A new check
+  that reads a tool's output says how it tells "nothing found" from "did not run"
+- A workflow sets a secret on the step that uses it, never on a job or the workflow, and pins an action by its
+  full commit with its version in a comment (ADR-0145). `ci-workflow-shape.test.ts` holds the list of steps
+  and their secrets: a new one is added there. A job a pull request runs reads none, since a run from a fork
+  or from Dependabot has none
 - Security framework + gate policy: `docs/reference/security/`
-- Dated audit runs: `docs/internal/audits/security/`
+- Dated audit runs: `docs/internal/audits/security/`. How to run one, and what of it may be public:
+  `docs/how-to/security/run-a-security-audit.md`
 - Release SOP: `docs/how-to/security/release-delta-sop.md`

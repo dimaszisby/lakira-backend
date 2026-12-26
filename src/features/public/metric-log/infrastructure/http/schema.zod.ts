@@ -2,6 +2,7 @@ import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
 import {
   zLogType,
   zPositiveFloat,
+  zGuid,
   zUUID,
   zISODateTime,
   zStrictBooleanQuery,
@@ -10,7 +11,10 @@ import {
   zQueryNumber,
 } from "@/constants/zod/zod-rules.js";
 import { z } from "zod";
-import { metricLogCursor, METRIC_LOG_LIST_SORTS } from "./metric-log-cursor.js";
+import {
+  metricLogCursor,
+  METRIC_LOG_LIST_SORTS,
+} from "../metric-log-cursor.js";
 import { ZodMessages } from "@/constants/zod/zod-messages.js";
 import { METRIC_LOG_VALUE_RULE } from "@/shared/constants/metric-constraints.js";
 import { MAX_DUMMY_METRIC_LOGS } from "../../application/use-cases/GenerateDummyMetricLogs.js";
@@ -51,7 +55,7 @@ const FilterSchema = z
   .strict();
 
 export const metricLogParams = z.object({
-  id: z.string().guid({ message: ZodMessages.metricLog.invalidId }),
+  id: zGuid(ZodMessages.metricLog.invalidId),
 });
 
 export const metricLogBody = z.object({
@@ -59,6 +63,14 @@ export const metricLogBody = z.object({
   type: zLogType,
   logValue: zPositiveFloat,
   loggedAt: zISODateTime.optional(),
+});
+
+export const metricLogUpdateBody = metricLogBody.partial().extend({
+  // The use case refuses any metric but the log's own (ADR-0138).
+  metricId: zUUID.optional().openapi({
+    description:
+      "The metric this log belongs to, which an update cannot change: any other is refused with 400. It need not be sent.",
+  }),
 });
 
 export const listMetricLogsQuery = z.object({
@@ -120,10 +132,8 @@ export const aggregatedStatsQuery = z.object({
 
 export const createMetricLogSchema = z.object({ body: metricLogBody });
 export const updateMetricLogSchema = z.object({
-  params: z.object({ id: z.string().guid() }),
-  body: metricLogBody.partial().extend({
-    loggedAt: zISODateTime.optional(),
-  }),
+  params: z.object({ id: zGuid() }),
+  body: metricLogUpdateBody,
 });
 
 export const getMetricLogByIdSchema = z.object({
@@ -143,8 +153,8 @@ export const getAggregatedStatsSchema = z.object({
 });
 
 export const generateDummyMetricLogsBody = z.object({
-  // A body field, so a JSON number: the query rule does not apply (#374 Z23).
-  count: z.coerce.number().int().min(1).max(MAX_DUMMY_METRIC_LOGS).default(50),
+  // A body field, so a JSON number, never a string or a boolean read as one (ADR-0138).
+  count: z.number().int().min(1).max(MAX_DUMMY_METRIC_LOGS).default(50),
 });
 
 export const generateDummyMetricLogsSchema = z.object({

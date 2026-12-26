@@ -2,9 +2,10 @@ import { z } from "zod";
 import {
   metricSettingsCursor,
   METRIC_SETTINGS_LIST_SORTS,
-} from "./metric-settings-cursor.js";
+} from "../metric-settings-cursor.js";
 import {
   zUUID,
+  REQUEST_DATE_RANGE,
   zDateOptional,
   zGoalValue,
   zGoalValueRequired,
@@ -14,6 +15,7 @@ import {
   zAlertThresholdsOptional,
   zDisplayOptions,
   zDisplayOptionsUpdate,
+  isDisplayTextWithinLimit,
   zStrictBooleanQuery,
   zListCursor,
   zQueryInteger,
@@ -29,8 +31,6 @@ import { deadlineIsAfterStart } from "../../domain/time-frame.js";
 extendZodWithOpenApi(z);
 
 export const settingsParams = z.object({ id: zUUID });
-
-const DEADLINE_MESSAGE = "deadlineDate must be on a later day than startDate.";
 
 const timeFrameMixin = (data: {
   timeFrameEnabled?: boolean;
@@ -48,6 +48,7 @@ const zDateOptionalNullable = zDateOptional
   .openapi({
     type: ["string", "null"],
     format: "date-time",
+    description: `${REQUEST_DATE_RANGE} A day with no time, such as \`2023-01-31\`, is its midnight in UTC.`,
     example: "2023-01-01T00:00:00Z",
   });
 
@@ -63,7 +64,11 @@ const settingsShared = z.object({
 
 const settingsUpdateShared = z
   .object({
-    metricId: zUUID.optional(),
+    // The use case refuses any metric but the settings' own (ADR-0138).
+    metricId: zUUID.optional().openapi({
+      description:
+        "The metric these settings belong to, which an update cannot change: any other is refused with 400. It need not be sent.",
+    }),
     timeFrameEnabled: z.boolean().optional(),
     startDate: zDateOptionalNullable,
     deadlineDate: zDateOptionalNullable,
@@ -95,14 +100,14 @@ export const settingsBody = rawSettingsBody
       if (!data.startDate) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: "startDate is required when timeFrameEnabled is true.",
+          message: ZodMessages.metricSettings.startDateRequired,
           path: ["startDate"],
         });
       }
       if (!data.deadlineDate) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: "deadlineDate is required when timeFrameEnabled is true.",
+          message: ZodMessages.metricSettings.deadlineDateRequired,
           path: ["deadlineDate"],
         });
       }
@@ -117,7 +122,7 @@ export const settingsBody = rawSettingsBody
     ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: DEADLINE_MESSAGE,
+        message: ZodMessages.metricSettings.deadlineAfterStart,
         path: ["deadlineDate"],
       });
     }
@@ -153,7 +158,7 @@ export const settingsBodyPartial = updateSettingsBody
     if (!Object.keys(data).length) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Provide at least one field to update.",
+        message: ZodMessages.common.fieldRequired,
         path: [],
       });
       return;
@@ -167,16 +172,14 @@ export const settingsBodyPartial = updateSettingsBody
       if (!data.startDate) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message:
-            "Include startDate when enabling time frame (timeFrameEnabled=true) in this request.",
+          message: ZodMessages.metricSettings.startDateInRequest,
           path: ["startDate"],
         });
       }
       if (!data.deadlineDate) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message:
-            "Include deadlineDate when enabling time frame (timeFrameEnabled=true) in this request.",
+          message: ZodMessages.metricSettings.deadlineDateInRequest,
           path: ["deadlineDate"],
         });
       }
@@ -187,7 +190,7 @@ export const settingsBodyPartial = updateSettingsBody
       ) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: DEADLINE_MESSAGE,
+          message: ZodMessages.metricSettings.deadlineAfterStart,
           path: ["deadlineDate"],
         });
       }
@@ -245,10 +248,6 @@ const metricSettingsCursorBase = z
   .object({
     limit: zQueryInteger({ min: 1, max: 100 }).default(20),
     sort: z.enum(METRIC_SETTINGS_LIST_SORTS).default("-createdAt"),
-    q: z.preprocess(
-      (v) => (typeof v === "string" ? v.trim() : v),
-      z.string().min(1).optional(),
-    ),
     after: zListCursor(metricSettingsCursor),
     includeTotal: zStrictBooleanQuery.optional().default(false),
   })
@@ -267,7 +266,6 @@ const listMetricSettingsViaCursorQuery = metricSettingsCursorBase
     return {
       limit: value.limit,
       sort: value.sort,
-      q: value.q,
       after: value.after,
       includeTotal: value.includeTotal,
       filter: Object.keys(filter).length ? filter : undefined,
@@ -280,6 +278,9 @@ export const listMetricSettingsViaCursorSchema = z.object({
 
 const displayOptionTextPatch = z
   .string()
+  .refine(isDisplayTextWithinLimit, {
+    message: ZodMessages.metricSettings.displayOptionTooLong,
+  })
   .trim()
   .min(1, { message: ZodMessages.metricSettings.invalidDisplayOptions })
   .superRefine((value, ctx) => {
@@ -303,7 +304,7 @@ const displayOptionsPatch = z
     if (!Object.keys(value).length) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Provide at least one display option field to update.",
+        message: ZodMessages.metricSettings.displayOptionRequired,
         path: [],
       });
     }

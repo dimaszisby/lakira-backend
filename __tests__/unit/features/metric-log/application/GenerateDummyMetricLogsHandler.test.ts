@@ -130,7 +130,7 @@ describe("GenerateDummyMetricLogsHandler, when the payload is not a job", () => 
 
 // #433 J63: the job's slot is the worker's, shared with every email queue
 // (ADR-0100). Its cache clears hold no connection, so the slot goes back before
-// them, and a Redis that hangs holds back no other job.
+// them, and a Redis that hangs holds back no other queue's jobs.
 describe("GenerateDummyMetricLogsHandler, once its rows are written", () => {
   it("frees its slot before it clears the caches", async () => {
     const order: string[] = [];

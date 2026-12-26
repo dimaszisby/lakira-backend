@@ -2,6 +2,8 @@
 
 import fs from "node:fs/promises";
 import path from "node:path";
+// Node strips the types itself: this script runs with no loader.
+import { masterControls } from "./audit-records.ts";
 
 const ROOT = process.cwd();
 const TEMPLATE_DIR = path.join(
@@ -9,6 +11,10 @@ const TEMPLATE_DIR = path.join(
   "docs/reference/security/audit-run-template",
 );
 const AUDIT_DIR = path.join(ROOT, "docs/internal/audits/security");
+const MASTER_CHECKLIST = path.join(
+  ROOT,
+  "docs/reference/security/security-audit-master-checklist.md",
+);
 
 const TEMPLATE_MAP = [
   ["run-README.md", "README.md"],
@@ -52,9 +58,38 @@ const parseArgs = () => {
 
 const isValidIsoDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value);
 
-const replacePlaceholders = (template, date) => {
+const tableRow = (cells) => `| ${cells.join(" | ")} |`;
+
+// A placeholder that stands for rows takes a whole row in its template, so the
+// template is still a table.
+const fillRows = (template, placeholder, rows) =>
+  template.replace(new RegExp(`^\\| \\{\\{${placeholder}\\}\\} .*$`, "m"), () =>
+    rows.map(tableRow).join("\n"),
+  );
+
+const fillControls = (template, controls) =>
+  fillRows(
+    fillRows(
+      template,
+      "CHECKLIST_ROWS",
+      controls.map(({ id, control }) => ["[ ]", id, control, "", ""]),
+    ),
+    "MATRIX_ROWS",
+    controls.map(({ id, control, mapping, method }) => [
+      id,
+      control,
+      mapping,
+      "In Place / Partial / Missing",
+      method,
+      "",
+      "None / Low / Medium / High",
+      "",
+    ]),
+  ).replaceAll("{{CONTROL_COUNT}}", String(controls.length));
+
+const replacePlaceholders = (template, date, controls) => {
   const generatedAt = new Date().toISOString();
-  return template
+  return fillControls(template, controls)
     .replaceAll("{{AUDIT_DATE}}", date)
     .replaceAll("{{AUDIT_DATE_COMPACT}}", date.replaceAll("-", ""))
     .replaceAll("{{GENERATED_AT_UTC}}", generatedAt);
@@ -100,13 +135,15 @@ const init = async () => {
     );
   }
 
+  const controls = masterControls(await fs.readFile(MASTER_CHECKLIST, "utf8"));
+
   await fs.mkdir(targetDir, { recursive: true });
 
   for (const [templateName, outputName] of TEMPLATE_MAP) {
     const templatePath = path.join(TEMPLATE_DIR, templateName);
     const outputPath = path.join(targetDir, outputName);
     const raw = await fs.readFile(templatePath, "utf8");
-    const rendered = replacePlaceholders(raw, date);
+    const rendered = replacePlaceholders(raw, date, controls);
     await fs.writeFile(outputPath, rendered, "utf8");
   }
 

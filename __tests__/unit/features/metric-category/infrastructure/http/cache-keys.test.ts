@@ -69,7 +69,8 @@ const makeDeps = () => {
       deleted.push(pattern);
     }),
   };
-  return { repo, cache, deleted };
+  const metricCache = { invalidateAllMetrics: jest.fn(async () => undefined) };
+  return { repo, cache, metricCache, deleted };
 };
 
 describe("categoryCacheKey", () => {
@@ -99,8 +100,12 @@ describe("a category write clears the key its GET writes", () => {
   const routeKey = () => categoryCacheKey(request({}));
 
   it("on update", async () => {
-    const { repo, cache, deleted } = makeDeps();
-    await new UpdateCategory(repo as never, cache as never).execute({
+    const { repo, cache, metricCache, deleted } = makeDeps();
+    await new UpdateCategory(
+      repo as never,
+      cache as never,
+      metricCache,
+    ).execute({
       userId: USER.id,
       organizationId: USER.organizationId,
       categoryId: CATEGORY,
@@ -110,12 +115,16 @@ describe("a category write clears the key its GET writes", () => {
   });
 
   it("on delete", async () => {
-    const { repo, cache, deleted } = makeDeps();
-    await new DeleteCategory(repo as never, cache as never).execute(
-      USER.id,
-      USER.organizationId,
-      CATEGORY,
-    );
+    const { repo, cache, metricCache, deleted } = makeDeps();
+    await new DeleteCategory(
+      repo as never,
+      cache as never,
+      metricCache,
+    ).execute({
+      userId: USER.id,
+      organizationId: USER.organizationId,
+      categoryId: CATEGORY,
+    });
     expect(deleted.some((pattern) => matches(pattern, routeKey()))).toBe(true);
   });
 });
@@ -142,8 +151,12 @@ describe("a category write clears its user's lists in one organization", () => {
   });
 
   it("is what an update deletes", async () => {
-    const { repo, cache, deleted } = makeDeps();
-    await new UpdateCategory(repo as never, cache as never).execute({
+    const { repo, cache, metricCache, deleted } = makeDeps();
+    await new UpdateCategory(
+      repo as never,
+      cache as never,
+      metricCache,
+    ).execute({
       userId: USER.id,
       organizationId: USER.organizationId,
       categoryId: CATEGORY,

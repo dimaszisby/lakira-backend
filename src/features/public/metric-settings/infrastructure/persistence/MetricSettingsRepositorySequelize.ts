@@ -3,7 +3,7 @@ import {
   NotFoundError,
 } from "@/shared/domain/errors/DomainError.js";
 import { models } from "@/infrastructure/db/models.js";
-import { MetricSettings } from "../../domain/entities/MetricSettings.js";
+import type { MetricSettings } from "../../domain/entities/MetricSettings.js";
 import {
   CreateMetricSettingsDTO,
   ListMetricSettingsOptions,
@@ -20,43 +20,12 @@ import {
   WhereOptions,
 } from "sequelize";
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
-import type { MetricSettingsAttributes } from "./models/metric-settings.sequelize.js";
-import { metricSettingsCursor } from "../http/metric-settings-cursor.js";
+import { toMetricSettingsEntity } from "./mappers/MetricSettingsMapper.js";
+import { metricSettingsCursor } from "../metric-settings-cursor.js";
 
 type MetricSettingsListCursor = NonNullable<
   ReturnType<typeof metricSettingsCursor.decode>
 >;
-
-type MetricSettingsRow = MetricSettingsAttributes & {
-  displayOptions?: MetricSettingsAttributes["displayOptions"] | null;
-};
-
-const toEntity = (row: MetricSettingsRow): MetricSettings =>
-  MetricSettings.fromPersistence({
-    id: row.id,
-    metricId: row.metricId,
-    isActive: row.isActive,
-    goalEnabled: row.goalEnabled,
-    goalType: row.goalType,
-    goalValue: row.goalValue,
-    timeFrameEnabled: row.timeFrameEnabled,
-    startDate: row.startDate ? new Date(row.startDate) : null,
-    deadlineDate: row.deadlineDate ? new Date(row.deadlineDate) : null,
-    alertEnabled: row.alertEnabled,
-    alertThresholds: row.alertThresholds,
-    isAchieved: row.isAchieved,
-    displayOptions: {
-      showOnDashboard: row.displayOptions?.showOnDashboard ?? false,
-      priority:
-        row.displayOptions?.priority === undefined
-          ? 1
-          : row.displayOptions.priority,
-      chartType: row.displayOptions?.chartType ?? "line",
-      color: row.displayOptions?.color ?? "#E897A3",
-    },
-    createdAt: row.createdAt ?? new Date(0),
-    updatedAt: row.updatedAt ?? new Date(0),
-  });
 
 export class MetricSettingsRepositorySequelize implements MetricSettingsRepository {
   async create(
@@ -72,7 +41,7 @@ export class MetricSettingsRepositorySequelize implements MetricSettingsReposito
       // Reads back what the database set. It once joined the metric too, and
       // nothing read it (#320 N11).
       await created.reload({ transaction });
-      return toEntity(created);
+      return toMetricSettingsEntity(created);
     } catch (err) {
       if (
         err instanceof UniqueConstraintError &&
@@ -86,6 +55,17 @@ export class MetricSettingsRepositorySequelize implements MetricSettingsReposito
     }
   }
 
+  async createMany(
+    data: CreateMetricSettingsDTO[],
+    tx?: PersistenceTransaction,
+  ): Promise<void> {
+    // `validate`: a bulk insert skips the model's validators unless it is asked.
+    await models.MetricSettings.bulkCreate(data, {
+      validate: true,
+      transaction: tx as Transaction | undefined,
+    });
+  }
+
   async findByMetricId(
     organizationId: string,
     metricId: string,
@@ -93,7 +73,7 @@ export class MetricSettingsRepositorySequelize implements MetricSettingsReposito
     const row = await models.MetricSettings.findOne({
       where: { metricId, organizationId },
     });
-    return row ? toEntity(row) : null;
+    return row ? toMetricSettingsEntity(row) : null;
   }
 
   async findById(
@@ -117,7 +97,7 @@ export class MetricSettingsRepositorySequelize implements MetricSettingsReposito
       ],
     });
     if (!row) return null;
-    return toEntity(row);
+    return toMetricSettingsEntity(row);
   }
 
   async save(
@@ -148,7 +128,7 @@ export class MetricSettingsRepositorySequelize implements MetricSettingsReposito
       where: { id: snapshot.id, organizationId },
     });
     if (!updated) throw new NotFoundError("Metric Settings not found");
-    return toEntity(updated);
+    return toMetricSettingsEntity(updated);
   }
 
   async delete(
@@ -196,7 +176,7 @@ export class MetricSettingsRepositorySequelize implements MetricSettingsReposito
 
     const hasMore = rows.length > pageSize;
     const itemsRaw = hasMore ? rows.slice(0, pageSize) : rows;
-    const items = itemsRaw.map(toEntity);
+    const items = itemsRaw.map(toMetricSettingsEntity);
 
     let nextCursor: string | undefined;
     if (hasMore && items.length > 0) {
@@ -219,7 +199,6 @@ export class MetricSettingsRepositorySequelize implements MetricSettingsReposito
       nextCursor,
       sort: opts.sort,
       limit: pageSize,
-      ...(opts.q ? { q: opts.q } : {}),
       ...(opts.filter ? { filter: opts.filter } : {}),
       ...(opts.includeTotal ? { totalCount } : {}),
     };

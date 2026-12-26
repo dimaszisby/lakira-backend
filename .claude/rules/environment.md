@@ -9,13 +9,21 @@ paths:
 
 ## Env Loading Pattern
 
-All environment access goes through `loadEnvOrExit()` from `src/config/envManager.ts`:
+The code reads its settings through `loadEnvOrExit()` from `src/config/envManager.ts`:
 
 - Validates against Zod schema in `src/config/zodEnv.ts`
 - Returns a cached singleton — never re-reads `.env` after first call
 - Crashes the process on invalid/missing required vars (fail-fast)
 
 For tests: `resetEnvCacheForTesting()` clears the cache so test env can be reloaded.
+
+Six files read `process.env` themselves, and `architecture.test.ts` fails on a seventh (#446):
+
+- `src/config/envManager.ts` and `src/config/zodEnv.ts`, which are the loader and its schema
+- `src/config/loadEnv.ts`, which reads `NODE_ENV` to choose the `.env` files, before anything is parsed
+- `src/config/config.cjs`, the settings of `sequelize-cli`, which is CommonJS and runs outside the app
+- `src/utils/logger.ts` and `src/config/app-name.ts`, which the logger imports. Through the loader,
+  every import of the logger, in a test or a script, would parse and validate the whole environment
 
 ## Key Environment Variables
 

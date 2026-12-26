@@ -1,4 +1,3 @@
-import logger from "@/utils/logger.js";
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 import { UserRepository } from "../../domain/repositories/UserRepository.js";
 import { EmailChangeTokenRepository } from "../../domain/repositories/EmailChangeTokenRepository.js";
@@ -40,18 +39,13 @@ export class SendAccountNotice {
     private deps: SendAccountNoticeDeps,
   ) {}
 
-  /** In this process, with the queue off: a failed send is logged, not retried. */
+  /**
+   * In this process, with the queue off. A failed send is not retried: it reaches the
+   * background task this runs in, which logs and reports it (#425 K65).
+   */
   async execute(job: AccountNoticeJob): Promise<void> {
-    try {
-      const message = await this.build(job);
-      if (message) await this.emailSender.send(message);
-    } catch (error) {
-      logger.error("Failed to send account notice", {
-        userId: job.userId,
-        notice: job.notice,
-        error,
-      });
-    }
+    const message = await this.build(job);
+    if (message) await this.emailSender.send(message);
   }
 
   /**

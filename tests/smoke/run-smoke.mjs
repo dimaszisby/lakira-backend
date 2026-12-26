@@ -146,6 +146,17 @@ const request = async (path, { method = "GET", body, headers = {} } = {}) => {
 };
 
 /**
+ * A failed request in one line. `fetch` says only "fetch failed", and keeps what happened,
+ * such as ECONNRESET, in its cause.
+ *
+ * @param {any} error
+ */
+const describeFailure = (error) => {
+  const message = error instanceof Error ? error.message : String(error);
+  return error?.cause?.code ? `${message} (${error.cause.code})` : message;
+};
+
+/**
  * The deploy is fire-and-forget: deploy_staging POSTs the Render hook and the step ends,
  * so this can start while the platform is still rolling out. Poll before asserting, or
  * every check becomes a race.
@@ -165,7 +176,7 @@ const waitUntilReachable = async () => {
       }
       lastError = `HTTP ${status}`;
     } catch (error) {
-      lastError = error instanceof Error ? error.message : String(error);
+      lastError = describeFailure(error);
     }
 
     const remaining = deadline - Date.now();
@@ -197,11 +208,16 @@ const checks = [
       let lastSeen = "(no response yet)";
 
       while (Date.now() < deadline) {
-        const { status, body } = await request("/health");
-        if (status === 200 && body?.release === EXPECTED_RELEASE) {
-          return `release=${body.release}`;
+        try {
+          const { status, body } = await request("/health");
+          if (status === 200 && body?.release === EXPECTED_RELEASE) {
+            return `release=${body.release}`;
+          }
+          lastSeen = status === 200 ? String(body?.release) : `HTTP ${status}`;
+        } catch (error) {
+          // A connection can drop while the platform swaps the releases (#447 H70).
+          lastSeen = describeFailure(error);
         }
-        lastSeen = status === 200 ? String(body?.release) : `HTTP ${status}`;
 
         const remaining = deadline - Date.now();
         if (remaining <= 0) break;

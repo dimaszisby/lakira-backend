@@ -1,5 +1,5 @@
 import logger from "@/utils/logger.js";
-import { WORKER_DRAIN_TIMEOUT_MS } from "@/utils/shutdown.js";
+import { WORKER_DRAIN_TIMEOUT_MS, type StopKind } from "@/utils/shutdown.js";
 
 /** What the worker opens, and so closes. */
 export type WorkerResources = {
@@ -15,8 +15,8 @@ export type WorkerResources = {
  * The worker's shutdown steps, for `createShutdown` (ADR-0076). Read lazily: the consumers
  * exist only once the worker has started.
  *
- * On a clean stop the consumers drain, within a bound that leaves the closes after them inside
- * the deadline. After a crash they close without draining, as the server skips its drain: the
+ * The consumers drain, within a bound that leaves the closes after them inside the deadline.
+ * After a crash they close without draining, as the server skips its drain: the
  * process state is unknown, unacked messages return to the queue, and a job that had committed
  * is absorbed by the dedup on redelivery (queue-failure-paths D-04, ADR-0080; audit X67). An
  * email job that had committed but not finished its send left its record pending: the
@@ -24,7 +24,7 @@ export type WorkerResources = {
  */
 export const buildWorkerShutdownSteps =
   (resources: () => WorkerResources) =>
-  async (exitCode: number): Promise<void> => {
+  async (kind: StopKind): Promise<void> => {
     const {
       consumers,
       parkingMonitor,
@@ -32,7 +32,7 @@ export const buildWorkerShutdownSteps =
       disconnectRedis,
       closeDatabase,
     } = resources();
-    const drainTimeoutMs = exitCode === 0 ? WORKER_DRAIN_TIMEOUT_MS : 0;
+    const drainTimeoutMs = kind === "crashed" ? 0 : WORKER_DRAIN_TIMEOUT_MS;
 
     await Promise.all(consumers.map((c) => c.close(drainTimeoutMs)));
     logger.info(

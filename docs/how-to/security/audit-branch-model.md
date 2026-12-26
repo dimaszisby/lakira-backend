@@ -157,38 +157,8 @@ Required updates:
 
 ## Quarterly Full Audit Workflow
 
-Use this for scheduled quarterly audits.
-
-1. Initialize run (if not created):
-
-```bash
-npm run security:audit:init -- --date YYYY-MM-DD
-```
-
-2. Complete all required artifacts:
-
-- `audit-plan.md`
-- `audit-checklist.md`
-- `threat-model.md`
-- `control-matrix.md`
-- `findings-log.md`
-- `remediation-plan.md`
-- `decisions.md`
-- `incidents.md`
-- `metrics-tracker.md`
-- `portfolio-summary.md`
-- `README.md`
-
-3. Run security evidence commands:
-
-```bash
-npm run test:unit:security-framework
-npm run security:delta:gate
-```
-
-4. Reconcile historical findings and carry-over items.
-
-5. Update `docs/internal/audits/security/index.md` status and highlights.
+Follow `docs/how-to/security/run-a-security-audit.md`. The run is recorded on a branch off `dev`, and tests the
+code of `dev` as it stands when it starts.
 
 ## PR and Merge Requirements
 

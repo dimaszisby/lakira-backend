@@ -10,6 +10,18 @@
 - **Origin:** the owner chose "memory, either way" and a store of our own, in the plan for #420 on
   2026-12-18. The counters' memory and the deadline came from the pull request's security review
 
+> **Status note (2026-12-25).** The memory each limiter and counter keeps has a limit: 50,000 keys, about 7.5 MB (#435 J6).
+> It had none, and past 10,000 keys each new one scanned them all, at 100 to 150 µs. The keys now sit in two maps that take
+> turns, so ended windows are dropped a map at a time and nothing is scanned. Past the limit the oldest counts are forgotten,
+> 25,000 at once. The other choice, to refuse new keys, would lock out every new client for as long as a flood lasts.
+> Forgetting a count early takes at least 25,000 new keys inside one window, on one instance, while Redis is out.
+
+> **Status note (2026-12-25, #447 H63).** The 500 ms of decision 5 is paid once, not by every command. After one goes
+> unanswered, a command gets 50 ms (`REDIS_SILENT_DEADLINE_MS`), until one completes, a late one included. A login sends four in
+> a row, so with a silent Redis it took 2.1 s, and a password change 2.3 s; now each takes under 0.8 s. Commands are still
+> sent, and counted in memory when they get no answer, so no limit changes. Not skipped, as a circuit breaker would: a skipped
+> clear leaves an old cache entry, and it needs a timer to try again.
+
 ---
 
 ## Context

@@ -9,6 +9,10 @@
 - **Origin:** `D-01`..`D-03` in the list-user-organizations kit —
   [`list-user-organizations`](../../internal/initiatives/list-user-organizations/decisions.md)
 
+> **Status note (2026-12-26).** "Takes no parameters" and "unpaginated", in Decision, have not held since 2026-10-23 (#218):
+> the list is a cursor page. It takes `limit` (1 to 100, default 100) and `after`, and answers `nextCursor`, null on the last
+> page. `GET /organizations/{id}/members` does the same.
+
 ---
 
 ## Context

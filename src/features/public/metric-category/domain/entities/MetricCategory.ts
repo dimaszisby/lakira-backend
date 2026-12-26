@@ -38,25 +38,6 @@ export class MetricCategory {
     });
   }
 
-  rename(next: string) {
-    this.props.name = MetricCategoryName.create(next).toString();
-    this.touch();
-  }
-
-  recolor(hex: string) {
-    this.props.color = MetricCategoryColor.create(hex).toString();
-    this.touch();
-  }
-
-  reicon(icon: string) {
-    this.props.icon = MetricCategoryIcon.create(icon).toString();
-    this.touch();
-  }
-
-  softDelete() {
-    this.props.deletedAt = new Date();
-  }
-
   // getters only expose readonly view
   get id() {
     return this.props.id;
@@ -84,9 +65,5 @@ export class MetricCategory {
   }
   get metricCount() {
     return this.props.metricCount;
-  }
-
-  private touch() {
-    this.props.updatedAt = new Date();
   }
 }

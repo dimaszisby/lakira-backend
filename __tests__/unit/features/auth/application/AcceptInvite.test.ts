@@ -6,7 +6,10 @@ import { OrganizationInviteRepository } from "@/features/auth/domain/repositorie
 import { MembershipRepository } from "@/features/auth/domain/repositories/MembershipRepository.js";
 import { UserRepository } from "@/features/auth/domain/repositories/UserRepository.js";
 import { OrganizationInvite } from "@/features/auth/domain/entities/OrganizationInvite.js";
-import { Membership } from "@/features/auth/domain/entities/Membership.js";
+import {
+  Membership,
+  type MembershipRole,
+} from "@/features/auth/domain/entities/Membership.js";
 import { AuthUser } from "@/features/auth/domain/entities/AuthUser.js";
 import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 
@@ -18,7 +21,12 @@ const FUTURE = new Date("2030-06-08T00:00:00Z");
 const PAST = new Date("2020-01-01T00:00:00Z");
 
 const makeInvite = (
-  overrides: Partial<{ expiresAt: Date; acceptedAt: Date | null }> = {},
+  overrides: Partial<{
+    expiresAt: Date;
+    acceptedAt: Date | null;
+    invitedByUserId: string | null;
+    inviterPasswordVersion: number | null;
+  }> = {},
 ) =>
   OrganizationInvite.fromPersistence({
     id: "invite-1",
@@ -28,7 +36,10 @@ const makeInvite = (
     tokenHash: TOKEN_HASH,
     expiresAt: overrides.expiresAt ?? FUTURE,
     acceptedAt: overrides.acceptedAt ?? null,
+    invitedByUserId: "user-sender",
+    inviterPasswordVersion: 2,
     createdAt: NOW,
+    ...overrides,
   });
 
 const makeUser = (email = "user@example.com") =>
@@ -43,7 +54,22 @@ const makeUser = (email = "user@example.com") =>
     deletedAt: null,
   });
 
-const makeMembership = () =>
+const makeSender = (passwordVersion = 2) =>
+  AuthUser.fromPersistence({
+    id: "user-sender",
+    email: "sender@example.com",
+    username: "sender",
+    passwordHash: "hash",
+    passwordVersion,
+    isPublicProfile: true,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    deletedAt: null,
+  });
+
+const makeMembership = (
+  overrides: Partial<{ userId: string; role: MembershipRole }> = {},
+) =>
   Membership.fromPersistence({
     id: "mem-1",
     userId: "user-1",
@@ -51,7 +77,36 @@ const makeMembership = () =>
     role: "member",
     status: "active",
     joinedAt: new Date(),
+    ...overrides,
   });
+
+type People = {
+  invitee: AuthUser | null;
+  sender?: AuthUser | null;
+  inviteeMembership?: Membership | null;
+  senderMembership?: Membership | null;
+};
+
+/** Who the repositories find: by default, a sender who is still an admin. */
+const found = (
+  {
+    userRepo,
+    membershipRepo,
+  }: Pick<ReturnType<typeof build>, "userRepo" | "membershipRepo">,
+  {
+    invitee,
+    sender = makeSender(),
+    inviteeMembership = null,
+    senderMembership = makeMembership({ userId: "user-sender", role: "admin" }),
+  }: People,
+) => {
+  userRepo.findById.mockImplementation(async (id) =>
+    id === "user-sender" ? sender : invitee,
+  );
+  membershipRepo.findByUserAndOrg.mockImplementation(async (userId) =>
+    userId === "user-sender" ? senderMembership : inviteeMembership,
+  );
+};
 
 const build = () => {
   const inviteRepo: jest.Mocked<OrganizationInviteRepository> = {
@@ -59,6 +114,7 @@ const build = () => {
     findById: jest.fn(),
     findByTokenHash: jest.fn(),
     deletePendingByEmailAndOrg: jest.fn(),
+    deletePendingSentBy: jest.fn(),
     replaceTokenHash: jest.fn(async () => true),
     spend: jest.fn(),
   };
@@ -66,8 +122,6 @@ const build = () => {
     findById: jest.fn(),
     findByUserAndOrg: jest.fn(),
     findDefaultByUser: jest.fn(),
-    findAllByUser: jest.fn(),
-    findAllByOrganization: jest.fn(),
     findActivePageByUser: jest.fn(),
     findPageByOrganization: jest.fn(),
     countOwnersForUpdate: jest.fn(),
@@ -106,8 +160,7 @@ describe("AcceptInvite", () => {
   it("spends the invite, then creates the membership, in one transaction", async () => {
     const { sut, inviteRepo, membershipRepo, userRepo, tx } = build();
     inviteRepo.findByTokenHash.mockResolvedValue(makeInvite());
-    userRepo.findById.mockResolvedValue(makeUser());
-    membershipRepo.findByUserAndOrg.mockResolvedValue(null);
+    found({ userRepo, membershipRepo }, { invitee: makeUser() });
     membershipRepo.create.mockResolvedValue(makeMembership());
     inviteRepo.spend.mockResolvedValue(true);
 
@@ -157,6 +210,73 @@ describe("AcceptInvite", () => {
     expect(membershipRepo.findByUserAndOrg).not.toHaveBeenCalled();
     expect(membershipRepo.create).not.toHaveBeenCalled();
   });
+
+  // ADR-0144: the invite works only while its sender could still send it.
+  it("checks the sender after the spend, in the same transaction", async () => {
+    const { sut, inviteRepo, membershipRepo, userRepo } = build();
+    inviteRepo.findByTokenHash.mockResolvedValue(makeInvite());
+    found({ userRepo, membershipRepo }, { invitee: makeUser() });
+    inviteRepo.spend.mockResolvedValue(true);
+
+    await sut.execute({ rawToken: RAW_TOKEN, userId: "user-1" });
+
+    expect(userRepo.findById).toHaveBeenLastCalledWith(
+      "user-sender",
+      "fake-tx",
+    );
+    expect(membershipRepo.findByUserAndOrg).toHaveBeenCalledWith(
+      "user-sender",
+      "org-1",
+      "fake-tx",
+    );
+    expect(inviteRepo.spend.mock.invocationCallOrder[0]).toBeLessThan(
+      userRepo.findById.mock.invocationCallOrder.at(-1)!,
+    );
+  });
+
+  it.each<{ sender: string; invite?: OrganizationInvite; people: object }>([
+    {
+      sender: "is not recorded",
+      invite: makeInvite({
+        invitedByUserId: null,
+        inviterPasswordVersion: null,
+      }),
+      people: {},
+    },
+    {
+      sender: "has no password version recorded",
+      invite: makeInvite({ inviterPasswordVersion: null }),
+      people: { sender: makeSender(0) },
+    },
+    { sender: "is gone", people: { sender: null } },
+    { sender: "changed their password", people: { sender: makeSender(3) } },
+    { sender: "left the organization", people: { senderMembership: null } },
+    {
+      sender: "is a member now",
+      people: {
+        senderMembership: makeMembership({
+          userId: "user-sender",
+          role: "member",
+        }),
+      },
+    },
+  ])(
+    "throws the generic 400 and creates nothing when the sender $sender",
+    async ({ invite = makeInvite(), people }) => {
+      const { sut, inviteRepo, membershipRepo, userRepo } = build();
+      inviteRepo.findByTokenHash.mockResolvedValue(invite);
+      found({ userRepo, membershipRepo }, { invitee: makeUser(), ...people });
+      inviteRepo.spend.mockResolvedValue(true);
+
+      await expect(
+        sut.execute({ rawToken: RAW_TOKEN, userId: "user-1" }),
+      ).rejects.toMatchObject({
+        kind: "validation",
+        message: "Invalid or expired invitation",
+      });
+      expect(membershipRepo.create).not.toHaveBeenCalled();
+    },
+  );
 
   it("throws generic 400 for invalid token", async () => {
     const { sut, inviteRepo } = build();
@@ -214,8 +334,10 @@ describe("AcceptInvite", () => {
   it("spends the invite without creating membership if user already a member", async () => {
     const { sut, inviteRepo, membershipRepo, userRepo } = build();
     inviteRepo.findByTokenHash.mockResolvedValue(makeInvite());
-    userRepo.findById.mockResolvedValue(makeUser());
-    membershipRepo.findByUserAndOrg.mockResolvedValue(makeMembership());
+    found(
+      { userRepo, membershipRepo },
+      { invitee: makeUser(), inviteeMembership: makeMembership() },
+    );
     inviteRepo.spend.mockResolvedValue(true);
 
     await sut.execute({ rawToken: RAW_TOKEN, userId: "user-1" });

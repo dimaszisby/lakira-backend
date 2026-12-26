@@ -1,23 +1,16 @@
-import { UserResponseDTO } from "../http/dto.js";
+import { AuthUser } from "../../domain/entities/AuthUser.js";
+import type { User } from "../persistence/models/user.sequelize.js";
 
-type UserLike = {
-  id: string;
-  username: string;
-  email: string;
-  isPublicProfile: boolean;
-  emailVerifiedAt?: Date | null;
-  createdAt: Date;
-  updatedAt: Date;
-};
-
-export const toUserResponseDTO = (user: UserLike): UserResponseDTO => ({
-  id: user.id,
-  username: user.username,
-  email: user.email,
-  isPublicProfile: user.isPublicProfile,
-  emailVerifiedAt: user.emailVerifiedAt
-    ? user.emailVerifiedAt.toISOString()
-    : null,
-  createdAt: user.createdAt.toISOString(),
-  updatedAt: user.updatedAt.toISOString(),
-});
+export const toDomainUser = (row: User): AuthUser =>
+  AuthUser.fromPersistence({
+    id: row.id,
+    email: row.email,
+    username: row.username,
+    passwordHash: row.password,
+    isPublicProfile: row.isPublicProfile ?? false,
+    emailVerifiedAt: row.emailVerifiedAt ?? null,
+    passwordVersion: row.passwordVersion ?? 0,
+    createdAt: row.createdAt ?? new Date(0),
+    updatedAt: row.updatedAt ?? new Date(0),
+    deletedAt: row.deletedAt ?? null,
+  });

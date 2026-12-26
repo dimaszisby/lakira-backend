@@ -8,7 +8,9 @@ import {
 } from "@jest/globals";
 import { api } from "../helpers/test-utils.js";
 import sequelize from "@/config/db.js";
+import { env } from "@/config/envManager.js";
 import { redisClient } from "@/utils/redis-client.js";
+import { appWith } from "../helpers/app-with.js";
 
 // The probe holds its result for a window (kit production-readiness, D-03), and these
 // cases run well inside one. Each starts a minute later by the clock the probe reads.
@@ -52,19 +54,6 @@ describe("GET /api/v1/ready", () => {
     expect(res.body.checks.db).toBe("fail");
     expect(res.body.checks.redis).toBe("ok");
     expect(res.headers["cache-control"]).toBe("no-store");
-  });
-
-  it("returns 503 with redis:fail when redis.ping throws", async () => {
-    jest
-      .spyOn(redisClient, "ping")
-      .mockRejectedValueOnce(new Error("Redis not connected"));
-
-    const res = await api.get("/api/v1/ready");
-
-    expect(res.status).toBe(503);
-    expect(res.body.status).toBe("degraded");
-    expect(res.body.checks.db).toBe("ok");
-    expect(res.body.checks.redis).toBe("fail");
   });
 
   it("checks the database once for requests inside one window", async () => {
@@ -115,5 +104,57 @@ describe("GET /api/v1/ready", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.status).toBe("ok");
+  });
+});
+
+// #438 J66, ADR-0141: with REDIS_REQUIRED=false the API serves without Redis, so it is ready
+// without it. Each case builds its own app: the setting is read when the probe is mounted.
+describe.each([
+  { required: true, withoutRedis: 503 },
+  { required: false, withoutRedis: 200 },
+])("GET /api/v1/ready with REDIS_REQUIRED=$required", (setting) => {
+  const ready = () => {
+    jest.replaceProperty(env, "REDIS_REQUIRED", setting.required);
+    return appWith({}).get("/api/v1/ready");
+  };
+
+  it(`answers ${setting.withoutRedis}, naming Redis, while Redis is down`, async () => {
+    jest.spyOn(redisClient, "ping").mockRejectedValue(new Error("not ready"));
+
+    const res = await ready();
+
+    expect(res.status).toBe(setting.withoutRedis);
+    expect(res.body).toEqual({
+      status: "degraded",
+      checks: { db: "ok", redis: "fail" },
+    });
+    expect(res.headers["cache-control"]).toBe("no-store");
+  });
+
+  it("answers 503 while the database is down", async () => {
+    jest.spyOn(redisClient, "ping").mockResolvedValue("PONG");
+    jest
+      .spyOn(sequelize, "authenticate")
+      .mockRejectedValue(new Error("DB connection refused"));
+
+    const res = await ready();
+
+    expect(res.status).toBe(503);
+    expect(res.body).toEqual({
+      status: "degraded",
+      checks: { db: "fail", redis: "ok" },
+    });
+  });
+
+  it("answers 200 ok when both respond", async () => {
+    jest.spyOn(redisClient, "ping").mockResolvedValue("PONG");
+
+    const res = await ready();
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      status: "ok",
+      checks: { db: "ok", redis: "ok" },
+    });
   });
 });

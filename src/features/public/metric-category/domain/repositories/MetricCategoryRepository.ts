@@ -9,10 +9,12 @@ export interface MetricCategoryRepository {
     id: string,
   ): Promise<MetricCategory | null>;
 
+  /** Whether a category of the user's has the name, in any case; `exceptId` is the one renamed. */
   existsByName(
     userId: string,
     organizationId: string,
     name: string,
+    exceptId?: string,
   ): Promise<boolean>;
 
   list(query: ListQuery): Promise<ListResult<MetricCategory>>;

@@ -203,6 +203,9 @@ registry.registerPath({
     401: {
       $ref: "#/components/responses/UnauthorizedError",
     },
+    403: {
+      $ref: "#/components/responses/ForbiddenError",
+    },
     409: {
       $ref: "#/components/responses/ConflictError",
     },
@@ -460,9 +463,10 @@ registry.registerPath({
   summary: "Log out the current user",
   description:
     `Revokes the refresh-token family of the \`${APP_SHORT_NAME}_refresh\` cookie, when the ` +
-    "request carries it, and clears the cookie either way. The cookie is the only thing it " +
+    "request carries it, and clears the cookie. The cookie is the only thing it " +
     "revokes by: its path covers `/auth/logout`, so a browser sends it here, and a server-side " +
-    "client sends it itself.",
+    "client sends it itself. A `500` means the session may not have ended: the cookie is kept, " +
+    "so the request can be sent again.",
   request: {
     cookies: z.object({
       [`${APP_SHORT_NAME}_refresh`]: refreshCookie(
@@ -930,6 +934,9 @@ registry.registerPath({
     "Only owners and admins can invite, and only once their own email address is verified: " +
     "an unverified inviter is answered 403. Inviting an address that already has a pending invite replaces it: " +
     "a new token and expiry, the email sent again, the earlier link no longer accepted, and the newer role applies. " +
+    "An invite works only while its sender could still send it: it ends when they are removed, become a member, " +
+    "or change or reset their password, and they then invite again. " +
+    "An access token from before the sender's password change is answered 401. " +
     "A 409 means only that two invites for the same address raced.",
   security: [{ BearerAuth: [] }],
   request: {
@@ -1071,7 +1078,8 @@ registry.registerPath({
   summary: "Accept an organization invite",
   description:
     "Accepts a pending invite using the raw token from the invitation email. " +
-    "Returns a generic 400 for invalid, expired, or already-accepted tokens (anti-enumeration).",
+    "Returns a generic 400 for invalid, expired, or already-accepted tokens, and for an invite whose sender " +
+    "may no longer invite (anti-enumeration).",
   security: [{ BearerAuth: [] }],
   request: {
     body: {
@@ -1110,7 +1118,8 @@ registry.registerPath({
   tags: ["Organizations"],
   summary: "Change a member's role",
   description:
-    "Only organization owners can change roles. Cannot demote the last owner.",
+    "Only organization owners can change roles. Cannot demote the last owner. " +
+    "Changing a role to member deletes the pending invites that person sent.",
   security: [{ BearerAuth: [] }],
   request: {
     params: GetByIdParamSchema,
@@ -1156,7 +1165,8 @@ registry.registerPath({
   tags: ["Organizations"],
   summary: "Remove a member from the organization",
   description:
-    "Only organization owners can remove members. Cannot remove yourself or the last owner.",
+    "Only organization owners can remove members. Cannot remove yourself or the last owner. " +
+    "Also deletes the pending invites that person sent, and the one to their own address.",
   security: [{ BearerAuth: [] }],
   request: {
     params: GetByIdParamSchema,
@@ -1823,6 +1833,7 @@ registry.registerPath({
     },
     400: { $ref: "#/components/responses/BadRequestError" },
     401: { $ref: "#/components/responses/UnauthorizedError" },
+    409: { $ref: "#/components/responses/ConflictError" },
     429: { $ref: "#/components/responses/TooManyRequestsError" },
     500: { $ref: "#/components/responses/InternalServerError" },
   },
@@ -1858,6 +1869,7 @@ registry.registerPath({
     },
     400: { $ref: "#/components/responses/BadRequestError" },
     401: { $ref: "#/components/responses/UnauthorizedError" },
+    409: { $ref: "#/components/responses/ConflictError" },
     429: { $ref: "#/components/responses/TooManyRequestsError" },
     500: { $ref: "#/components/responses/InternalServerError" },
   },
@@ -1907,8 +1919,11 @@ registry.registerPath({
     401: {
       $ref: "#/components/responses/UnauthorizedError",
     },
-    403: {
-      $ref: "#/components/responses/ForbiddenError",
+    404: {
+      $ref: "#/components/responses/NotFoundError",
+    },
+    409: {
+      $ref: "#/components/responses/ConflictError",
     },
     500: {
       $ref: "#/components/responses/InternalServerError",
@@ -2348,21 +2363,23 @@ registry.registerPath({
   tags: [HEALTH_TAG],
   summary: "Readiness probe",
   description:
-    "Checks Postgres and Redis, each within 2 s. A result is held for 2 s, so it can lag by that much. Not the error envelope: a 503 is a probe document.",
+    "Checks Postgres and Redis, each within 2 s. A result is held for 2 s, so it can lag by that much. With `REDIS_REQUIRED=false` the API serves without Redis, so a failed Redis check answers 200 with `degraded`. Not the error envelope: a 503 is a probe document.",
   responses: {
     200: {
-      description: "Every dependency answered",
+      description:
+        "Every required dependency answered; `degraded` when an optional one did not, and `checks` names it",
       content: {
         "application/json": {
           schema: z.object({
-            status: z.literal("ok"),
+            status: z.enum(["ok", "degraded"]),
             checks: READINESS_CHECKS,
           }),
         },
       },
     },
     503: {
-      description: "A dependency failed or timed out; `checks` names which",
+      description:
+        "A required dependency failed or timed out; `checks` names which",
       content: {
         "application/json": {
           schema: z.object({
@@ -2400,6 +2417,9 @@ const SHARED_PARSER_RESPONSES = {
 } as const;
 const SHARED_SERVER_ERROR_RESPONSE = {
   $ref: "#/components/responses/InternalServerError",
+};
+const SHARED_NOT_MODIFIED_RESPONSE = {
+  $ref: "#/components/responses/NotModified",
 };
 
 export const getOpenApiDocumentation = () => {
@@ -2449,6 +2469,9 @@ export const getOpenApiDocumentation = () => {
   // (openapi-contract-polish D-03, #374 Z20). The probes are ahead of it.
   // errorHandler is last, so any operation can answer 500. Added here for the
   // same reason as the 429; an operation's own text is kept (ADR-0118).
+  //
+  // Express puts an ETag on every 200 and answers a matching If-None-Match with
+  // 304, on any GET, the probes included (#436 J25).
   for (const pathItem of Object.values(document.paths ?? {})) {
     for (const method of OPERATION_METHODS) {
       const operation = pathItem[method];
@@ -2463,6 +2486,9 @@ export const getOpenApiDocumentation = () => {
         }
       }
       operation.responses["500"] ??= SHARED_SERVER_ERROR_RESPONSE;
+      if (method === "get") {
+        operation.responses["304"] ??= SHARED_NOT_MODIFIED_RESPONSE;
+      }
     }
   }
 

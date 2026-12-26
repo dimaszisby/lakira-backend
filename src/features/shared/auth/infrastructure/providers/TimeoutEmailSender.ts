@@ -8,7 +8,8 @@ import {
 /**
  * How long a send may take. A job sends after its transaction commits, holding no
  * connection (ADR-0105, ADR-0108), and its worker slot is freed at that commit, so a slow
- * send holds back no other job (ADR-0119). It still bounds how long a worker's drain
+ * send holds back no other queue's jobs (ADR-0119). It bounds how long the later jobs of
+ * its own queue wait once RABBITMQ_PREFETCH sends are open, and how long a worker's drain
  * waits on a send at shutdown.
  */
 export const EMAIL_SEND_TIMEOUT_MS = 10_000;

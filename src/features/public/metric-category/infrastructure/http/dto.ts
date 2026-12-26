@@ -1,5 +1,7 @@
+import type { MetricCategory } from "../../domain/entities/MetricCategory.js";
+
 /**
- * @file src/types/dtos/metric-category.dto.ts
+ * @file src/features/public/metric-category/infrastructure/http/dto.ts
  * @description Defines the Data Transfer Objects (DTOs) for MetricCategory.
  * These interfaces and types are used for incoming and outgoing API contracts,
  * defining the structure of data exchanged between the client and server.
@@ -67,3 +69,25 @@ export interface MetricCategoryResponseDTO {
    */
   readonly metricCount: number;
 }
+
+/**
+ * * Mapper: Domain → DTO (for responses)
+ */
+export const toResponseDTO = (
+  metricCategory: MetricCategory,
+): MetricCategoryResponseDTO => ({
+  id: metricCategory.id,
+  userId: metricCategory.userId,
+  name: metricCategory.name,
+  color: metricCategory.color,
+  icon: metricCategory.icon,
+  createdAt: metricCategory.createdAt.toISOString(),
+  updatedAt: metricCategory.updatedAt.toISOString(),
+  metricCount: metricCategory.metricCount,
+});
+
+export const toListResponseDTO = (
+  metricCategories: MetricCategory[],
+): MetricCategoryResponseDTO[] => {
+  return metricCategories.map(toResponseDTO);
+};

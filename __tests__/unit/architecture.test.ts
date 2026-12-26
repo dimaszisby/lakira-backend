@@ -108,6 +108,71 @@ function crossFeatureRelativeImports(file: string, content: string): string[] {
   return offenders;
 }
 
+const parseSource = (file: string, code: string): ts.SourceFile =>
+  ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true);
+
+function nodesOf(root: ts.Node): ts.Node[] {
+  const found: ts.Node[] = [];
+  const visit = (node: ts.Node) => {
+    found.push(node);
+    ts.forEachChild(node, visit);
+  };
+  visit(root);
+  return found;
+}
+
+// The methods of a Zod schema that take an error text, as a string or as `{ message }`.
+const ZOD_CHECKS = new Set(
+  (
+    "min max length nonempty regex email url guid uuid datetime date time int positive " +
+    "nonnegative negative finite multipleOf refine strict addIssue string number boolean " +
+    "enum union literal startsWith endsWith includes"
+  ).split(" "),
+);
+
+/** Every error text a schema writes out itself, rather than taking it from ZodMessages. */
+function inlineZodMessages(source: ts.SourceFile): string[] {
+  const nodes = nodesOf(source);
+  const isText = (node: ts.Node) =>
+    ts.isStringLiteralLike(node) || ts.isTemplateExpression(node);
+  const localTexts = new Set(
+    nodes
+      .filter(ts.isVariableDeclaration)
+      .filter((node) => node.initializer && isText(node.initializer))
+      .map((node) => node.name.getText(source)),
+  );
+  const isInline = (node: ts.Node) =>
+    isText(node) || (ts.isIdentifier(node) && localTexts.has(node.text));
+
+  return nodes.filter(ts.isCallExpression).flatMap((call) => {
+    const { expression } = call;
+    // `zUTCDateTime("...")`: a rule of ours that is told its text.
+    if (ts.isIdentifier(expression) && /^z[A-Z]/.test(expression.text)) {
+      return call.arguments.filter(isInline).map((arg) => arg.getText(source));
+    }
+    if (
+      !ts.isPropertyAccessExpression(expression) ||
+      !ZOD_CHECKS.has(expression.name.text)
+    ) {
+      return [];
+    }
+    return call.arguments.flatMap((arg, index) => {
+      if (ts.isObjectLiteralExpression(arg)) {
+        return arg.properties
+          .filter(ts.isPropertyAssignment)
+          .filter(
+            (property) =>
+              /^(?:message|error)$/.test(property.name.getText(source)) &&
+              isInline(property.initializer),
+          )
+          .map((property) => property.initializer.getText(source));
+      }
+      // The first argument is the check's own value: `.startsWith("Bearer ")`.
+      return index > 0 && isInline(arg) ? [arg.getText(source)] : [];
+    });
+  });
+}
+
 describe("Architecture enforcement", () => {
   const featureDirs = getFeatureDirs();
 
@@ -262,6 +327,171 @@ describe("Architecture enforcement", () => {
       expect(fs.existsSync(path.join(SRC_ROOT, "utils/db-helper.ts"))).toBe(
         false,
       );
+    });
+  });
+
+  // #446: the architecture P3s of the dated run of 2026-12-22.
+  describe("conventions the 2026-12-22 run found drifting (#446)", () => {
+    const SRC_ROOT = path.resolve(__dirname, "../../src");
+    const rel = (file: string) =>
+      path.relative(SRC_ROOT, file).split(path.sep).join("/");
+    const parsed = getAllSourceFiles(SRC_ROOT).map((file) => ({
+      file: rel(file),
+      source: parseSource(file, fs.readFileSync(file, "utf-8")),
+    }));
+
+    // H40: the six files that cannot go through loadEnvOrExit(), each with its reason in
+    // `.claude/rules/environment.md`.
+    const READS_PROCESS_ENV = [
+      "config/app-name.ts",
+      "config/config.cjs",
+      "config/envManager.ts",
+      "config/loadEnv.ts",
+      "config/zodEnv.ts",
+      "utils/logger.ts",
+    ];
+
+    it("reads process.env in the listed files only", () => {
+      const readers = parsed.filter(({ source }) =>
+        nodesOf(source).some(
+          (node) =>
+            (ts.isPropertyAccessExpression(node) &&
+              node.getText(source) === "process.env") ||
+            // `import { env } from "node:process"` reads it under another name.
+            (ts.isImportDeclaration(node) &&
+              /^["'](?:node:)?process["']$/.test(
+                node.moduleSpecifier.getText(source),
+              )),
+        ),
+      );
+
+      expect(readers.map(({ file }) => file).sort()).toEqual(READS_PROCESS_ENV);
+    });
+
+    // H41: a text the client reads is in ZodMessages. A startup error in src/config names the
+    // variable to fix and reaches no client.
+    it("finds an error text written in a schema, however it is given", () => {
+      const inline = (code: string) =>
+        inlineZodMessages(parseSource("schema.ts", code)).length;
+
+      expect(inline('z.string().min(1, "Required")')).toBe(1);
+      expect(inline('z.string().min(1, { message: "Required" })')).toBe(1);
+      expect(inline("ctx.addIssue({ message: `Over ${max}` })")).toBe(1);
+      expect(inline('const M = "No"; ctx.addIssue({ message: M })')).toBe(1);
+      expect(inline('zUTCDateTime("Invalid start")')).toBe(1);
+
+      expect(inline("z.string().min(1, ZodMessages.common.x)")).toBe(0);
+      expect(inline("ctx.addIssue({ message: ZodMessages.a.b(max) })")).toBe(0);
+      expect(inline('text.replace("a", "b")')).toBe(0);
+      expect(inline('z.string().openapi({ description: "Text" })')).toBe(0);
+    });
+
+    it("writes no error text in a schema outside src/config", () => {
+      const schemas = parsed.filter(
+        ({ file, source }) =>
+          !file.startsWith("config/") && /from "zod"/.test(source.text),
+      );
+      expect(schemas.length).toBeGreaterThan(5);
+
+      const offenders = schemas.flatMap(({ file, source }) =>
+        inlineZodMessages(source).map((text) => `${file}: ${text}`),
+      );
+      expect(offenders).toEqual([]);
+    });
+
+    // #509, ADR-0146: `zGuid` reads an id in lower case, as Postgres returns it. The spec's
+    // schemas, which only describe, are apart.
+    it("checks a request's id through zGuid only", () => {
+      const checks = parsed.flatMap(({ file, source }) =>
+        file.startsWith("lib/openapi/") || !/from "zod"/.test(source.text)
+          ? []
+          : nodesOf(source)
+              .filter(
+                (node) =>
+                  ts.isCallExpression(node) &&
+                  ts.isPropertyAccessExpression(node.expression) &&
+                  /^(?:guid|uuid(?:v\d)?)$/.test(node.expression.name.text),
+              )
+              .map(() => file),
+      );
+      expect(checks).toEqual(["constants/zod/zod-rules.ts"]);
+    });
+
+    // H42: one place turns a stored row into the domain. The category cache does it too, from
+    // the JSON it stored.
+    it("rebuilds an entity from stored data in a mapper only", () => {
+      const isMapper = (file: string) =>
+        /\/infrastructure\/(?:persistence\/)?mappers\//.test(file);
+      const CACHE =
+        "features/public/metric-category/infrastructure/cache/CachedMetricCategoryRepository.ts";
+
+      const offenders = parsed.flatMap(({ file, source }) =>
+        isMapper(file) || file === CACHE
+          ? []
+          : nodesOf(source)
+              .filter(
+                (node) =>
+                  (ts.isCallExpression(node) &&
+                    ts.isPropertyAccessExpression(node.expression) &&
+                    node.expression.name.text === "fromPersistence") ||
+                  // A repository that builds the plain domain shape calls no factory.
+                  (/RepositorySequelize\.ts$/.test(file) &&
+                    (ts.isVariableDeclaration(node) ||
+                      ts.isFunctionDeclaration(node)) &&
+                    /^to(?:Domain|Entity)/.test(
+                      node.name?.getText(source) ?? "",
+                    )),
+              )
+              .map((node) => `${file}: ${node.getText(source).split("\n")[0]}`),
+      );
+      expect(offenders).toEqual([]);
+    });
+
+    // H43: `execute(userId, organizationId, id)` takes three strings, and two swapped still
+    // compile. A lone value may be passed as it is.
+    it("gives every use case and query one argument", () => {
+      const executes = parsed
+        .filter(({ file }) => /\/application\//.test(file))
+        .flatMap(({ file, source }) =>
+          nodesOf(source)
+            .filter(ts.isMethodDeclaration)
+            .filter((method) => method.name.getText(source) === "execute")
+            .map((method) => ({ file, count: method.parameters.length })),
+        );
+
+      expect(executes.length).toBeGreaterThan(30);
+      expect(executes.filter(({ count }) => count > 1)).toEqual([]);
+    });
+
+    // H44. By name, so a method that shares its name with a used one passes. A getter only
+    // reads a field, and may go unused.
+    it("calls every entity and repository method the domain declares", () => {
+      const declared = parsed
+        .filter(({ file }) =>
+          /\/domain\/(?:entities|repositories)\//.test(file),
+        )
+        .flatMap(({ file, source }) =>
+          nodesOf(source)
+            .filter(
+              (node) =>
+                ts.isMethodDeclaration(node) || ts.isMethodSignature(node),
+            )
+            .map((node) => ({ file, name: node.name.getText(source) })),
+        );
+      const used = new Set(
+        parsed.flatMap(({ source }) =>
+          nodesOf(source)
+            .filter(ts.isPropertyAccessExpression)
+            .map((node) => node.name.text),
+        ),
+      );
+
+      expect(declared.length).toBeGreaterThan(50);
+      expect(
+        declared
+          .filter(({ name }) => !used.has(name))
+          .map(({ file, name }) => `${path.basename(file)}: ${name}`),
+      ).toEqual([]);
     });
   });
 
@@ -441,7 +671,7 @@ describe("Architecture enforcement", () => {
   // exact count so the boundary only ever moves deliberately. ESLint exempts these files;
   // this is the ratchet.
   describe("cross-feature model associations are frozen", () => {
-    const FROZEN_MODEL_ASSOCIATION_IMPORTS = 11;
+    const FROZEN_MODEL_ASSOCIATION_IMPORTS = 7;
     // Both spellings: the short alias (@/features/metric/...) and the full path
     // (@/features/public/metric/...). Matching only the first let the count undercount.
     // Any feature name and either quote, as the lint's FEATURE reads them (X52).
@@ -485,13 +715,13 @@ describe("Architecture enforcement", () => {
       }
 
       // Thrown rather than asserted so the guidance actually reaches whoever broke it —
-      // Jest's expect() takes no message argument, and a bare "expected 11, got 12"
+      // Jest's expect() takes no message argument, and a bare "expected 7, got 8"
       // tells them nothing about what to do.
       if (found.length !== FROZEN_MODEL_ASSOCIATION_IMPORTS) {
         throw new Error(
           `Cross-feature model associations moved from ${FROZEN_MODEL_ASSOCIATION_IMPORTS} to ${found.length}.\n` +
-            "This count is frozen on purpose — see docs/internal/initiatives/feature-boundaries/decisions.md D-02.\n" +
-            "If the change is deliberate, update the constant in this file and record why in that log.\n" +
+            "This count is frozen on purpose — see ADR-0044.\n" +
+            "If the change is deliberate, update the constant in this file and add a status note there saying why.\n" +
             `Found:\n  ${found.sort().join("\n  ")}`,
         );
       }
@@ -504,9 +734,9 @@ describe("Architecture enforcement", () => {
   // (`models.Metric`), and that went uncounted. A write there goes through the owning
   // feature's adapter instead (metric's settings row, Y44), so none is allowed; a read,
   // a join, a count, is frozen by the file that makes it, so a new one is a decision.
-  // The check reads `models.<Name>` as it is written. It is a tripwire, not a proof: raw
-  // SQL (`sequelize.query`) and a write through a row already held (`row.update`) are
-  // not read, so the registry's other spellings are refused instead (#320 review).
+  // The check reads `models.<Name>` as it is written, and raw SQL is read below. It is a
+  // tripwire, not a proof: a write through a row already held (`row.update`) is not read, and
+  // the registry's other spellings are refused instead (#320 review).
   describe("cross-feature use of the model registry", () => {
     const MODEL_NAME = /modelName:\s*["'](\w+)["']/g;
     const REGISTRY_USE = /\bmodels\.([A-Z]\w*)(?:\.(\w+))?/g;
@@ -577,8 +807,16 @@ describe("Architecture enforcement", () => {
     };
 
     it("reaches the registry only as models.<Name>", () => {
+      // `sequelize.model("Metric")` and the query interface, which takes a table's name,
+      // reach any table too (#426 Y45).
       const OTHER_SPELLING =
-        /\bmodels\s*\[|\bsequelize\.models\b|=\s*models\s*[;,)]|\}\s*=\s*models\b/;
+        /\bmodels\s*\[|\bsequelize\.models\b|=\s*models\s*[;,)]|\}\s*=\s*models\b|\.model\(|\bgetQueryInterface\b/;
+      for (const spelling of [
+        'sequelize.model("Metric")',
+        "sequelize.getQueryInterface()",
+      ]) {
+        expect(spelling).toMatch(OTHER_SPELLING);
+      }
       const offenders = featureDirs
         .flatMap((dir) => getAllSourceFiles(dir))
         .filter((file) => !isModelFile(file))
@@ -621,6 +859,262 @@ describe("Architecture enforcement", () => {
         );
       }
       expect(actual).toEqual(FROZEN_REGISTRY_READS);
+    });
+  });
+
+  // #426 Y45: raw SQL reaches another feature's table with no import and no use of the
+  // registry, so ADR-0115's rule reads it as well. The SQL is taken from the strings of a
+  // parsed file, so a comment is not read. As above, a write fails, and a read is frozen by
+  // the file that makes it.
+  describe("cross-feature raw SQL", () => {
+    const FROZEN_SQL_READS = [
+      "analytics/infrastructure/persistence/VisualizationReadRepositorySequelize.ts -> metric_categories",
+      "analytics/infrastructure/persistence/VisualizationReadRepositorySequelize.ts -> metric_settings",
+      "analytics/infrastructure/persistence/VisualizationReadRepositorySequelize.ts -> metrics",
+      "analytics/infrastructure/sql/visualization.dashboard.sql.ts -> metric_logs",
+      "analytics/infrastructure/sql/visualization.sql.ts -> metric_logs",
+      "metric-category/infrastructure/persistence/repositories/MetricCategoryRepositorySequelize.ts -> metrics",
+      "metric/infrastructure/persistence/repositories/MetricReadRepositorySequelize.ts -> metric_logs",
+    ];
+
+    // Which feature owns each table, read from its models.
+    const ownerOf = new Map<string, string>();
+    for (const featureDir of featureDirs) {
+      for (const file of getAllSourceFiles(featureDir)) {
+        for (const [, table] of fs
+          .readFileSync(file, "utf-8")
+          .matchAll(/tableName:\s*["'](\w+)["']/g)) {
+          ownerOf.set(table, path.basename(featureDir));
+        }
+      }
+    }
+
+    // What a string expression spells: a template or a concatenation as one text, with
+    // `${}` for a value only known at run time.
+    const textOf = (node: ts.Node): string => {
+      if (ts.isStringLiteralLike(node)) return node.text;
+      if (ts.isParenthesizedExpression(node)) return textOf(node.expression);
+      if (ts.isTemplateExpression(node)) {
+        return node.templateSpans.reduce(
+          (text, { expression, literal }) =>
+            text + textOf(expression) + literal.text,
+          node.head.text,
+        );
+      }
+      if (
+        ts.isBinaryExpression(node) &&
+        node.operatorToken.kind === ts.SyntaxKind.PlusToken
+      ) {
+        return textOf(node.left) + textOf(node.right);
+      }
+      return "${}";
+    };
+    const stringsIn = (content: string): string[] => {
+      const found: string[] = [];
+      const visit = (node: ts.Node): void => {
+        const text = textOf(node);
+        if (text !== "${}") found.push(text);
+        ts.forEachChild(node, visit);
+      };
+      visit(
+        ts.createSourceFile("file.ts", content, ts.ScriptTarget.Latest, true),
+      );
+      return found;
+    };
+
+    const NAME = String.raw`(?:"?public"?\s*\.\s*)?"?(\w+|\$\{\})"?(?![\w."])`;
+    const WRITE = new RegExp(
+      String.raw`\b(?:insert\s+into|merge\s+into|delete\s+from|truncate(?:\s+table)?)\s+(?:only\s+)?${NAME}` +
+        String.raw`|\bupdate\s+(?:only\s+)?${NAME}(?=[^]*\bset\b)`,
+      "gi",
+    );
+    const READ = new RegExp(
+      String.raw`(?:\b(?:from|join|using)\s+|,\s*)(?:only\s+|lateral\s+)?${NAME}`,
+      "gi",
+    );
+    // Prose says "from" and "update" too, so a string counts once it holds a statement, or
+    // the FROM or the join of one.
+    const STATEMENT =
+      /^\s*from\s|\bselect\b[^]*\bfrom\b|\bjoin\b[^]*\bon\b|\binsert\s+into\b|\bmerge\s+into\b|\bdelete\s+from\b|\bupdate\b[^]*\bset\b|\btruncate\s/i;
+    // Not a table's FROM: `IS DISTINCT FROM x`, `EXTRACT(EPOCH FROM x)`, `SUBSTRING(x FROM 2)`.
+    const OTHER_FROM =
+      /\bdistinct\s+from\b|\b(?:extract|substring|trim|overlay)\s*\([^()]*\bfrom\b/gi;
+
+    /** The tables `content` names in SQL that `feature` does not own, and names it hides. */
+    const sqlUses = (feature: string, content: string) => {
+      const uses = {
+        reads: new Set<string>(),
+        writes: new Set<string>(),
+        hidden: [] as string[],
+      };
+      for (const text of stringsIn(content)) {
+        if (!STATEMENT.test(text)) continue;
+        const sql = text.replace(OTHER_FROM, " ");
+        const collect = (into: Set<string>, matches: Iterable<string[]>) => {
+          for (const [clause, ...names] of matches) {
+            const table = names.find(Boolean)!.toLowerCase();
+            // A value in a list is a value; after a keyword it is a table.
+            if (table === "${}" && !clause.startsWith(",")) {
+              uses.hidden.push(clause.replace(/\s+/g, " "));
+            }
+            const owner = ownerOf.get(table);
+            if (owner && owner !== feature) into.add(table);
+          }
+        };
+        collect(uses.writes, sql.matchAll(WRITE));
+        collect(uses.reads, sql.replace(WRITE, " ").matchAll(READ));
+      }
+      return {
+        reads: [...uses.reads].sort(),
+        writes: [...uses.writes].sort(),
+        hidden: [...new Set(uses.hidden)],
+      };
+    };
+
+    const usesByFile = () =>
+      featureDirs.flatMap((featureDir) =>
+        getAllSourceFiles(featureDir).map((file) => ({
+          file: path
+            .relative(path.dirname(featureDir), file)
+            .split(path.sep)
+            .join("/"),
+          ...sqlUses(path.basename(featureDir), fs.readFileSync(file, "utf-8")),
+        })),
+      );
+
+    it("knows which feature owns each table", () => {
+      expect(ownerOf.get("users")).toBe("auth");
+      expect(ownerOf.get("memberships")).toBe("auth");
+    });
+
+    it.each<[string, string[]]>([
+      ["`SELECT 1 FROM users u`", ["users"]],
+      ['\'select 1 from "public"."users" u\'', ["users"]],
+      ["`SELECT 1 FROM public.users`", ["users"]],
+      [
+        "`SELECT 1 FROM users u\n  LEFT JOIN memberships m ON true`",
+        ["memberships", "users"],
+      ],
+      ["`SELECT 1 FROM users u, organizations o`", ["organizations", "users"]],
+      ["`SELECT 1 FROM (SELECT 2) x, organizations`", ["organizations"]],
+      [
+        "`LEFT JOIN organizations o ON o.id = m.organization_id`",
+        ["organizations"],
+      ],
+      ["['SELECT 1', 'FROM users u'].join(' ')", ["users"]],
+      ["'(SELECT COUNT(*) FROM ' + '\"users\" u)'", ["users"]],
+      ["`SELECT ${column} FROM organizations`", ["organizations"]],
+      ["`SELECT ${sql ? `a FROM b` : ''} FROM users`", ["users"]],
+      [
+        "`SELECT 1 WHERE EXISTS (${`SELECT 1 FROM organizations`})`",
+        ["organizations"],
+      ],
+    ])("reads the tables of %s", (sql, tables) => {
+      expect(sqlUses("another", `const q = ${sql};`)).toEqual({
+        reads: tables,
+        writes: [],
+        hidden: [],
+      });
+    });
+
+    it.each([
+      "`INSERT INTO users (id) VALUES (:id)`",
+      '`insert into "public"."users" (id) values (:id)`',
+      "`UPDATE users SET name = :name`",
+      "`UPDATE ONLY users AS m SET name = :name`",
+      "`DELETE FROM users WHERE id = :id`",
+      "`TRUNCATE users`",
+      "`TRUNCATE TABLE users`",
+      "`MERGE INTO users USING (SELECT 1) s ON true WHEN MATCHED THEN DO NOTHING`",
+    ])("sees the write of %s", (sql) => {
+      expect(sqlUses("another", `const q = ${sql};`)).toEqual({
+        reads: [],
+        writes: ["users"],
+        hidden: [],
+      });
+    });
+
+    it.each([
+      "`SELECT 1 FROM ${table}`",
+      "`SELECT 1 FROM x JOIN ${table} t ON true`",
+      "'SELECT 1 FROM ' + table",
+      '`INSERT INTO "${table}" (id) VALUES (1)`',
+      "`UPDATE ${table} SET a = 1`",
+    ])("refuses a table's name it cannot read: %s", (sql) => {
+      expect(sqlUses("another", `const q = ${sql};`).hidden).toHaveLength(1);
+    });
+
+    it.each([
+      ["a comment", "// SELECT 1 FROM users\n/* UPDATE users SET a = 1 */"],
+      ["a longer name", "q(`SELECT 1 FROM active_users u`)"],
+      ["a column", "q(`SELECT a.x, users.id FROM a`)"],
+      ["a message", 'fail("Could not update users from organizations, users")'],
+      ["a message's value", "fail(`Could not move it from ${a} to ${b}`)"],
+      ["a comparison", "q(`SELECT 1 FROM a WHERE b IS DISTINCT FROM ${c}`)"],
+      ["a date part", "q(`SELECT EXTRACT(EPOCH FROM ${c}) FROM a`)"],
+      ["a part of a text", "q(`SELECT SUBSTRING(b FROM ${c}) FROM a`)"],
+      ["a value in a list", "q(`SELECT 1 FROM a WHERE b IN (1, ${c})`)"],
+    ])("leaves %s alone", (_what, content) => {
+      expect(sqlUses("another", content)).toEqual({
+        reads: [],
+        writes: [],
+        hidden: [],
+      });
+    });
+
+    it("leaves a feature's own tables alone", () => {
+      expect(
+        sqlUses(
+          "auth",
+          "q(`UPDATE users SET a = 1`); q(`SELECT 1 FROM memberships`);",
+        ),
+      ).toEqual({ reads: [], writes: [], hidden: [] });
+    });
+
+    it("writes no other feature's table", () => {
+      const writes = usesByFile().flatMap(({ file, writes: tables }) =>
+        tables.map((table) => `${file} -> ${table}`),
+      );
+      if (writes.length > 0) {
+        throw new Error(
+          "A feature writes another feature's table in raw SQL.\n" +
+            "Declare a port in the writing feature and have the owner provide the adapter, " +
+            "wired in src/composition/ (ADR-0115).\n" +
+            `Found:\n  ${writes.join("\n  ")}`,
+        );
+      }
+      expect(writes).toEqual([]);
+    });
+
+    it("writes out the name of every table it uses in SQL", () => {
+      const hidden = usesByFile().flatMap(({ file, hidden: clauses }) =>
+        clauses.map((clause) => `${file}: ${clause}`),
+      );
+      if (hidden.length > 0) {
+        throw new Error(
+          "A table's name comes from a variable, so this check cannot tell whose it is.\n" +
+            "Write the name out in the SQL (ADR-0115).\n" +
+            `Found:\n  ${hidden.join("\n  ")}`,
+        );
+      }
+      expect(hidden).toEqual([]);
+    });
+
+    it(`reads another feature's table in the ${FROZEN_SQL_READS.length} recorded places only`, () => {
+      const actual = usesByFile()
+        .flatMap(({ file, reads }) =>
+          reads.map((table) => `${file} -> ${table}`),
+        )
+        .sort();
+      if (JSON.stringify(actual) !== JSON.stringify(FROZEN_SQL_READS)) {
+        throw new Error(
+          "Cross-feature reads in raw SQL moved (ADR-0115).\n" +
+            "If a new one is deliberate, add it to FROZEN_SQL_READS and say why in the " +
+            "pull request; if one went away, remove it.\n" +
+            `Found:\n  ${actual.join("\n  ")}`,
+        );
+      }
+      expect(actual).toEqual(FROZEN_SQL_READS);
     });
   });
 
@@ -718,7 +1212,7 @@ describe("Architecture enforcement", () => {
       if (offenders.length > 0) {
         throw new Error(
           "Feature modules must construct nothing at import time (ADR-0045).\n" +
-            "Export a create*Router factory and call it in src/server.ts, or build the feature\n" +
+            "Export a create*Router factory and call it in src/app.ts, or build the feature\n" +
             "behind a lazy getter (`feature ??= buildXFeature()`).\n" +
             `Found:\n  ${offenders.sort().join("\n  ")}`,
         );
@@ -752,6 +1246,44 @@ describe("Architecture enforcement", () => {
     });
   });
 
+  // #424 K44: five repositories threw a plain Error for a row that was gone, so a request
+  // that lost a race with a delete was answered 500. A missing row is a NotFoundError; a
+  // plain Error is for a rule this code must never break, and each one is listed. Model
+  // validators throw plain ones too, which Sequelize turns into a ValidationError.
+  describe("persistence throws a plain Error only for a broken invariant", () => {
+    const persistenceFiles = featureDirs
+      .flatMap((dir) =>
+        getAllSourceFiles(path.join(dir, "infrastructure/persistence")),
+      )
+      .filter((file) => !file.includes(`${path.sep}models${path.sep}`));
+
+    it("finds persistence files to check", () => {
+      expect(persistenceFiles.length).toBeGreaterThan(15);
+    });
+
+    it("throws no other", () => {
+      const thrown = persistenceFiles.flatMap((file) =>
+        [
+          ...fs
+            .readFileSync(file, "utf-8")
+            .matchAll(/\bnew\s+Error\s*\(\s*(["'`])(.*?)\1/gs),
+        ].map(([, , message]) => `${path.basename(file)}: ${message}`),
+      );
+      const calls = persistenceFiles.flatMap((file) =>
+        [...fs.readFileSync(file, "utf-8").matchAll(/\bnew\s+Error\s*\(/g)].map(
+          () => path.basename(file),
+        ),
+      );
+
+      expect(thrown.sort()).toEqual([
+        "MetricReadMapper.ts: Metric is missing the required userId. This indicates a data integrity issue.",
+        "UserRepositorySequelize.ts: A password is saved only inside a transaction.",
+      ]);
+      // One whose message is not a literal would be missing above.
+      expect(calls).toHaveLength(thrown.length);
+    });
+  });
+
   // boundary-rule-residuals D-09 (audit R11): the alias was declared four times, and
   // the domain repositories took it from an application port.
   describe("the transaction type is declared once", () => {
@@ -772,8 +1304,11 @@ describe("Architecture enforcement", () => {
   // #320 Y49: metric-settings' persistence mapper built the HTTP response bodies too, so
   // the database side exported HTTP's shapes. A response is built under http/.
   describe("persistence mappers know nothing of HTTP", () => {
+    // Both places a feature keeps them in: the second went unread until #446 (H42).
     const mapperFiles = featureDirs.flatMap((dir) =>
-      getAllSourceFiles(path.join(dir, "infrastructure/persistence/mappers")),
+      ["infrastructure/persistence/mappers", "infrastructure/mappers"].flatMap(
+        (mappers) => getAllSourceFiles(path.join(dir, mappers)),
+      ),
     );
 
     it("finds persistence mappers to check", () => {
@@ -814,14 +1349,34 @@ describe("Architecture enforcement", () => {
   describe("entry points share one wiring", () => {
     const SRC = path.resolve(__dirname, "../../src");
 
-    // #319 Y67: a required Redis gone for good stops each process through its
-    // own shutdown, never a bare exit from the Redis client.
-    it("hands Redis giving up to each entry point's shutdown", () => {
+    // #319 Y67: a required Redis gone for good stops the API through its own
+    // shutdown, never a bare exit from the Redis client. Its work in progress is
+    // finished: only an error nothing caught is a crash, which skips that (#425 K64).
+    // The worker sends email without Redis, so it registers nothing and goes on
+    // (#447 H62, ADR-0142).
+    it("hands Redis giving up to the API's shutdown, and to no other process's", () => {
       const source = (file: string) =>
         fs.readFileSync(path.join(SRC, file), "utf-8");
+      expect(source("server.ts")).toMatch(
+        /onRedisGivenUp\(\(\) => \{\s*void shutdown\("redisUnavailable", "failed"\)/,
+      );
+      expect(
+        getAllSourceFiles(SRC)
+          .filter((file) =>
+            /^\s*onRedisGivenUp\(/m.test(fs.readFileSync(file, "utf-8")),
+          )
+          .map((file) => path.relative(SRC, file)),
+      ).toEqual(["server.ts"]);
       for (const entry of ["server.ts", "worker.ts"]) {
-        expect(source(entry)).toMatch(
-          /onRedisGivenUp\(\(\) => \{\s*void shutdown\("redisUnavailable", 1\)/,
+        for (const event of ["uncaughtException", "unhandledRejection"]) {
+          expect(source(entry)).toMatch(
+            new RegExp(
+              `process\\.on\\("${event}"[^}]*void shutdown\\("[^"]+", "crashed"\\)`,
+            ),
+          );
+        }
+        expect(source(entry).match(/shutdown\([^)]*"crashed"\)/g)).toHaveLength(
+          2,
         );
         // #376: createShutdown's own flush sends Sentry's reports with the logs.
         expect(source(entry)).not.toMatch(/\bflush:/);
@@ -838,6 +1393,7 @@ describe("Architecture enforcement", () => {
       expect(worker).toMatch(
         /buildWorkerShutdownSteps\(\(\) => \(\{[^}]*\bparkingMonitor,/,
       );
+      expect(read("server.ts")).toMatch(/steps: buildServerShutdownSteps\(/);
     });
 
     const IMPORT_SPECIFIER = /(?:from\s+|import\s*\(\s*|import\s+)"([^"]+)"/g;
@@ -1181,10 +1737,54 @@ describe("Architecture enforcement", () => {
         expect(EXPRESS_PARSER.test(pipeline)).toBe(true);
       });
 
+      // ADR-0138: nothing collapses a repeated parameter, so a handler that read the raw
+      // query would get a list where it expects a string. The schemas refuse one. #424 K43:
+      // the trends handler read its raw path id, so params and the body are held the same way.
+      it.each([
+        ["query", []],
+        ["params", []],
+        // Both run ahead of validation: one counts by the address in the body, the other
+        // refuses a body that is no object.
+        [
+          "body",
+          [
+            "shared/middleware/rate-limiter.ts",
+            "shared/middleware/require-json-object.ts",
+          ],
+        ],
+      ])("only the middleware reads the raw %s", (part, others) => {
+        const RAW = new RegExp(
+          `\\b(req|request)\\s*(\\.\\s*${part}\\b|\\[\\s*["']${part}["']\\s*\\])` +
+            `|\\{[^{}]*\\b${part}\\b[^{}]*\\}\\s*=\\s*(req|request)\\b(?!\\s*[.(])`,
+        );
+        const code = (text: string) =>
+          text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+
+        const readers = sources()
+          .filter(([, text]) => RAW.test(code(text)))
+          .map(([file]) => file);
+
+        expect(readers.sort()).toEqual([
+          ...others,
+          "shared/middleware/validated.ts",
+          "shared/middleware/validation.ts",
+        ]);
+        for (const read of [
+          `const { limit } = req.${part};`,
+          `req["${part}"]`,
+          `const { other, ${part} } = req;`,
+        ]) {
+          expect(RAW.test(read)).toBe(true);
+        }
+        expect(
+          RAW.test(`const { ${part} } = pickValidated(schema)(req);`),
+        ).toBe(false);
+      });
+
       it("only the pipeline mounts the security middleware", () => {
         const offenders = sources()
           .filter(([file]) => file !== PIPELINE)
-          .filter(([, text]) => /from\s+["'](helmet|hpp|cors)["']/.test(text))
+          .filter(([, text]) => /from\s+["'](helmet|cors)["']/.test(text))
           .map(([file]) => file);
 
         expect(offenders).toEqual([]);
@@ -1650,19 +2250,12 @@ describe("Architecture enforcement", () => {
     const carriesMessage = (call: string) =>
       /\.message\b/.test(call.replaceAll("loggableErrorMessage", ""));
 
-    // A message that goes to the client, not to a log: the domain's own text for a
-    // bad log value, answered 400. MetricLog throws a plain Error (audit Y46).
-    const CLIENT_MESSAGE_SITES = new Set([
-      "features/public/metric-log/application/use-cases/UpdateMetricLog.ts",
-    ]);
-
     it("turns no error into its message by instanceof, whatever holds it", () => {
       const offenders = getAllSourceFiles(SRC)
         .filter((file) =>
           ANY_STRING_MESSAGE.test(fs.readFileSync(file, "utf-8")),
         )
-        .map((file) => path.relative(SRC, file).split(path.sep).join("/"))
-        .filter((file) => !CLIENT_MESSAGE_SITES.has(file));
+        .map((file) => path.relative(SRC, file).split(path.sep).join("/"));
       expect(offenders).toEqual([]);
     });
 

@@ -22,8 +22,8 @@ export interface MessageContext {
    * Called by the handler once its job's transaction has settled, committed or
    * rolled back, before anything it does holding no connection, such as a send.
    * The consumer frees the job's slot there, so a slow send holds back no other
-   * job (ADR-0119). Safe to call more than once, and it must not throw; a
-   * handler that never calls it keeps its slot until it settles.
+   * queue's jobs (ADR-0119). Safe to call more than once, and it must not throw;
+   * a handler that never calls it keeps its slot until it settles.
    */
   afterTransaction?: () => void;
 }

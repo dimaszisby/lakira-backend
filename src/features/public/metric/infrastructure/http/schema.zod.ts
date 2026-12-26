@@ -1,7 +1,8 @@
 import { z } from "zod";
-import { metricCursor, METRIC_LIST_SORTS } from "./metric-cursor.js";
+import { metricCursor, METRIC_LIST_SORTS } from "../metric-cursor.js";
 import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
 import {
+  zGuid,
   zUUID,
   zMetricName,
   zMetricCategoryId,
@@ -50,6 +51,7 @@ const FilterSchema = z
 
 /** ===== Base pieces ===== */
 export const metricParams = z.object({ id: zUUID });
+export const metricTrendParams = z.object({ metricId: zGuid() });
 
 export const metricBody = z.object({
   categoryId: zMetricCategoryId.optional(),
@@ -71,7 +73,7 @@ export const metricBodyPartial = metricBodyUpdate
     if (Object.keys(data).length === 0) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Provide at least one field to update.",
+        message: ZodMessages.common.fieldRequired,
         path: [],
       });
     }
@@ -125,35 +127,12 @@ export const listMetricQueryViaCursor = listMetricQueryRaw.transform((v) => {
 
 export const listMetricQueryDocSchema = listMetricQueryRaw;
 
-const allowedIncludeTokens = new Set(["settings", "category", "logs"]);
 const includeCsvPattern =
   "^(settings|category|logs)(,(settings|category|logs))*$";
+// The spec's own pattern, so the route takes what the spec does and nothing else (ADR-0138).
 const csvIncludes = z
   .string()
-  .superRefine((value, ctx) => {
-    const tokens = value
-      .split(",")
-      .map((token) => token.trim())
-      .filter((token) => token.length > 0);
-
-    if (!tokens.length) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message:
-          "include must be 'flat' | 'full' or a CSV of: settings,category,logs",
-      });
-      return;
-    }
-
-    const invalid = tokens.filter((token) => !allowedIncludeTokens.has(token));
-    if (invalid.length > 0) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message:
-          "include must be 'flat' | 'full' or a CSV of: settings,category,logs",
-      });
-    }
-  })
+  .regex(new RegExp(includeCsvPattern), ZodMessages.metric.invalidInclude)
   .openapi({
     example: "settings,category",
     pattern: includeCsvPattern,
@@ -178,14 +157,15 @@ export const getMetricSchema = z.object({
   query: metricDetailQuery,
 });
 export const deleteMetricSchema = z.object({ params: metricParams });
+export const getMetricTrendSchema = { params: metricTrendParams };
 export const getAllMetricsSchema = z.object({ query: listMetricsQuery });
 export const getAllMetricsViaCursorSchema = z.object({
   query: listMetricQueryViaCursor,
 });
 
 export const generateDummyMetricsBody = z.object({
-  // A body field, so a JSON number: the query rule does not apply (#374 Z23).
-  count: z.coerce.number().int().min(1).max(1000).default(50),
+  // A body field, so a JSON number, never a string or a boolean read as one (ADR-0138).
+  count: z.number().int().min(1).max(1000).default(50),
 });
 export const generateDummyMetricsSchema = z.object({
   body: generateDummyMetricsBody,

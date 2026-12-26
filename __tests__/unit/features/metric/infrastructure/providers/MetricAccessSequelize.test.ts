@@ -43,7 +43,9 @@ describe("MetricAccessSequelize", () => {
       expect(metricFindOne).not.toHaveBeenCalled();
     });
 
-    it("throws when metric is not found", async () => {
+    // ADR-0140: another user's metric is not found, and the query is what says so.
+    // `metric-of-a-colleague.test.ts` proves it on every route.
+    it("looks the metric up by its owner, and refuses one it does not find", async () => {
       metricFindOne.mockResolvedValueOnce(null);
 
       await expect(
@@ -56,26 +58,19 @@ describe("MetricAccessSequelize", () => {
         message: "Metric not found",
         kind: "not_found",
       });
+      expect(metricFindOne).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            id: "metric-1",
+            userId: "user-1",
+            organizationId: TEST_ORG_ID,
+          },
+        }),
+      );
     });
 
-    it("throws when metric is owned by another user", async () => {
-      metricFindOne.mockResolvedValueOnce({ id: "metric-1", userId: "user-2" });
-
-      await expect(
-        new MetricAccessSequelize().ensureMetricOwnership(
-          "user-1",
-          TEST_ORG_ID,
-          "metric-1",
-        ),
-      ).rejects.toMatchObject({
-        message: "Unauthorized access to metric",
-        kind: "forbidden",
-      });
-    });
-
-    it("returns the metric when ownership matches", async () => {
-      const record = { id: "metric-1", userId: "user-1" };
-      metricFindOne.mockResolvedValueOnce(record);
+    it("accepts the caller's own", async () => {
+      metricFindOne.mockResolvedValueOnce({ id: "metric-1" });
 
       await expect(
         new MetricAccessSequelize().ensureMetricOwnership(

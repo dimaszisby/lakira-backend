@@ -5,6 +5,8 @@ import { CredentialAttemptsPort } from "../ports/CredentialAttemptsPort.js";
 
 export const CURRENT_PASSWORD_INCORRECT = "Current password is incorrect";
 
+type Input = { user: AuthUser; currentPassword: string };
+
 /**
  * The proof a credential change asks for (credential-changes D-01). One place,
  * so a later "confirm once" step can replace it without touching the routes.
@@ -17,7 +19,7 @@ export class ConfirmCurrentPassword {
     private attempts: CredentialAttemptsPort,
   ) {}
 
-  async execute(user: AuthUser, currentPassword: string): Promise<void> {
+  async execute({ user, currentPassword }: Input): Promise<void> {
     // Counted before it is judged, so parallel guesses cannot outrun the count;
     // past the limit this refuses with no comparison (ADR-0116). A miss then
     // needs no write, and a hit clears the count.

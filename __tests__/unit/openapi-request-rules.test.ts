@@ -1,11 +1,15 @@
 import fs from "fs";
 import path from "path";
+import { zDateOptional } from "@/constants/zod/zod-rules.js";
 import { getDashboardVizSchema } from "@/features/public/analytics/infrastructure/http/schema.zod.js";
 import { listMetricQueryDocSchema } from "@/features/public/metric/infrastructure/http/schema.zod.js";
 import { listCategoriesQuery } from "@/features/public/metric-category/infrastructure/http/schema.zod.js";
-import { listMetricLogsViaCursorSchema } from "@/features/public/metric-log/infrastructure/http/schema.zod.js";
 import {
-  listMetricSettingsViaCursorSchema,
+  aggregatedStatsQuery,
+  listMetricLogsViaCursorSchema,
+  metricLogBody,
+} from "@/features/public/metric-log/infrastructure/http/schema.zod.js";
+import {
   settingsBody,
   settingsBodyPartial,
   updateDisplayOptionsSchema,
@@ -29,6 +33,11 @@ type Schema = {
   description?: string;
   required?: string[];
   additionalProperties?: boolean;
+  $ref?: string;
+  maxLength?: number;
+  maxItems?: number;
+  items?: Schema;
+  oneOf?: Schema[];
   properties?: Record<string, Schema>;
   if?: Schema;
   then?: Schema;
@@ -41,8 +50,12 @@ type Schema = {
   anyOf?: Schema[];
 };
 type Parameter = { name: string; in: string; description?: string };
+type Operation = {
+  parameters?: Parameter[];
+  requestBody?: { content: Record<string, { schema: Schema }> };
+};
 type Spec = {
-  paths: Record<string, Record<string, { parameters?: Parameter[] }>>;
+  paths: Record<string, Record<string, Operation>>;
   components: { schemas: Record<string, Schema> };
 };
 
@@ -85,6 +98,64 @@ function* walk(node: unknown): Generator<Schema> {
     for (const value of Object.values(node)) yield* walk(value);
   }
 }
+
+/** The text fields of a request body, by path, that state no longest value. */
+function* unboundedText(schema: Schema, at: string): Generator<string> {
+  if (schema.$ref) {
+    yield* unboundedText(schemas[schema.$ref.split("/").pop()!]!, at);
+    return;
+  }
+  const bounded =
+    schema.maxLength !== undefined ||
+    schema.enum !== undefined ||
+    schema.const !== undefined ||
+    ["uuid", "date-time", "date"].includes(schema.format ?? "");
+  if ([schema.type].flat().includes("string") && !bounded) yield at;
+  for (const [name, property] of Object.entries(schema.properties ?? {})) {
+    yield* unboundedText(property, `${at}.${name}`);
+  }
+  if (schema.items) yield* unboundedText(schema.items, `${at}[]`);
+  for (const part of [schema.allOf, schema.anyOf, schema.oneOf].flat()) {
+    if (part) yield* unboundedText(part, at);
+  }
+}
+
+// ADR-0143.
+describe("the longest value a request may send", () => {
+  // Compared or hashed, never stored as sent. A field that is stored gets a limit instead.
+  const NEVER_STORED = [
+    "password",
+    "passwordConfirmation",
+    "currentPassword",
+    "token",
+  ];
+
+  it("is stated for every text field of every request body", () => {
+    const unbounded = Object.entries(spec.paths).flatMap(([route, methods]) =>
+      Object.entries(methods).flatMap(([method, { requestBody }]) =>
+        Object.values(requestBody?.content ?? {}).flatMap(({ schema }) => [
+          ...unboundedText(schema, `${method.toUpperCase()} ${route} body`),
+        ]),
+      ),
+    );
+    // Proves the walk reads the spec: these are there today.
+    expect(unbounded).toContain("POST /auth/login body.password");
+    expect(
+      unbounded.filter(
+        (at) => !NEVER_STORED.includes(at.slice(at.lastIndexOf(".") + 1)),
+      ),
+    ).toEqual([]);
+  });
+
+  it("is 64 for the two display options, and 1,000 points for a trend", () => {
+    const patch =
+      schemas.UpdateDisplayOptionsRequest!.properties!.displayOptions!;
+    for (const field of ["chartType", "color"]) {
+      expect(patch.properties![field]!.maxLength).toBe(64);
+    }
+    expect(schemas.TrendResponse!.maxItems).toBe(1000);
+  });
+});
 
 describe("request rules in the OpenAPI spec (#371)", () => {
   it("refuses the profile's two credentials by name, and leaves the body open as the route does", () => {
@@ -227,6 +298,115 @@ describe("request rules in the OpenAPI spec (#371)", () => {
   );
 });
 
+// #421 (ADR-0137). The contract run sends what the pattern admits, whatever the format says: a
+// pattern that only refused year 0 admitted "", which the API answers 400.
+describe("the other request dates' pattern", () => {
+  type Described = { schema: Schema; description?: string };
+  const METRIC_ID = "11111111-1111-4111-8111-111111111111";
+  const accepts =
+    (
+      schema: { safeParse: (value: unknown) => { success: boolean } },
+      rest: Record<string, unknown> = {},
+    ) =>
+    (field: string, value: string) =>
+      schema.safeParse({ ...rest, [field]: value }).success;
+  const inBody = (name: string, field: string): Described[] =>
+    [...walk(schemas[name]!)]
+      .map((schema) => schema.properties?.[field])
+      .filter((schema) => schema?.description !== undefined)
+      .map((schema) => ({ schema: schema!, description: schema!.description }));
+  const inStats = (field: string): Described[] =>
+    (
+      spec.paths["/metric-logs/stats"]!.get!.parameters! as (Parameter &
+        Described)[]
+    ).filter((p) => p.name === field);
+
+  const DATE_TIMES = [
+    "2024-01-01T00:00:00Z",
+    "2024-01-01T00:00:00.123456Z",
+    "2024-02-29T23:59:59+07:00",
+    "2024-01-01T00:00:00-12:00",
+    "0001-01-01T00:00:00Z",
+    "9999-12-31T23:59:59.999Z",
+  ];
+  const DAYS = ["2024-01-01", "2024-02-29", "0001-01-01", "9999-12-31"];
+  const NEITHER = [
+    "",
+    " ",
+    "2024",
+    "2023-02-29",
+    "2023-02-29T00:00:00Z",
+    "2024-01-01T00:00:00",
+    "2024-01-01T24:00:00Z",
+    "2024-01-01t00:00:00z",
+    "2024-01-01T00:00:00Z\n",
+    "0000-06-01",
+    "0000-06-01T00:00:00Z",
+    "0001-01-01T00:00:00+14:00",
+    "9999-12-31T23:59:59-12:00",
+    "+012345-01-01T00:00:00Z",
+  ];
+
+  const log = { metricId: METRIC_ID, type: "manual", logValue: 1 };
+  const settings = { metricId: METRIC_ID };
+  it.each([
+    {
+      name: "CreateMetricLogRequest.loggedAt",
+      field: "loggedAt",
+      found: inBody("CreateMetricLogRequest", "loggedAt"),
+      route: accepts(metricLogBody, log),
+      days: false,
+    },
+    {
+      name: "UpdateMetricLogRequest.loggedAt",
+      field: "loggedAt",
+      found: inBody("UpdateMetricLogRequest", "loggedAt"),
+      route: accepts(metricLogBody.partial()),
+      days: false,
+    },
+    ...["startDate", "endDate"].map((field) => ({
+      name: `the stats' ${field}`,
+      field,
+      found: inStats(field),
+      route: accepts(aggregatedStatsQuery, { metricId: METRIC_ID }),
+      days: false,
+    })),
+    ...["startDate", "deadlineDate"].flatMap((field) => [
+      {
+        name: `CreateMetricSettingsRequest.${field}`,
+        field,
+        found: inBody("CreateMetricSettingsRequest", field),
+        route: accepts(settingsBody, settings),
+        days: true,
+      },
+      {
+        // An update that sends one date sends the other.
+        name: `UpdateMetricSettingsRequest.${field}`,
+        field,
+        found: inBody("UpdateMetricSettingsRequest", field),
+        route: (_field: string, value: string) =>
+          zDateOptional.safeParse(value).success,
+        days: true,
+      },
+    ]),
+  ])(
+    "admits on $name only dates the route accepts, and gives the range",
+    ({ field, found, route, days }) => {
+      expect(found.length).toBeGreaterThan(0);
+      for (const { schema, description } of found) {
+        expect(schema.format).toBe("date-time");
+        expect(description).toContain("Years 1 to 9999, in UTC");
+        const pattern = new RegExp(schema.pattern!);
+        const admitted = [...DATE_TIMES, ...DAYS, ...NEITHER].filter((value) =>
+          pattern.test(value),
+        );
+        expect(admitted).toEqual([...DATE_TIMES, ...(days ? DAYS : [])]);
+        expect(admitted.filter((value) => !route(field, value))).toEqual([]);
+      }
+    },
+  );
+});
+
 describe("the analytics range's date-time pattern (#371)", () => {
   it.each(["/analytics/metrics/{metricId}", "/analytics/dashboard"])(
     "admits on %s exactly the timestamps the route accepts",
@@ -252,6 +432,10 @@ describe("the analytics range's date-time pattern (#371)", () => {
         "2024-01-01T00:00Z",
         "2024-01-01T00:00:00",
         "2024-01-01T24:00:00Z",
+        // Year 0, which Postgres has not (#421, ADR-0137), and the first day after it.
+        "0000-02-29T00:00:00Z",
+        "0000-12-31T23:59:59Z",
+        "0001-01-01T00:00:00Z",
       ]) {
         expect([value, start!.test(value)]).toEqual([
           value,
@@ -315,12 +499,6 @@ describe("patterns the contract run reads (#390 Q21)", () => {
       route: (text: string) =>
         accepts(listMetricLogsViaCursorSchema)({ query: { q: text } }),
     },
-    {
-      name: "/metric-settings q",
-      schema: parameter("/metric-settings", "q"),
-      route: (text: string) =>
-        accepts(listMetricSettingsViaCursorSchema)({ query: { q: text } }),
-    },
   ])("admits on $name exactly the searches the route accepts", (search) => {
     const pattern = new RegExp(search.schema.pattern!);
     const wrong: string[] = [];
@@ -360,6 +538,16 @@ describe("the contract hook's rewrites on the #371 operations", () => {
     const { description } = schemas.UpdateMetricSettingsRequest!;
     expect(description).toContain("the stored one decides");
     expect(description).toContain("refused with 400");
+  });
+
+  // #423 K27: judged by the stored metric, which no schema can read.
+  it("names ADR-0138 where a settings update is sent with its own metric", () => {
+    expect(HOOK).toMatch(
+      /ADR-0107, ADR-0138[\s\S]{0,160}body\["metricId"\] = PRIMARY_METRIC_ID/,
+    );
+    expect(
+      JSON.stringify(schemas.UpdateMetricSettingsRequest!.anyOf),
+    ).toContain("any other is refused with 400");
   });
 
   it("no longer rewrites what the spec now refuses itself", () => {

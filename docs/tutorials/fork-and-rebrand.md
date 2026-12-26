@@ -52,6 +52,7 @@ What it does:
 | Renames an existing `.env`       | if you copied `.env` or `.env.test` from the templates first, their `lakira_` database users and names are renamed; no value you set is touched          |
 | Renames the Compose names        | containers, network and volumes take the `my_app_` prefix (`my_app_postgres_db`, `my_app_db_data_volume`), so the fork never shares the template's data  |
 | Removes `docs/internal/`         | the upstream project's working material, and turns each Markdown link into it into its text — pass `--keep-internal` to keep both                        |
+| Pads the Markdown tables         | whose columns the renames shifted, so `npm run format:check` passes                                                                                      |
 | Writes `FORKED-FROM.md`          | recording `git rev-parse HEAD` (see step 1)                                                                                                              |
 
 The short name is the full name minus a trailing `-backend`, so `my-app-backend` becomes `my-app`
@@ -99,6 +100,11 @@ The script covers file contents. These are yours:
   - `.github/workflows/staging-check.yml`: the daily check of staging runs only in the repository it
     names. Leave it until you have a staging environment and the `STAGING_BASE_URL`,
     `STAGING_SMOKE_EMAIL` and `STAGING_SMOKE_PASSWORD` secrets, then change it in both jobs
+
+- **CI needs no secrets.** The checks of a pull request pass without any. Only the deploy jobs and the daily
+  check of staging read some, listed in [`environments.md`](../reference/environments.md).
+- **Dependabot comes along.** `.github/dependabot.yml` opens a pull request once a month with newer versions of the
+  GitHub Actions. Delete the file if you do not want it.
 
 - **The issue tracker is files, not settings.** Turn on private vulnerability reporting in your
   repository's settings, and run `npm run labels:sync -- --apply` once, since a fork copies
@@ -181,8 +187,7 @@ verdict is **GOLD**: no P0 or P1 is open, the session-handling finding that held
 confirmed closed, and all six caveats hold closed. Read its open P2 findings before you ship. The
 production deploy gate cannot be passed by a pull-request merge, and there is no metrics or tracing
 beyond Sentry. The script generates `JWT_SECRET`, the database password and the broker login, not a
-Redis password (step 3). It leaves a few Markdown files that `npm run format:check` refuses: run
-`npx prettier --write` on the files it names. Other open findings are P3 hardening.
+Redis password (step 3). Other open findings are P3 hardening.
 
 The two findings that used to sit here are **closed**:
 
@@ -220,8 +225,8 @@ npm run db:migrate:test
 npm run lint && npm run typecheck && npm run docs:openapi:check && npm test
 ```
 
-`npm test` does not migrate the test database itself, and one integration test needs the broker,
-so both are in the list. This is the same sequence the `Fork Smoke` workflow runs on every push
+`npm test` does not migrate the test database itself, and the queue tests need the broker, so both
+are in the list. This is the same sequence the `Fork Smoke` workflow runs on every push
 (ADR-0051), gates included.
 
 The script gave the Compose containers, network and volumes your prefix, so this runs beside the

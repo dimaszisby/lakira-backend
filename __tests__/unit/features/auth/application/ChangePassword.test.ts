@@ -178,7 +178,10 @@ describe("ChangePassword (credential-changes D-01, ADR-0097)", () => {
       rawRefreshToken: "new-raw-refresh",
       refreshExpiresAt: REFRESH_EXPIRES_AT,
     });
-    expect(confirm.execute).toHaveBeenCalledWith(user, "OldPassword1!");
+    expect(confirm.execute).toHaveBeenCalledWith({
+      user,
+      currentPassword: "OldPassword1!",
+    });
     expect(user.passwordHash).toBe("new-hash");
     expect(tx.runInTransaction).toHaveBeenCalledTimes(1);
     // D-09's cancelled email change first, ADR-0097's lock order, AC-5's

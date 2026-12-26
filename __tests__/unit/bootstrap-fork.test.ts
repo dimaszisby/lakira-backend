@@ -20,6 +20,8 @@ const FIXTURE_FILES = [
   "docs/reference/api/lakira-backend-openapi.json",
   "docker-compose.yml",
   "scripts/unlink-internal-docs.js",
+  "scripts/align-markdown-tables.js",
+  "scripts/markdown-files.js",
   ".github/ISSUE_TEMPLATE/config.yml",
   "SECURITY.md",
   ".github/labels.json",
@@ -1096,6 +1098,7 @@ describeTemplate("bootstrap-fork.sh: fork residue (R12)", () => {
     );
 
     expect(read(dir, ADR)).toBe(before);
+    expect(read(dir, "SECURITY.md")).toContain("](docs/internal/");
     expect(fs.existsSync(path.join(dir, "docs/internal"))).toBe(true);
   });
 });
@@ -1135,6 +1138,76 @@ describeTemplate("bootstrap-fork.sh: the security reporting links", () => {
     expect(gaps).toContain("/my-app/issues");
     expect(gaps).not.toContain("lakira-backend");
   });
+
+  // #445 H22: it named docs/internal/ in plain text, which the unlinking leaves as written,
+  // so a fork's readers were sent to a folder the script had just deleted.
+  it("sends no reader of SECURITY.md to the deleted docs/internal", () => {
+    const dir = bootstrap("my-app");
+    dirs.push(dir);
+
+    const security = read(dir, "SECURITY.md");
+    expect(security).not.toContain("docs/internal");
+    expect(security.replace(/\s+/g, " ")).toContain(
+      "the upstream repository's dated audits.",
+    );
+  });
+
+  it("links SECURITY.md to the dated audits while docs/internal is there", () => {
+    const [, target] =
+      read(ROOT, "SECURITY.md").match(/\[dated audits\]\(([^)]+)\)/) ?? [];
+
+    expect(target).toMatch(/^docs\/internal\/audits\/saas-readiness\//);
+    expect(fs.existsSync(path.join(ROOT, target))).toBe(true);
+  });
+});
+
+// #436 J20. A rename shifts the columns of a Markdown table, so a new fork's own CI failed
+// at format:check, on these four files.
+describeTemplate("bootstrap-fork.sh: the format of the renamed docs", () => {
+  const RENAMED = [
+    "docs/reference/api/README.md",
+    "docs/reference/issue-tracker.md",
+    "docs/reference/known-gaps.md",
+    "docs/tutorials/fork-and-rebrand.md",
+  ];
+  const PRETTIER = path.join(ROOT, "node_modules/prettier/bin/prettier.cjs");
+  const read = (dir: string, file: string) =>
+    fs.readFileSync(path.join(dir, file), "utf-8");
+  const dirs: string[] = [];
+  afterAll(() => {
+    for (const dir of dirs) fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  // A shorter name than the template's, a longer one, and one of its length.
+  it.each(["a", "my-long-company-product-name", "abcdef-backend"])(
+    "is Prettier's, for a fork named %s",
+    (name) => {
+      const dir = bootstrap(name, (scratch) => {
+        for (const file of RENAMED) {
+          fs.mkdirSync(path.dirname(path.join(scratch, file)), {
+            recursive: true,
+          });
+          fs.copyFileSync(path.join(ROOT, file), path.join(scratch, file));
+        }
+        // A copy with no commit yet, as a download is after `git init`.
+        execFileSync("git", ["init", "-q"], { cwd: scratch });
+      });
+      dirs.push(dir);
+
+      expect(read(dir, "FORKED-FROM.md")).toContain(
+        "- **Upstream commit**: unknown\n",
+      );
+      for (const file of RENAMED) {
+        expect(read(dir, file)).not.toBe(read(ROOT, file));
+      }
+      // Throws, naming the files, when one is not as Prettier writes it.
+      execFileSync(
+        process.execPath,
+        [PRETTIER, "--check", "FORKED-FROM.md", ...RENAMED],
+        { cwd: dir, stdio: "pipe" },
+      );
+    },
+  );
 });
 
 // #390 Q22, #445 H20, #423 K26. The script cannot know a fork's GitHub owner, so the

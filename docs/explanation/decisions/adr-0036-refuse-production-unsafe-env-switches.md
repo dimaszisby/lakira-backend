@@ -15,6 +15,9 @@
 > in memory, each instance apart (`.claude/rules/security.md` § Rate Limiting). The live list is the
 > `superRefine` block in `src/config/zodEnv.ts`.
 
+> **Status note (2026-12-25).** The owner answered #417: `REDIS_REQUIRED=false` stays out of the refused set, production
+> included ([ADR-0141](./adr-0141-readiness-follows-redis-required.md)).
+
 ---
 
 ## Context

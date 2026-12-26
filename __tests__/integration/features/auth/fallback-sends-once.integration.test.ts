@@ -119,6 +119,7 @@ const invite = async (feature: ReturnType<typeof setup>["feature"]) => {
     role: "member",
     inviterUserId: inviter.id,
     inviterRole: "owner",
+    inviterPasswordVersion: 0,
   });
 };
 
@@ -369,7 +370,9 @@ describe("an email whose publish timed out after reaching the broker", () => {
       sender.failNext = 1;
       const user = await createUserRow();
 
-      await feature.requestPasswordReset.execute({ email: user.email });
+      await expect(
+        feature.requestPasswordReset.execute({ email: user.email }),
+      ).rejects.toThrow("provider down");
       expect(await committedJob(queue.published[0])).toBe(0);
       await feature.sendPasswordResetEmailHandler.handle(
         delivered(queue.published[0]),
@@ -477,7 +480,9 @@ describe("an email whose publish timed out after reaching the broker", () => {
       );
       const user = await createUserRow();
 
-      await feature.requestPasswordReset.execute({ email: user.email });
+      await expect(
+        feature.requestPasswordReset.execute({ email: user.email }),
+      ).rejects.toThrow("provider down");
       expect(seen).toHaveLength(1);
       expect(seen[0]).toBeInstanceOf(SendInFlightError);
       expect(sender.sent).toHaveLength(0);
@@ -538,6 +543,7 @@ describe("an email whose publish timed out after reaching the broker", () => {
             role: "member",
             inviterUserId: inviter.id,
             inviterRole: "owner",
+            inviterPasswordVersion: 0,
           });
         },
       ],

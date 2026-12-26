@@ -13,7 +13,7 @@ import sequelize from "./config/db.js";
 import { buildWiredMetricLogFeature } from "./composition/metric-log.js";
 import { buildWiredAuthFeature } from "./composition/auth.js";
 import { createShutdown, flushLogsAndReports } from "./utils/shutdown.js";
-import { disconnectRedis, onRedisGivenUp } from "./utils/redis-client.js";
+import { disconnectRedis } from "./utils/redis-client.js";
 import { buildWorkerShutdownSteps } from "./worker-shutdown.js";
 import { currentAppNameMismatch } from "./config/app-name.js";
 import { initSentry } from "./utils/sentry-init.js";
@@ -69,8 +69,8 @@ const startWorker = async (): Promise<void> => {
   // One set of slots for every consumer: a job holds one connection for its
   // transaction (ADR-0077), so no more transactions run at once than the pool
   // holds (ADR-0100). A job frees its slot when its transaction settles, so an
-  // email's send holds none, and a slow provider holds back no other job
-  // (ADR-0119).
+  // email's send holds none, and a slow provider holds back no other queue's
+  // jobs; its own queue waits once RABBITMQ_PREFETCH sends are open (ADR-0119).
   const slots = new JobSlots(env.DB_POOL_MAX);
   logger.info(
     `[WORKER] Running at most ${slots.size} job transactions at once (DB_POOL_MAX).`,
@@ -136,13 +136,8 @@ const shutdown = createShutdown({
   })),
 });
 
-// A required Redis gone for good: the client never reconnects, and the dummy-log
-// job clears the metric cache through it, so the worker stops through its own
-// shutdown and the platform restarts it with a fresh client. Queued jobs are
-// redelivered and run once (#319 Y67).
-onRedisGivenUp(() => {
-  void shutdown("redisUnavailable", 1);
-});
+// No `onRedisGivenUp`: the worker sends email without Redis, so losing it, required
+// or not, never stops the worker, and the client keeps retrying (#447 H62, ADR-0142).
 
 // Nothing awaits shutdown: it handles its own failure and ends the process.
 ["SIGTERM", "SIGINT"].forEach((signal) =>
@@ -153,12 +148,12 @@ onRedisGivenUp(() => {
 
 process.on("uncaughtException", (error) => {
   logger.error("[WORKER] Uncaught exception:", error);
-  void shutdown("uncaughtException", 1);
+  void shutdown("uncaughtException", "crashed");
 });
 
 process.on("unhandledRejection", (reason) => {
   logUnhandledRejection("[WORKER]", reason);
-  void shutdown("unhandledRejection", 1);
+  void shutdown("unhandledRejection", "crashed");
 });
 
 startWorker().catch(async (error) => {

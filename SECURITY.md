@@ -46,16 +46,20 @@ Out of scope:
 
 ## Known gaps
 
-This repository publishes its own readiness assessment rather than implying it has none. See
-[`SAAS-BASE-CHECKLIST.md`](SAAS-BASE-CHECKLIST.md) and the dated audits under
-`docs/internal/audits/saas-readiness/`.
+This template publishes its own readiness assessment rather than implying it has none. See
+[`SAAS-BASE-CHECKLIST.md`](SAAS-BASE-CHECKLIST.md), which sums up the upstream repository's
+[dated audits](docs/internal/audits/saas-readiness/README.md).
 
 Security-relevant items already known and tracked — please do not re-report these:
 
 - The login lockout counts per instance, not across them, while Redis is down, and a stranger can
   lock a victim's account by failing logins for it.
+- With `REDIS_REQUIRED=true`, the default, the API restarts about every 30 seconds while Redis is down,
+  and each restart starts the login lockout and the rate limits from zero: five more password guesses
+  for an address each time. `REDIS_REQUIRED=false` keeps the counts for the whole outage (ADR-0141).
 - `hashEmail`, which names an address in logs and limiter keys, is unsalted.
-- Reads have no per-route rate limit; only the app-wide limit applies.
+- Most reads have no per-route rate limit; only the app-wide limit applies. The two analytics reads
+  and the lists of sessions, organizations and members have one.
 - Registration, and an email change from a signed-in account, answer differently for an address
   already in use.
 - Access tokens carry no `iss` or `aud` claim.
@@ -69,7 +73,8 @@ one.
 
 - A `pre-commit` hook refuses a staged `.env*` file other than `*.example`.
 - Every pull request runs the security delta gate: a critical or high advisory in a production
-  dependency fails the pipeline (`docs/reference/security/`).
+  dependency fails the pipeline, and so does a scan that could not run
+  (`docs/reference/security/`).
 - Logs and Sentry events are masked by key and scrubbed before they leave the process
   (ADR-0059, ADR-0071). An error passed to the logger is reduced to an allowlist of fields.
 - Startup refuses production-unsafe settings, such as disabled rate limiting or a guest broker

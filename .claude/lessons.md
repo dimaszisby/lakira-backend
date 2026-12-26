@@ -110,3 +110,16 @@ the task. "Approved as the next task" approves what to work on, not how. Three o
 means plan mode first, and the plan goes through `ExitPlanMode` before any edit.
 **Why**: A handoff is written by a session that cannot see the next one's context, and the
 owner's approval of the plan is the step that catches a wrong approach cheaply.
+
+## [2026-12-25] A change to the spec's request rules runs the contract gate before the push
+
+**Mistake**: For #421 I put the pattern `^(?!0000)` on the request dates and left the contract run
+to CI, without naming it as skipped in the pull request. The pattern admits `""`, which the API
+refuses, and `contract_local` failed on PR #482. My unit test asked only whether the pattern
+refuses year 0.
+**Rule**: When a request pattern, format, bound or description changes in the spec, run
+`npm run test:contract:schemathesis:local:gate` on a seeded throwaway database before pushing, set
+up as the `contract_local` job does. State a value's whole form in its pattern, and test that the
+API's own schema accepts everything the pattern admits.
+**Why**: The coverage phase draws from `pattern` alone and ignores `format`, so a pattern that only
+excludes a value admits every other text.

@@ -107,7 +107,7 @@ Document command outputs or screenshots in the PR description for easier reviewe
 | Stage             | Typical Failure Causes                                  | What To Do                                                                                                                                                                                                                          |
 | ----------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Static checks     | Lint/type errors, formatting drift, OpenAPI diffs       | Re-run same command locally, fix, re-run `npm run lint` & `npm run lint:tests`.                                                                                                                                                     |
-| Security gate     | Unresolved High/Critical findings from delta checks     | Run `npm run security:delta:gate`, inspect `tmp/security/security-gate-result.json`, remediate blockers, then re-run.                                                                                                               |
+| Security gate     | Unresolved High/Critical findings, or no scan           | If the job says "The dependency scan did not run", re-run it once npm answers. Otherwise run `npm run security:delta:gate`, inspect `tmp/security/security-gate-result.json`, remediate blockers, then re-run.                      |
 | Unit tests        | Missing coverage, flaky mocks, updated business logic   | Add/update suites under `__tests__/unit/**`, ensure `withTestEnv` usage.                                                                                                                                                            |
 | Integration tests | DB migrations, Sequelize schema drift, HTTP regressions | Re-run `npm run test:integration`, check migrations and seed data.                                                                                                                                                                  |
 | Contract/E2E      | API schema mismatch, environment drift                  | Reproduce with `npm run contract:local:gate` (CI's profile and seed); otherwise rerun `npm run docs:openapi:generate`, refresh contract seeds, export a Schemathesis token (see §7), and ensure `DISABLE_RATE_LIMITING=true` in CI. |
@@ -116,7 +116,7 @@ Always push fixes to the same branch; reruns are automatic once CI detects new c
 
 ## 5. Branching & PR Hygiene
 
-- Branch from `dev` (or the branch the team specifies), named `<type>/<slug>` — see `.claude/rules/workflow.md`.
+- Branch from `dev` (or the branch the team specifies), named `<type>/<issue>-<slug>` — see `.claude/rules/workflow.md`.
 - Align commit messages with the issue/ticket ID when possible.
 - Keep PRs small and focused; describe changes + commands you ran.
 - If you skip a test due to timeline pressure, note it in the PR and file an issue for it.
@@ -170,7 +170,7 @@ Always push fixes to the same branch; reruns are automatic once CI detects new c
 4. **Run suites**
    - Schemathesis: `npm run docs:openapi:generate && npm run test:contract:schemathesis:local:gate`, the profile CI runs. The bare `test:contract:schemathesis:local` runs `quick`, the spec's examples only.
 5. **CI parity**  
-   The `tests` and `contract_local` jobs already set `DISABLE_RATE_LIMITING=true` and extract the same token in `backend-ci.yml`. If a contract job fails, the job log prints the failing case and a `curl` line that reproduces it; inspect the artifacts under `tests/contract/schemathesis/reports/**`, review `tmp/backend-contract.log`, and mirror `npm run contract:local:gate` locally (adjust `CONTRACT_LOCAL_PORT` if needed): the same profile and seed as CI. A run that "lost a worker thread" failed even if every case passed: a Schemathesis worker raised (the traceback is above it in the log), and the operations it held went untested. An `allOf` of more than one schema holding an `if` did this (ADR-0107).
+   In `backend-ci.yml`, the `security_delta`, `unit`, `integration` and `contract_local` jobs set `DISABLE_RATE_LIMITING=true`, and `contract_local` extracts the same token. If a contract job fails, the job log prints the failing case and a `curl` line that reproduces it; inspect the artifacts under `tests/contract/schemathesis/reports/**`, review `tmp/backend-contract.log`, and mirror `npm run contract:local:gate` locally (adjust `CONTRACT_LOCAL_PORT` if needed): the same profile and seed as CI. A run that "lost a worker thread" failed even if every case passed: a Schemathesis worker raised (the traceback is above it in the log), and the operations it held went untested. An `allOf` of more than one schema holding an `if` did this (ADR-0107).
 
 ### Validation expectations during contract runs
 

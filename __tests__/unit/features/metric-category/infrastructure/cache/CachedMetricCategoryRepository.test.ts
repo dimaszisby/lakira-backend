@@ -184,3 +184,19 @@ describe("CachedMetricCategoryRepository create", () => {
     ]);
   });
 });
+
+// Optional, so a wrapper that dropped it would still compile, and a category could then
+// not be renamed in case only (#437 J46).
+it("passes on which category is being renamed", async () => {
+  const existsByName = jest.fn(async (..._args: unknown[]) => false);
+  const repo = new CachedMetricCategoryRepository(
+    { existsByName } as unknown as MetricCategoryRepository,
+    new MapCache(),
+  );
+
+  await repo.existsByName("user-1", "org-1", "Planning", "cat-1");
+
+  expect(existsByName.mock.calls).toEqual([
+    ["user-1", "org-1", "Planning", "cat-1"],
+  ]);
+});

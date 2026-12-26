@@ -41,10 +41,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           check-latest: true
@@ -108,6 +108,10 @@ jobs:
       # (audit 2026-10-03, S2): bootstrap renamed the spec's path and not the file.
       - name: Lint
         run: npm run lint
+
+      # A rename shifts the columns of a Markdown table (#436 J20).
+      - name: Format
+        run: npm run format:check
 
       - name: Typecheck
         run: npm run typecheck

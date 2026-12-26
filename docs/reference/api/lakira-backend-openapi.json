@@ -68,7 +68,7 @@
         "example": "lakira_refresh=; Path=/api/v1/auth; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Strict"
       },
       "ETag": {
-        "description": "A strong validator for the response body: a quoted digest that changes whenever the body does. Send it back in `If-None-Match` to get a 304 when nothing changed.",
+        "description": "A validator for the response body: a quoted digest that changes whenever the body does. Send it back in `If-None-Match` to get a 304 when nothing changed. Every GET sends one with its 200: a strong one on the analytics routes, a weak one, starting with `W/`, on the others.",
         "required": true,
         "schema": {
           "type": "string"
@@ -102,6 +102,14 @@
       }
     },
     "responses": {
+      "NotModified": {
+        "description": "Not modified: `If-None-Match` matched the current `ETag`, or was `*`. No body; reuse the stored response. Any GET can return this.",
+        "headers": {
+          "ETag": {
+            "$ref": "#/components/headers/ETag"
+          }
+        }
+      },
       "UnauthorizedError": {
         "description": "Authentication required or invalid token",
         "content": {
@@ -452,7 +460,7 @@
             "type": "string",
             "maxLength": 254,
             "format": "email",
-            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+            "pattern": "^(?![^@]{65})(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9](?:[A-Za-z0-9\\-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z]{2,63}$",
             "example": "user@example.com"
           },
           "password": {
@@ -543,7 +551,7 @@
           },
           "userAgent": {
             "type": ["string", "null"],
-            "description": "The `User-Agent` sent with that last use, or null. Text the client chose: show it as text, never as markup",
+            "description": "The `User-Agent` sent with that last use, cut to 512 characters, or null. Text the client chose: show it as text, never as markup",
             "example": "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)"
           },
           "isCurrent": {
@@ -597,7 +605,7 @@
             "type": "string",
             "maxLength": 254,
             "format": "email",
-            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+            "pattern": "^(?![^@]{65})(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9](?:[A-Za-z0-9\\-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z]{2,63}$",
             "example": "invitee@example.com"
           },
           "role": {
@@ -785,7 +793,7 @@
             "type": "string",
             "maxLength": 254,
             "format": "email",
-            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+            "pattern": "^(?![^@]{65})(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9](?:[A-Za-z0-9\\-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z]{2,63}$",
             "example": "newuser@example.com"
           },
           "password": {
@@ -864,7 +872,7 @@
             "type": "string",
             "maxLength": 254,
             "format": "email",
-            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+            "pattern": "^(?![^@]{65})(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9](?:[A-Za-z0-9\\-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z]{2,63}$",
             "example": "new-address@example.com"
           }
         },
@@ -888,7 +896,7 @@
             "type": "string",
             "maxLength": 254,
             "format": "email",
-            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+            "pattern": "^(?![^@]{65})(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9](?:[A-Za-z0-9\\-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z]{2,63}$",
             "example": "user@example.com"
           }
         },
@@ -1375,7 +1383,9 @@
           },
           "loggedAt": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "pattern": "^(?!0000|0001-01-01T.*[+]|9999-12-31T.*-)(?:(?:(?:[0-9][0-9][2468][048]|[0-9][0-9][13579][26]|[0-9][0-9]0[48]|[02468][048]00|[13579][26]00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|(?:02)-(?:0[1-9]|1[0-9]|2[0-8])))T(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:Z|([+-](?:[01][0-9]|2[0-3]):[0-5][0-9]))))$",
+            "description": "Years 1 to 9999, in UTC."
           }
         },
         "required": ["metricId", "type", "logValue"],
@@ -1392,7 +1402,8 @@
           "metricId": {
             "type": "string",
             "format": "uuid",
-            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",
+            "description": "The metric this log belongs to, which an update cannot change: any other is refused with 400. It need not be sent."
           },
           "type": {
             "type": "string",
@@ -1405,7 +1416,9 @@
           },
           "loggedAt": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "pattern": "^(?!0000|0001-01-01T.*[+]|9999-12-31T.*-)(?:(?:(?:[0-9][0-9][2468][048]|[0-9][0-9][13579][26]|[0-9][0-9]0[48]|[02468][048]00|[13579][26]00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|(?:02)-(?:0[1-9]|1[0-9]|2[0-8])))T(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:Z|([+-](?:[01][0-9]|2[0-3]):[0-5][0-9]))))$",
+            "description": "Years 1 to 9999, in UTC."
           }
         },
         "example": {
@@ -1602,11 +1615,13 @@
               },
               "chartType": {
                 "type": "string",
+                "maxLength": 64,
                 "pattern": "^[^\\u0000-\\u001F\\u007F]*$",
                 "example": "line"
               },
               "color": {
                 "type": "string",
+                "maxLength": 64,
                 "pattern": "^[^\\u0000-\\u001F\\u007F]*$",
                 "example": "#E897A3"
               }
@@ -1659,12 +1674,16 @@
               "startDate": {
                 "type": ["string", "null"],
                 "format": "date-time",
-                "example": "2023-01-01T00:00:00Z"
+                "pattern": "^(?!0000|0001-01-01T.*[+]|9999-12-31T.*-)(?:(?:(?:[0-9][0-9][2468][048]|[0-9][0-9][13579][26]|[0-9][0-9]0[48]|[02468][048]00|[13579][26]00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|(?:02)-(?:0[1-9]|1[0-9]|2[0-8])))|(?:(?:[0-9][0-9][2468][048]|[0-9][0-9][13579][26]|[0-9][0-9]0[48]|[02468][048]00|[13579][26]00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|(?:02)-(?:0[1-9]|1[0-9]|2[0-8])))T(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:Z|([+-](?:[01][0-9]|2[0-3]):[0-5][0-9]))))$",
+                "example": "2023-01-01T00:00:00Z",
+                "description": "Years 1 to 9999, in UTC. A day with no time, such as `2023-01-31`, is its midnight in UTC."
               },
               "deadlineDate": {
                 "type": ["string", "null"],
                 "format": "date-time",
-                "example": "2023-01-01T00:00:00Z"
+                "pattern": "^(?!0000|0001-01-01T.*[+]|9999-12-31T.*-)(?:(?:(?:[0-9][0-9][2468][048]|[0-9][0-9][13579][26]|[0-9][0-9]0[48]|[02468][048]00|[13579][26]00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|(?:02)-(?:0[1-9]|1[0-9]|2[0-8])))|(?:(?:[0-9][0-9][2468][048]|[0-9][0-9][13579][26]|[0-9][0-9]0[48]|[02468][048]00|[13579][26]00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|(?:02)-(?:0[1-9]|1[0-9]|2[0-8])))T(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:Z|([+-](?:[01][0-9]|2[0-3]):[0-5][0-9]))))$",
+                "example": "2023-01-01T00:00:00Z",
+                "description": "Years 1 to 9999, in UTC. A day with no time, such as `2023-01-31`, is its midnight in UTC."
               },
               "alertEnabled": {
                 "type": "boolean",
@@ -1691,11 +1710,13 @@
                   },
                   "chartType": {
                     "type": "string",
+                    "maxLength": 64,
                     "pattern": "^[^\\u0000-\\u001F\\u007F]*$",
                     "default": "line"
                   },
                   "color": {
                     "type": "string",
+                    "maxLength": 64,
                     "pattern": "^[^\\u0000-\\u001F\\u007F]*$",
                     "default": "#E897A3"
                   }
@@ -1738,12 +1759,16 @@
               "startDate": {
                 "type": ["string", "null"],
                 "format": "date-time",
-                "example": "2023-01-01T00:00:00Z"
+                "pattern": "^(?!0000|0001-01-01T.*[+]|9999-12-31T.*-)(?:(?:(?:[0-9][0-9][2468][048]|[0-9][0-9][13579][26]|[0-9][0-9]0[48]|[02468][048]00|[13579][26]00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|(?:02)-(?:0[1-9]|1[0-9]|2[0-8])))|(?:(?:[0-9][0-9][2468][048]|[0-9][0-9][13579][26]|[0-9][0-9]0[48]|[02468][048]00|[13579][26]00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|(?:02)-(?:0[1-9]|1[0-9]|2[0-8])))T(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:Z|([+-](?:[01][0-9]|2[0-3]):[0-5][0-9]))))$",
+                "example": "2023-01-01T00:00:00Z",
+                "description": "Years 1 to 9999, in UTC. A day with no time, such as `2023-01-31`, is its midnight in UTC."
               },
               "deadlineDate": {
                 "type": ["string", "null"],
                 "format": "date-time",
-                "example": "2023-01-01T00:00:00Z"
+                "pattern": "^(?!0000|0001-01-01T.*[+]|9999-12-31T.*-)(?:(?:(?:[0-9][0-9][2468][048]|[0-9][0-9][13579][26]|[0-9][0-9]0[48]|[02468][048]00|[13579][26]00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|(?:02)-(?:0[1-9]|1[0-9]|2[0-8])))|(?:(?:[0-9][0-9][2468][048]|[0-9][0-9][13579][26]|[0-9][0-9]0[48]|[02468][048]00|[13579][26]00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|(?:02)-(?:0[1-9]|1[0-9]|2[0-8])))T(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:Z|([+-](?:[01][0-9]|2[0-3]):[0-5][0-9]))))$",
+                "example": "2023-01-01T00:00:00Z",
+                "description": "Years 1 to 9999, in UTC. A day with no time, such as `2023-01-31`, is its midnight in UTC."
               },
               "alertEnabled": {
                 "type": "boolean",
@@ -1770,11 +1795,13 @@
                   },
                   "chartType": {
                     "type": "string",
+                    "maxLength": 64,
                     "pattern": "^[^\\u0000-\\u001F\\u007F]*$",
                     "default": "line"
                   },
                   "color": {
                     "type": "string",
+                    "maxLength": 64,
                     "pattern": "^[^\\u0000-\\u001F\\u007F]*$",
                     "default": "#E897A3"
                   }
@@ -1853,7 +1880,8 @@
               "metricId": {
                 "type": "string",
                 "format": "uuid",
-                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",
+                "description": "The metric these settings belong to, which an update cannot change: any other is refused with 400. It need not be sent."
               },
               "timeFrameEnabled": {
                 "type": "boolean"
@@ -1861,12 +1889,16 @@
               "startDate": {
                 "type": ["string", "null"],
                 "format": "date-time",
-                "example": "2023-01-01T00:00:00Z"
+                "pattern": "^(?!0000|0001-01-01T.*[+]|9999-12-31T.*-)(?:(?:(?:[0-9][0-9][2468][048]|[0-9][0-9][13579][26]|[0-9][0-9]0[48]|[02468][048]00|[13579][26]00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|(?:02)-(?:0[1-9]|1[0-9]|2[0-8])))|(?:(?:[0-9][0-9][2468][048]|[0-9][0-9][13579][26]|[0-9][0-9]0[48]|[02468][048]00|[13579][26]00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|(?:02)-(?:0[1-9]|1[0-9]|2[0-8])))T(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:Z|([+-](?:[01][0-9]|2[0-3]):[0-5][0-9]))))$",
+                "example": "2023-01-01T00:00:00Z",
+                "description": "Years 1 to 9999, in UTC. A day with no time, such as `2023-01-31`, is its midnight in UTC."
               },
               "deadlineDate": {
                 "type": ["string", "null"],
                 "format": "date-time",
-                "example": "2023-01-01T00:00:00Z"
+                "pattern": "^(?!0000|0001-01-01T.*[+]|9999-12-31T.*-)(?:(?:(?:[0-9][0-9][2468][048]|[0-9][0-9][13579][26]|[0-9][0-9]0[48]|[02468][048]00|[13579][26]00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|(?:02)-(?:0[1-9]|1[0-9]|2[0-8])))|(?:(?:[0-9][0-9][2468][048]|[0-9][0-9][13579][26]|[0-9][0-9]0[48]|[02468][048]00|[13579][26]00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|(?:02)-(?:0[1-9]|1[0-9]|2[0-8])))T(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:Z|([+-](?:[01][0-9]|2[0-3]):[0-5][0-9]))))$",
+                "example": "2023-01-01T00:00:00Z",
+                "description": "Years 1 to 9999, in UTC. A day with no time, such as `2023-01-31`, is its midnight in UTC."
               },
               "alertEnabled": {
                 "type": "boolean"
@@ -1889,10 +1921,12 @@
                   },
                   "chartType": {
                     "type": "string",
+                    "maxLength": 64,
                     "pattern": "^[^\\u0000-\\u001F\\u007F]*$"
                   },
                   "color": {
                     "type": "string",
+                    "maxLength": 64,
                     "pattern": "^[^\\u0000-\\u001F\\u007F]*$"
                   }
                 },
@@ -1920,7 +1954,8 @@
               "metricId": {
                 "type": "string",
                 "format": "uuid",
-                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",
+                "description": "The metric these settings belong to, which an update cannot change: any other is refused with 400. It need not be sent."
               },
               "timeFrameEnabled": {
                 "type": "boolean"
@@ -1928,12 +1963,16 @@
               "startDate": {
                 "type": ["string", "null"],
                 "format": "date-time",
-                "example": "2023-01-01T00:00:00Z"
+                "pattern": "^(?!0000|0001-01-01T.*[+]|9999-12-31T.*-)(?:(?:(?:[0-9][0-9][2468][048]|[0-9][0-9][13579][26]|[0-9][0-9]0[48]|[02468][048]00|[13579][26]00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|(?:02)-(?:0[1-9]|1[0-9]|2[0-8])))|(?:(?:[0-9][0-9][2468][048]|[0-9][0-9][13579][26]|[0-9][0-9]0[48]|[02468][048]00|[13579][26]00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|(?:02)-(?:0[1-9]|1[0-9]|2[0-8])))T(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:Z|([+-](?:[01][0-9]|2[0-3]):[0-5][0-9]))))$",
+                "example": "2023-01-01T00:00:00Z",
+                "description": "Years 1 to 9999, in UTC. A day with no time, such as `2023-01-31`, is its midnight in UTC."
               },
               "deadlineDate": {
                 "type": ["string", "null"],
                 "format": "date-time",
-                "example": "2023-01-01T00:00:00Z"
+                "pattern": "^(?!0000|0001-01-01T.*[+]|9999-12-31T.*-)(?:(?:(?:[0-9][0-9][2468][048]|[0-9][0-9][13579][26]|[0-9][0-9]0[48]|[02468][048]00|[13579][26]00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|(?:02)-(?:0[1-9]|1[0-9]|2[0-8])))|(?:(?:[0-9][0-9][2468][048]|[0-9][0-9][13579][26]|[0-9][0-9]0[48]|[02468][048]00|[13579][26]00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|(?:02)-(?:0[1-9]|1[0-9]|2[0-8])))T(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:Z|([+-](?:[01][0-9]|2[0-3]):[0-5][0-9]))))$",
+                "example": "2023-01-01T00:00:00Z",
+                "description": "Years 1 to 9999, in UTC. A day with no time, such as `2023-01-31`, is its midnight in UTC."
               },
               "alertEnabled": {
                 "type": "boolean"
@@ -1956,10 +1995,12 @@
                   },
                   "chartType": {
                     "type": "string",
+                    "maxLength": 64,
                     "pattern": "^[^\\u0000-\\u001F\\u007F]*$"
                   },
                   "color": {
                     "type": "string",
+                    "maxLength": 64,
                     "pattern": "^[^\\u0000-\\u001F\\u007F]*$"
                   }
                 },
@@ -2085,14 +2126,16 @@
               "chartType": {
                 "type": "string",
                 "minLength": 1,
+                "maxLength": 64,
                 "pattern": "^[\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]*[^\\u0000-\\u001F\\u007F\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF](?:[^\\u0000-\\u001F\\u007F]*[^\\u0000-\\u001F\\u007F\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF])?[\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]*$",
-                "description": "Trimmed, then checked: whitespace alone, a control character inside the text, or an unpaired UTF-16 surrogate is refused with 400."
+                "description": "At most 64 characters as sent. Trimmed, then checked: whitespace alone, a control character inside the text, or an unpaired UTF-16 surrogate is refused with 400."
               },
               "color": {
                 "type": "string",
                 "minLength": 1,
+                "maxLength": 64,
                 "pattern": "^[\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]*[^\\u0000-\\u001F\\u007F\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF](?:[^\\u0000-\\u001F\\u007F]*[^\\u0000-\\u001F\\u007F\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF])?[\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]*$",
-                "description": "Trimmed, then checked: whitespace alone, a control character inside the text, or an unpaired UTF-16 surrogate is refused with 400."
+                "description": "At most 64 characters as sent. Trimmed, then checked: whitespace alone, a control character inside the text, or an unpaired UTF-16 surrogate is refused with 400."
               }
             },
             "additionalProperties": false,
@@ -2130,11 +2173,6 @@
             "type": "integer",
             "example": 20,
             "description": "Page size used in the request"
-          },
-          "q": {
-            "type": "string",
-            "example": "sleep",
-            "description": "Search term applied, if any"
           },
           "filter": {
             "type": "object",
@@ -2229,7 +2267,9 @@
         "type": "array",
         "items": {
           "$ref": "#/components/schemas/TrendDataPoint"
-        }
+        },
+        "maxItems": 1000,
+        "description": "The logs of the last 30 days, oldest first. A metric with more than 1,000 of them gets the newest 1,000."
       },
       "VisualizationResponse": {
         "type": "object",
@@ -2656,6 +2696,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
+          },
           "409": {
             "$ref": "#/components/responses/ConflictError"
           },
@@ -2693,6 +2736,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
           },
           "400": {
             "$ref": "#/components/responses/BadRequestError"
@@ -2970,7 +3016,7 @@
       "post": {
         "tags": ["Auth"],
         "summary": "Log out the current user",
-        "description": "Revokes the refresh-token family of the `lakira_refresh` cookie, when the request carries it, and clears the cookie either way. The cookie is the only thing it revokes by: its path covers `/auth/logout`, so a browser sends it here, and a server-side client sends it itself.",
+        "description": "Revokes the refresh-token family of the `lakira_refresh` cookie, when the request carries it, and clears the cookie. The cookie is the only thing it revokes by: its path covers `/auth/logout`, so a browser sends it here, and a server-side client sends it itself. A `500` means the session may not have ended: the cookie is kept, so the request can be sent again.",
         "parameters": [
           {
             "schema": {
@@ -3406,6 +3452,9 @@
               }
             }
           },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
           "400": {
             "$ref": "#/components/responses/BadRequestError"
           },
@@ -3587,7 +3636,7 @@
       "post": {
         "tags": ["Organizations"],
         "summary": "Invite a user to the organization",
-        "description": "Sends an invitation email with a single-use token. Only owners and admins can invite, and only once their own email address is verified: an unverified inviter is answered 403. Inviting an address that already has a pending invite replaces it: a new token and expiry, the email sent again, the earlier link no longer accepted, and the newer role applies. A 409 means only that two invites for the same address raced.",
+        "description": "Sends an invitation email with a single-use token. Only owners and admins can invite, and only once their own email address is verified: an unverified inviter is answered 403. Inviting an address that already has a pending invite replaces it: a new token and expiry, the email sent again, the earlier link no longer accepted, and the newer role applies. An invite works only while its sender could still send it: it ends when they are removed, become a member, or change or reset their password, and they then invite again. An access token from before the sender's password change is answered 401. A 409 means only that two invites for the same address raced.",
         "security": [
           {
             "BearerAuth": []
@@ -3712,6 +3761,9 @@
               }
             }
           },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
           "400": {
             "$ref": "#/components/responses/BadRequestError"
           },
@@ -3790,6 +3842,9 @@
               }
             }
           },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
           "400": {
             "$ref": "#/components/responses/BadRequestError"
           },
@@ -3818,7 +3873,7 @@
       "post": {
         "tags": ["Organizations"],
         "summary": "Accept an organization invite",
-        "description": "Accepts a pending invite using the raw token from the invitation email. Returns a generic 400 for invalid, expired, or already-accepted tokens (anti-enumeration).",
+        "description": "Accepts a pending invite using the raw token from the invitation email. Returns a generic 400 for invalid, expired, or already-accepted tokens, and for an invite whose sender may no longer invite (anti-enumeration).",
         "security": [
           {
             "BearerAuth": []
@@ -3870,7 +3925,7 @@
       "patch": {
         "tags": ["Organizations"],
         "summary": "Change a member's role",
-        "description": "Only organization owners can change roles. Cannot demote the last owner.",
+        "description": "Only organization owners can change roles. Cannot demote the last owner. Changing a role to member deletes the pending invites that person sent.",
         "security": [
           {
             "BearerAuth": []
@@ -3937,7 +3992,7 @@
       "delete": {
         "tags": ["Organizations"],
         "summary": "Remove a member from the organization",
-        "description": "Only organization owners can remove members. Cannot remove yourself or the last owner.",
+        "description": "Only organization owners can remove members. Cannot remove yourself or the last owner. Also deletes the pending invites that person sent, and the one to their own address.",
         "security": [
           {
             "BearerAuth": []
@@ -4114,7 +4169,7 @@
             "required": false,
             "name": "after",
             "in": "query",
-            "description": "The `nextCursor` of the previous page. Any other value answers 400."
+            "description": "The `nextCursor` of the previous page. Text that is no cursor answers 400. A cursor issued under another `sort` is ignored: the answer is the first page."
           },
           {
             "schema": {
@@ -4166,6 +4221,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
           },
           "400": {
             "$ref": "#/components/responses/BadRequestError"
@@ -4230,6 +4288,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
           },
           "400": {
             "$ref": "#/components/responses/BadRequestError"
@@ -4516,7 +4577,7 @@
             "required": false,
             "name": "after",
             "in": "query",
-            "description": "The `nextCursor` of the previous page. Any other value answers 400."
+            "description": "The `nextCursor` of the previous page. Text that is no cursor answers 400. A cursor issued under another `sort` is ignored: the answer is the first page."
           },
           {
             "schema": {
@@ -4571,6 +4632,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
           },
           "400": {
             "$ref": "#/components/responses/BadRequestError"
@@ -4666,6 +4730,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
           },
           "400": {
             "$ref": "#/components/responses/BadRequestError"
@@ -4963,7 +5030,7 @@
             "required": false,
             "name": "after",
             "in": "query",
-            "description": "The `nextCursor` of the previous page. Any other value answers 400."
+            "description": "The `nextCursor` of the previous page. Text that is no cursor answers 400. A cursor issued under another `sort` is ignored: the answer is the first page."
           },
           {
             "schema": {
@@ -5018,6 +5085,9 @@
               }
             }
           },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
           "400": {
             "$ref": "#/components/responses/BadRequestError"
           },
@@ -5063,23 +5133,27 @@
             "schema": {
               "type": "string",
               "format": "date-time",
+              "pattern": "^(?!0000|0001-01-01T.*[+]|9999-12-31T.*-)(?:(?:(?:[0-9][0-9][2468][048]|[0-9][0-9][13579][26]|[0-9][0-9]0[48]|[02468][048]00|[13579][26]00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|(?:02)-(?:0[1-9]|1[0-9]|2[0-8])))T(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:Z|([+-](?:[01][0-9]|2[0-3]):[0-5][0-9]))))$",
+              "description": "Years 1 to 9999, in UTC.",
               "example": "2025-01-01T00:00:00Z"
             },
             "required": false,
+            "description": "Count logs whose loggedAt is at or after this instant. An ISO 8601 datetime with an offset. Years 1 to 9999, in UTC.",
             "name": "startDate",
-            "in": "query",
-            "description": "Count logs whose loggedAt is at or after this instant. An ISO 8601 datetime with an offset."
+            "in": "query"
           },
           {
             "schema": {
               "type": "string",
               "format": "date-time",
+              "pattern": "^(?!0000|0001-01-01T.*[+]|9999-12-31T.*-)(?:(?:(?:[0-9][0-9][2468][048]|[0-9][0-9][13579][26]|[0-9][0-9]0[48]|[02468][048]00|[13579][26]00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|(?:02)-(?:0[1-9]|1[0-9]|2[0-8])))T(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:Z|([+-](?:[01][0-9]|2[0-3]):[0-5][0-9]))))$",
+              "description": "Years 1 to 9999, in UTC.",
               "example": "2025-02-01T00:00:00Z"
             },
             "required": false,
+            "description": "Count logs whose loggedAt is before this instant (exclusive). An ISO 8601 datetime with an offset. At or before startDate the range is empty and counts nothing. Years 1 to 9999, in UTC.",
             "name": "endDate",
-            "in": "query",
-            "description": "Count logs whose loggedAt is before this instant (exclusive). An ISO 8601 datetime with an offset. At or before startDate the range is empty and counts nothing."
+            "in": "query"
           }
         ],
         "responses": {
@@ -5104,6 +5178,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
           },
           "400": {
             "$ref": "#/components/responses/BadRequestError"
@@ -5183,6 +5260,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
           },
           "400": {
             "$ref": "#/components/responses/BadRequestError"
@@ -5407,6 +5487,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "409": {
+            "$ref": "#/components/responses/ConflictError"
+          },
           "413": {
             "$ref": "#/components/responses/PayloadTooLargeError"
           },
@@ -5472,6 +5555,9 @@
           },
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ConflictError"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLargeError"
@@ -5550,8 +5636,11 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
-          "403": {
-            "$ref": "#/components/responses/ForbiddenError"
+          "404": {
+            "$ref": "#/components/responses/NotFoundError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ConflictError"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLargeError"
@@ -5674,23 +5763,12 @@
           },
           {
             "schema": {
-              "type": "string",
-              "minLength": 1,
-              "pattern": "[^\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
-            },
-            "required": false,
-            "name": "q",
-            "in": "query",
-            "description": "Optional free-text search term (trimmed; must be at least 1 character)."
-          },
-          {
-            "schema": {
               "type": "string"
             },
             "required": false,
             "name": "after",
             "in": "query",
-            "description": "The `nextCursor` of the previous page. Any other value answers 400."
+            "description": "The `nextCursor` of the previous page. Text that is no cursor answers 400. A cursor issued under another `sort` is ignored: the answer is the first page."
           },
           {
             "schema": {
@@ -5743,6 +5821,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
           },
           "400": {
             "$ref": "#/components/responses/BadRequestError"
@@ -5807,6 +5888,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
           },
           "400": {
             "$ref": "#/components/responses/BadRequestError"
@@ -6086,11 +6170,13 @@
                             },
                             "chartType": {
                               "type": "string",
+                              "maxLength": 64,
                               "pattern": "^[^\\u0000-\\u001F\\u007F]*$",
                               "example": "line"
                             },
                             "color": {
                               "type": "string",
+                              "maxLength": 64,
                               "pattern": "^[^\\u0000-\\u001F\\u007F]*$",
                               "example": "#E897A3"
                             }
@@ -6176,6 +6262,9 @@
               }
             }
           },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
           "400": {
             "$ref": "#/components/responses/BadRequestError"
           },
@@ -6247,23 +6336,23 @@
             "schema": {
               "type": "string",
               "format": "date-time",
-              "pattern": "^(?:(?:[0-9][0-9][2468][048]|[0-9][0-9][13579][26]|[0-9][0-9]0[48]|[02468][048]00|[13579][26]00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|(?:02)-(?:0[1-9]|1[0-9]|2[0-8])))T(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:Z))$"
+              "pattern": "^(?!0000|0001-01-01T.*[+]|9999-12-31T.*-)(?:(?:(?:[0-9][0-9][2468][048]|[0-9][0-9][13579][26]|[0-9][0-9]0[48]|[02468][048]00|[13579][26]00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|(?:02)-(?:0[1-9]|1[0-9]|2[0-8])))T(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:Z)))$"
             },
             "required": false,
             "name": "start",
             "in": "query",
-            "description": "Absolute start, a UTC date-time ending in `Z`: an offset such as `+07:00` is refused with 400. Send it with `end` and without `last`: a request with only one of `start` and `end` is refused with 400, and so is a range of more than `VIZ_MAX_BUCKETS` buckets of `bucket`."
+            "description": "Absolute start, a UTC date-time ending in `Z`, in years 1 to 9999: an offset such as `+07:00` is refused with 400. Send it with `end` and without `last`: a request with only one of `start` and `end` is refused with 400, and so is a range of more than `VIZ_MAX_BUCKETS` buckets of `bucket`."
           },
           {
             "schema": {
               "type": "string",
               "format": "date-time",
-              "pattern": "^(?:(?:[0-9][0-9][2468][048]|[0-9][0-9][13579][26]|[0-9][0-9]0[48]|[02468][048]00|[13579][26]00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|(?:02)-(?:0[1-9]|1[0-9]|2[0-8])))T(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:Z))$"
+              "pattern": "^(?!0000|0001-01-01T.*[+]|9999-12-31T.*-)(?:(?:(?:[0-9][0-9][2468][048]|[0-9][0-9][13579][26]|[0-9][0-9]0[48]|[02468][048]00|[13579][26]00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|(?:02)-(?:0[1-9]|1[0-9]|2[0-8])))T(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:Z)))$"
             },
             "required": false,
             "name": "end",
             "in": "query",
-            "description": "Absolute end, a UTC date-time ending in `Z`, strictly after `start`. An `end` at or before `start` is refused with 400, and so is one sent without `start`."
+            "description": "Absolute end, a UTC date-time ending in `Z`, in years 1 to 9999, strictly after `start`. An `end` at or before `start` is refused with 400, and so is one sent without `start`."
           },
           {
             "schema": {
@@ -6417,23 +6506,23 @@
             "schema": {
               "type": "string",
               "format": "date-time",
-              "pattern": "^(?:(?:[0-9][0-9][2468][048]|[0-9][0-9][13579][26]|[0-9][0-9]0[48]|[02468][048]00|[13579][26]00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|(?:02)-(?:0[1-9]|1[0-9]|2[0-8])))T(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:Z))$"
+              "pattern": "^(?!0000|0001-01-01T.*[+]|9999-12-31T.*-)(?:(?:(?:[0-9][0-9][2468][048]|[0-9][0-9][13579][26]|[0-9][0-9]0[48]|[02468][048]00|[13579][26]00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|(?:02)-(?:0[1-9]|1[0-9]|2[0-8])))T(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:Z)))$"
             },
             "required": false,
             "name": "start",
             "in": "query",
-            "description": "Absolute start, a UTC date-time ending in `Z`: an offset such as `+07:00` is refused with 400. Send it with `end` and without `last`: a request with only one of `start` and `end` is refused with 400, and so is a range of more than `VIZ_MAX_BUCKETS` buckets of `bucket`."
+            "description": "Absolute start, a UTC date-time ending in `Z`, in years 1 to 9999: an offset such as `+07:00` is refused with 400. Send it with `end` and without `last`: a request with only one of `start` and `end` is refused with 400, and so is a range of more than `VIZ_MAX_BUCKETS` buckets of `bucket`."
           },
           {
             "schema": {
               "type": "string",
               "format": "date-time",
-              "pattern": "^(?:(?:[0-9][0-9][2468][048]|[0-9][0-9][13579][26]|[0-9][0-9]0[48]|[02468][048]00|[13579][26]00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|(?:02)-(?:0[1-9]|1[0-9]|2[0-8])))T(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:Z))$"
+              "pattern": "^(?!0000|0001-01-01T.*[+]|9999-12-31T.*-)(?:(?:(?:[0-9][0-9][2468][048]|[0-9][0-9][13579][26]|[0-9][0-9]0[48]|[02468][048]00|[13579][26]00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|(?:02)-(?:0[1-9]|1[0-9]|2[0-8])))T(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:Z)))$"
             },
             "required": false,
             "name": "end",
             "in": "query",
-            "description": "Absolute end, a UTC date-time ending in `Z`, strictly after `start`. An `end` at or before `start` is refused with 400, and so is one sent without `start`."
+            "description": "Absolute end, a UTC date-time ending in `Z`, in years 1 to 9999, strictly after `start`. An `end` at or before `start` is refused with 400, and so is one sent without `start`."
           },
           {
             "schema": {
@@ -6555,6 +6644,9 @@
               }
             }
           },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
           "400": {
             "$ref": "#/components/responses/BadRequestError"
           },
@@ -6615,6 +6707,9 @@
               }
             }
           },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
           "500": {
             "$ref": "#/components/responses/InternalServerError"
           }
@@ -6625,10 +6720,10 @@
       "get": {
         "tags": ["Health"],
         "summary": "Readiness probe",
-        "description": "Checks Postgres and Redis, each within 2 s. A result is held for 2 s, so it can lag by that much. Not the error envelope: a 503 is a probe document.",
+        "description": "Checks Postgres and Redis, each within 2 s. A result is held for 2 s, so it can lag by that much. With `REDIS_REQUIRED=false` the API serves without Redis, so a failed Redis check answers 200 with `degraded`. Not the error envelope: a 503 is a probe document.",
         "responses": {
           "200": {
-            "description": "Every dependency answered",
+            "description": "Every required dependency answered; `degraded` when an optional one did not, and `checks` names it",
             "content": {
               "application/json": {
                 "schema": {
@@ -6636,7 +6731,7 @@
                   "properties": {
                     "status": {
                       "type": "string",
-                      "enum": ["ok"]
+                      "enum": ["ok", "degraded"]
                     },
                     "checks": {
                       "type": "object",
@@ -6658,11 +6753,14 @@
               }
             }
           },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
           "500": {
             "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
-            "description": "A dependency failed or timed out; `checks` names which",
+            "description": "A required dependency failed or timed out; `checks` names which",
             "content": {
               "application/json": {
                 "schema": {

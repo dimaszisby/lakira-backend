@@ -9,6 +9,17 @@
   [ADR-0044](./adr-0044-feature-boundaries-and-their-frozen-exceptions.md).
 - **Origin:** the plan of #320 PR 1, approved by the owner on 2026-12-14
 
+> **Status note (2026-12-25).** The dummy-metric generator uses this adapter too (#424 K42). It wrote no settings row, so its
+> metrics were missing from the dashboard. `createDefaults` writes a batch's rows in one statement.
+
+> **Status note (2026-12-25).** Decisions 2 and 3 cover raw SQL too (#426, the rest of Y45), which reaches any table with no
+> import and no use of the registry. `architecture.test.ts` reads the SQL in the strings of `src/features` and takes a table's
+> owner from its model's `tableName`. A write to another feature's table fails: there is none. A read is frozen by file, in
+> `FROZEN_SQL_READS`: seven, in five files, for the charts and the counts per metric and per category. A table's name is
+> written out in the SQL, since the check cannot read one from a variable, and `sequelize.model("…")` and `getQueryInterface()`
+> are refused. Not read, and kept so: a write through a row already held (`row.update(…)`), since the text of the file does not
+> say whose row it is.
+
 ---
 
 ## Context

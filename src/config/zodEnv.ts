@@ -42,6 +42,13 @@ const bareOrigin = (entry: string): string | undefined => {
   return isOrigin ? url.origin : undefined;
 };
 
+/** Whether a URL names a user or a password; false for what is no URL. */
+const holdsLogin = (value: string): boolean => {
+  if (!URL.canParse(value)) return false;
+  const { username, password } = new URL(value);
+  return username !== "" || password !== "";
+};
+
 const nodeEnvSchema = z
   .preprocess(
     (val) => (typeof val === "string" ? val.toLowerCase() : val),
@@ -470,7 +477,16 @@ const buildEnvSchema = (nodeEnv: NodeEnv) =>
         ),
       RESEND_API_KEY: z.string().optional(),
       // Base URL of a Mailpit instance, used only when EMAIL_PROVIDER=mailpit (ADR-0048).
-      MAILPIT_URL: z.string().url().default("http://localhost:8025"),
+      // No login in it: fetch refuses such an address, and its error, which is logged,
+      // quotes the address whole (#435 J5). Never quoted here either.
+      MAILPIT_URL: z
+        .string()
+        .url()
+        .refine((url) => !holdsLogin(url), {
+          message:
+            "MAILPIT_URL must not hold a user or a password; Mailpit is reached without a login",
+        })
+        .default("http://localhost:8025"),
       EMAIL_FROM: z.string().default("onboarding@resend.dev"),
       FRONTEND_RESET_URL: z
         .string()

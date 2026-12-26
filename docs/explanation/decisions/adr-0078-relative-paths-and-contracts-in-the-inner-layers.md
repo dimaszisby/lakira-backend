@@ -12,6 +12,9 @@
   register row B-80 (findings X40 and X41 of the dated run of 2026-10-20), with X42, X43 and X44
   of B-83 and X45 of B-73 (register D-08)
 
+> **Status note (2026-12-25).** Extended by [ADR-0139](./adr-0139-each-boundary-rule-is-proved-by-name.md) (#424): the single
+> files on the two lists, such as the logger, now have lists of their own, and each rule is proved by name.
+
 > **Status note (2026-12-14).** The alias of `globalThis` is closed, with the other ways to the
 > Function constructor the dated run of 2026-11-14 found (#320 Y40): `globalThis` and `global` are
 > read only as `x.y` like `process` and `module`; a computed member of either, a `Function`

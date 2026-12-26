@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { markdownFiles } from "./markdown-files.js";
 
 /**
  * Turns every Markdown link into `docs/internal/` into its text, in each `.md`
@@ -10,32 +11,18 @@ import { fileURLToPath } from "node:url";
  * keeps its links (audit 2026-09-29, R12; kit fork-residue D-02).
  *
  * Plain JavaScript, like `scripts/openapi-spec-path.js`, so bootstrap runs it
- * under Node with no loader. It walks the tree rather than asking git, because
- * bootstrap does not need a checkout.
+ * under Node with no loader.
  *
  * Usage: node scripts/unlink-internal-docs.js [--check] [root]
  *   --check  change nothing; exit 1, naming each link, while one is left.
  *   root     the tree to rewrite; the repository by default.
  */
 
-const SKIPPED_DIRS = new Set(["node_modules", ".git", "dist", "coverage"]);
-
 // [text](target) or [text](target "title"); a preceding `!` is an image.
 const INLINE_LINK = /(!?)\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
 
 // A scheme (https:, mailto:) or a bare anchor is never a path in the tree.
 const NOT_A_PATH = /^(?:[a-z][a-z0-9+.-]*:|#)/i;
-
-const markdownFiles = (dir, internalDir) =>
-  fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      return SKIPPED_DIRS.has(entry.name) || full === internalDir
-        ? []
-        : markdownFiles(full, internalDir);
-    }
-    return entry.name.endsWith(".md") ? [full] : [];
-  });
 
 // Where the source is code: fenced blocks and inline code spans. A link that
 // starts inside one is an example (a template's `[kit](../../internal/...)`),
@@ -97,7 +84,7 @@ let unlinked = 0;
 const changedFiles = [];
 const leftOver = [];
 
-for (const file of markdownFiles(root, internalDir)) {
+for (const file of markdownFiles(root)) {
   const source = fs.readFileSync(file, "utf-8");
   const fromDir = path.dirname(file);
   const code = codeRanges(source);

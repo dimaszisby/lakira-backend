@@ -110,9 +110,9 @@ LOG_LEVEL=debug DB_LOGGING=true npm run dev   # …plus every SQL statement
 `DB_LOGGING=true` routes SQL through `logger.debug`, so it only produces output when `LOG_LEVEL` is
 `debug` or `silly`. The statements are written with the values of their `WHERE` clauses, an email
 address on a login for one, and nothing redacts them, so use it on your own machine only. Both
-`DB_LOGGING=true` and `LOG_LEVEL=silly` are **refused in production** at startup
+`DB_LOGGING=true` and `LOG_LEVEL=silly` are **refused in staging and production** at startup
 ([ADR-0036](../../explanation/decisions/adr-0036-refuse-production-unsafe-env-switches.md)), and
-`DB_LOGGING` has no effect in staging or test.
+`DB_LOGGING` has no effect in test.
 
 ## Sensitive values
 
@@ -181,16 +181,20 @@ something other than an error writes it into the message), wait for the stream t
 **non-zero**. If a container restarts and you want to know why, that final line is
 on the stream immediately before the restart.
 
-A third exit works the same way: with `REDIS_REQUIRED=true`, losing Redis for longer than the
+The API has a third exit, which works the same way: with `REDIS_REQUIRED=true`, losing Redis for longer than the
 reconnect budget (~30s) logs
 
 ```
-[REDIS] Giving up: Redis is required and unreachable after the retry budget. Exiting.
+[REDIS] Giving up: Redis is required and unreachable after the retry budget. Shutting down.
 ```
 
-and exits `1`. Reconnect attempts appear as `[REDIS] Reconnecting to Redis...` warnings before it,
+and exits `1`. Unlike a crash, it finishes its work in progress first, so the exit can come up to 25
+seconds after that line. Reconnect attempts appear as `[REDIS] Reconnecting to Redis...` warnings before it,
 so the stream shows how long the outage ran. A short blip reconnects and produces no exit — if you
 see `Reconnecting` followed by `Connected`, nothing died.
+
+The job worker never exits over Redis (ADR-0142), nor does the API with `REDIS_REQUIRED=false`. Past the budget each logs one
+`continuing without Redis and retrying every 5 s` warning, then nothing until `Connected`.
 
 ## Related
 

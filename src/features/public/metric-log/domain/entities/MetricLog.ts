@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { METRIC_LOG_VALUE_RULE } from "@/shared/constants/metric-constraints.js";
 import { ValidationError } from "@/shared/domain/errors/DomainError.js";
 
@@ -20,18 +19,6 @@ export class MetricLog {
 
   static fromPersistence(props: MetricLogProps) {
     return new MetricLog(props);
-  }
-
-  static createDraft(
-    props: Omit<MetricLogProps, "id" | "createdAt" | "updatedAt">,
-  ) {
-    const now = new Date();
-    return new MetricLog({
-      ...props,
-      id: randomUUID(),
-      createdAt: now,
-      updatedAt: now,
-    });
   }
 
   setLogValue(next: number) {

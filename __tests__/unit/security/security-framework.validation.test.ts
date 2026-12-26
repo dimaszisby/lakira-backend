@@ -2,6 +2,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { describe, it, expect, beforeAll, afterAll } from "@jest/globals";
+import {
+  isPrivateFinding,
+  masterControls,
+  newestCompletedRun,
+  revealingColumns,
+  tableHeader,
+  tableRows,
+} from "../../../scripts/security/audit-records.js";
 
 const ROOT = process.cwd();
 const AUDIT_ROOT = path.join(ROOT, "docs/internal/audits/security");
@@ -32,6 +40,25 @@ const AUDIT_RUNS = fs.existsSync(AUDIT_ROOT)
 const HAS_AUDIT_HISTORY =
   AUDIT_RUNS.length > 0 && fs.existsSync(path.join(AUDIT_ROOT, "index.md"));
 const itWithAuditHistory = HAS_AUDIT_HISTORY ? it : it.skip;
+
+const MASTER_CHECKLIST = path.join(
+  ROOT,
+  "docs/reference/security/security-audit-master-checklist.md",
+);
+const CONTROL_CATALOG = path.join(
+  ROOT,
+  "docs/reference/security/control-catalog-asvs-ssdf.md",
+);
+
+/** The newest run the index calls completed: the one whose records are checked. */
+const CURRENT_RUN = HAS_AUDIT_HISTORY
+  ? newestCompletedRun(
+      fs.readFileSync(path.join(AUDIT_ROOT, "index.md"), "utf8"),
+    )
+  : undefined;
+const currentAuditDir = (): string => path.join(ROOT, CURRENT_RUN!.folder);
+// A fork's first run is in the index before it is completed.
+const itWithCompletedRun = CURRENT_RUN ? it : it.skip;
 
 const REQUIRED_AUDIT_FILES = [
   "README.md",
@@ -118,67 +145,6 @@ const assertExitCode = (
   }
 };
 
-const parseFirstTableHeader = (markdown: string): string[] => {
-  const lines = markdown.split(/\r?\n/).map((line) => line.trim());
-
-  for (let i = 0; i < lines.length - 1; i += 1) {
-    const header = lines[i];
-    const separator = lines[i + 1];
-    if (!header.startsWith("|") || !separator.startsWith("|")) continue;
-    if (!separator.includes("---")) continue;
-
-    return header
-      .split("|")
-      .map((token) => token.trim())
-      .filter((token) => token.length > 0);
-  }
-
-  throw new Error("Markdown table header not found");
-};
-
-type MarkdownTableRow = Record<string, string>;
-
-const parseFirstTableRows = (markdown: string): MarkdownTableRow[] => {
-  const lines = markdown.split(/\r?\n/).map((line) => line.trim());
-
-  for (let i = 0; i < lines.length - 1; i += 1) {
-    const header = lines[i];
-    const separator = lines[i + 1];
-    if (!header.startsWith("|") || !separator.startsWith("|")) continue;
-    if (!separator.includes("---")) continue;
-
-    const headers = header
-      .split("|")
-      .slice(1, -1)
-      .map((token) => token.trim());
-
-    const rows: MarkdownTableRow[] = [];
-    for (let j = i + 2; j < lines.length; j += 1) {
-      const line = lines[j];
-      if (!line.startsWith("|")) break;
-      if (!line.includes("|")) break;
-
-      const cells = line
-        .split("|")
-        .slice(1, -1)
-        .map((token) => token.trim());
-
-      if (cells.length !== headers.length) continue;
-      if (cells.every((cell) => /^:?-{2,}:?$/.test(cell))) continue;
-
-      const row: MarkdownTableRow = {};
-      headers.forEach((headerName, idx) => {
-        row[headerName] = cells[idx];
-      });
-      rows.push(row);
-    }
-
-    return rows;
-  }
-
-  throw new Error("Markdown table rows not found");
-};
-
 const stripMarkdownCode = (value: string): string =>
   value.replaceAll("`", "").trim();
 
@@ -187,7 +153,7 @@ const expectColumnsPresent = (
   requiredColumns: string[],
 ): void => {
   const content = fs.readFileSync(markdownPath, "utf8");
-  const headerColumns = parseFirstTableHeader(content);
+  const headerColumns = tableHeader(content);
   expect(headerColumns).toEqual(expect.arrayContaining(requiredColumns));
 };
 
@@ -228,6 +194,155 @@ describe("security framework validation suite", () => {
     }
   });
 
+  it("template completeness: a new run lists every control of the master checklist", () => {
+    const initResult = runNodeScript(INIT_SCRIPT, [
+      "--date",
+      SAMPLE_AUDIT_DATE,
+      "--force",
+    ]);
+    assertExitCode(initResult, 0);
+
+    const controls = masterControls(fs.readFileSync(MASTER_CHECKLIST, "utf8"));
+    const ids = controls.map((control) => control.id);
+    expect(ids.length).toBeGreaterThan(0);
+
+    const idsIn = (file: string, column: string) =>
+      tableRows(fs.readFileSync(path.join(SAMPLE_AUDIT_DIR, file), "utf8")).map(
+        (row) => stripMarkdownCode(row[column]),
+      );
+    expect(idsIn("audit-checklist.md", "Control ID")).toEqual(ids);
+    expect(idsIn("control-matrix.md", "control_id")).toEqual(ids);
+
+    const [first] = tableRows(
+      fs.readFileSync(path.join(SAMPLE_AUDIT_DIR, "control-matrix.md"), "utf8"),
+    );
+    expect(first.framework_mapping).toBe(controls[0].mapping);
+    expect(
+      fs.readFileSync(
+        path.join(SAMPLE_AUDIT_DIR, "audit-checklist.md"),
+        "utf8",
+      ),
+    ).toContain(`- Controls: ${ids.length}`);
+  });
+
+  it("control mapping: the catalog and the master checklist agree", () => {
+    const controls = masterControls(fs.readFileSync(MASTER_CHECKLIST, "utf8"));
+    const ids = controls.map((control) => control.id);
+    expect(new Set(ids).size).toBe(ids.length);
+
+    const catalog = tableRows(fs.readFileSync(CONTROL_CATALOG, "utf8"));
+    expect(catalog.map((row) => row["Control ID"])).toEqual(ids);
+
+    // The catalog spells a Top 10 entry out (`A07 Identification and …`).
+    const codes = (value: string) =>
+      value.split(",").map((entry) => entry.trim().split(" ")[0]);
+    const mismatched = controls
+      .filter((control, i) => {
+        const row = catalog[i];
+        return (
+          `${codes(row["OWASP ASVS (L2)"])}` !== `${codes(control.asvs)}` ||
+          `${codes(row["OWASP Top 10 (2021)"])}` !==
+            `${codes(control.top10)}` ||
+          `${codes(row["NIST SSDF (SP 800-218)"])}` !== `${codes(control.ssdf)}`
+        );
+      })
+      .map((control) => control.id);
+    expect(mismatched).toEqual([]);
+  });
+
+  it("control mapping: every control has a method, evidence, a severity and a mapping", () => {
+    const rows = tableRows(fs.readFileSync(MASTER_CHECKLIST, "utf8"));
+    const incomplete = rows
+      .filter((row) => Object.values(row).some((cell) => cell === ""))
+      .map((row) => row["Control ID"]);
+    expect(incomplete).toEqual([]);
+  });
+
+  it("test steps: name controls and tests that exist", () => {
+    const steps = fs.readFileSync(
+      path.join(ROOT, "docs/how-to/security/test-the-security-controls.md"),
+      "utf8",
+    );
+    const ids = masterControls(fs.readFileSync(MASTER_CHECKLIST, "utf8")).map(
+      ({ id }) => id,
+    );
+    const named = [...steps.matchAll(/\bLC-[A-Z]+-\d+\b/g)].map(([id]) => id);
+    expect(named.length).toBeGreaterThan(0);
+    expect(named.filter((id) => !ids.includes(id))).toEqual([]);
+
+    // | What must hold | `file.test.ts` | the test's name |
+    const tests = [
+      ...steps.matchAll(/^\|[^|]+\| `([\w-]+\.test\.ts)`\s*\|([^|]+)\|$/gm),
+    ].map(([, file, name]) => ({ file, name: name.trim() }));
+    expect(tests.length).toBeGreaterThan(0);
+    const missing = tests.filter(
+      ({ file, name }) =>
+        !fs
+          .readFileSync(
+            path.join(ROOT, "__tests__/integration/api", file),
+            "utf8",
+          )
+          .includes(`"${name}"`),
+    );
+    expect(missing).toEqual([]);
+  });
+
+  it("current run: the newest completed one, whatever comes after it", () => {
+    const index = (rows: string[]) =>
+      [
+        "| Audit Date | Folder | Type | Status | Highlights |",
+        "| --- | --- | --- | --- | --- |",
+        ...rows,
+      ].join("\n");
+    const row = (date: string, status: string) =>
+      `| ${date} | \`docs/internal/audits/security/audit-${date}\` | Full | ${status} | x |`;
+
+    expect(
+      newestCompletedRun(
+        index([
+          row("2030-01-01", "Completed (historical)"),
+          row("2030-04-01", "Completed"),
+          row("2030-07-01", "Not carried out, replaced by 2030-09-01"),
+          row("2030-10-01", "In progress"),
+        ]),
+      ),
+    ).toEqual({
+      date: "2030-04-01",
+      folder: "docs/internal/audits/security/audit-2030-04-01",
+    });
+    expect(
+      newestCompletedRun(index([row("2030-10-01", "Planned (not completed)")])),
+    ).toBeUndefined();
+  });
+
+  it("private findings: the public row shows an id, a severity, a status and the advisory", () => {
+    const row = {
+      finding_id: "SEC-20300401-001",
+      title: "private",
+      domain: "private",
+      severity: "Medium",
+      evidence_refs: "`private: GHSA-ab12-cd34-ef56`",
+      repro_steps: "private",
+      status: "Open",
+    };
+    expect(isPrivateFinding(row)).toBe(true);
+    expect(revealingColumns(row)).toEqual([]);
+
+    expect(
+      revealingColumns({
+        ...row,
+        domain: "Authentication",
+        repro_steps: "",
+        evidence_refs: "private: GHSA-ab12-cd34-ef56, src/app.ts:12",
+      }),
+    ).toEqual(["domain", "evidence_refs", "repro_steps"]);
+
+    // Any other finding is written in full.
+    const open = { ...row, domain: "CI/CD", evidence_refs: "`ci.yml:4`" };
+    expect(isPrivateFinding(open)).toBe(false);
+    expect(revealingColumns(open)).toEqual([]);
+  });
+
   it("schema conformance: shipped templates include required sections and columns", () => {
     const templateFiles = [
       "run-README.md",
@@ -264,37 +379,79 @@ describe("security framework validation suite", () => {
     );
   });
 
-  itWithAuditHistory(
+  itWithCompletedRun(
     "schema conformance: the current audit run matches the template columns",
     () => {
-      const currentAuditDir = path.join(AUDIT_ROOT, "audit-2026-02-18");
+      const auditDir = currentAuditDir();
       expectColumnsPresent(
-        path.join(currentAuditDir, "findings-log.md"),
+        path.join(auditDir, "findings-log.md"),
         FINDINGS_REQUIRED_COLUMNS,
       );
       expectColumnsPresent(
-        path.join(currentAuditDir, "threat-model.md"),
+        path.join(auditDir, "threat-model.md"),
         THREAT_REQUIRED_COLUMNS,
       );
       expectColumnsPresent(
-        path.join(currentAuditDir, "control-matrix.md"),
+        path.join(auditDir, "control-matrix.md"),
         CONTROL_REQUIRED_COLUMNS,
       );
     },
   );
 
-  itWithAuditHistory(
+  itWithCompletedRun(
+    "completeness: every control of the current run has a status and evidence",
+    () => {
+      const auditDir = currentAuditDir();
+      const checklist = fs.readFileSync(
+        path.join(auditDir, "audit-checklist.md"),
+        "utf8",
+      );
+      const rows = tableRows(checklist);
+      expect(rows.length).toBeGreaterThan(0);
+      const unfinished = rows
+        .filter(
+          (row) =>
+            ["", "[ ]"].includes(row.Status) || row["Evidence Ref"] === "",
+        )
+        .map((row) => row["Control ID"]);
+      expect(unfinished).toEqual([]);
+
+      // The start script writes how many controls there were, so a row that was
+      // deleted is missed. Runs from before it have no such line.
+      const listed = /^- Controls: (\d+)$/m.exec(checklist)?.[1];
+      if (listed) expect(rows).toHaveLength(Number(listed));
+
+      const matrix = tableRows(
+        fs.readFileSync(path.join(auditDir, "control-matrix.md"), "utf8"),
+      );
+      expect(
+        matrix
+          .filter(
+            (row) =>
+              row.evidence_refs === "" || /\//.test(row.implementation_status),
+          )
+          .map((row) => row.control_id),
+      ).toEqual([]);
+      const unexplained = matrix
+        .filter(
+          (row) =>
+            /^(partial|missing)/i.test(row.implementation_status) &&
+            !row.remediation_link.includes("SEC-"),
+        )
+        .map((row) => row.control_id);
+      expect(unexplained).toEqual([]);
+    },
+  );
+
+  itWithCompletedRun(
     "traceability: each finding maps to controls and includes evidence references",
     () => {
-      const currentAuditDir = path.join(AUDIT_ROOT, "audit-2026-02-18");
-      const findingsRows = parseFirstTableRows(
-        fs.readFileSync(path.join(currentAuditDir, "findings-log.md"), "utf8"),
+      const auditDir = currentAuditDir();
+      const findingsRows = tableRows(
+        fs.readFileSync(path.join(auditDir, "findings-log.md"), "utf8"),
       );
-      const controlRows = parseFirstTableRows(
-        fs.readFileSync(
-          path.join(currentAuditDir, "control-matrix.md"),
-          "utf8",
-        ),
+      const controlRows = tableRows(
+        fs.readFileSync(path.join(auditDir, "control-matrix.md"), "utf8"),
       );
 
       const linkedFindingIds = new Set<string>();
@@ -317,7 +474,15 @@ describe("security framework validation suite", () => {
 
         expect(evidenceRefs).not.toBe("");
         expect(evidenceRefs.toLowerCase()).not.toBe("n/a");
-        expect(linkedFindingIds.has(findingId)).toBe(true);
+        // A link would name the control, and so where the hole is.
+        expect({
+          findingId,
+          linked: linkedFindingIds.has(findingId),
+        }).toEqual({ findingId, linked: !isPrivateFinding(row) });
+        expect({ findingId, reveals: revealingColumns(row) }).toEqual({
+          findingId,
+          reveals: [],
+        });
       }
     },
   );
@@ -325,10 +490,10 @@ describe("security framework validation suite", () => {
   itWithAuditHistory(
     "recurrence continuity: audit index links valid run folders in chronological order",
     () => {
-      const indexRows = parseFirstTableRows(
+      const indexRows = tableRows(
         fs.readFileSync(path.join(AUDIT_ROOT, "index.md"), "utf8"),
       );
-      expect(indexRows.length).toBeGreaterThanOrEqual(2);
+      expect(indexRows.length).toBeGreaterThanOrEqual(1);
 
       let previousDate = "";
       for (const row of indexRows) {
@@ -352,16 +517,14 @@ describe("security framework validation suite", () => {
     },
   );
 
-  itWithAuditHistory(
+  itWithCompletedRun(
     "portfolio sanitization: summary excludes sensitive details while preserving mitigation narrative",
     () => {
       const portfolioPath = path.join(
-        AUDIT_ROOT,
-        "audit-2026-02-18",
+        currentAuditDir(),
         "portfolio-summary.md",
       );
       const content = fs.readFileSync(portfolioPath, "utf8");
-      const lower = content.toLowerCase();
 
       const forbiddenPatterns = [
         /JWT_SECRET/i,
@@ -381,8 +544,6 @@ describe("security framework validation suite", () => {
 
       expect(content).toContain("## Findings Overview");
       expect(content).toContain("## Remediation Posture");
-      expect(lower).toContain("gate status is now passing");
-      expect(lower).toContain("remediated");
     },
   );
 
@@ -491,5 +652,114 @@ describe("security framework validation suite", () => {
     expect(gateResult.passed).toBe(true);
     expect(gateResult.totals.blocking).toBe(0);
     expect(gateResult.totals.backlogWarnings).toBe(1);
+  });
+
+  // #506: whatever the gate cannot judge fails it.
+  const runGate = (name: string, report: unknown, policy?: unknown) => {
+    const inputPath = path.join(TMP_ROOT, `${name}-input.json`);
+    const outputPath = path.join(TMP_ROOT, `${name}-output.json`);
+    const policyPath = policy
+      ? path.join(TMP_ROOT, `${name}-policy.json`)
+      : GATE_POLICY;
+    writeJson(inputPath, report);
+    if (policy) writeJson(policyPath, policy);
+    // A result an earlier run left.
+    writeJson(outputPath, { passed: true });
+
+    const result = runNodeScript(GATE_SCRIPT, [
+      "--input",
+      inputPath,
+      "--policy",
+      policyPath,
+      "--output",
+      outputPath,
+    ]);
+    const gateResult = fs.existsSync(outputPath)
+      ? (JSON.parse(fs.readFileSync(outputPath, "utf8")) as {
+          passed: boolean;
+          blockingFindings: { id: string; reason: string }[];
+        })
+      : undefined;
+    return { result, gateResult };
+  };
+  const highFinding = (overrides: Record<string, unknown>) => ({
+    id: "SIM-HIGH-002",
+    severity: "high",
+    status: "open",
+    ...overrides,
+  });
+
+  it("gate policy: a report with no list of findings fails, and leaves no earlier result", () => {
+    for (const report of [{}, { findings: {} }]) {
+      const { result, gateResult } = runGate("no-findings-list", report);
+      assertExitCode(result, 1);
+      expect(result.stderr).toContain("the report has no list `findings`");
+      expect(gateResult).toBeUndefined();
+    }
+  });
+
+  it("gate policy: a status the policy does not know counts as open", () => {
+    const statuses = ["fixed", "in progress", "in_progress", "open", undefined];
+    const { result, gateResult } = runGate(
+      "unknown-status",
+      buildDeltaReport(
+        statuses.map((status, i) => highFinding({ id: `S-${i}`, status })),
+      ),
+    );
+    assertExitCode(result, 1);
+    expect(gateResult?.passed).toBe(false);
+    expect(gateResult?.blockingFindings.map(({ id }) => id)).toEqual([
+      "S-0",
+      "S-1",
+      "S-2",
+      "S-3",
+      "S-4",
+    ]);
+    expect(gateResult?.blockingFindings[0].reason).toContain(
+      "status the policy does not know",
+    );
+  });
+
+  it("gate policy: a resolved high passes", () => {
+    const { result, gateResult } = runGate(
+      "resolved-high",
+      buildDeltaReport([
+        highFinding({ status: "verified" }),
+        highFinding({ status: "Closed" }),
+      ]),
+    );
+    assertExitCode(result, 0);
+    expect(gateResult?.passed).toBe(true);
+  });
+
+  it("gate policy: a severity the policy does not know blocks", () => {
+    const { result, gateResult } = runGate(
+      "unknown-severity",
+      buildDeltaReport([
+        highFinding({ id: "V-0", severity: "severe" }),
+        highFinding({ id: "V-1", severity: undefined }),
+        highFinding({ id: "V-2", severity: "info" }),
+      ]),
+    );
+    assertExitCode(result, 1);
+    expect(gateResult?.blockingFindings.map(({ id }) => id)).toEqual([
+      "V-0",
+      "V-1",
+    ]);
+  });
+
+  it("gate policy: a policy without one of its lists fails", () => {
+    const policy = JSON.parse(fs.readFileSync(GATE_POLICY, "utf8")) as Record<
+      string,
+      unknown
+    >;
+    for (const list of ["failOnSeverities", "severityOrder"]) {
+      const { result } = runGate("short-policy", buildDeltaReport([]), {
+        ...policy,
+        [list]: [],
+      });
+      assertExitCode(result, 1);
+      expect(result.stderr).toContain(`the policy has no list \`${list}\``);
+    }
   });
 });

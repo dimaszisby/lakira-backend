@@ -2,6 +2,8 @@ import { models } from "@/infrastructure/db/models.js";
 import { ChangeMemberRole } from "@/features/auth/application/use-cases/ChangeMemberRole.js";
 import { RemoveMembership } from "@/features/auth/application/use-cases/RemoveMembership.js";
 import { MembershipRepositorySequelize } from "@/features/auth/infrastructure/persistence/MembershipRepositorySequelize.js";
+import { OrganizationInviteRepositorySequelize } from "@/features/auth/infrastructure/persistence/OrganizationInviteRepositorySequelize.js";
+import { UserRepositorySequelize } from "@/features/auth/infrastructure/persistence/UserRepositorySequelize.js";
 import { SequelizeTransactionPort } from "@/shared/infrastructure/persistence/SequelizeTransactionPort.js";
 import { api, authHeader, createTestUser } from "../helpers/test-utils.js";
 import {
@@ -66,11 +68,17 @@ const heldAtTheWrite = () => {
     }
   }
   const memberships = new HeldMemberships();
+  const invites = new OrganizationInviteRepositorySequelize();
   const tx = new SequelizeTransactionPort();
   return {
     gate,
-    changeRole: new ChangeMemberRole(memberships, tx),
-    remove: new RemoveMembership(memberships, tx),
+    changeRole: new ChangeMemberRole(memberships, invites, tx),
+    remove: new RemoveMembership(
+      memberships,
+      invites,
+      new UserRepositorySequelize(),
+      tx,
+    ),
   };
 };
 

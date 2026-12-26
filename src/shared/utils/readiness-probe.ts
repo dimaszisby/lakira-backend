@@ -1,6 +1,9 @@
 export type CheckStatus = "ok" | "fail";
 
 export type ReadinessResult<K extends string> = {
+  /** Every required check passed: the process can serve. */
+  ready: boolean;
+  /** Every check passed, the optional ones too. */
   ok: boolean;
   checks: Record<K, CheckStatus>;
 };
@@ -8,6 +11,8 @@ export type ReadinessResult<K extends string> = {
 export type ReadinessProbeOptions<K extends string> = {
   /** One function per dependency. It passes by resolving and fails by rejecting. */
   checks: Record<K, () => Promise<unknown>>;
+  /** Checks the process serves without: a failure is reported, and it stays ready. */
+  optional?: readonly NoInfer<K>[];
   /** How long one check may take before it is reported as failed. */
   timeoutMs: number;
   /** How long a result is served before the checks run again. */
@@ -26,6 +31,7 @@ export type ReadinessProbeOptions<K extends string> = {
  */
 export const createReadinessProbe = <K extends string>({
   checks,
+  optional = [],
   timeoutMs,
   windowMs,
   now = () => Date.now(),
@@ -57,8 +63,10 @@ export const createReadinessProbe = <K extends string>({
 
   const runAll = async (): Promise<ReadinessResult<K>> => {
     const statuses = await Promise.all(names.map(runOne));
+    const failed = names.filter((_, i) => statuses[i] === "fail");
     const result = {
-      ok: statuses.every((status) => status === "ok"),
+      ready: failed.every((name) => optional.includes(name)),
+      ok: failed.length === 0,
       checks: Object.fromEntries(
         names.map((name, i) => [name, statuses[i]]),
       ) as Record<K, CheckStatus>,

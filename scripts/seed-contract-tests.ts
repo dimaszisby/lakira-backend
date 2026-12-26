@@ -3,6 +3,7 @@ import path from "node:path";
 import type { Transaction } from "sequelize";
 import { sequelize, models } from "@/infrastructure/db/models.js";
 import { env } from "@/config/envManager.js";
+import { BcryptPasswordHasher } from "@/features/auth/infrastructure/providers/BcryptPasswordHasher.js";
 import { JwtTokenProvider } from "@/features/auth/infrastructure/providers/JwtTokenProvider.js";
 import logger from "./logger.js";
 
@@ -131,13 +132,14 @@ async function clearTables(transaction: Transaction) {
 
 async function seedData(transaction: Transaction) {
   const now = new Date();
+  const hasher = new BcryptPasswordHasher();
 
   const primaryUser = await models.User.create(
     {
       id: SEED_IDS.primaryUser,
       email: "contract-primary@example.com",
       username: "contract_primary",
-      password: "ContractPrimary!123",
+      password: await hasher.hash("ContractPrimary!123"),
       isPublicProfile: true,
       // Inviting needs a verified address (#311, ADR-0101).
       emailVerifiedAt: now,
@@ -152,7 +154,7 @@ async function seedData(transaction: Transaction) {
       id: SEED_IDS.secondaryUser,
       email: "contract-secondary@example.com",
       username: "contract_secondary",
-      password: "ContractSecondary!123",
+      password: await hasher.hash("ContractSecondary!123"),
       isPublicProfile: true,
       createdAt: now,
       updatedAt: now,
@@ -216,7 +218,7 @@ async function seedData(transaction: Transaction) {
         id: userId,
         email: `contract-member-${index}@example.com`,
         username: `contract_member_${index}`,
-        password: "ContractMember!123",
+        password: await hasher.hash("ContractMember!123"),
         isPublicProfile: false,
         createdAt: now,
         updatedAt: now,

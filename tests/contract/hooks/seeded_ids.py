@@ -676,6 +676,9 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
         case.path_parameters = _update(case.path_parameters, {"id": log_id})
         if method == "GET":
             case.query = _update(case.query, {"metricId": PRIMARY_METRIC_ID})
+        # As the settings below: an update takes only the log's own metric (ADR-0138).
+        if method == "PUT" and isinstance(case.body, dict) and "metricId" in case.body:
+            _set_case_body(case, {**case.body, "metricId": PRIMARY_METRIC_ID})
 
     if method == "GET" and _is_path(case, "/metric-logs"):
         case.query = _update(case.query, {"filter[metricId]": PRIMARY_METRIC_ID})
@@ -715,6 +718,10 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
 
     if method in ("PUT", "PATCH") and _is_path(case, "/metric-settings/{id}"):
         body = case.body if isinstance(case.body, dict) else {}
+        # Only the settings' own metric is taken, which the spec can state only in prose
+        # (ADR-0107, ADR-0138). `requests-match-the-spec.test.ts` covers another one.
+        if "metricId" in body:
+            body["metricId"] = PRIMARY_METRIC_ID
         _order_settings_dates(body)
         _pair_settings_flags(body)
         _set_case_body(case, body)

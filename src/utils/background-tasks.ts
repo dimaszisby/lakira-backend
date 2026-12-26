@@ -1,3 +1,4 @@
+import { reportError } from "@/utils/error-report.js";
 import logger, {
   loggableErrorMessage,
   loggableErrorStack,
@@ -28,7 +29,10 @@ const track = (label: string, settling: Promise<void>): void => {
 
 /**
  * Starts `task` without making the caller wait for it. A rejection or a
- * synchronous throw is logged with `label` and `meta`, and never propagates.
+ * synchronous throw is logged with `label` and `meta`, and never propagates. It is
+ * reported to Sentry too, tagged with `label` alone: no caller is left to see it, and
+ * a lost email reached stdout only (#425 K65). So `label` is a fixed name, never input,
+ * and a task that handles its own failure swallows the report.
  */
 export const runInBackground = (
   label: string,
@@ -48,6 +52,8 @@ export const runInBackground = (
       .then(
         () => undefined,
         (error: unknown) => {
+          // First, so a throwing logger loses the line and not the report.
+          reportError(error, { task: label });
           // The message carries the detail: the development format prints no
           // metadata. Masked, as the error itself is below (log-and-ci-leaks D-01).
           logger.error(

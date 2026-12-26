@@ -6,6 +6,7 @@ import { RefreshTokenRepository } from "../../domain/repositories/RefreshTokenRe
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 import { TokenProvider } from "../ports/TokenProvider.js";
+import { accessTokenPayload } from "../access-token-payload.js";
 import { TokenHasher } from "../ports/TokenHasher.js";
 import { UserRepository } from "../../domain/repositories/UserRepository.js";
 import { MembershipRepository } from "../../domain/repositories/MembershipRepository.js";
@@ -181,13 +182,9 @@ export class RotateRefreshToken {
       existing.replaceWith(newRefreshToken.id);
       await this.refreshTokenRepo.save(existing, transaction);
 
-      const accessToken = this.tokenProvider.sign({
-        id: user.id,
-        email: user.email,
-        username: user.username,
-        organizationId,
-        pv: existing.passwordVersion,
-      });
+      const accessToken = this.tokenProvider.sign(
+        accessTokenPayload(user, organizationId),
+      );
 
       // A switch rotates as a refresh does, and says so (ADR-0120): ids only.
       logger.info("auth.refresh.success", {

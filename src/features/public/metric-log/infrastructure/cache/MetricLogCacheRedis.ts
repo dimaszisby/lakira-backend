@@ -3,16 +3,15 @@ import { deleteCacheByPattern } from "@/shared/cache/redis-cache.js";
 import { CachePort } from "../../application/ports/CachePort.js";
 import type { VisualizationInvalidationPort } from "@/shared/application/ports/VisualizationInvalidationPort.js";
 import type { MetricCacheInvalidationPort } from "../../application/ports/MetricCacheInvalidationPort.js";
-import { cursorCacheNamespace } from "@/shared/cache/keys.js";
+import {
+  metricLogEntryKey,
+  metricLogListPattern,
+  metricLogStatsPatterns,
+} from "../../application/cache.constants.js";
 import {
   logCacheInvalidation,
   logCacheInvalidationError,
 } from "@/shared/cache/logging.js";
-
-const METRIC_LOG_CURSOR_NAMESPACE_ALL = cursorCacheNamespace(
-  "metric-logs",
-  "*",
-);
 
 export class MetricLogCacheRedis implements CachePort {
   constructor(
@@ -34,16 +33,12 @@ export class MetricLogCacheRedis implements CachePort {
 
     try {
       const patterns = [
-        // Every list page of the user's logs, whatever metric it filtered by.
-        `${METRIC_LOG_CURSOR_NAMESPACE_ALL}:${userId}:org:${organizationId}:*`,
-        // Every cached range of the metric and of "all" (metric-log-stats-in-sql D-03).
-        `logStats:${organizationId}:${userId}:m:${metricId}:*`,
-        `logStats:${organizationId}:${userId}:m:all:*`,
+        metricLogListPattern(userId, organizationId),
+        ...metricLogStatsPatterns(organizationId, userId, metricId),
       ];
       if (logId) {
-        // Every metric's entry for the log: the key names the metric it was read
-        // under (query-values-mean-what-they-say D-05).
-        patterns.push(`log:${organizationId}:${userId}:${logId}:*`);
+        // Every metric's entry for the log.
+        patterns.push(metricLogEntryKey(organizationId, userId, logId, "*"));
       }
 
       // Each walk steps through the whole keyspace, so they start together

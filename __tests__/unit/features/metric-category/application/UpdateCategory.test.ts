@@ -25,7 +25,12 @@ function build(exists: boolean) {
   const repo = {
     findById: jest.fn(async () => category),
     existsByName: jest.fn(
-      async (_userId: string, _organizationId: string, _name: string) => exists,
+      async (
+        _userId: string,
+        _organizationId: string,
+        _name: string,
+        _exceptId?: string,
+      ) => exists,
     ),
     update: jest.fn(
       async (
@@ -43,7 +48,8 @@ function build(exists: boolean) {
     delete: jest.fn(async () => undefined),
     delByPattern: jest.fn(async () => undefined),
   };
-  const sut = new UpdateCategory(repo as any, cache as any);
+  const metricCache = { invalidateAllMetrics: jest.fn(async () => undefined) };
+  const sut = new UpdateCategory(repo as any, cache as any, metricCache);
   return { sut, repo };
 }
 
@@ -55,17 +61,33 @@ const update = (name: string) => ({
 });
 
 describe("UpdateCategory", () => {
-  it("renames a category in case only without checking for a duplicate (ADR-0106)", async () => {
-    const { sut, repo } = build(true);
+  // Whether two names differ in case only is Postgres's to say (#437 J46), so the database is
+  // asked, and leaves out the category being renamed.
+  it("asks for another category with the name, leaving itself out (ADR-0106)", async () => {
+    const { sut, repo } = build(false);
 
     await sut.execute(update("planning"));
 
-    expect(repo.existsByName).not.toHaveBeenCalled();
+    expect(repo.existsByName).toHaveBeenCalledWith(
+      USER_ID,
+      ORG_ID,
+      "planning",
+      CATEGORY_ID,
+    );
     expect(repo.update).toHaveBeenCalledWith(USER_ID, ORG_ID, CATEGORY_ID, {
       name: "planning",
       color: undefined,
       icon: undefined,
     });
+  });
+
+  it("asks nothing when the name is the one it has", async () => {
+    const { sut, repo } = build(true);
+
+    await sut.execute(update("Planning"));
+
+    expect(repo.existsByName).not.toHaveBeenCalled();
+    expect(repo.update).toHaveBeenCalled();
   });
 
   it("refuses a new name another category of the user's already has", async () => {
@@ -74,7 +96,12 @@ describe("UpdateCategory", () => {
     await expect(sut.execute(update("Travel"))).rejects.toBeInstanceOf(
       ConflictError,
     );
-    expect(repo.existsByName).toHaveBeenCalledWith(USER_ID, ORG_ID, "Travel");
+    expect(repo.existsByName).toHaveBeenCalledWith(
+      USER_ID,
+      ORG_ID,
+      "Travel",
+      CATEGORY_ID,
+    );
     expect(repo.update).not.toHaveBeenCalled();
   });
 });
@@ -99,7 +126,12 @@ describe("UpdateCategory holds a new name to the domain's rule (#388)", () => {
 
     await sut.execute(update("  Running  "));
 
-    expect(repo.existsByName).toHaveBeenCalledWith(USER_ID, ORG_ID, "Running");
+    expect(repo.existsByName).toHaveBeenCalledWith(
+      USER_ID,
+      ORG_ID,
+      "Running",
+      CATEGORY_ID,
+    );
     expect(repo.update).toHaveBeenCalledWith(
       USER_ID,
       ORG_ID,

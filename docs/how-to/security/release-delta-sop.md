@@ -35,6 +35,8 @@ npm run test:unit:security-framework
 npm run security:delta:gate
 ```
 
+In Claude Code, `/security-gate` runs both and reads the result.
+
 Expected artifacts:
 
 - `tmp/security/security-delta-report.json`
@@ -44,10 +46,14 @@ Expected artifacts:
 ## Gate Decision Rules
 
 - Pass condition: `blocking=0` in `tmp/security/security-gate-result.json`.
-- Block condition: any unresolved High/Critical finding.
+- Block condition: any unresolved High/Critical finding, or no such file. A run that could not scan removes the
+  earlier one, and prints why.
 - Medium/Low findings: non-blocking but must have owner + target date in remediation tracking.
 
-If blocked:
+If the scan could not run, nothing is known about the packages. Fix what the message names, or wait for npm's
+registry, and run it again. An exception does not apply.
+
+If blocked by a finding:
 
 1. Remediate and re-run commands.
 2. If temporary acceptance is required, follow `docs/reference/security/security-exceptions-policy.md` and document in run-level `decisions.md`.

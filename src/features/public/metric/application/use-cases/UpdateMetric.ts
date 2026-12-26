@@ -4,7 +4,7 @@ import {
   ValidationError,
 } from "@/shared/domain/errors/DomainError.js";
 import { MetricRepository } from "../../domain/repositories/MetricRepository.js";
-import { CachePort } from "../ports/CachePort.js";
+import type { ClearMetricCaches } from "../clear-metric-caches.js";
 
 import type { Metric } from "../../domain/entities/Metric.js";
 
@@ -21,7 +21,7 @@ type Input = {
 export class UpdateMetric {
   constructor(
     private repo: MetricRepository,
-    private cache: CachePort,
+    private caches: ClearMetricCaches,
   ) {}
 
   async execute({ userId, organizationId, metricId, data }: Input) {
@@ -48,17 +48,16 @@ export class UpdateMetric {
       if (!exists) throw new NotFoundError("Original metric not found");
     }
 
-    if (data.name !== undefined) {
-      const normalizedName = data.name.trim().toLowerCase();
-      const currentName = metric.name.trim().toLowerCase();
-      if (normalizedName !== currentName) {
-        const exists = await this.repo.existsByName(
-          userId,
-          organizationId,
-          data.name,
-        );
-        if (exists) throw new ConflictError("Metric already exists");
-      }
+    // The database compares, and leaves this metric out: a change of case only is its own
+    // name, and which names are that is Postgres's to say (ADR-0106, #437 J46).
+    if (data.name !== undefined && data.name !== metric.name) {
+      const exists = await this.repo.existsByName(
+        userId,
+        organizationId,
+        data.name,
+        metric.id,
+      );
+      if (exists) throw new ConflictError("Metric already exists");
     }
 
     const update: UpdateMetricData = {};
@@ -78,13 +77,17 @@ export class UpdateMetric {
       throw new ValidationError("Update payload cannot be empty");
     }
 
+    // Kept before the entity takes the new values: a move is told from the two.
+    const { id, categoryId, defaultUnit } = metric;
     metric.update(update);
 
     const saved = await this.repo.save(organizationId, metric);
 
-    if (this.cache.isEnabled() && metric.id) {
-      await this.cache.invalidateMetrics(userId, organizationId, metric.id);
-    }
+    await this.caches.updated(
+      { userId, organizationId },
+      { id, categoryId, defaultUnit },
+      saved,
+    );
 
     return saved;
   }

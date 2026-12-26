@@ -13,7 +13,7 @@ import {
 
 /**
  * ADR-0044 decision 6: every boundary rule must be seen to reject before it is trusted. The
- * cases live in four files so Jest's workers can run them side by side (#286, ADR-0094);
+ * cases live in five files so Jest's workers can run them side by side (#286, ADR-0094);
  * the helpers are in __tests__/helpers/eslint-boundary-cases.ts.
  */
 describe("feature boundaries in ESLint (ADR-0044)", () => {
@@ -69,11 +69,11 @@ describe("feature boundaries in ESLint (ADR-0044)", () => {
   it("lets a model file import another feature's models, and nothing else of it", () => {
     expectCases(MODEL_FILE, [
       {
-        spec: "@/features/metric/infrastructure/persistence/models/metric.sequelize.js",
+        spec: "@/features/metric-log/infrastructure/persistence/models/metric-log.sequelize.js",
         rejected: false,
       },
       {
-        spec: "@/features/public/metric/infrastructure/persistence/models/metric.sequelize.js",
+        spec: "@/features/public/metric-log/infrastructure/persistence/models/metric-log.sequelize.js",
         rejected: false,
       },
       // auth keeps its repositories flat in persistence/, not persistence/repositories/.
@@ -86,7 +86,7 @@ describe("feature boundaries in ESLint (ADR-0044)", () => {
         rejected: true,
       },
       {
-        spec: "@/features/public/metric/domain/entities/Metric.js",
+        spec: "@/features/public/metric-log/domain/entities/MetricLog.js",
         rejected: true,
       },
     ]);
@@ -104,9 +104,21 @@ describe("feature boundaries in ESLint (ADR-0044)", () => {
       "src/shared/application/ports/MessageQueuePort.ts";
 
     const INFRASTRUCTURE_IMPORTS: Case[] = [
-      { spec: "../../infrastructure/http/dto.js", rejected: true },
-      { spec: "@/shared/infrastructure/queue/topology.js", rejected: true },
-      { spec: "@/infrastructure/db/sequelize.js", rejected: true },
+      {
+        spec: "../../infrastructure/http/dto.js",
+        rejected: true,
+        rule: "innerInfrastructure",
+      },
+      {
+        spec: "@/shared/infrastructure/queue/topology.js",
+        rejected: true,
+        rule: "innerInfrastructure",
+      },
+      {
+        spec: "@/infrastructure/db/sequelize.js",
+        rejected: true,
+        rule: "innerInfrastructure",
+      },
       { spec: "amqplib", rejected: true },
       { spec: "express", rejected: true },
       { spec: "sequelize", rejected: true },
@@ -137,8 +149,16 @@ describe("feature boundaries in ESLint (ADR-0044)", () => {
 
     it("rejects them from the shared kernel's application layer", () => {
       expectCases(SHARED_APPLICATION_FILE, [
-        { spec: "@/shared/infrastructure/queue/topology.js", rejected: true },
-        { spec: "../../infrastructure/queue/topology.js", rejected: true },
+        {
+          spec: "@/shared/infrastructure/queue/topology.js",
+          rejected: true,
+          rule: "innerInfrastructure",
+        },
+        {
+          spec: "../../infrastructure/queue/topology.js",
+          rejected: true,
+          rule: "innerInfrastructure",
+        },
         { spec: "amqplib", rejected: true },
       ]);
     }, 60_000);
@@ -181,18 +201,36 @@ describe("feature boundaries in ESLint (ADR-0044)", () => {
     const SHARED_DOMAIN_FILE = "src/shared/domain/errors/DomainError.ts";
 
     const APPLICATION_IMPORTS: Case[] = [
-      { spec: "../../application/ports/TransactionPort.js", rejected: true },
-      { spec: "../../application/ports/TransactionPort", rejected: true },
-      { spec: "../application/use-cases/CreateMetricLog.js", rejected: true },
+      {
+        spec: "../../application/ports/TransactionPort.js",
+        rejected: true,
+        rule: "domainApplication",
+      },
+      {
+        spec: "../../application/ports/TransactionPort",
+        rejected: true,
+        rule: "domainApplication",
+      },
+      {
+        spec: "../application/use-cases/CreateMetricLog.js",
+        rejected: true,
+        rule: "domainApplication",
+      },
       {
         spec: "@/shared/application/ports/MessageIdempotencyPort.js",
         rejected: true,
+        rule: "domainApplication",
       },
       {
         spec: "@/features/public/metric/application/ports/TransactionPort.js",
         rejected: true,
+        rule: "domainApplication",
       },
-      { spec: "@/features/metric/application", rejected: true },
+      {
+        spec: "@/features/metric/application",
+        rejected: true,
+        rule: "domainApplication",
+      },
     ];
 
     it("rejects every spelling from a feature's domain file", () => {
@@ -201,10 +239,15 @@ describe("feature boundaries in ESLint (ADR-0044)", () => {
 
     it("rejects every spelling from the shared kernel's domain", () => {
       expectCases(SHARED_DOMAIN_FILE, [
-        { spec: "../../application/ports/CachePort.js", rejected: true },
+        {
+          spec: "../../application/ports/CachePort.js",
+          rejected: true,
+          rule: "domainApplication",
+        },
         {
           spec: "@/shared/application/ports/MessageIdempotencyPort.js",
           rejected: true,
+          rule: "domainApplication",
         },
       ]);
     }, 60_000);
@@ -246,6 +289,8 @@ describe("feature boundaries in ESLint (ADR-0044)", () => {
       { spec: "../features/public/metric/public.js", rejected: true },
       { spec: "@/features/metric", rejected: true },
     ];
+    const HELD_TO_A_LIST =
+      /^src\/(?:shared\/(?:domain|application)\/|utils\/logger|config\/app-name)/;
 
     it.each([
       "src/types/request.context.ts",
@@ -253,6 +298,9 @@ describe("feature boundaries in ESLint (ADR-0044)", () => {
       // The shared kernel's layers get later, stricter blocks; they must keep this rule.
       "src/shared/application/ports/MessageQueuePort.ts",
       "src/shared/domain/errors/DomainError.ts",
+      "src/utils/response-formatter.ts",
+      "src/config/db.ts",
+      // Held to lists of their own since #424 K41.
       "src/utils/logger.ts",
       "src/config/app-name.ts",
     ])(
@@ -260,20 +308,16 @@ describe("feature boundaries in ESLint (ADR-0044)", () => {
       (file) => {
         expectCases(file, [
           ...FEATURE_IMPORTS,
-          // The request context is HTTP; the shared kernel's inner layers import only
-          // from their list (boundary-rules-everywhere D-02).
+          // The request context is HTTP; the shared kernel's inner layers, and the files
+          // they may import, take only what their lists hold.
           {
             spec: "@/types/request.context.js",
-            rejected:
-              file.startsWith("src/shared/domain/") ||
-              file.startsWith("src/shared/application/"),
+            rejected: HELD_TO_A_LIST.test(file),
           },
           // AppError is the inner layers' business, in the describe below.
           {
             spec: "@/utils/AppError.js",
-            rejected:
-              file.startsWith("src/shared/domain/") ||
-              file.startsWith("src/shared/application/"),
+            rejected: HELD_TO_A_LIST.test(file),
           },
         ]);
       },

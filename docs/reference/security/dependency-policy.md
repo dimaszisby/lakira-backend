@@ -71,9 +71,30 @@ When upstream fixes are unavailable, document compensating controls (feature fla
 - **Quarterly:** Refresh major dev-tooling train (Jest, ESLint) in a dedicated PR with release notes, following the doc kit pattern (plan/checklist/decisions).
 - **Ad hoc:** Immediately when GitHub reports Critical/High runtime issues.
 
+## GitHub Actions And The Contract Job's Python Packages
+
+Both are pinned to exact content
+([ADR-0145](../../explanation/decisions/adr-0145-a-secret-reaches-one-step-and-an-action-is-pinned.md)).
+
+- **GitHub Actions** are pinned by commit. Dependabot opens one pull request a month with the newer versions, for
+  releases at least a week old. Read each action's release notes before merging, above all for a new major version: the
+  deploy jobs use the same actions, and they run only on `staging` and `main`.
+- **Python packages** are pinned with hashes in `tests/contract/schemathesis/requirements.txt`, which is generated. To
+  change one, edit `requirements.in` beside it and run this from the repository root with
+  [uv](https://docs.astral.sh/uv/), then `npm run contract:local:gate`:
+
+  ```bash
+  uv pip compile tests/contract/schemathesis/requirements.in --generate-hashes --universal --python-version 3.11 -o tests/contract/schemathesis/requirements.txt
+  ```
+
+  It keeps every version it can. Add `--upgrade --exclude-newer <a week ago, as YYYY-MM-DD>` to renew them all.
+
 ## Change Control Expectations
 
 - Never run `npm audit fix --force` on main or release branches.
+- Name the packages to move. A plain `npm audit fix` moves others too, and downgrades some.
+- Take only releases at least a week old: `npm update --before=<YYYY-MM-DD> <package>`. A hijacked release is
+  usually found within days. A Critical or High fix for a runtime dependency does not wait.
 - Each upgrade PR:
   - references advisories or changelog,
   - links to affected docs/checklists,
@@ -141,7 +162,51 @@ Rules for adding an override:
 - These dev-only alerts do **not** ship to production builds, but we keep them documented with owners so we can react once upstream fixes exist.
 - Junior devs should reference this table before running `npm audit`; do **not** run `npm audit fix --force` (per policy) because it would downgrade or break the toolchain.
 
-## Current Audit Snapshot (2026-10-25)
+## Current Audit Snapshot (2026-12-26)
+
+Full `npm audit`: **24 moderate, 0 high/critical**. Before the change it reported 36: 1 critical, 4 high and
+31 moderate.
+`npm audit --omit=dev`: **2 moderate, 0 high/critical**, down from 6 — the value the CI gate evaluates.
+
+### What changed
+
+All of it is #307, inside the majors already in use and with no release less than a week old:
+
+| Package                                    | From → to        | Reached through                                     | Surface | Worst severity |
+| ------------------------------------------ | ---------------- | --------------------------------------------------- | ------- | -------------- |
+| `cross-spawn`                              | 7.0.6 → 7.1.2    | ESLint, Jest, `dotenv-cli`, `sequelize-cli`         | Dev     | critical       |
+| `axios`                                    | 1.20.0 → 1.22.0  | `wait-on`                                           | Dev     | high           |
+| `follow-redirects`                         | 1.16.1 → 1.16.3  | `wait-on` → `axios`                                 | Dev     | high           |
+| `joi`                                      | 18.2.9 → 18.3.2  | `wait-on`                                           | Dev     | high           |
+| `es-toolkit`                               | 1.52.0 → 1.54.0  | `@commitlint/cli`                                   | Dev     | high           |
+| `qs`                                       | 6.16.0 → 6.16.3  | `express`, `body-parser`                            | Runtime | moderate       |
+| `semver`                                   | 7.7.4 → 7.8.6    | `sequelize`, `jsonwebtoken`                         | Runtime | moderate       |
+| `@sentry/node`, for `glob` and `minimatch` | 11.8.0 → 11.28.0 | direct; its `@sentry/bundler-plugins` pulls them in | Runtime | moderate       |
+| `@typescript-eslint/*`, for `minimatch`    | 8.56.0 → 8.76.0  | direct                                              | Dev     | moderate       |
+
+None could be used against the running API. The `cross-spawn` advisories are about Windows. `express` and
+`body-parser` only parse query strings, and the `qs` advisory is in writing them. `sequelize` and `jsonwebtoken`
+give `semver` fixed ranges and version numbers, never request data. The app never loads Sentry's bundler
+plugins.
+
+`@sentry/node` 11.9 added a data category, `mcp`, which is named and off
+([ADR-0071](../../explanation/decisions/adr-0071-sentry-11-collects-nothing-on-its-own.md)).
+
+### What remains
+
+| Root                                    | Severity | Why it stays                                                                          |
+| --------------------------------------- | -------- | ------------------------------------------------------------------------------------- |
+| `uuid` via `sequelize`                  | moderate | accepted, `npm-audit-findings` D-04; fixed only by a `sequelize` major (a downgrade)  |
+| `glob`, `minimatch` via `jest`          | moderate | dev only, 16 packages of Jest's; 30.5.2 is the newest, and npm's "fix" is a downgrade |
+| `glob`, `minimatch` via `sequelize-cli` | moderate | dev only; 6.6.5 is the newest, and pins `js-beautify` 1.15.4                          |
+| `minimatch` via `nodemon`               | moderate | dev only; 3.1.14 is the newest                                                        |
+
+The fixes for `glob` and `minimatch` are in majors those tools do not accept yet, so an override would break
+rule 1 above.
+
+## Superseded Snapshot (2026-10-25)
+
+> Superseded by the 2026-12-26 snapshot above. Retained as a record of what was true then.
 
 Full `npm audit`: **2 moderate, 0 high/critical**: `uuid` via `sequelize`, accepted
 (`npm-audit-findings` D-04).
@@ -266,13 +331,13 @@ own subtree (`node-forge`, `ip-address`, `jose`) and are gone with it. The other
 with non-newman consumers, and each of those consumers resolves the same patched version on its
 own once newman is not holding the tree down:
 
-| Dropped override | Other consumer                                 | Its range             | Resolves to |
-| ---------------- | ---------------------------------------------- | --------------------- | ----------- |
-| `handlebars`     | `ts-jest`                                      | `^4.7.8`              | 4.7.9       |
-| `lodash`         | `hpp`, `sequelize`, `sequelize-cli`, `wait-on` | `^4.17.x`             | 4.18.1      |
-| `underscore`     | `pg-hstore`                                    | `^1.13.1`             | 1.13.8      |
-| `flatted`        | `eslint` → `flat-cache`                        | `^3.2.9`              | 3.4.4       |
-| `qs`             | `express`, `body-parser`, `superagent`         | `~6.15.1` / `^6.14.1` | 6.15.3      |
+| Dropped override | Other consumer                          | Its range             | Resolves to |
+| ---------------- | --------------------------------------- | --------------------- | ----------- |
+| `handlebars`     | `ts-jest`                               | `^4.7.8`              | 4.7.9       |
+| `lodash`         | `sequelize`, `sequelize-cli`, `wait-on` | `^4.17.x`             | 4.18.1      |
+| `underscore`     | `pg-hstore`                             | `^1.13.1`             | 1.13.8      |
+| `flatted`        | `eslint` → `flat-cache`                 | `^3.2.9`              | 3.4.4       |
+| `qs`             | `express`, `body-parser`, `superagent`  | `~6.15.1` / `^6.14.1` | 6.15.3      |
 
 Verified empirically, not inferred: the overrides were removed, the tree reinstalled, and
 `npm audit` re-run. No finding returned. **`overrides` is now three entries** — `js-yaml`,
