@@ -32,7 +32,8 @@ export class MetricCacheRedis implements CachePort {
 
   /**
    * The user's lists and every metric's detail in the organization: what a category write
-   * clears, since each of them shows its metric's category (#424 K45).
+   * clears, since each of them shows its metric's category (#424 K45), and a metric write that
+   * changes how many metrics a category holds, since a detail shows that too (#491).
    */
   async invalidateAllMetrics(
     userId: string,

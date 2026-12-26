@@ -10,4 +10,6 @@ export interface CachePort {
     organizationId: string,
     metricId?: string,
   ): Promise<void>;
+  /** The lists, and every metric's detail. Never rejects either. */
+  invalidateAllMetrics(userId: string, organizationId: string): Promise<void>;
 }

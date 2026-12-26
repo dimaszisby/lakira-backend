@@ -99,6 +99,32 @@ describe("Metric API", () => {
     expect(res.body.data.logs).toHaveLength(1);
   });
 
+  // #491: the category inside a metric said 0 whatever it held, while its own route counted.
+  it.each(["category", "full"])(
+    "gives a category the same count inside a metric as on its own (include=%s)",
+    async (include) => {
+      const { category: other } = await createCategory(token);
+      const { metric } = await createMetric(token, { categoryId });
+      await createMetric(token, { categoryId });
+      await createMetric(token, { categoryId: other.id });
+      const { metric: deleted } = await createMetric(token, { categoryId });
+      await api
+        .delete(`/api/v1/metrics/${deleted.id}`)
+        .set("Authorization", authHeader(token));
+
+      const category = await api
+        .get(`/api/v1/metric-categories/${categoryId}`)
+        .set("Authorization", authHeader(token));
+      const detail = await api
+        .get(`/api/v1/metrics/${metric.id}`)
+        .set("Authorization", authHeader(token))
+        .query({ include });
+
+      expect(category.body.data.metricCount).toBe(2);
+      expect(detail.body.data.category).toEqual(category.body.data);
+    },
+  );
+
   it("updates a metric", async () => {
     const { metric } = await createMetric(token, { name: "Tempo Squat" });
     const res = await api

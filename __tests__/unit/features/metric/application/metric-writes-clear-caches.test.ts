@@ -43,7 +43,11 @@ const build = ({ enabled = true } = {}) => {
     logs: { invalidateLogsOfMetric: clear("logs") },
     charts: { invalidateByMetric: clear("charts") },
   };
-  const cache = { isEnabled: () => enabled, invalidateMetrics: clear("own") };
+  const cache = {
+    isEnabled: () => enabled,
+    invalidateMetrics: clear("own"),
+    invalidateAllMetrics: clear("every metric"),
+  };
   const caches = new ClearMetricCaches(cache, related);
   const repo = {
     findOwnedById: jest.fn(async () => metric),
@@ -69,7 +73,7 @@ const WRITES: [string, (deps: Deps) => Promise<unknown>, string[]][] = [
         metricId: "metric-1",
         data: { categoryId: "category-2", defaultUnit: "km" },
       }),
-    ["categories", "charts", "own"],
+    ["categories", "charts", "every metric"],
   ],
   [
     "a delete",
@@ -78,7 +82,7 @@ const WRITES: [string, (deps: Deps) => Promise<unknown>, string[]][] = [
         ...owner,
         metricId: "metric-1",
       }),
-    ["categories", "logs", "own", "settings"],
+    ["categories", "every metric", "logs", "settings"],
   ],
 ];
 
@@ -144,5 +148,47 @@ describe("ClearMetricCaches", () => {
     order.length = 0;
     await caches.created(owner, [{ categoryId: null }]);
     expect(order.sort()).toEqual(["own", "settings lists"]);
+  });
+
+  // #491: a metric's detail carries its category, count included, so a write that changes a
+  // count shows in the detail of every other metric of that category.
+  describe("clears every metric's detail when a category's count changed", () => {
+    const at = (categoryId: string | null) => ({
+      id: "metric-1",
+      categoryId,
+      defaultUnit: "steps",
+    });
+    type Case = [string, (caches: ClearMetricCaches) => Promise<void>];
+    const run = async (write: Case[1]) => {
+      const { caches, cache, finish } = build();
+      finish();
+      await write(caches);
+      return {
+        every: cache.invalidateAllMetrics.mock.calls,
+        own: cache.invalidateMetrics.mock.calls,
+      };
+    };
+
+    it.each<Case>([
+      ["a create", (c) => c.created(owner, [at("category-1")])],
+      ["a move in", (c) => c.updated(owner, at(null), at("category-1"))],
+      ["a move out", (c) => c.updated(owner, at("category-1"), at(null))],
+      ["a delete", (c) => c.deleted(owner, at("category-1"))],
+    ])("%s", async (_label, write) => {
+      expect(await run(write)).toEqual({ every: [[USER, ORG]], own: [] });
+    });
+
+    it.each<Case>([
+      [
+        "an update that moves nothing",
+        (c) => c.updated(owner, at("category-1"), at("category-1")),
+      ],
+      ["a delete without a category", (c) => c.deleted(owner, at(null))],
+    ])("and only its own after %s", async (_label, write) => {
+      expect(await run(write)).toEqual({
+        every: [],
+        own: [[USER, ORG, "metric-1"]],
+      });
+    });
   });
 });

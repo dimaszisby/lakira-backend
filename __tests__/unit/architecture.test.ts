@@ -873,7 +873,7 @@ describe("Architecture enforcement", () => {
       "analytics/infrastructure/persistence/VisualizationReadRepositorySequelize.ts -> metrics",
       "analytics/infrastructure/sql/visualization.dashboard.sql.ts -> metric_logs",
       "analytics/infrastructure/sql/visualization.sql.ts -> metric_logs",
-      "metric-category/infrastructure/persistence/repositories/MetricCategoryRepositorySequelize.ts -> metrics",
+      "metric-category/infrastructure/persistence/metric-count.ts -> metrics",
       "metric/infrastructure/persistence/repositories/MetricReadRepositorySequelize.ts -> metric_logs",
     ];
 
