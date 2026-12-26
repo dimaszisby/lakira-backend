@@ -230,7 +230,7 @@ Minimum gate before FE production promotion:
 ### Example post-deploy smoke sequence
 
 ```bash
-curl -fsS "$STAGING_HEALTH_URL"
+curl -fsS "$STAGING_BASE_URL/health"
 
 TOKEN=$(curl -fsS -X POST "$STAGING_BASE_URL/auth/login" \
   -H "content-type: application/json" \

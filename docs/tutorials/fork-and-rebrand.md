@@ -101,15 +101,10 @@ The script covers file contents. These are yours:
     names. Leave it until you have a staging environment and the `STAGING_BASE_URL`,
     `STAGING_SMOKE_EMAIL` and `STAGING_SMOKE_PASSWORD` secrets, then change it in both jobs
 
-- **CI needs two secrets.** The unit, integration and contract jobs read `POSTGRES_PASSWORD_TEST`
-  and `JWT_SECRET_TEST` from your repository's Actions secrets, which a copy does not bring along,
-  and fail without them. Any new value will do, since they serve the CI run and not your deployed
-  app. Keep the password to letters and digits: it goes into a URL. With the GitHub CLI:
-
-  ```bash
-  openssl rand -hex 24 | gh secret set POSTGRES_PASSWORD_TEST
-  openssl rand -hex 32 | gh secret set JWT_SECRET_TEST
-  ```
+- **CI needs no secrets.** The checks of a pull request pass without any. Only the deploy jobs and the daily
+  check of staging read some, listed in [`environments.md`](../reference/environments.md).
+- **Dependabot comes along.** `.github/dependabot.yml` opens a pull request once a month with newer versions of the
+  GitHub Actions. Delete the file if you do not want it.
 
 - **The issue tracker is files, not settings.** Turn on private vulnerability reporting in your
   repository's settings, and run `npm run labels:sync -- --apply` once, since a fork copies

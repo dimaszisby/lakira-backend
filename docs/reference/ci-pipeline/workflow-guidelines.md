@@ -165,11 +165,11 @@ fork, so it keeps its own `npm ci`.
 
 ### 4.1 Node.js Setup
 
-The action uses `actions/setup-node@v4` with the version read from `.nvmrc` and npm caching:
+The action uses `actions/setup-node`, pinned by commit (§ 6.1), with the version read from `.nvmrc` and npm caching:
 
 ```yaml
 - name: Use Node.js
-  uses: actions/setup-node@v4
+  uses: actions/setup-node@<commit> # <version>
   with:
     node-version-file: .nvmrc
     check-latest: true
@@ -208,7 +208,7 @@ services:
     image: postgres:18
     env:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD_TEST }}
+      POSTGRES_PASSWORD: postgres
       POSTGRES_DB: lakira_ci
     ports:
       - 5432:5432
@@ -233,15 +233,15 @@ Typical environment variables for these jobs:
 
 ```yaml
 env:
-  DATABASE_URL: postgres://postgres:${{ secrets.POSTGRES_PASSWORD_TEST }}@localhost:5432/lakira_ci
+  DATABASE_URL: postgres://postgres:postgres@localhost:5432/lakira_ci
   DB_HOST: localhost
   DB_PORT: 5432
   DB_USER: postgres
-  DB_PASSWORD: ${{ secrets.POSTGRES_PASSWORD_TEST }}
+  DB_PASSWORD: postgres
   DB_NAME: lakira_ci
   REDIS_URL: redis://localhost:6379
   NODE_ENV: test
-  JWT_SECRET: ${{ secrets.JWT_SECRET_TEST }}
+  JWT_SECRET: ci-test-value-that-protects-nothing
 ```
 
 > Special Note for Codex: Jobs that run on GitHub’s hosted Ubuntu runner must talk to services via `localhost:<port>` because Actions forwards service ports to the host network. Only use service hostnames (`postgres`, `redis`) if the job itself runs inside a container. Keep `DATABASE_URL` as the canonical variable and surface `DB_*` envs only when scripts require username/password/database fields explicitly.
@@ -256,26 +256,29 @@ env:
 
 Store sensitive values only as GitHub Secrets, for example:
 
-- `POSTGRES_PASSWORD_TEST`
-- `JWT_SECRET_TEST`
+- `STAGING_DATABASE_URL`
 - `RENDER_STAGING_DEPLOY_HOOK_URL`
 - `STAGING_BASE_URL`
-- `STAGING_HEALTH_URL`
 - `STAGING_SMOKE_EMAIL`, `STAGING_SMOKE_PASSWORD` (the smoke account, ADR-0095)
 
-Usage example:
+Set one on the step that uses it, never on a job, whose env reaches the install and the build too:
 
 ```yaml
-env:
-  JWT_SECRET: ${{ secrets.JWT_SECRET_TEST }}
+- name: Run DB migrations (staging)
+  env:
+    STAGING_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+  run: npm run migrate:staging:ci
 ```
+
+Pin an action by its full commit, with its version in a comment. Dependabot proposes newer ones once a month.
+`__tests__/unit/ci-workflow-shape.test.ts` holds both rules, and the list of steps that hold a secret (ADR-0145).
 
 > Special Note for Codex: Before proposing new secrets or env var names, cross-check `docs/reference/environments.md` so the same identifiers exist everywhere (GitHub, Render, docs).
 
 Never:
 
 - Commit real `.env` files,
-- Put tokens/passwords directly into YAML.
+- Put tokens/passwords directly into YAML, except the test jobs' own, which protect nothing.
 
 ### 6.2 Additional Security Gates (Optional but Recommended)
 
@@ -303,7 +306,7 @@ Example for Schemathesis (local):
 
 ```yaml
 - name: Upload Schemathesis reports (local)
-  uses: actions/upload-artifact@v4
+  uses: actions/upload-artifact@<commit> # <version>
   with:
     name: schemathesis-contract-local
     path: tests/contract/schemathesis/reports/local
@@ -376,8 +379,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@<commit> # <version>
+      - uses: actions/setup-node@<commit> # <version>
         with:
           node-version-file: .nvmrc
           check-latest: true
@@ -397,7 +400,7 @@ jobs:
         image: postgres:18
         env:
           POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD_TEST }}
+          POSTGRES_PASSWORD: postgres
           POSTGRES_DB: lakira_ci
         ports:
           - 5432:5432
@@ -416,18 +419,18 @@ jobs:
           --health-timeout=5s
           --health-retries=5
     env:
-      DATABASE_URL: postgres://postgres:${{ secrets.POSTGRES_PASSWORD_TEST }}@localhost:5432/lakira_ci
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/lakira_ci
       DB_HOST: localhost
       DB_PORT: 5432
       DB_USER: postgres
-      DB_PASSWORD: ${{ secrets.POSTGRES_PASSWORD_TEST }}
+      DB_PASSWORD: postgres
       DB_NAME: lakira_ci
       REDIS_URL: redis://localhost:6379
       NODE_ENV: test
-      JWT_SECRET: ${{ secrets.JWT_SECRET_TEST }}
+      JWT_SECRET: ci-test-value-that-protects-nothing
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@<commit> # <version>
+      - uses: actions/setup-node@<commit> # <version>
         with:
           node-version-file: .nvmrc
           check-latest: true
@@ -447,7 +450,7 @@ jobs:
         image: postgres:18
         env:
           POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD_TEST }}
+          POSTGRES_PASSWORD: postgres
           POSTGRES_DB: lakira_ci
         ports:
           - 5432:5432
@@ -466,18 +469,18 @@ jobs:
           --health-timeout=5s
           --health-retries=5
     env:
-      DATABASE_URL: postgres://postgres:${{ secrets.POSTGRES_PASSWORD_TEST }}@localhost:5432/lakira_ci
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/lakira_ci
       DB_HOST: localhost
       DB_PORT: 5432
       DB_USER: postgres
-      DB_PASSWORD: ${{ secrets.POSTGRES_PASSWORD_TEST }}
+      DB_PASSWORD: postgres
       DB_NAME: lakira_ci
       REDIS_URL: redis://localhost:6379
       NODE_ENV: test
-      JWT_SECRET: ${{ secrets.JWT_SECRET_TEST }}
+      JWT_SECRET: ci-test-value-that-protects-nothing
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@<commit> # <version>
+      - uses: actions/setup-node@<commit> # <version>
         with:
           node-version-file: .nvmrc
           check-latest: true
@@ -520,7 +523,7 @@ jobs:
             rm -f /tmp/backend.pid
           fi
       - name: Upload Schemathesis reports (local)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@<commit> # <version>
         with:
           name: schemathesis-contract-local
           path: tests/contract/schemathesis/reports/local

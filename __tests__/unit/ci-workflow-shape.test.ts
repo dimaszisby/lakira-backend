@@ -46,6 +46,17 @@ const STAGING_CHECK = "staging-check.yml";
 const steps = (job: string): string[] =>
   job.split(/^(?= {6}- name: )/m).filter((part) => /^ {6}- name: /.test(part));
 
+/** The names of a workflow's jobs. */
+const jobNames = (file: string): string[] =>
+  [
+    ...read(file)
+      .replace(/^[\s\S]*?^jobs:$/m, "")
+      .matchAll(/^ {2}([A-Za-z0-9_-]+):\s*$/gm),
+  ].map((match) => match[1]);
+
+const workflowFiles = (): string[] =>
+  fs.readdirSync(WORKFLOWS).filter((file) => /\.ya?ml$/.test(file));
+
 describe("CI workflows (#319)", () => {
   // Y65: a second push to a deploying branch must not cancel a migration or a deploy
   // half-way; it queues behind it instead.
@@ -157,7 +168,7 @@ describe("the daily staging check (#478)", () => {
   // A schedule runs on dev. The suite that matches what is deployed is staging's own.
   it("tests the staging branch, and expects its newest commit", () => {
     expect(smoke()).toMatch(
-      /uses: actions\/checkout@v4\n {8}with:\n {10}ref: staging\n/,
+      /uses: actions\/checkout@\S+ # \S+\n {8}with:\n {10}ref: staging\n/,
     );
     expect(smoke()).toContain(
       'run: SMOKE_EXPECTED_RELEASE="$(git rev-parse HEAD)" npm run test:smoke',
@@ -215,5 +226,120 @@ describe("the daily staging check (#478)", () => {
         /^ {4}if: .*github\.repository == '[\w.-]+\/[\w.-]+'/m,
       );
     }
+  });
+});
+
+// #507, ADR-0145: every step of a deploy job could read staging's secrets, the install and
+// the build included, and an action was whatever its owner pointed `v4` at.
+describe("what a workflow run may read and run (#507)", () => {
+  const GITHUB = path.join(ROOT, ".github");
+  const withoutComments = (text: string) => text.replace(/^\s*#.*$/gm, "");
+  const secretsIn = (text: string) =>
+    [...withoutComments(text).matchAll(/\bsecrets\b(?:\.([A-Z0-9_]+))?/g)]
+      // The whole context, as in `toJSON(secrets)` or `secrets: inherit`, is every one.
+      .map((match) => match[1] ?? "<all>")
+      .sort();
+
+  // The whole list: a secret in a new place is added here, or it is not set there.
+  it("gives each secret to the steps that use it, and to nothing else", () => {
+    const smoke = (environment: string) => [
+      `${environment}_BASE_URL`,
+      `${environment}_SMOKE_EMAIL`,
+      `${environment}_SMOKE_PASSWORD`,
+    ];
+    const held: Record<string, string[]> = {};
+    for (const file of workflowFiles()) {
+      for (const job of jobNames(file)) {
+        for (const step of steps(jobBlock(job, file))) {
+          const name = /- name: (.*)/.exec(step)?.[1];
+          const secrets = secretsIn(step);
+          if (secrets.length) held[`${job}: ${name}`] = secrets;
+        }
+      }
+    }
+
+    expect(held).toEqual({
+      "deploy_staging: Run DB migrations (staging)": ["STAGING_DATABASE_URL"],
+      "deploy_staging: Trigger staging deploy": [
+        "RENDER_STAGING_DEPLOY_HOOK_URL",
+      ],
+      "smoke_staging: Run smoke tests (staging)": smoke("STAGING"),
+      "deploy_production: Verify staging is healthy (smoke gate)":
+        smoke("STAGING"),
+      "deploy_production: Run DB migrations (production)": [
+        "PRODUCTION_DATABASE_URL",
+      ],
+      "deploy_production: Trigger production deploy": [
+        "RENDER_PRODUCTION_DEPLOY_HOOK_URL",
+      ],
+      "smoke_production: Run smoke tests (production)": smoke("PRODUCTION"),
+      "smoke: Run smoke tests (staging)": smoke("STAGING"),
+    });
+  });
+
+  it.each(workflowFiles())("%s sets no secret outside a step", (file) => {
+    let outside = read(file);
+    for (const job of jobNames(file)) {
+      for (const step of steps(jobBlock(job, file))) {
+        outside = outside.replace(step.trimEnd(), "");
+      }
+    }
+    expect(secretsIn(outside)).toEqual([]);
+  });
+
+  it("pins every action by commit, with its version beside it", () => {
+    const files = (fs.readdirSync(GITHUB, { recursive: true }) as string[])
+      .filter((file) => /^(workflows|actions)\/.*\.ya?ml$/.test(file))
+      .sort();
+    const uses = files.flatMap((file) =>
+      fs
+        .readFileSync(path.join(GITHUB, file), "utf-8")
+        .split("\n")
+        .filter((line) => /^\s*(- )?uses:/.test(line))
+        .map((line) => ({ file, action: line.replace(/^.*?uses:\s*/, "") }))
+        // An action of this repository is the commit that runs.
+        .filter(({ action }) => !action.startsWith("./")),
+    );
+    expect(files).toContain("actions/install-deps/action.yml");
+    expect(uses.length).toBeGreaterThan(0);
+    expect(
+      uses.filter(
+        ({ action }) =>
+          !/^[\w.-]+\/[\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/.test(action),
+      ),
+    ).toEqual([]);
+
+    // One version of each, so that none is left behind.
+    const pins = [...new Set(uses.map(({ action }) => action))];
+    const names = pins.map((pin) => pin.split("@")[0]);
+    expect(names).toEqual([...new Set(names)]);
+  });
+
+  it("has Dependabot keep the pins current, in both places they are", () => {
+    const text = fs.readFileSync(path.join(GITHUB, "dependabot.yml"), "utf-8");
+    expect(text).toMatch(/^ {2}- package-ecosystem: github-actions$/m);
+    // "/" reads the workflows only.
+    expect(text).toMatch(
+      /^ {4}directories:\n {6}- "\/"\n {6}- "\/\.github\/actions\/\*"$/m,
+    );
+  });
+
+  it("installs the contract job's Python packages by hash", () => {
+    const requirements = path.join(ROOT, "tests/contract/schemathesis");
+    const installs = workflowFiles().flatMap(
+      (file) => read(file).match(/\bpip3? install\b.*/g) ?? [],
+    );
+    expect(installs).toEqual([
+      "pip install --require-hashes -r tests/contract/schemathesis/requirements.txt",
+    ]);
+
+    // The generated list holds what its source asks for.
+    const [source, locked] = ["requirements.in", "requirements.txt"].map(
+      (file) => fs.readFileSync(path.join(requirements, file), "utf-8"),
+    );
+    const wanted = source.match(/^[\w.-]+==\S+$/gm) ?? [];
+    expect(wanted.length).toBeGreaterThan(0);
+    const entries = locked.split("\n");
+    for (const pin of wanted) expect(entries).toContain(`${pin} \\`);
   });
 });

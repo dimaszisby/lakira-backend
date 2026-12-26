@@ -1,0 +1,14 @@
+# Python dependencies for Schemathesis-based contract tests. requirements.txt is generated
+# from this file, every package pinned with its hashes; the command is in
+# docs/reference/security/dependency-policy.md.
+schemathesis==4.4.4
+
+# Schemathesis's Hypothesis stack, pinned to the set the contract gate last
+# passed with. Left floating, a fresh install took hypothesis 6.173.2, which
+# removed `hypothesis.internal.conjecture.utils.many`; hypothesis-jsonschema
+# 0.23.2, the newest, still calls it, so every contract case errored in CI on
+# 2026-12-12 while a local venv built earlier passed. Move these together, and
+# only after `npm run contract:local:gate` passes on the new set.
+hypothesis==6.165.9
+hypothesis-jsonschema==0.23.1
+hypothesis-graphql==0.13.1

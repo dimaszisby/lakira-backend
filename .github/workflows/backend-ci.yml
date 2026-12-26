@@ -26,6 +26,11 @@ on:
 permissions:
   contents: read
 
+# A secret is set on the step that uses it, never on a job: a job's env reaches its install
+# and its build too. The test jobs hold none, only plain values for a database that lives as
+# long as the job, so a run from a fork or from Dependabot, which gets no secrets, passes.
+# An action is pinned by commit; .github/dependabot.yml proposes the newer ones (ADR-0145).
+
 # A branch that deploys queues its next run rather than cancelling one mid-migration or
 # mid-deploy; every other ref cancels the run a newer push replaces (audit 2026-11-14 Y65).
 # Each deploy names its own commit (ref= on the hook). Only one run waits per branch: a
@@ -48,7 +53,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # Node from .nvmrc, and node_modules from a cache keyed on the lockfile and the
       # Node version; npm ci only on a miss (#286, ADR-0094).
@@ -91,7 +96,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # Node from .nvmrc, and node_modules from a cache keyed on the lockfile and the
       # Node version; npm ci only on a miss (#286, ADR-0094).
@@ -111,7 +116,7 @@ jobs:
 
       - name: Upload security artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: backend-security-delta
           path: tmp/security
@@ -133,19 +138,19 @@ jobs:
 
     env:
       NODE_ENV: test
-      DATABASE_URL: postgres://postgres:${{ secrets.POSTGRES_PASSWORD_TEST }}@localhost:5432/lakira_ci
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/lakira_ci
       DB_HOST: localhost
       DB_PORT: 5432
       DB_USER: postgres
-      DB_PASSWORD: ${{ secrets.POSTGRES_PASSWORD_TEST }}
+      DB_PASSWORD: postgres
       DB_NAME: lakira_ci
       REDIS_URL: redis://localhost:6379
-      JWT_SECRET: ${{ secrets.JWT_SECRET_TEST }}
+      JWT_SECRET: ci-test-value-that-protects-nothing
       DISABLE_RATE_LIMITING: "true"
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # Node from .nvmrc, and node_modules from a cache keyed on the lockfile and the
       # Node version; npm ci only on a miss (#286, ADR-0094).
@@ -158,7 +163,7 @@ jobs:
 
       - name: Upload unit coverage
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: backend-coverage-unit
           path: coverage
@@ -174,7 +179,7 @@ jobs:
         image: postgres:18
         env:
           POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD_TEST }}
+          POSTGRES_PASSWORD: postgres
           POSTGRES_DB: lakira_ci
         ports:
           - 5432:5432
@@ -211,22 +216,22 @@ jobs:
 
     env:
       NODE_ENV: test
-      DATABASE_URL: postgres://postgres:${{ secrets.POSTGRES_PASSWORD_TEST }}@localhost:5432/lakira_ci
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/lakira_ci
       DB_HOST: localhost
       DB_PORT: 5432
       DB_USER: postgres
-      DB_PASSWORD: ${{ secrets.POSTGRES_PASSWORD_TEST }}
+      DB_PASSWORD: postgres
       DB_NAME: lakira_ci
       REDIS_URL: redis://localhost:6379
       # Connects the suite to the redis service above, as every deployed environment
       # is, and runs the describeRedis suites, which otherwise skip (#276).
       ENABLE_REDIS_INTEGRATION: "true"
-      JWT_SECRET: ${{ secrets.JWT_SECRET_TEST }}
+      JWT_SECRET: ci-test-value-that-protects-nothing
       DISABLE_RATE_LIMITING: "true"
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # Node from .nvmrc, and node_modules from a cache keyed on the lockfile and the
       # Node version; npm ci only on a miss (#286, ADR-0094).
@@ -242,7 +247,7 @@ jobs:
 
       - name: Upload integration coverage
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: backend-coverage-integration
           path: coverage
@@ -279,7 +284,7 @@ jobs:
         image: postgres:18
         env:
           POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD_TEST }}
+          POSTGRES_PASSWORD: postgres
           POSTGRES_DB: lakira_ci
         ports:
           - 5432:5432
@@ -301,20 +306,20 @@ jobs:
 
     env:
       NODE_ENV: test
-      DATABASE_URL: postgres://postgres:${{ secrets.POSTGRES_PASSWORD_TEST }}@localhost:5432/lakira_ci
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/lakira_ci
       DB_HOST: localhost
       DB_PORT: 5432
       DB_USER: postgres
-      DB_PASSWORD: ${{ secrets.POSTGRES_PASSWORD_TEST }}
+      DB_PASSWORD: postgres
       DB_NAME: lakira_ci
       REDIS_URL: redis://localhost:6379
-      JWT_SECRET: ${{ secrets.JWT_SECRET_TEST }}
+      JWT_SECRET: ci-test-value-that-protects-nothing
       PORT: 4000
       DISABLE_RATE_LIMITING: "true"
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # Node from .nvmrc, and node_modules from a cache keyed on the lockfile and the
       # Node version; npm ci only on a miss (#286, ADR-0094).
@@ -361,14 +366,12 @@ jobs:
           wait_with_logs npx wait-on http://localhost:4000/api/v1/health --timeout 180000
 
       - name: Setup Python for Schemathesis
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.11"
 
       - name: Install Schemathesis CLI
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r tests/contract/schemathesis/requirements.txt
+        run: python -m pip install --require-hashes -r tests/contract/schemathesis/requirements.txt
 
       - name: Extract Schemathesis token
         id: schemathesis-token
@@ -412,7 +415,7 @@ jobs:
           fi
 
       - name: Upload Schemathesis contract reports (local)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: schemathesis-contract-local
           path: tests/contract/schemathesis/reports/local
@@ -434,7 +437,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
@@ -453,15 +456,10 @@ jobs:
     needs: [checks, tests, contract_local, image_smoke]
     if: github.ref == 'refs/heads/staging'
     timeout-minutes: 15
-    env:
-      RENDER_STAGING_DEPLOY_HOOK_URL: ${{ secrets.RENDER_STAGING_DEPLOY_HOOK_URL }}
-      STAGING_HEALTH_URL: ${{ secrets.STAGING_HEALTH_URL }}
-      STAGING_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
-      JWT_SECRET: ${{ secrets.JWT_SECRET_TEST }} # or a dedicated staging secret
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # Node from .nvmrc, and node_modules from a cache keyed on the lockfile and the
       # Node version; npm ci only on a miss (#286, ADR-0094).
@@ -472,6 +470,8 @@ jobs:
         run: npm run build
 
       - name: Run DB migrations (staging)
+        env:
+          STAGING_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
         run: npm run migrate:staging:ci
 
       # --fail: a hook that answers 4xx or 5xx fails the job (audit 2026-11-14 Y65). No
@@ -479,6 +479,8 @@ jobs:
       # ref= deploys this run's commit, not the branch's head when the hook is called: a
       # run queued behind this one (see concurrency) deploys and smokes its own.
       - name: Trigger staging deploy
+        env:
+          RENDER_STAGING_DEPLOY_HOOK_URL: ${{ secrets.RENDER_STAGING_DEPLOY_HOOK_URL }}
         run: |
           if [ -z "$RENDER_STAGING_DEPLOY_HOOK_URL" ]; then
             echo "RENDER_STAGING_DEPLOY_HOOK_URL secret is not configured."
@@ -494,11 +496,10 @@ jobs:
     timeout-minutes: 20
     env:
       NODE_ENV: test
-      STAGING_BASE_URL: ${{ secrets.STAGING_BASE_URL }}
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # Node from .nvmrc, and node_modules from a cache keyed on the lockfile and the
       # Node version; npm ci only on a miss (#286, ADR-0094).
@@ -540,16 +541,10 @@ jobs:
     # commit before promotion proceeds (ADR-0039 Part 1) — this gate now fails if
     # staging is healthy but running a different commit than the one about to reach
     # production, e.g. an out-of-band push to staging after the last promotion.
-    env:
-      RENDER_PRODUCTION_DEPLOY_HOOK_URL: ${{ secrets.RENDER_PRODUCTION_DEPLOY_HOOK_URL }}
-      PRODUCTION_HEALTH_URL: ${{ secrets.PRODUCTION_HEALTH_URL }}
-      PRODUCTION_DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
-      STAGING_BASE_URL: ${{ secrets.STAGING_BASE_URL }}
-      JWT_SECRET: ${{ secrets.JWT_SECRET_PRODUCTION }}
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # Node from .nvmrc, and node_modules from a cache keyed on the lockfile and the
       # Node version; npm ci only on a miss (#286, ADR-0094).
@@ -575,10 +570,14 @@ jobs:
         run: npm run build
 
       - name: Run DB migrations (production)
+        env:
+          PRODUCTION_DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
         run: npm run migrate:production:ci
 
       # --fail and ref=, as for staging (audit 2026-11-14 Y65).
       - name: Trigger production deploy
+        env:
+          RENDER_PRODUCTION_DEPLOY_HOOK_URL: ${{ secrets.RENDER_PRODUCTION_DEPLOY_HOOK_URL }}
         run: |
           if [ -z "$RENDER_PRODUCTION_DEPLOY_HOOK_URL" ]; then
             echo "RENDER_PRODUCTION_DEPLOY_HOOK_URL secret is not configured."
@@ -602,7 +601,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # Node from .nvmrc, and node_modules from a cache keyed on the lockfile and the
       # Node version; npm ci only on a miss (#286, ADR-0094).

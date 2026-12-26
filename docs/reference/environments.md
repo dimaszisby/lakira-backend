@@ -48,7 +48,7 @@ FE standard (agreed): `API_URL` and `NEXT_PUBLIC_API_BASE_URL` must be equal for
 
 Related secret names:
 
-- Backend CI/CD: `STAGING_BASE_URL`, `STAGING_HEALTH_URL`
+- Backend CI/CD: `STAGING_BASE_URL`
 - FE CI/CD (recommended): `STAGING_API_BASE_URL` mapped to both FE runtime vars
 
 `TBD` follow-up question: what is the production backend web-service base URL (including `/api/v1`) once production is provisioned?
@@ -104,7 +104,7 @@ Related secret names:
   - Port: `5432`
   - DB name: `lakira_ci`
   - User: `postgres`
-  - Password: `${{ secrets.POSTGRES_PASSWORD_TEST }}`
+  - Password: `postgres`
 
 > **Postgres version is pinned to the same major everywhere: `postgres:18`.** Render's managed
 > Postgres runs 18, so dev Compose and the CI services both match it. Before 2026-08-23 these were 17 / 17 / 15 respectively — the gate
@@ -127,22 +127,21 @@ Related secret names:
   - Host: `localhost` (use `redis` only if the job itself runs inside a container)
   - Port: `6379`
 - **Key env vars in CI jobs:**
-  - `DATABASE_URL=postgres://postgres:${{ secrets.POSTGRES_PASSWORD_TEST }}@localhost:5432/lakira_ci`
+  - `DATABASE_URL=postgres://postgres:postgres@localhost:5432/lakira_ci`
   - `DB_HOST=localhost`
   - `DB_PORT=5432`
   - `DB_USER=postgres`
-  - `DB_PASSWORD=${{ secrets.POSTGRES_PASSWORD_TEST }}`
+  - `DB_PASSWORD=postgres`
   - `DB_NAME=lakira_ci`
   - `REDIS_URL=redis://localhost:6379`
   - `NODE_ENV=test`
-  - `JWT_SECRET=${{ secrets.JWT_SECRET_TEST }}`
+  - `JWT_SECRET`, a plain value of 39 characters
   - `DISABLE_RATE_LIMITING=true` in `security_delta`, `unit`, `integration` and `contract_local`, so the suites and Schemathesis see 2xx/4xx responses instead of global 429 throttles. Leave unset in other environments to keep production limits enforced.
   - `ALLOW_TEST_HTTP_SERVER=true` is injected by `npm run start:test` so the HTTP server can bind to port `4000` even in `NODE_ENV=test`.
 
-Secrets to define in GitHub:
-
-- `POSTGRES_PASSWORD_TEST`
-- `JWT_SECRET_TEST`
+These jobs read no GitHub secret. Their values protect a database that lives as long as the job, and a run from a
+fork or from Dependabot gets no secrets
+([ADR-0145](../explanation/decisions/adr-0145-a-secret-reaches-one-step-and-an-action-is-pinned.md)).
 
 Contract fixtures in CI:
 
@@ -227,14 +226,13 @@ Nothing migrates staging or production by hand: the hand-run `migrate:staging*` 
 `migrate:production*` scripts were removed in #319. A rollback that cannot wait for a forward
 migration follows [roll back a remote migration](../how-to/ci-cd/roll-back-a-remote-migration.md).
 
-GitHub secrets for staging deploy:
+GitHub secrets for staging deploy, each set only on the steps that use it (ADR-0145):
 
 - `STAGING_DATABASE_URL` – the staging Postgres's **external** URL. CI migrates from GitHub's
   runners, which cannot reach the internal one.
 - `RENDER_STAGING_DEPLOY_HOOK_URL` – Render deploy hook URL, whole, with its `?key=`: CI appends
   `&ref=<commit>` so Render deploys the commit the run tested.
 - `STAGING_BASE_URL` – e.g. `https://lakira-backend-staging.onrender.com/api/v1`
-- `STAGING_HEALTH_URL` – e.g. `https://lakira-backend-staging.onrender.com/api/v1/health`
 - `STAGING_SMOKE_EMAIL`, `STAGING_SMOKE_PASSWORD` – the staging smoke account the smoke suite
   logs in as (ADR-0095). Required: without them the staging smoke and the production gate fail.
 - (Optional) `RENDER_API_KEY` / `RENDER_SERVICE_ID` – if you move from deploy hooks to Render API/CLI deployments.
@@ -321,7 +319,7 @@ the VPS rather than Render.
 
 - **Backend URL:** `TBD` (production service URL not available yet)
 - **Database:** `lakira_prod` with stricter access controls.
-- **Secrets the `deploy_production` job reads:** `RENDER_PRODUCTION_DEPLOY_HOOK_URL`, `PRODUCTION_HEALTH_URL`, `PRODUCTION_DATABASE_URL`, `JWT_SECRET_PRODUCTION`, and staging's `STAGING_BASE_URL`, `STAGING_SMOKE_EMAIL` and `STAGING_SMOKE_PASSWORD` for its pre-deploy gate.
+- **Secrets the `deploy_production` job reads:** `RENDER_PRODUCTION_DEPLOY_HOOK_URL`, `PRODUCTION_DATABASE_URL`, and staging's `STAGING_BASE_URL`, `STAGING_SMOKE_EMAIL` and `STAGING_SMOKE_PASSWORD` for its pre-deploy gate.
 - **Secrets the `smoke_production` job reads** (#319), as **repository** secrets: the job has no
   `environment:`, so it cannot read the `production` environment's own secrets, and giving it one
   would ask for a second approval. `PRODUCTION_BASE_URL` (the API base, ending
