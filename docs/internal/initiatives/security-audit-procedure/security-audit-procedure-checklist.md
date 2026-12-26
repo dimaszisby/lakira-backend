@@ -19,11 +19,12 @@
 
 ## Phase 2 — The audit
 
-- [ ] The run package, its plan first
-- [ ] Gates, reviewers, probes, outside tools
-- [ ] Findings: advisories, then the list the owner confirms, then issues
-- [ ] The index: the new row, and the 2026-05-18 row says it was not carried out
-- [ ] Steps for the controls that have none yet
+- [x] The run package, its plan first
+- [x] Gates, reviewers, probes, outside tools
+- [x] Findings: advisories, then the list the owner confirms, then issues
+- [x] The index: the new row, and the 2026-05-18 row says it was not carried out
+- [x] Steps for the controls that have none yet
+- [x] The High finding fixed in #511, and the run completed
 
 ## Discovered
 
@@ -38,6 +39,9 @@
 - GuardDog answers `"issues": 0` for a package it could not read. The step says to look at `errors`.
 - A fork that starts its first run failed the framework test until the run was completed. The checks of the
   current run now wait for a completed one.
+- Part 2: the steps for a race did not say which protection to remove. The first try removed a lock the case does
+  not rest on, and its test still passed. They now name each one.
+- Part 2: a test file that cannot load shows no failed test. Read `Test Suites:` beside `Tests:`.
 
 ## Acceptance
 
@@ -46,9 +50,9 @@
 - [x] AC-3 — `audit-target.test.ts`, and both commands refused a remote address when run
 - [x] AC-4 — 22 breaks over the six probes, each reported by its probe
 - [x] AC-5 — in this repository, in a fork, and in a fork whose first run is in progress
-- [ ] AC-6
-- [ ] AC-7
-- [ ] AC-8
+- [x] AC-6 — 34 of 34, checked by the framework test
+- [x] AC-7 — the four private findings show an id, a severity, a status and an advisory
+- [x] AC-8 — #506 to #510
 
 ## Gates
 
@@ -64,4 +68,4 @@ Part 1:
 
 Part 2:
 
-- [ ] every gate, in the fresh clone
+- [x] every gate, in the fresh clone: 2,964 unit and 872 integration tests

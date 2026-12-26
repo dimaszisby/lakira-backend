@@ -49,6 +49,32 @@ When you are done: `docker rm -f -v audit-pg audit-redis`.
 
 ## Steps by control
 
+### LC-ARCH-01: every entry point is in the threat model
+
+1. List the operations of the OpenAPI file, and the queues `src/worker.ts` consumes.
+2. Passes when each is covered by an entry point and a trust boundary in the run's `threat-model.md`.
+
+### LC-ARCH-02: the threats to what matters are written down
+
+1. Compare the assets with the last run's, and add what the API gained since.
+2. Passes when each asset has a scenario, and each scenario names its controls and a rating.
+
+### LC-AUTH-01: sign-up and sign-in input is validated
+
+1. Read `src/features/shared/auth/infrastructure/http/router.ts`. Each route with a body has
+   `requireJsonObjectBody` and `validate` ahead of its controller.
+2. Run `auth-credential-limits.test.ts` and `json-body-guard.test.ts`.
+3. Compare each address and name rule with the database model's own. Passes when the model refuses nothing the
+   schema accepts: what it refuses alone is answered 500.
+
+### LC-AUTH-02: sign-in guesses are bounded
+
+1. Read the router and `LoginUser.ts`: the limiter is first, and the attempt is counted before the account is
+   looked up.
+2. Run `auth-lockout.test.ts` with `ENABLE_REDIS_INTEGRATION=true`. Without it the file is skipped, which is
+   not a pass.
+3. Run the `address` probe. CI turns the limiters off, so its tests do not prove them.
+
 ### LC-AUTH-03: whether an answer reveals an account
 
 1. Run the `enumeration` probe on a machine that is otherwise idle: it compares times.
@@ -81,6 +107,12 @@ Run the tests below, then read each use case for a path they miss.
 3. Read the routes that return a list or a sum, and check that the owner is in the query itself, not filtered
    after. The probe cannot see whose rows a sum counted.
 
+### LC-AUTHZ-02: no one can give themselves a role
+
+1. Run the `roles` probe, and `organization-roles.test.ts`.
+2. Read each write schema. Passes when none takes an owner, an organization or a role that its route then acts on
+   without a check.
+
 ### LC-SESSION-01: the token's secret cannot be guessed
 
 1. The `secret` probe tries every value this repository has published for `JWT_SECRET`. Locally it proves only
@@ -94,17 +126,87 @@ Run the tests below, then read each use case for a path they miss.
 
 3. Record the result, never the token. Delete the file.
 
+### LC-INPUT-01: input is validated before use
+
+1. Read each router. Each route with a body, a query or an id has `validate`.
+2. Run `json-body-guard.test.ts` and `requests-match-the-spec.test.ts`.
+3. Read a record by its id in capitals, change it, and read it again. Passes when both answers are current.
+
+### LC-INPUT-02: a body has a size limit
+
+1. Run `__tests__/integration/middleware/error-envelope-residuals.test.ts`: an oversized body gets 413.
+2. Run `__tests__/unit/shared/middleware/http-pipeline.test.ts`: a request is counted before its body is read.
+3. Run `__tests__/unit/openapi-request-rules.test.ts`: every text field of a request body states a longest size.
+4. Read `REQUEST_BODY_LIMIT` in `src/config/zodEnv.ts`, and in each environment.
+
 ### LC-INPUT-03: input cannot change the server's objects
 
 1. Run `prototype`, on an API you started for it: once a prototype has changed, every later result is wrong.
 2. Search `src/` for code that copies keys it did not choose: `Object.assign`, a loop over `Object.keys` that
    assigns, or a merge from a package.
 
+### LC-API-01: the docs need a sign-in
+
+1. Ask for `/api/v1/docs/` and `/api/v1/docs/openapi.json` without a token. Passes when both answer 401.
+2. Run `__tests__/integration/docs/swagger.test.ts`.
+3. Run `__tests__/unit/config/zodEnv.production-guard.test.ts`: `SWAGGER_REQUIRE_AUTH=false` is refused.
+
+### LC-API-02: CORS matches the routes
+
+1. Run `__tests__/unit/scripts/cors-methods-rule.test.ts` and `__tests__/integration/middleware/cors.test.ts`.
+2. Send an `Origin` that is not listed. Passes when no `Access-Control-Allow-Origin` comes back.
+
+### LC-API-03: a method a path does not have is refused
+
+1. For each path of the OpenAPI file, send one method it does not list.
+2. Passes when each answers 405 with `Allow`. `/health`, `/ready` and `/admin/_ping` answer 404, which is known.
+3. Run `__tests__/unit/shared/middleware/method-guard.test.ts` for TRACE.
+
+### LC-DATA-01: the database's certificate is checked
+
+1. Run `__tests__/unit/config/config-cjs-tls.test.ts` and `__tests__/unit/config/db-tls-warning.test.ts`.
+2. `grep -rn "rejectUnauthorized" src`. Passes when only `db.ts` and `config.cjs` set it, from the setting.
+
+### LC-DATA-02: a missing secret stops the start
+
+1. Run `__tests__/unit/config/zodEnv.connection-url.test.ts` and `zodEnv.production-guard.test.ts` beside it.
+2. Start the built server without `JWT_SECRET`. Passes when it exits with 1 and names the variable, not a value.
+
+### LC-DATA-03: no live secret in the git history
+
+A clone leaves out the branches of closed pull requests, which anyone can still read on GitHub. Fetch them
+first. With them the scan takes about 15 minutes, so run it apart from the test suites, which it slows down.
+
+```bash
+git fetch origin '+refs/pull/*/head:refs/remotes/pull/*'
+gitleaks git --redact --no-banner --log-opts=--all --report-format json --report-path tmp/security/gitleaks.json .
+```
+
+For each result, find out whether the value was ever real. A live secret is replaced first, by the owner.
+Removing it from the history is not a fix: assume it was read.
+
+### LC-LOG-01: no secret or address in a log
+
+1. Run the unit tests `logger-redact`, `logger-error-payload`, `sentry-scrub` and `error-log-lines`.
+2. Keep the API's output while the probes run. Search it for the seed's addresses and password, for `eyJ`, and
+   for the addresses the probes send from. Passes when none is there.
+
+### LC-LOG-02: an error shows nothing of the inside
+
+1. Run `__tests__/unit/shared/middleware/error.test.ts` and `not-found.test.ts` beside it.
+2. Passes when a 5xx outside development and test holds the fixed message, with no stack and no SQL.
+
 ### LC-ABUSE-01: a client cannot leave its limit
 
 1. Run `address`. It sends what a client behind one proxy can send.
 2. Compare `TRUST_PROXY` in each deployment with the number of proxies in front of it. One too many lets a
    client choose its own address.
+
+### LC-ABUSE-02: test-only routes are off
+
+1. `grep -rn "ENABLE_DUMMY_ENDPOINTS" src`. Each dummy route is behind the flag and behind the sign-in.
+2. Run `__tests__/unit/features/metric/infrastructure/http/router.test.ts`, and the one of `metric-log`.
+3. Load the settings with `NODE_ENV=production` and the flag on. Passes when that is refused.
 
 ### LC-ABUSE-03: links, rotations and counters used at the same time
 
@@ -123,18 +225,25 @@ each row, also remove the lock or the condition in a copy, and check that the te
 | Sign-in guesses             | `auth-lockout.test.ts`                 | judges at most 5 of 30 parallel wrong guesses                              |
 | Current password guesses    | `auth-credential-changes.test.ts`      | parallel guesses cannot outrun the limit: at most 5 are judged             |
 
-### LC-DATA-03: no live secret in the git history
+What to remove, one at a time, in a copy:
 
-A clone leaves out the branches of closed pull requests, which anyone can still read on GitHub. Fetch them
-first.
+- **The four links:** the condition that the link is unused, in the repository's `spend` or `spendVoidingOthers`.
+- **Two invites:** the unique index, in the copy's migration and a new database.
+- **One refresh cookie:** the family lock in `findByTokenHashForUpdate`. The one in `revokeFamily` changes nothing
+  here, since the look-up has already taken it.
+- **A refresh and a logout:** the family lock in `revokeFamily`.
+- **The two counters:** the call to `reserve` in `LoginUser` and in `ConfirmCurrentPassword`.
 
-```bash
-git fetch origin '+refs/pull/*/head:refs/remotes/pull/*'
-gitleaks git --redact --no-banner --log-opts=--all --report-format json --report-path tmp/security/gitleaks.json .
-```
+### LC-SCA-01: known flaws in production packages are looked at
 
-For each result, find out whether the value was ever real. A live secret is replaced first, by the owner.
-Removing it from the history is not a fix: assume it was read.
+1. `npm audit --omit=dev --json > tmp/security/npm-audit-production.json`
+2. Check that the file has `metadata`. Without it the scan failed, and zero flaws means nothing.
+3. Passes when no critical or high is open, and each other one has a line in `dependency-policy.md`.
+
+### LC-SCA-02: the triage is written down
+
+1. Compare the newest snapshot in `docs/reference/security/dependency-policy.md` with today's `npm audit`.
+2. For each package it calls development only, check with `npm ls <package> --omit=dev` that it is.
 
 ### LC-SCA-03: no malicious package
 
@@ -156,6 +265,19 @@ docker run --rm -i --cap-drop ALL --network none -v "$PWD/node_modules:/scan/nod
   jq -r '.packages[].resolved // empty' package-lock.json | grep -v '^https://registry.npmjs.org/'
   ```
 
+### LC-CICD-01: the security job runs where it should
+
+1. Read `backend-ci.yml`. The unit, integration and contract jobs need `security_delta`.
+2. Run `__tests__/unit/ci-workflow-shape.test.ts`.
+3. Open the last run on `dev` and on `staging`. Passes when `Security Delta Checks` succeeded and its artifact
+   holds an audit with `metadata`.
+
+### LC-CICD-02: the gate stops what it should
+
+1. Run `npm run test:unit:security-framework`.
+2. Run the gate with a registry that does not answer: `npm_config_registry=http://127.0.0.1:9 npm run security:delta:gate`.
+3. Give the evaluator a report of `{}`. Passes when both fail.
+
 ### LC-CICD-03: what the workflows run
 
 ```bash
@@ -165,6 +287,18 @@ uvx zizmor@1.33.1 --offline .github
 Then read each workflow for what a linter cannot judge: which jobs hold a secret, whether a pull request from a
 fork can start one, and whether an action from outside GitHub is worth its access. An action pinned by a tag
 runs whatever its owner points the tag at next.
+
+### LC-RUNTIME-01: production refuses unsafe settings
+
+1. Run `__tests__/unit/config/zodEnv.production-guard.test.ts` and `zodEnv.node-env-defaults.test.ts` beside it.
+2. List the switches of `src/config/zodEnv.ts`. Passes when each unsafe value is refused in production, or a
+   comment says why it is not.
+
+### LC-RUNTIME-02: the API copes without Redis
+
+1. Run `rate-limit-redis-outage.test.ts` in `__tests__/integration/middleware/`, and `auth-silent-redis.test.ts`.
+2. Start the API with `REDIS_REQUIRED=false`, stop its Redis, and send six wrong passwords. Passes when `/ready`
+   stays 200 and the sixth gets 429.
 
 ### LC-RUNTIME-03: what is in the image
 
@@ -176,6 +310,16 @@ docker image inspect audit-image --format '{{.Id}}'
 
 Record the image's id with the result. Check that the base image is still supported, and that the image runs as
 a user of its own.
+
+### LC-IR-01: incidents are recorded
+
+1. Read `docs/internal/incidents/`. Passes when each incident since the last run has a cause and what changed.
+2. Fill in `incidents.md` and `decisions.md`, or say `None`.
+
+### LC-IR-02: one run follows the last
+
+1. Read the index. Each run says whether it was carried out.
+2. Passes when each finding the last completed run left open is in this run's findings log.
 
 ## Tools from outside
 

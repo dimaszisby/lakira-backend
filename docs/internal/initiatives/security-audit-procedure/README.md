@@ -1,7 +1,7 @@
 # Security audit procedure
 
-**Status:** Part 1 (the procedure) in progress. Part 2 (the audit) starts once part 1 is merged and the owner says so.
-**Issue:** #349 · **Slug:** `security-audit-procedure` · **Branch:** `chore/349-security-audit-procedure`
+**Status:** Done. Part 1 (the procedure) merged in #505. Part 2 (the audit) is the run [audit-2026-12-26](../../audits/security/audit-2026-12-26/README.md), and its High finding was fixed in #511.
+**Issue:** #349 · **Slug:** `security-audit-procedure` · **Branches:** `chore/349-security-audit-procedure`, `docs/349-security-audit-2026-12-26`
 
 - [Plan](security-audit-procedure-plan.md) — goals, acceptance criteria, phases
 - [Checklist](security-audit-procedure-checklist.md) — work items, acceptance, gates
