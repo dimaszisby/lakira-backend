@@ -324,6 +324,20 @@ describe("what a workflow run may read and run (#507)", () => {
     );
   });
 
+  // #510, ADR-0147. A new Node major is a decision of its own (ADR-0046).
+  it("has Dependabot keep the production image's Node release current, within its major", () => {
+    const text = fs.readFileSync(path.join(GITHUB, "dependabot.yml"), "utf-8");
+    const docker = text
+      .split(/^(?= {2}- package-ecosystem: )/m)
+      .find((entry) => /^ {2}- package-ecosystem: docker$/m.test(entry));
+    expect(docker).toMatch(/^ {4}directory: "\/"$/m);
+    expect(docker).toMatch(/^ {6}interval: weekly$/m);
+    expect(docker).toMatch(/^ {6}default-days: 7$/m);
+    expect(docker).toMatch(
+      /^ {4}ignore:\n {6}- dependency-name: node\n {8}update-types: \["version-update:semver-major"\]$/m,
+    );
+  });
+
   it("installs the contract job's Python packages by hash", () => {
     const requirements = path.join(ROOT, "tests/contract/schemathesis");
     const installs = workflowFiles().flatMap(

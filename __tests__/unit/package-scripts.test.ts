@@ -9,11 +9,12 @@ import path from "path";
  * process that starts the app, and a migrate command carries both of its flags.
  */
 const ROOT = path.resolve(__dirname, "../..");
-const scripts = (
-  JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf-8")) as {
-    scripts: Record<string, string>;
-  }
-).scripts;
+const { scripts, scarfSettings } = JSON.parse(
+  fs.readFileSync(path.join(ROOT, "package.json"), "utf-8"),
+) as {
+  scripts: Record<string, string>;
+  scarfSettings?: { enabled?: boolean };
+};
 
 /** Each command a script chains with `&&`, `||` or `;`. */
 const commands = (script: string) =>
@@ -51,4 +52,10 @@ describe("package.json scripts (#272, ADR-0090)", () => {
         .map(({ name }) => name),
     ).toEqual([]);
   });
+});
+
+// #510, finding SEC-20261226-013. `@scarf/scarf` comes with swagger-ui-express, and its install
+// script told a third party the platform and a hash of this project's name.
+it("package.json turns Scarf's report off", () => {
+  expect(scarfSettings).toEqual({ enabled: false });
 });

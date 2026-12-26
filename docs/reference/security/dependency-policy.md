@@ -9,7 +9,7 @@ Establish a predictable, portfolio-grade process for evaluating, triaging, and r
 - **Runtime dependencies** (packages shipped with the service: the Docker image, and today's Render deployment).
 - **Dev/test tooling** (lint, jest, schemathesis, etc.) — still tracked, but lower priority unless they compromise CI.
 - Direct and transitive packages listed in `package.json` / `package-lock.json`.
-- Node.js runtime itself (pinned to `24.x` via `.nvmrc`, `.node-version`, `package.json "engines"` and the Dockerfiles; CI reads `.nvmrc`).
+- Node.js runtime itself (pinned to `24.x` via `.nvmrc`, `.node-version`, `package.json "engines"` and `Dockerfile.dev`, and to one exact release in `Dockerfile`; CI reads `.nvmrc`).
 
 ## Roles & Ownership
 
@@ -89,9 +89,27 @@ Both are pinned to exact content
 
   It keeps every version it can. Add `--upgrade --exclude-newer <a week ago, as YYYY-MM-DD>` to renew them all.
 
+## The Production Image
+
+`Dockerfile` starts from one exact Node release, by digest
+([ADR-0147](../../explanation/decisions/adr-0147-the-production-image-is-pinned-and-holds-no-package-manager.md)).
+
+- **Dependabot** looks once a week for a newer Node 24 release at least a week old, and never proposes a new major
+  version. Merge its pull request when the `Build and smoke the production image` check passes.
+- **A serious flaw in Node does not wait a week.** Change the tag and the digest on all three `FROM` lines by hand. This
+  prints the digest:
+
+  ```bash
+  docker pull node:<version>-alpine && docker image inspect node:<version>-alpine --format '{{index .RepoDigests 0}}'
+  ```
+
+- **Alpine's own packages** are updated by every build that starts without a cache, as CI's does.
+
 ## Change Control Expectations
 
 - Never run `npm audit fix --force` on main or release branches.
+- Keep `scarfSettings` off in `package.json`. `@scarf/scarf`, which comes with `swagger-ui-express`, otherwise reports each
+  install to a third party (#510).
 - Name the packages to move. A plain `npm audit fix` moves others too, and downgrades some.
 - Take only releases at least a week old: `npm update --before=<YYYY-MM-DD> <package>`. A hijacked release is
   usually found within days. A Critical or High fix for a runtime dependency does not wait.

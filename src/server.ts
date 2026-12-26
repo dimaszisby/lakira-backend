@@ -2,6 +2,7 @@ import { env } from "./config/envManager.js";
 import http from "http";
 import logger, { logUnhandledRejection } from "@/utils/logger.js";
 import { APP_NAME, currentAppNameMismatch } from "@/config/app-name.js";
+import { warnWhenConnectionsAreInClearText } from "@/config/connection-warnings.js";
 
 // The app and its features: every feature built once, here, and handed to its
 // router (ADR-0072). Importing a feature constructs nothing (ADR-0045).
@@ -75,6 +76,8 @@ const startServer = async () => {
       );
       return;
     }
+
+    warnWhenConnectionsAreInClearText(env, (message) => logger.warn(message));
 
     // Authenticate database connection
     await sequelize.authenticate();

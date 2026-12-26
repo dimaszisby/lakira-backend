@@ -21,8 +21,9 @@
 
 The run found fourteen things: one High, three Medium and ten Low. The High one was fixed in #511 before the run
 closed. The three Medium ones were fixed after it: `SEC-20261226-002` in #513, `SEC-20261226-005` for #506, and
-`SEC-20261226-006` for #507. Two Low ones, `SEC-20261226-009` and `SEC-20261226-010`, were fixed for #509, and eight
-are open. Four of the fourteen could be used before they are fixed, so only their id, severity and status are here.
+`SEC-20261226-006` for #507. Six Low ones were fixed too: `SEC-20261226-009` and `SEC-20261226-010` for #509, and
+`SEC-20261226-008`, `SEC-20261226-011`, `SEC-20261226-013` and `SEC-20261226-014` for #510. Four are open. Four of the
+fourteen could be used before they were fixed, so only their id, severity and status are here: see `decisions.md`.
 The ten others are in #506 to #510. No secret is in the git history, and no installed package is malicious.
 
 ## Gates

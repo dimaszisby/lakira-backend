@@ -8,7 +8,8 @@
 # What it checks:
 #   1. The production Dockerfile builds.
 #   2. The image runs as a non-root user.
-#   3. It carries runtime dependencies only, and bcrypt's native binary loads.
+#   3. It carries runtime dependencies only, no package manager (ADR-0147), and
+#      bcrypt's native binary loads.
 #   4. It defaults to NODE_ENV=production (ADR-0050): a production-unsafe switch
 #      is refused at startup when NODE_ENV is not set.
 #   5. In production mode it serves /health and /ready against Postgres (over
@@ -111,12 +112,12 @@ in_image() {
 # 1. Build
 # ---------------------------------------------------------------------------
 if [[ -z "$IMAGE" ]]; then
-  # Left in place afterwards on purpose: the next build reuses its layers.
-  # --pull, so a cached node:24-alpine never holds back a Node security
-  # release (node-24-runtime D-05).
+  # Left in place afterwards on purpose: the next build reuses its layers, the one
+  # that updates Alpine's packages too. CI starts with none, and so does
+  # `npm run docker:build`.
   IMAGE="image-smoke:local"
   echo "[image-smoke] building ${IMAGE} from ./Dockerfile"
-  docker build --pull -t "$IMAGE" . || fail "1. image builds"
+  docker build -t "$IMAGE" . || fail "1. image builds"
   pass "1. image builds"
 else
   docker image inspect "$IMAGE" >/dev/null 2>&1 ||
@@ -138,9 +139,12 @@ in_image 'test -f dist/server.js' ||
   fail "3. runtime dependencies only" "dist/server.js is missing"
 in_image 'test ! -e node_modules/typescript' ||
   fail "3. runtime dependencies only" "devDependencies are installed (typescript found)"
+managers="$(in_image 'for m in npm npx yarn yarnpkg corepack; do command -v "$m"; done; ls -d /usr/local/lib/node_modules /opt/yarn-* 2>/dev/null; true')"
+[[ -z "$managers" ]] ||
+  fail "3. runtime dependencies only" "a package manager is installed: ${managers//$'\n'/ }"
 in_image "node -e \"require('bcrypt').hashSync('smoke', 4)\"" ||
   fail "3. runtime dependencies only" "bcrypt's native binary does not load"
-pass "3. runtime dependencies only, bcrypt loads"
+pass "3. runtime dependencies only, no package manager, bcrypt loads"
 
 # ---------------------------------------------------------------------------
 # 4. Defaults to production (ADR-0050)
