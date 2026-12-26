@@ -653,4 +653,113 @@ describe("security framework validation suite", () => {
     expect(gateResult.totals.blocking).toBe(0);
     expect(gateResult.totals.backlogWarnings).toBe(1);
   });
+
+  // #506: whatever the gate cannot judge fails it.
+  const runGate = (name: string, report: unknown, policy?: unknown) => {
+    const inputPath = path.join(TMP_ROOT, `${name}-input.json`);
+    const outputPath = path.join(TMP_ROOT, `${name}-output.json`);
+    const policyPath = policy
+      ? path.join(TMP_ROOT, `${name}-policy.json`)
+      : GATE_POLICY;
+    writeJson(inputPath, report);
+    if (policy) writeJson(policyPath, policy);
+    // A result an earlier run left.
+    writeJson(outputPath, { passed: true });
+
+    const result = runNodeScript(GATE_SCRIPT, [
+      "--input",
+      inputPath,
+      "--policy",
+      policyPath,
+      "--output",
+      outputPath,
+    ]);
+    const gateResult = fs.existsSync(outputPath)
+      ? (JSON.parse(fs.readFileSync(outputPath, "utf8")) as {
+          passed: boolean;
+          blockingFindings: { id: string; reason: string }[];
+        })
+      : undefined;
+    return { result, gateResult };
+  };
+  const highFinding = (overrides: Record<string, unknown>) => ({
+    id: "SIM-HIGH-002",
+    severity: "high",
+    status: "open",
+    ...overrides,
+  });
+
+  it("gate policy: a report with no list of findings fails, and leaves no earlier result", () => {
+    for (const report of [{}, { findings: {} }]) {
+      const { result, gateResult } = runGate("no-findings-list", report);
+      assertExitCode(result, 1);
+      expect(result.stderr).toContain("the report has no list `findings`");
+      expect(gateResult).toBeUndefined();
+    }
+  });
+
+  it("gate policy: a status the policy does not know counts as open", () => {
+    const statuses = ["fixed", "in progress", "in_progress", "open", undefined];
+    const { result, gateResult } = runGate(
+      "unknown-status",
+      buildDeltaReport(
+        statuses.map((status, i) => highFinding({ id: `S-${i}`, status })),
+      ),
+    );
+    assertExitCode(result, 1);
+    expect(gateResult?.passed).toBe(false);
+    expect(gateResult?.blockingFindings.map(({ id }) => id)).toEqual([
+      "S-0",
+      "S-1",
+      "S-2",
+      "S-3",
+      "S-4",
+    ]);
+    expect(gateResult?.blockingFindings[0].reason).toContain(
+      "status the policy does not know",
+    );
+  });
+
+  it("gate policy: a resolved high passes", () => {
+    const { result, gateResult } = runGate(
+      "resolved-high",
+      buildDeltaReport([
+        highFinding({ status: "verified" }),
+        highFinding({ status: "Closed" }),
+      ]),
+    );
+    assertExitCode(result, 0);
+    expect(gateResult?.passed).toBe(true);
+  });
+
+  it("gate policy: a severity the policy does not know blocks", () => {
+    const { result, gateResult } = runGate(
+      "unknown-severity",
+      buildDeltaReport([
+        highFinding({ id: "V-0", severity: "severe" }),
+        highFinding({ id: "V-1", severity: undefined }),
+        highFinding({ id: "V-2", severity: "info" }),
+      ]),
+    );
+    assertExitCode(result, 1);
+    expect(gateResult?.blockingFindings.map(({ id }) => id)).toEqual([
+      "V-0",
+      "V-1",
+    ]);
+  });
+
+  it("gate policy: a policy without one of its lists fails", () => {
+    const policy = JSON.parse(fs.readFileSync(GATE_POLICY, "utf8")) as Record<
+      string,
+      unknown
+    >;
+    for (const list of ["failOnSeverities", "severityOrder"]) {
+      const { result } = runGate("short-policy", buildDeltaReport([]), {
+        ...policy,
+        [list]: [],
+      });
+      assertExitCode(result, 1);
+      expect(result.stderr).toContain(`the policy has no list \`${list}\``);
+    }
+  });
 });

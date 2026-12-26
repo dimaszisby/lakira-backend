@@ -37,6 +37,8 @@ Run the security checks defined in `docs/how-to/security/release-delta-sop.md`.
 
    - **Pass**: `blocking=0` — no unresolved High/Critical findings
    - **Block**: any unresolved High/Critical findings
+   - **No such file**: the scan did not run, so nothing is known about the packages. Report the message
+     step 2 printed, not a pass, and run it again
 
 4. **Report findings**:
 

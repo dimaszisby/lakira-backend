@@ -105,7 +105,7 @@ Output:
 Behavior:
 
 - Exit code `0`: pass
-- Exit code `1`: blocked (usually unresolved High/Critical)
+- Exit code `1`: blocked by an unresolved High/Critical finding, or nothing could be judged
 
 ### Run Delta + Gate Together
 
@@ -165,6 +165,16 @@ Fix:
 
 - Remediate finding, then re-run `npm run security:delta:gate`.
 - If truly temporary, use formal exception process from `docs/reference/security/security-exceptions-policy.md`.
+
+### The dependency scan did not run
+
+Cause: `npm audit` gave no scan in three tries. The message names the reason, and npm's own answer is in
+`tmp/security/npm-audit-production.json`.
+
+Fix:
+
+- If npm's registry is down, wait and run it again. In CI, re-run the job.
+- Do not look for a vulnerable package: the packages were not checked.
 
 ### No output file generated
 

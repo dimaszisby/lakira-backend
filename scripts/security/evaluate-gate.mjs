@@ -88,11 +88,22 @@ const isAcceptedExceptionValid = (finding, policy, now) => {
   return { ok: true, reason: "accepted risk valid" };
 };
 
+// Without one of these the gate would pass while it judged nothing (#506).
+const requirePolicyList = (policy, name) => {
+  const list = policy[name];
+  if (!Array.isArray(list) || list.length === 0) {
+    throw new Error(`Nothing was judged: the policy has no list \`${name}\``);
+  }
+  return new Set(list.map(normalize));
+};
+
 const evaluate = (deltaReport, policy) => {
-  const findings = Array.isArray(deltaReport.findings)
-    ? deltaReport.findings
-    : [];
-  const failOn = new Set((policy.failOnSeverities ?? []).map(normalize));
+  const { findings } = deltaReport;
+  if (!Array.isArray(findings)) {
+    throw new Error("Nothing was judged: the report has no list `findings`");
+  }
+  const failOn = requirePolicyList(policy, "failOnSeverities");
+  const knownSeverities = requirePolicyList(policy, "severityOrder");
   const openStatuses = new Set((policy.openStatuses ?? []).map(normalize));
   const resolvedStatuses = new Set(
     (policy.resolvedStatuses ?? []).map(normalize),
@@ -111,6 +122,16 @@ const evaluate = (deltaReport, policy) => {
     const severity = normalize(finding.severity);
     const status = normalize(finding.status || "open");
 
+    if (!knownSeverities.has(severity)) {
+      blockingFindings.push({
+        id: finding.id,
+        severity,
+        status,
+        reason: "severity the policy does not know",
+      });
+      continue;
+    }
+
     if (failOn.has(severity)) {
       if (resolvedStatuses.has(status)) continue;
 
@@ -127,14 +148,14 @@ const evaluate = (deltaReport, policy) => {
         continue;
       }
 
-      if (openStatuses.has(status) || !status) {
-        blockingFindings.push({
-          id: finding.id,
-          severity,
-          status: status || "open",
-          reason: "unresolved high/critical finding",
-        });
-      }
+      blockingFindings.push({
+        id: finding.id,
+        severity,
+        status,
+        reason: openStatuses.has(status)
+          ? "unresolved high/critical finding"
+          : "high/critical finding with a status the policy does not know",
+      });
     }
 
     if (severity === "medium" || severity === "low") {
@@ -170,6 +191,8 @@ const evaluate = (deltaReport, policy) => {
 
 const main = async () => {
   const { input, policy, output } = parseArgs();
+  // A run that fails must not leave an earlier run's result to be read as its own.
+  await fs.rm(output, { force: true });
 
   const [deltaReport, gatePolicy] = await Promise.all([
     readJson(input),

@@ -73,7 +73,8 @@ one.
 
 - A `pre-commit` hook refuses a staged `.env*` file other than `*.example`.
 - Every pull request runs the security delta gate: a critical or high advisory in a production
-  dependency fails the pipeline (`docs/reference/security/`).
+  dependency fails the pipeline, and so does a scan that could not run
+  (`docs/reference/security/`).
 - Logs and Sentry events are masked by key and scrubbed before they leave the process
   (ADR-0059, ADR-0071). An error passed to the logger is reduced to an allowlist of fields.
 - Startup refuses production-unsafe settings, such as disabled rate limiting or a guest broker

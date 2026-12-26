@@ -18,12 +18,12 @@
 
 ## Findings Overview (Sanitized)
 
-| Severity | Count | Status Summary       |
-| -------- | ----- | -------------------- |
-| Critical | 0     | None                 |
-| High     | 1     | Fixed during the run |
-| Medium   | 3     | Open                 |
-| Low      | 10    | Open                 |
+| Severity | Count | Status Summary            |
+| -------- | ----- | ------------------------- |
+| Critical | 0     | None                      |
+| High     | 1     | Fixed during the run      |
+| Medium   | 3     | Two fixed since, one open |
+| Low      | 10    | Open                      |
 
 ## Remediation Posture
 

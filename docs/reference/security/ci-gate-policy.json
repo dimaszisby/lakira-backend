@@ -1,7 +1,7 @@
 {
   "version": "1.0.0",
   "mode": "soft",
-  "description": "Fail only on unresolved high/critical findings from security delta checks.",
+  "description": "Fail on unresolved high/critical findings from security delta checks. A status or a severity not listed here counts as unresolved.",
   "severityOrder": ["critical", "high", "medium", "low", "info"],
   "failOnSeverities": ["critical", "high"],
   "openStatuses": ["open", "in_progress", "mitigating"],
