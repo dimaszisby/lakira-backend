@@ -98,6 +98,8 @@ against the staged copy before the handover, by pointing them at it or by runnin
 the owner has run the `cp`. Say which in the gate report.
 **Why**: The hook protects the file from my edits, not from my tests. A gate run against a tree
 that differs from the commit proves nothing about the commit.
+**Since 2026-12-27** (#516) there is no copy to hand over: the hook asks the owner before each edit to
+a workflow or a Compose file, and the edit lands in the tree the gates run on.
 
 ## [2026-11-12] A handoff's "plan mode optional" does not override the rule
 
