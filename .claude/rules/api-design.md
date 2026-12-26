@@ -128,9 +128,10 @@ There is no `errorResponse()` helper: throw, and let `errorHandler` answer.
   a port that `src/composition/` fills. A category update or delete clears the user's metric lists
   and details with its own (#424 K45), as a settings or log write clears its metric's. A metric write
   clears through `ClearMetricCaches`, which lists what each kind of write changes: its category's
-  count, its settings, its logs, its charts (#437). A new cached answer that shows a metric is added
-  there. The dashboard needs no clear for a metric, its settings or its category: its key carries
-  when each was written
+  count, its settings, its logs, its charts (#437). One that changes a category's count clears every
+  metric's detail, since each carries its category with that count (#491). A new cached answer that
+  shows a metric is added there. The dashboard needs no clear for a metric, its settings or its
+  category: its key carries when each was written
 - A cache never changes an answer (ADR-0123). Every cache call goes through
   `src/shared/cache/redis-cache.ts`, which gives each command 500 ms (a read or a store 50 ms, once
   Redis has gone silent) and never throws: a failure is

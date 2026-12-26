@@ -30,6 +30,7 @@ import {
 } from "sequelize";
 import type { Metric as MetricModel } from "../models/metric.sequelize.js";
 import { metricCursor } from "../../metric-cursor.js";
+import { categoryMetricCountOf } from "@/features/metric-category/public.js";
 
 type MetricListCursor = NonNullable<ReturnType<typeof metricCursor.decode>>;
 
@@ -147,6 +148,7 @@ export class MetricReadRepositorySequelize implements MetricReadRepository {
           "icon",
           "createdAt",
           "updatedAt",
+          [categoryMetricCountOf("category"), "metricCount"],
         ],
       });
     }
