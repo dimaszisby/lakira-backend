@@ -110,6 +110,22 @@ repository; this section is that permission, for this repository only.
 - **Afterwards,** give the owner the link, wait for the checks, and report them. A check this branch
   broke is fixed on this branch.
 
+## Protected files
+
+`.claude/hooks/protect-files.sh` runs before each Edit and Write, and treats the same files the same way
+in every worktree of this repository (#516). Another repository, a fresh clone included, has only its
+environment files protected.
+
+| Files                                                                                                                                   | What happens                        |
+| --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| Workflows and Compose files                                                                                                             | The owner is asked before each edit |
+| Environment files except `*.example`, committed migrations, `.claude/settings*.json`, the lockfile, the API spec and other build output | Blocked                             |
+
+The hook sees no change made by a shell command, so this rule covers it: **never change one of these files
+from the shell to get past the hook.** If the hook blocks an edit the task needs, stop and tell the owner.
+Two things are allowed: the command that generates a file (`npm install`, `npm run docs:openapi:generate`),
+and writing a `.env.test` of throwaway values in a task's own worktree for a test run.
+
 ## Subagent Strategy
 
 Subagents multiply cost and time: each one re-establishes context, re-explores, and reports back,
