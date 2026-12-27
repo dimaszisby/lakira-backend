@@ -175,7 +175,11 @@ An invite works only while its sender could still send it (ADR-0144). It records
 session that sent it, and `AcceptInvite` checks both, and their role, after the spend. A removal deletes the
 invites the person sent and the one to their own address, and a change to a role that may not invite deletes
 the ones they sent, each before it writes the membership. A new path that ends a membership or a role does the
-same. Who may invite is `canInvite` (`Membership.ts`), nowhere else.
+same. Who may invite is `canInvite` (`Membership.ts`), nowhere else. The same people list the invites that wait
+and may cancel any of them, whoever sent it (ADR-0152): `GET /organizations/{id}/invites` returns no token or
+hash, and leaves out one that could no longer be accepted, by the rule `AcceptInvite` uses,
+`OrganizationInvite.senderMayStillInvite`. `DELETE /invites/{id}` answers another organization's invite as an
+unknown one.
 
 An organization keeps at least one owner. A role change and a removal take `countOwnersForUpdate`
 first in their transaction, which locks the owners' rows, and only then read the membership, so two

@@ -190,6 +190,7 @@ promoted from kit `D-NN` entries again (ADR-0043 from `registration-session`, AD
 | [ADR-0149](./adr-0149-telemetry-starts-before-the-app.md)                                | Telemetry starts before the app, and each deployment chooses what receives it                                             | Accepted                                            | 2026-12-27 | issue #241                                        |
 | [ADR-0150](./adr-0150-telemetry-passes-an-allowlist.md)                                  | Telemetry passes an allowlist before it leaves, and takes nothing from a caller                                           | Accepted                                            | 2026-12-27 | issue #241                                        |
 | [ADR-0151](./adr-0151-the-dev-server-has-one-file-watcher.md)                            | The development server has one file watcher                                                                               | Accepted                                            | 2026-12-27 | issue #504                                        |
+| [ADR-0152](./adr-0152-who-may-invite-sees-and-cancels-what-waits.md)                     | Whoever may invite sees the invites that wait, and may cancel any of them                                                 | Accepted                                            | 2026-12-27 | issue #514                                        |
 
 ## Adding one
 

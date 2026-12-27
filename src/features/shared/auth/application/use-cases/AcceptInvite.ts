@@ -8,7 +8,6 @@ import { MembershipRepository } from "../../domain/repositories/MembershipReposi
 import { UserRepository } from "../../domain/repositories/UserRepository.js";
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 import type { OrganizationInvite } from "../../domain/entities/OrganizationInvite.js";
-import { canInvite } from "../../domain/entities/Membership.js";
 import type { TokenHasher } from "../ports/TokenHasher.js";
 
 export type AcceptInviteInput = {
@@ -87,10 +86,8 @@ export class AcceptInvite {
   }
 
   /**
-   * An invite works only while its sender could still send it (ADR-0144): they exist, their
-   * password is the one their session was opened with, and their role here may invite.
    * A removal and a demotion delete the invites they see; this also refuses one that was
-   * being saved meanwhile, and one with no sender recorded.
+   * being saved meanwhile, and one with no sender recorded (ADR-0144).
    */
   private async senderMayStillInvite(
     invite: OrganizationInvite,
@@ -99,13 +96,11 @@ export class AcceptInvite {
     if (!invite.invitedByUserId) return false;
 
     const sender = await this.userRepo.findById(invite.invitedByUserId, tx);
-    if (sender?.passwordVersion !== invite.inviterPasswordVersion) return false;
-
     const membership = await this.membershipRepo.findByUserAndOrg(
       invite.invitedByUserId,
       invite.organizationId,
       tx,
     );
-    return membership !== null && canInvite(membership.role);
+    return invite.senderMayStillInvite(sender, membership);
   }
 }

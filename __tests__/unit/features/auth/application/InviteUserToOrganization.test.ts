@@ -118,6 +118,8 @@ const build = ({ queueEnabled = false } = {}) => {
     findByTokenHash: jest.fn(),
     deletePendingByEmailAndOrg: jest.fn(),
     deletePendingSentBy: jest.fn(),
+    findWaitingPage: jest.fn(),
+    cancel: jest.fn(),
     replaceTokenHash: jest.fn(async () => true),
     spend: jest.fn(),
   };

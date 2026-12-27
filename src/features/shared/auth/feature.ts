@@ -46,9 +46,11 @@ import { EndSession } from "./application/use-cases/EndSession.js";
 import { EndOtherSessions } from "./application/use-cases/EndOtherSessions.js";
 import { InviteUserToOrganization } from "./application/use-cases/InviteUserToOrganization.js";
 import { AcceptInvite } from "./application/use-cases/AcceptInvite.js";
+import { CancelInvite } from "./application/use-cases/CancelInvite.js";
 import { RemoveMembership } from "./application/use-cases/RemoveMembership.js";
 import { ChangeMemberRole } from "./application/use-cases/ChangeMemberRole.js";
 import { ListOrganizationMembers } from "./application/queries/ListOrganizationMembers.js";
+import { ListWaitingInvites } from "./application/queries/ListWaitingInvites.js";
 import { ListUserOrganizations } from "./application/queries/ListUserOrganizations.js";
 import { OrganizationInviteRepositorySequelize } from "./infrastructure/persistence/OrganizationInviteRepositorySequelize.js";
 import { RefreshTokenCrypto } from "./infrastructure/providers/RefreshTokenCrypto.js";
@@ -381,6 +383,12 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
       repo,
       tx,
       linkTokens,
+    ),
+    cancelInvite: new CancelInvite(inviteRepo),
+    listWaitingInvites: new ListWaitingInvites(
+      inviteRepo,
+      membershipRepo,
+      repo,
     ),
     removeMembership: new RemoveMembership(
       membershipRepo,

@@ -47,6 +47,11 @@ export interface MembershipRepository {
     organizationId: string,
     page: MembershipPageRequest,
   ): Promise<MembershipPage>;
+  /** The active memberships these users hold in the organization. */
+  findActiveByUsers(
+    userIds: string[],
+    organizationId: string,
+  ): Promise<Membership[]>;
   /**
    * How many active owners an organization has, holding their rows until `tx` ends.
    * Taken before the membership is read, so two owners who demote or remove each other

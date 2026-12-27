@@ -2085,8 +2085,11 @@ describe("Architecture enforcement", () => {
         (call) => call.trimStart().startsWith('"/:id/invites"'),
       );
 
-      expect(invite).toHaveLength(2); // the POST and its methodNotAllowed
-      expect(invite.filter(verifiedAfterAuth)).toHaveLength(1);
+      // The POST, the list and their methodNotAllowed. The POST is the one that mails.
+      expect(invite).toHaveLength(3);
+      expect(invite.filter(verifiedAfterAuth)).toEqual([
+        expect.stringContaining("controller.createInvite"),
+      ]);
     });
 
     it("finds no requireVerifiedEmail ahead of authMiddleware in src/features", () => {

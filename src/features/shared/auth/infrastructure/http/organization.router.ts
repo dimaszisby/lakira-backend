@@ -14,6 +14,8 @@ import {
   changeMemberRoleSchema,
   removeMembershipSchema,
   listMembersSchema,
+  listInvitesSchema,
+  cancelInviteSchema,
   listMyOrganizationsSchema,
 } from "./organization.schema.zod.js";
 import { methodNotAllowed } from "@/shared/middleware/method-guard.js";
@@ -46,6 +48,14 @@ export const createOrganizationRouter = (feature: AuthFeature) => {
   );
 
   router.get(
+    "/:id/invites",
+    authMiddleware,
+    userRateLimiter,
+    validate(listInvitesSchema),
+    controller.listInvites,
+  );
+
+  router.get(
     "/:id/members",
     authMiddleware,
     userRateLimiter,
@@ -54,7 +64,7 @@ export const createOrganizationRouter = (feature: AuthFeature) => {
   );
 
   router.all("/", methodNotAllowed(["GET"]));
-  router.all("/:id/invites", methodNotAllowed(["POST"]));
+  router.all("/:id/invites", methodNotAllowed(["GET", "POST"]));
   router.all("/:id/members", methodNotAllowed(["GET"]));
 
   return router;
@@ -73,7 +83,18 @@ export const createInviteRouter = (feature: AuthFeature) => {
     controller.acceptInvite,
   );
 
+  // Ahead of `/:id`, which would read the word as an id.
   router.all("/accept", methodNotAllowed(["POST"]));
+
+  router.delete(
+    "/:id",
+    authMiddleware,
+    userRateLimiter,
+    validate(cancelInviteSchema),
+    controller.cancelInvite,
+  );
+
+  router.all("/:id", methodNotAllowed(["DELETE"]));
 
   return router;
 };

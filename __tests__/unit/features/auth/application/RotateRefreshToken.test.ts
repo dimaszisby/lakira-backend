@@ -100,6 +100,7 @@ const build = () => {
     findDefaultByUser: jest.fn(),
     findActivePageByUser: jest.fn(),
     findPageByOrganization: jest.fn(),
+    findActiveByUsers: jest.fn(),
     create: jest.fn(),
     save: jest.fn(),
     countOwnersForUpdate: jest.fn(),

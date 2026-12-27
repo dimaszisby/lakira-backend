@@ -1,9 +1,13 @@
 import { describe, it, expect, jest, beforeEach } from "@jest/globals";
-import { createOrganizationRouter } from "@/features/auth/infrastructure/http/organization.router.js";
+import {
+  createInviteRouter,
+  createOrganizationRouter,
+} from "@/features/auth/infrastructure/http/organization.router.js";
 
 type RouterDouble = {
   get: jest.Mock;
   post: jest.Mock;
+  delete: jest.Mock;
   all: jest.Mock;
 };
 
@@ -12,6 +16,7 @@ jest.mock("express", () => ({
     (): RouterDouble => ({
       get: jest.fn(),
       post: jest.fn(),
+      delete: jest.fn(),
       all: jest.fn(),
     }),
   ),
@@ -60,13 +65,15 @@ jest.mock(
       changeMemberRole: "changeMemberRole",
       listMembers: "listMembers",
       listMyOrganizations: "listMyOrganizations",
+      listInvites: "listInvites",
+      cancelInvite: "cancelInvite",
     };
     return { createOrganizationController: jest.fn(() => handlers) };
   },
 );
 
-const routerFor = (): RouterDouble => {
-  createOrganizationRouter({} as any);
+const routerFor = (create = createOrganizationRouter): RouterDouble => {
+  create({} as any);
   return RouterMock.mock.results[RouterMock.mock.results.length - 1]
     .value as RouterDouble;
 };
@@ -92,6 +99,23 @@ describe("organization router", () => {
       "requireJsonObjectBody",
       "validate",
       "createInvite",
+    ]);
+  });
+
+  // #514: neither mails anyone, so neither asks for a verified address or spends the
+  // hourly invite budget.
+  it("puts auth and the per-user limiter ahead of the list and the cancel", () => {
+    expect(
+      routerFor().get.mock.calls.find(([p]) => p === "/:id/invites"),
+    ).toEqual([
+      "/:id/invites",
+      "authMiddleware",
+      "userRateLimiter",
+      "validate",
+      "listInvites",
+    ]);
+    expect(routerFor(createInviteRouter).delete.mock.calls).toEqual([
+      ["/:id", "authMiddleware", "userRateLimiter", "validate", "cancelInvite"],
     ]);
   });
 });
