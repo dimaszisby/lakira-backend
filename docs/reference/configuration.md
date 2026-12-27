@@ -384,7 +384,8 @@ The **committed** OpenAPI spec file always takes its names from the package name
 variable says, so that the drift gate cannot depend on a shell or an `.env`
 (`scripts/openapi-app-name.js`). The spec served at `/api/v1/docs/openapi.json` follows the runtime
 name. If you set `APP_NAME` to something other than the package name, the served spec and the
-committed file describe different names.
+committed file describe different names. A valid `APP_NAME` doesn't make up for a package name that
+breaks the rule above: `npm run docs:openapi:generate` stops and asks for the package to be renamed.
 
 **This is the one variable not in the Zod schema.** `src/config/app-name.ts` reads
 `process.env.APP_NAME` directly, because `logger.ts` imports it at module load, and going through
