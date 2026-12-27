@@ -16,7 +16,7 @@ import { drainBackgroundTasks } from "@/utils/background-tasks.js";
 /**
  * #309 (audit 2026-11-14, Y7), kit `credential-changes`, Phase 1: the password
  * leaves `PUT /auth/profile` for `POST /auth/change-password`, which asks for the
- * current one (D-01) and bounds wrong guesses per user (D-04). AC-1 to AC-5.
+ * current one (D-01) and bounds wrong guesses (D-04), per session since ADR-0148. AC-1 to AC-5.
  * Phase 2: the pending email change (D-02, D-05, D-09). AC-6 to AC-10.
  */
 
@@ -214,7 +214,7 @@ describe("POST /auth/change-password (AC-2, AC-3)", () => {
   });
 });
 
-describe("Wrong current passwords are bounded per user (AC-4)", () => {
+describe("Wrong current passwords are bounded per session (AC-4, ADR-0148)", () => {
   it("after 5 wrong ones the route answers 429 with Retry-After, and login is unaffected", async () => {
     const { payload, accessToken } = await registered();
     const wrong = {
@@ -300,6 +300,68 @@ describe("Wrong current passwords are bounded per user (AC-4)", () => {
 
     expect(statuses.filter((s) => s === 400)).toHaveLength(5);
     expect(statuses.filter((s) => s === 429)).toHaveLength(5);
+  });
+
+  // ADR-0148: a session that has used its count up cannot keep the others from ending it.
+  it("counts per session: another session still ends it, and changes the password", async () => {
+    const { payload, accessToken } = await registered();
+    const signedIn = await login(payload.email, payload.password);
+    const other = signedIn.body.data.token as string;
+    const cookie = sessionCookieOf(signedIn);
+    const wrong = {
+      currentPassword: "not-the-password",
+      password: NEW_PASSWORD,
+      passwordConfirmation: NEW_PASSWORD,
+    };
+    for (let i = 0; i < 5; i += 1) {
+      expect((await changePassword(accessToken, wrong)).status).toBe(400);
+    }
+    expect((await changePassword(accessToken, wrong)).status).toBe(429);
+
+    const listed = await api
+      .get("/api/v1/auth/sessions")
+      .set("Authorization", authHeader(other))
+      .set("Cookie", cookie);
+    const [, first] = listed.body.data.sessions as { id: string }[];
+    const endOne = await api
+      .post(`/api/v1/auth/sessions/${first!.id}/end`)
+      .set("Authorization", authHeader(other))
+      .send({ currentPassword: payload.password });
+    expect(endOne.status).toBe(200);
+    const endOthers = await api
+      .post("/api/v1/auth/sessions/end-others")
+      .set("Authorization", authHeader(other))
+      .set("Cookie", cookie)
+      .send({ currentPassword: payload.password });
+    expect(endOthers.status).toBe(200);
+    const change = await changePassword(other, {
+      ...wrong,
+      currentPassword: payload.password,
+    });
+    expect(change.status).toBe(200);
+
+    // The first session's count is its own still: the right password is refused there.
+    const stillBlocked = await changePassword(accessToken, {
+      ...wrong,
+      currentPassword: NEW_PASSWORD,
+    });
+    expect(stillBlocked.status).toBe(429);
+  });
+
+  it("a right password in one session leaves another's count as it was", async () => {
+    const { payload, accessToken } = await registered();
+    const other = (await login(payload.email, payload.password)).body.data
+      .token as string;
+    const change = (token: string, currentPassword: string) =>
+      changeEmail(token, { currentPassword, email: newAddress() });
+    for (let i = 0; i < 4; i += 1) {
+      expect((await change(accessToken, "not-it")).status).toBe(400);
+    }
+
+    expect((await change(other, payload.password)).status).toBe(202);
+
+    expect((await change(accessToken, "not-it")).status).toBe(400);
+    expect((await change(accessToken, "not-it")).status).toBe(429);
   });
 
   it("counts per user: one user's misses do not block another", async () => {

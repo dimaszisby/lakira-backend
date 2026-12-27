@@ -69,10 +69,6 @@ export class LoginUser {
       throw new ForbiddenError("No active organization membership");
     }
 
-    const token = this.tokenProvider.sign(
-      accessTokenPayload(user, membership.organizationId),
-    );
-
     // The version read in the same row as the hash just verified (ADR-0109): a
     // change that committed since leaves this session unable to refresh.
     const { rawToken, refreshToken } = await this.issueRefreshToken.execute({
@@ -82,6 +78,14 @@ export class LoginUser {
       userAgent: input.userAgent,
       ip: input.ip,
     });
+
+    const token = this.tokenProvider.sign(
+      accessTokenPayload(
+        user,
+        membership.organizationId,
+        refreshToken.familyId,
+      ),
+    );
 
     return {
       user,

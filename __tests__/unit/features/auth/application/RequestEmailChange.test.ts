@@ -72,6 +72,7 @@ const makeRequest = (
 
 const INPUT = {
   userId: "user-1",
+  callerSessionId: "session-1",
   currentPassword: "Current1!",
   email: "  New@Example.com ",
 };
@@ -209,6 +210,7 @@ describe("RequestEmailChange (credential-changes D-02, D-05)", () => {
 
     expect(confirm.execute).toHaveBeenCalledWith({
       user: expect.objectContaining({ id: "user-1" }),
+      sessionId: "session-1",
       currentPassword: "Current1!",
     });
     expect(tokenRepo.supersedeAllForUser).toHaveBeenCalledWith(

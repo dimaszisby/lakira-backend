@@ -8,6 +8,9 @@ import { PasswordHasher } from "@/features/auth/application/ports/PasswordHasher
 import { CredentialAttemptsPort } from "@/features/auth/application/ports/CredentialAttemptsPort.js";
 import { AuthUser } from "@/features/auth/domain/entities/AuthUser.js";
 
+/** Whose count, and which session's (ADR-0148). */
+const SUBJECT = { userId: "user-1", sessionId: "session-1" };
+
 const makeUser = () =>
   AuthUser.fromPersistence({
     id: "user-1",
@@ -39,14 +42,18 @@ const build = () => {
 describe("ConfirmCurrentPassword (credential-changes D-01, D-04)", () => {
   beforeEach(() => jest.resetAllMocks());
 
-  it("passes, and clears the user's count, when the password matches", async () => {
+  it("passes, and clears the session's count, when the password matches", async () => {
     const { sut, hasher, attempts } = build();
     hasher.compare.mockResolvedValue(true);
 
-    await sut.execute({ user: makeUser(), currentPassword: "right" });
+    await sut.execute({
+      user: makeUser(),
+      sessionId: "session-1",
+      currentPassword: "right",
+    });
 
     expect(hasher.compare).toHaveBeenCalledWith("right", "stored-hash");
-    expect(attempts.reset).toHaveBeenCalledWith("user-1");
+    expect(attempts.reset).toHaveBeenCalledWith(SUBJECT);
   });
 
   // The attempt was reserved before it was judged, so a miss stays counted.
@@ -55,7 +62,11 @@ describe("ConfirmCurrentPassword (credential-changes D-01, D-04)", () => {
     hasher.compare.mockResolvedValue(false);
 
     const error = await sut
-      .execute({ user: makeUser(), currentPassword: "wrong" })
+      .execute({
+        user: makeUser(),
+        sessionId: "session-1",
+        currentPassword: "wrong",
+      })
       .catch((e) => e);
 
     expect(error).toBeInstanceOf(ValidationError);
@@ -72,9 +83,13 @@ describe("ConfirmCurrentPassword (credential-changes D-01, D-04)", () => {
     const { sut, hasher, attempts } = build();
     hasher.compare.mockResolvedValue(true);
 
-    await sut.execute({ user: makeUser(), currentPassword: "right" });
+    await sut.execute({
+      user: makeUser(),
+      sessionId: "session-1",
+      currentPassword: "right",
+    });
 
-    expect(attempts.reserve).toHaveBeenCalledWith("user-1");
+    expect(attempts.reserve).toHaveBeenCalledWith(SUBJECT);
     expect(attempts.reserve.mock.invocationCallOrder[0]).toBeLessThan(
       hasher.compare.mock.invocationCallOrder[0],
     );
@@ -86,7 +101,11 @@ describe("ConfirmCurrentPassword (credential-changes D-01, D-04)", () => {
     attempts.reserve.mockRejectedValue(refusal);
 
     await expect(
-      sut.execute({ user: makeUser(), currentPassword: "right" }),
+      sut.execute({
+        user: makeUser(),
+        sessionId: "session-1",
+        currentPassword: "right",
+      }),
     ).rejects.toBe(refusal);
     expect(hasher.compare).not.toHaveBeenCalled();
     expect(attempts.reset).not.toHaveBeenCalled();

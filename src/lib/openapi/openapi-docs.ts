@@ -295,7 +295,7 @@ registry.registerPath({
   summary: "Change the password",
   description:
     "Asks for the current password. A wrong one answers 400 with an error on `currentPassword`, " +
-    "never 401, and counts toward a per-user limit: after 5 wrong ones within 15 minutes the route " +
+    "never 401, and counts toward a per-session limit: after 5 wrong ones within 15 minutes the route " +
     "answers 429 until the window passes. A new password equal to the current one answers 400 on " +
     "`password`. On success every session the user has ends: each refresh token issued before " +
     "the change answers 401 at `POST /auth/refresh`, and the session making the change continues on " +
@@ -330,7 +330,7 @@ registry.registerPath({
     },
     429: {
       description:
-        "Too many wrong current passwords for this user (5 within 15 minutes), or too many requests " +
+        "Too many wrong current passwords in this session (5 within 15 minutes), or too many requests " +
         "(RATE_LIMIT_USER_MAX per 15 minutes)",
       headers: RETRY_AFTER_HEADER,
       content: {
@@ -351,7 +351,7 @@ registry.registerPath({
   tags: ["Auth"],
   summary: "Ask to change the email",
   description:
-    "Asks for the current password, as `POST /auth/change-password` does, and shares its per-user " +
+    "Asks for the current password, as `POST /auth/change-password` does, and shares its per-session " +
     "count of wrong ones: after 5 within 15 minutes either route answers 429. The new address must " +
     "differ from the current one (400 on `email`) and not belong to another account (409). " +
     "The account's email does not change here: a 202 stores a pending change, sends a confirmation " +
@@ -388,7 +388,7 @@ registry.registerPath({
     },
     429: {
       description:
-        "Too many wrong current passwords for this user (5 within 15 minutes, shared with " +
+        "Too many wrong current passwords in this session (5 within 15 minutes, shared with " +
         "`POST /auth/change-password`), or too many requests (RATE_LIMIT_EMAIL_CHANGE_USER_MAX per hour)",
       headers: RETRY_AFTER_HEADER,
       content: {
@@ -563,7 +563,10 @@ registry.registerPath({
       $ref: "#/components/responses/BadRequestError",
     },
     429: {
-      description: "Rate limit exceeded for password reset requests",
+      description:
+        "Too many requests for this address (RATE_LIMIT_PASSWORD_RESET_EMAIL_MAX per 15 minutes) or " +
+        "from this client (RATE_LIMIT_PASSWORD_RESET_IP_MAX per hour). While the first one refuses, " +
+        "the link in the newest email still works.",
       headers: RETRY_AFTER_HEADER,
       content: {
         "application/json": {
@@ -766,7 +769,7 @@ registry.registerPath({
 
 // The caller's sessions (ADR-0131)
 const TOO_MANY_PASSWORD_PROOFS =
-  "Too many wrong current passwords for this user (5 within 15 minutes, shared with " +
+  "Too many wrong current passwords in this session (5 within 15 minutes, shared with " +
   "`POST /auth/change-password` and `POST /auth/change-email`), or too many requests " +
   "(RATE_LIMIT_USER_MAX per 15 minutes)";
 const ENDED_SESSION =
@@ -816,7 +819,7 @@ registry.registerPath({
   tags: ["Auth"],
   summary: "End one of the caller's sessions",
   description:
-    "Asks for the current password, as `POST /auth/change-password` does, and shares its per-user " +
+    "Asks for the current password, as `POST /auth/change-password` does, and shares its per-session " +
     "count of wrong ones. An id that is unknown, another user's, or of a session already ended " +
     "answers 404. " +
     ENDED_SESSION +
@@ -872,7 +875,7 @@ registry.registerPath({
   tags: ["Auth"],
   summary: "End every session but the caller's",
   description:
-    "Asks for the current password, as `POST /auth/change-password` does, and shares its per-user " +
+    "Asks for the current password, as `POST /auth/change-password` does, and shares its per-session " +
     `count of wrong ones. Needs the caller's \`${APP_SHORT_NAME}_refresh\` HttpOnly cookie, which names ` +
     "the session that stays: without the cookie of an open session of the caller's it answers 401 and " +
     "ends nothing. The cookie is not rotated. " +

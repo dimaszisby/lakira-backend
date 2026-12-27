@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { Transaction } from "sequelize";
@@ -961,6 +962,8 @@ async function main() {
     username: result.primaryUser.username,
     organizationId: SEED_IDS.primaryOrg,
     pv: 0,
+    // No session behind it: the contract run signs in with these tokens alone.
+    sid: randomUUID(),
   });
   const secondaryToken = tokens.sign({
     id: result.secondaryUser.id,
@@ -968,6 +971,8 @@ async function main() {
     username: result.secondaryUser.username,
     organizationId: SEED_IDS.secondaryOrg,
     pv: 0,
+    // No session behind it: the contract run signs in with these tokens alone.
+    sid: randomUUID(),
   });
 
   const output = {

@@ -92,7 +92,7 @@ Secret naming already used in docs:
   `isPublicProfile`, and answers `400` to a body carrying `password` or `email`. A wrong current
   password is a `400` with `errors: [{ field: "currentPassword", ... }]`, never a `401`, so the
   session survives a typo; after 5 wrong ones within 15 minutes the route answers `429` with
-  `Retry-After`.
+  `Retry-After`. They are counted per session (ADR-0148): signing out and in again starts a new count.
 - An email change is `POST /api/v1/auth/change-email` with `currentPassword` and `email`
   (ADR-0099). It shares change-password's count of wrong current passwords and answers the same
   `400` on `currentPassword`; the account's own address is a `400` on `email`, one another account
@@ -113,6 +113,9 @@ Secret naming already used in docs:
   session has refreshed, which gives it a token from the new password (ADR-0109). A login that
   raced the change returns a cookie that answers `401` at its first refresh.
   A change or reset also emails the account's address that its password was changed (ADR-0099).
+- `POST /api/v1/auth/forgot-password` answers `429` after 3 requests for an address in 15 minutes. The
+  link in the newest email still works then, and the message says so, in the same words for every
+  address (ADR-0148). A completed reset also ends a sign-in lockout.
 - **Sessions** (ADR-0131, #469). `GET /api/v1/auth/sessions` lists the user's open sessions in every
   organization as `data.sessions`, the caller's own first, then the most recently used, at most 100:
   - `id` stays the same through every refresh and switch. A password change starts a new session.

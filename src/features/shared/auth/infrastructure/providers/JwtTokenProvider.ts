@@ -33,6 +33,7 @@ export class JwtTokenProvider implements TokenProvider {
         email?: string;
         organizationId?: string;
         pv?: unknown;
+        sid?: unknown;
         iat?: number;
         exp?: number;
       };
@@ -50,6 +51,11 @@ export class JwtTokenProvider implements TokenProvider {
           typeof decoded.pv === "number" && Number.isSafeInteger(decoded.pv)
             ? decoded.pv
             : 0,
+        // Signed before ADR-0148, a token names no session.
+        sessionId:
+          typeof decoded.sid === "string" && decoded.sid !== ""
+            ? decoded.sid
+            : null,
         iat: decoded.iat ?? 0,
         exp: decoded.exp ?? 0,
       };

@@ -133,6 +133,7 @@ describe("JwtTokenProvider", () => {
         username: "tester",
         organizationId: "org-1",
         pv: 4,
+        sid: "session-1",
       });
       await expect(provider.verify(token)).resolves.toMatchObject({
         passwordVersion: 4,
@@ -161,6 +162,45 @@ describe("JwtTokenProvider", () => {
     });
   });
 
+  // ADR-0148: the session travels in the token; one signed before it names none.
+  describe("the session claim", () => {
+    it("round-trips sid", async () => {
+      const provider = buildProvider();
+      const token = provider.sign({
+        id: "user-1",
+        email: "user@example.com",
+        username: "tester",
+        organizationId: "org-1",
+        pv: 0,
+        sid: "session-1",
+      });
+      await expect(provider.verify(token)).resolves.toMatchObject({
+        sessionId: "session-1",
+      });
+    });
+
+    it.each([
+      ["absent", {}],
+      ["not a string", { sid: 7 }],
+      ["empty", { sid: "" }],
+    ])("reads a sid that is %s as null", async (_name, extra) => {
+      const provider = buildProvider();
+      const token = jwt.sign(
+        {
+          id: "user-1",
+          email: "user@example.com",
+          organizationId: "org-1",
+          ...extra,
+        },
+        SECRET,
+        { algorithm: "HS256" },
+      );
+      await expect(provider.verify(token)).resolves.toMatchObject({
+        sessionId: null,
+      });
+    });
+  });
+
   describe("sign()", () => {
     it("signs with HS256", () => {
       const token = buildProvider().sign({
@@ -169,6 +209,7 @@ describe("JwtTokenProvider", () => {
         username: "tester",
         organizationId: "org-1",
         pv: 0,
+        sid: "session-1",
       });
 
       expect(jwt.decode(token, { complete: true })?.header.alg).toBe("HS256");
@@ -182,6 +223,7 @@ describe("JwtTokenProvider", () => {
         username: "tester",
         organizationId: "org-1",
         pv: 0,
+        sid: "session-1",
       });
 
       const decoded = jwt.verify(token, SECRET) as any;

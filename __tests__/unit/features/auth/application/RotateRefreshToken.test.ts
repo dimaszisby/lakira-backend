@@ -196,7 +196,7 @@ describe("RotateRefreshToken use case", () => {
     const issued = refreshTokenRepo.save.mock.calls[0][0];
     expect(issued.passwordVersion).toBe(2);
     expect(tokenProvider.sign).toHaveBeenCalledWith(
-      expect.objectContaining({ pv: 2 }),
+      expect.objectContaining({ pv: 2, sid: "fam-1" }),
     );
   });
 
@@ -451,7 +451,12 @@ describe("RotateRefreshToken for an organization switch", () => {
     expect(issued.familyId).toBe("fam-1");
     expect(issued.passwordVersion).toBe(2);
     expect(tokenProvider.sign).toHaveBeenCalledWith(
-      expect.objectContaining({ organizationId: "org-2", pv: 2 }),
+      expect.objectContaining({
+        organizationId: "org-2",
+        pv: 2,
+        // The same session, moved (ADR-0148).
+        sid: "fam-1",
+      }),
     );
   });
 

@@ -8,6 +8,11 @@
   [ADR-0130](./adr-0130-a-session-ends-after-14-days-unused-or-30-in-total.md), whose limits and start date the list uses
 - **Origin:** the owner approved the operations, and documenting the access-token gap, on 2026-12-24
 
+> **Status note (2026-12-27).** An access token now names its session, in `sid`
+> ([ADR-0148](./adr-0148-a-reset-ends-the-lockout-and-sessions-count-apart.md)). It is read for
+> counting only: decision 5's wrong passwords are counted per session, and decision 2 still reads the cookie. An
+> ended session's access token still lives out its time (decision 7).
+
 ---
 
 ## Context

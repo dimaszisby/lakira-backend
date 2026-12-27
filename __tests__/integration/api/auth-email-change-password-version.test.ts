@@ -184,6 +184,7 @@ describe("an email change ends with the password it was asked for with (ADR-0125
     ).execute({
       userId,
       organizationId,
+      callerSessionId: null,
       currentPassword: payload.password,
       password: NEW_PASSWORD,
     });
@@ -217,6 +218,7 @@ describe("an email change ends with the password it was asked for with (ADR-0125
       new EmailChangeTokenRepositorySequelize(),
       noNotice,
       new LinkTokenCrypto(),
+      { reserve: async () => {}, reset: async () => {} },
     ).execute({
       token: tokenSentTo(payload.email, /reset/i),
       password: NEW_PASSWORD,

@@ -24,6 +24,9 @@ const buildRedis = (overrides: Partial<MockRedis> = {}): MockRedis =>
   }) as MockRedis;
 
 const USER_ID = "8f9c2f4e-6a1b-4c3d-9e8f-0a1b2c3d4e5f";
+const SESSION_ID = "1c2d3e4f-5a6b-4c7d-8e9f-a0b1c2d3e4f5";
+const SUBJECT = { userId: USER_ID, sessionId: SESSION_ID };
+const KEY = `auth:credential-attempts:${USER_ID}:${SESSION_ID}`;
 
 describe("credentialAttemptCounter (credential-changes D-04)", () => {
   afterEach(() => jest.restoreAllMocks());
@@ -38,14 +41,48 @@ describe("credentialAttemptCounter (credential-changes D-04)", () => {
     return redis;
   };
 
-  it("keys by user id under its own prefix, apart from the login lockout", async () => {
+  it("keys by user and session under its own prefix, apart from the login lockout", async () => {
     const redis = counting(buildRedis());
 
-    await credentialAttemptCounter.reserve(USER_ID, redis);
+    await credentialAttemptCounter.reserve(SUBJECT, redis);
+
+    expect(redis.incr).toHaveBeenCalledWith(KEY);
+  });
+
+  // ADR-0148: a token signed before it names no session; the user has one count for those.
+  it("keys by user alone when the token names no session", async () => {
+    const redis = counting(buildRedis());
+
+    await credentialAttemptCounter.reserve(
+      { userId: USER_ID, sessionId: null },
+      redis,
+    );
 
     expect(redis.incr).toHaveBeenCalledWith(
       `auth:credential-attempts:${USER_ID}`,
     );
+  });
+
+  it("counts two sessions of a user apart", async () => {
+    const counts = new Map<string, number>();
+    const redis = buildRedis();
+    redis.incr.mockImplementation(async (key) => {
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+      return counts.get(key)!;
+    });
+    for (let i = 0; i < LOCKOUT_THRESHOLD; i += 1) {
+      await credentialAttemptCounter.reserve(SUBJECT, redis);
+    }
+
+    await expect(
+      credentialAttemptCounter.reserve(SUBJECT, redis),
+    ).rejects.toMatchObject({ kind: "too_many_attempts" });
+    await expect(
+      credentialAttemptCounter.reserve(
+        { userId: USER_ID, sessionId: "another-session" },
+        redis,
+      ),
+    ).resolves.toBeUndefined();
   });
 
   it("refuses with 429 and its own message past the login lockout's threshold", async () => {
@@ -53,7 +90,7 @@ describe("credentialAttemptCounter (credential-changes D-04)", () => {
     redis.incr.mockResolvedValue(LOCKOUT_THRESHOLD + 1);
 
     await expect(
-      credentialAttemptCounter.reserve(USER_ID, redis),
+      credentialAttemptCounter.reserve(SUBJECT, redis),
     ).rejects.toMatchObject({
       kind: "too_many_attempts",
       message: "Too many incorrect passwords. Please try again later.",
@@ -63,20 +100,16 @@ describe("credentialAttemptCounter (credential-changes D-04)", () => {
   it("starts the window on the first attempt", async () => {
     const redis = counting(buildRedis());
 
-    await credentialAttemptCounter.reserve(USER_ID, redis);
-    await credentialAttemptCounter.reserve(USER_ID, redis);
+    await credentialAttemptCounter.reserve(SUBJECT, redis);
+    await credentialAttemptCounter.reserve(SUBJECT, redis);
 
     // #317 Y5: the window and its expiry exist before the count.
-    expect(redis.set).toHaveBeenCalledWith(
-      `auth:credential-attempts:${USER_ID}`,
-      "0",
-      { EX: LOCKOUT_TTL_SECONDS, NX: true },
-    );
+    expect(redis.set).toHaveBeenCalledWith(KEY, "0", {
+      EX: LOCKOUT_TTL_SECONDS,
+      NX: true,
+    });
     expect(redis.expire).toHaveBeenCalledTimes(1);
-    expect(redis.expire).toHaveBeenCalledWith(
-      `auth:credential-attempts:${USER_ID}`,
-      LOCKOUT_TTL_SECONDS,
-    );
+    expect(redis.expire).toHaveBeenCalledWith(KEY, LOCKOUT_TTL_SECONDS);
   });
 
   it("counts in memory, logged under its own name, when Redis is down", async () => {
@@ -85,7 +118,7 @@ describe("credentialAttemptCounter (credential-changes D-04)", () => {
     redis.incr.mockRejectedValue(new Error("ECONNREFUSED"));
 
     await expect(
-      credentialAttemptCounter.reserve(USER_ID, redis),
+      credentialAttemptCounter.reserve(SUBJECT, redis),
     ).resolves.toBeUndefined();
     expect(warn).toHaveBeenCalledWith(
       "auth.credentials.redis_unavailable",
@@ -96,8 +129,8 @@ describe("credentialAttemptCounter (credential-changes D-04)", () => {
   it("counts in memory, touching nothing, while the client is not ready (ADR-0121)", async () => {
     const redis = buildRedis({ isReady: false });
 
-    await credentialAttemptCounter.reserve(USER_ID, redis);
-    await credentialAttemptCounter.reset(USER_ID, redis);
+    await credentialAttemptCounter.reserve(SUBJECT, redis);
+    await credentialAttemptCounter.reset(SUBJECT, redis);
 
     expect(redis.incr).not.toHaveBeenCalled();
     expect(redis.del).not.toHaveBeenCalled();
@@ -114,11 +147,11 @@ describe("credentialAttemptCounter (credential-changes D-04)", () => {
 
     for (let i = 0; i < LOCKOUT_THRESHOLD; i += 1) {
       await expect(
-        credentialAttemptCounter.reserve(USER_ID, redis),
+        credentialAttemptCounter.reserve(SUBJECT, redis),
       ).resolves.toBeUndefined();
     }
     await expect(
-      credentialAttemptCounter.reserve(USER_ID, redis),
+      credentialAttemptCounter.reserve(SUBJECT, redis),
     ).rejects.toMatchObject({ kind: "too_many_attempts" });
     expect(redis.expire).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith("auth.credentials.attempts_exceeded", {
@@ -126,14 +159,12 @@ describe("credentialAttemptCounter (credential-changes D-04)", () => {
     });
   });
 
-  it("reset deletes the user's count", async () => {
+  it("reset deletes the session's count", async () => {
     const redis = buildRedis();
 
-    await credentialAttemptCounter.reset(USER_ID, redis);
+    await credentialAttemptCounter.reset(SUBJECT, redis);
 
-    expect(redis.del).toHaveBeenCalledWith(
-      `auth:credential-attempts:${USER_ID}`,
-    );
+    expect(redis.del).toHaveBeenCalledWith(KEY);
   });
 });
 

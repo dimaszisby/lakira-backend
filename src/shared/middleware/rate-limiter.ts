@@ -270,6 +270,35 @@ export const createUserRateLimiter = () =>
 
 export const userRateLimiter = createUserRateLimiter();
 
+/**
+ * The password change, the list of sessions and both ways to end one: per user and
+ * session, with the user limiter's numbers. Under the user limiter a user's sessions
+ * shared one budget, with every other write they made (ADR-0148).
+ */
+export const createCredentialRateLimiter = () =>
+  env.DISABLE_RATE_LIMITING
+    ? (maybeLogDisableNotice(), noopRateLimiter)
+    : rateLimit({
+        keyGenerator: (req: AuthRequest): string => {
+          if (!req.user?.id) return clientIpKey(req.ip);
+          return req.sessionId
+            ? `credential:${req.user.id}:${req.sessionId}`
+            : `credential:${req.user.id}`;
+        },
+        store: maybeCreateStore("credential"),
+        windowMs: 15 * 60 * 1000,
+        max: env.RATE_LIMIT_USER_MAX,
+        standardHeaders: true,
+        legacyHeaders: false,
+        ...limitExceeded(
+          "Too many requests, please try again later.",
+          "[RATE LIMITER] Credential limit hit",
+          byUser,
+        ),
+      });
+
+export const credentialRateLimiter = createCredentialRateLimiter();
+
 export const createAnalyticsRateLimiter = () =>
   env.DISABLE_RATE_LIMITING
     ? (maybeLogDisableNotice(), noopRateLimiter)
@@ -370,6 +399,12 @@ const normalizeEmailKey = (email: unknown): string | null => {
   return trimmed.length > 0 ? trimmed : null;
 };
 
+/**
+ * `POST /auth/forgot-password`, per address, whoever asks. The window is no longer than a
+ * reset link's life (`RESET_TOKEN_TTL_MINUTES`), so while a request is refused the newest
+ * email still holds a working link, and the refusal says so, for every address alike
+ * (ADR-0148).
+ */
 export const createPasswordResetEmailRateLimiter = () =>
   env.DISABLE_RATE_LIMITING
     ? (maybeLogDisableNotice(), noopRateLimiter)
@@ -383,12 +418,12 @@ export const createPasswordResetEmailRateLimiter = () =>
             : `password-reset:ip:${clientIpKey(req.ip)}`;
         },
         store: maybeCreateStore("password-reset-email"),
-        windowMs: 60 * 60 * 1000,
+        windowMs: 15 * 60 * 1000,
         max: env.RATE_LIMIT_PASSWORD_RESET_EMAIL_MAX,
         standardHeaders: true,
         legacyHeaders: false,
         ...limitExceeded(
-          "Too many password reset requests, please try again later.",
+          "Too many password reset requests. If this address has an account, the link in the newest email still works.",
           "[RATE LIMITER] Password reset email limit hit",
           (req) => {
             const email = normalizeEmailKey(

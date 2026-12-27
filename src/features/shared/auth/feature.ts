@@ -107,16 +107,18 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
   const lockoutRedis: LockoutRedisClient =
     overrides.lockoutRedis ?? redisClient;
   // LoginUser reserves each sign-in attempt before it judges it, and clears the
-  // count on a verified password (#386, ADR-0116).
+  // count on a verified password (#386, ADR-0116). A completed reset clears it too
+  // (ADR-0148).
   const loginAttempts: LoginAttemptsPort = {
     reserve: (email) => reserveLoginAttempt(email, lockoutRedis),
     reset: (email) => resetLockout(email, lockoutRedis),
   };
-  // Wrong current passwords at the credential routes, per user, on the same
+  // Wrong current passwords at the credential routes, per session, on the same
   // store (credential-changes D-04). ConfirmCurrentPassword reserves and clears.
   const credentialAttemptsPort: CredentialAttemptsPort = {
-    reserve: (userId) => credentialAttemptCounter.reserve(userId, lockoutRedis),
-    reset: (userId) => credentialAttemptCounter.reset(userId, lockoutRedis),
+    reserve: (subject) =>
+      credentialAttemptCounter.reserve(subject, lockoutRedis),
+    reset: (subject) => credentialAttemptCounter.reset(subject, lockoutRedis),
   };
   const repo = new UserRepositorySequelize();
   const orgRepo = new OrganizationRepositorySequelize();
@@ -310,6 +312,7 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
       emailChangeTokenRepo,
       scheduleAccountNotice,
       linkTokens,
+      loginAttempts,
     ),
     requestEmailChange,
     sendEmailChangeEmailHandler: new SendEmailChangeEmailHandler(

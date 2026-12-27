@@ -106,6 +106,7 @@ describe("a worker's email job sends after its transaction commits", () => {
     const change = feature.changePassword.execute({
       userId: user.id,
       organizationId: TEST_ORG_ID,
+      callerSessionId: null,
       currentPassword: "Current1!",
       password: "BrandNew1!",
     });

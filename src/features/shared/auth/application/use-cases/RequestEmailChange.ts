@@ -33,6 +33,8 @@ import { emailLink } from "../email-link.js";
 
 export type RequestEmailChangeInput = {
   userId: string;
+  /** The session the access token names, whose wrong passwords are counted (ADR-0148). */
+  callerSessionId: string | null;
   currentPassword: string;
   email: string;
 };
@@ -75,6 +77,7 @@ export class RequestEmailChange {
 
     await this.confirmCurrentPassword.execute({
       user,
+      sessionId: input.callerSessionId,
       currentPassword: input.currentPassword,
     });
 

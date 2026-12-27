@@ -183,7 +183,7 @@ export class RotateRefreshToken {
       await this.refreshTokenRepo.save(existing, transaction);
 
       const accessToken = this.tokenProvider.sign(
-        accessTokenPayload(user, organizationId),
+        accessTokenPayload(user, organizationId, existing.familyId),
       );
 
       // A switch rotates as a refresh does, and says so (ADR-0120): ids only.
