@@ -1,0 +1,61 @@
+# Five alerts to start from, in Prometheus's format: a Prometheus, Mimir or Grafana Cloud takes
+# them as they are. They name no app; `job` is the service, `<app>-api` or `<app>-worker`.
+#
+# The numbers are first guesses for a small API. Watch the dashboard for a week, then set each
+# one just above what is normal. How to load them: docs/how-to/operations/turn-on-observability.md
+groups:
+  - name: api
+    rules:
+      - alert: ApiErrors
+        expr: |
+          sum by (job) (rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m]))
+            / sum by (job) (rate(http_server_request_duration_seconds_count{}[5m]))
+            > 0.05
+        for: 5m
+        labels:
+          severity: urgent
+        annotations:
+          summary: "{{ $labels.job }}: {{ $value | humanizePercentage }} of requests fail"
+          description: "More than 5% of answers were a 5xx for 5 minutes. Sentry has the errors; the dashboard's slowest routes and status panels show where."
+
+      - alert: ApiSlow
+        expr: |
+          histogram_quantile(0.95, sum by (job, le) (rate(http_server_request_duration_seconds_bucket{}[5m])))
+            > 1
+        for: 10m
+        labels:
+          severity: soon
+        annotations:
+          summary: "{{ $labels.job }}: 1 request in 20 takes over {{ $value | humanizeDuration }}"
+          description: "The 95th percentile was above 1 second for 10 minutes. Open a trace under Slow requests to see where the time goes."
+
+      - alert: DatabaseConnectionsExhausted
+        expr: |
+          sum by (job) (db_client_connection_pending_requests{}) > 0
+        for: 5m
+        labels:
+          severity: urgent
+        annotations:
+          summary: "{{ $labels.job }}: {{ $value }} requests wait for a database connection"
+          description: "The pool has been full for 5 minutes. Look for a slow query first; raise DB_POOL_MAX only if the database can take it."
+
+      - alert: RefusedRequestsSpike
+        expr: |
+          sum by (job) (rate(http_server_request_duration_seconds_count{http_response_status_code=~"401|403|429"}[5m]))
+            > 1
+        for: 5m
+        labels:
+          severity: soon
+        annotations:
+          summary: "{{ $labels.job }}: {{ $value | humanize }} requests a second are refused"
+          description: "More than one 401, 403 or 429 a second for 5 minutes: someone guessing passwords, or a client that broke. The access log has the paths."
+
+      - alert: EventLoopSlow
+        expr: |
+          max by (job) (nodejs_eventloop_delay_p99_seconds{}) > 0.1
+        for: 5m
+        labels:
+          severity: soon
+        annotations:
+          summary: "{{ $labels.job }}: Node is blocked for {{ $value | humanizeDuration }} at a time"
+          description: "Something keeps the one thread busy, so every request waits. Look for a large response or a loop over many rows."

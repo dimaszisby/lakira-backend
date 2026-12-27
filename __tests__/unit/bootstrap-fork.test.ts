@@ -981,6 +981,7 @@ describeTemplate("bootstrap-fork.sh: fork residue (R12)", () => {
     "redis_cache",
     "rabbitmq_queue",
     "mailpit",
+    "grafana_local",
     "node_app",
     "node_worker",
     "backend_network",

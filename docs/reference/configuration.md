@@ -331,6 +331,22 @@ like every other URL. Startup refuses one that holds a user or a password, in ev
 | `ALLOW_TEST_HTTP_SERVER`    | boolean                                                                    | `false`                                         |
 | `JEST_TIMEOUT`              | number                                                                     | `30000`                                         |
 
+### Traces and metrics
+
+Sent over OTLP, OpenTelemetry's protocol, to any backend that takes it
+([ADR-0149](../explanation/decisions/adr-0149-telemetry-starts-before-the-app.md)). To set them up, follow
+[Turn on observability](../how-to/operations/turn-on-observability.md); what is sent is in [`telemetry.md`](./telemetry.md).
+
+| Variable                      | Type                                                                                                 | Default                            |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | base address, `http://` or `https://`; one with a login, a query string or `/v1/traces` is refused   | optional — off when unset or blank |
+| `OTEL_EXPORTER_OTLP_HEADERS`  | `name=value` pairs, comma-separated; the backend's credential, masked in logs                        | optional                           |
+| `OTEL_TRACES_SAMPLER_ARG`     | number from 0 to 1, the share of requests traced; anything else refused. Metrics count every request | `1`                                |
+
+With an endpoint set, startup refuses `SENTRY_TRACES_SAMPLE_RATE` above 0: one system traces. Production warns of an
+`http://` endpoint that isn't this machine, since the credential goes in clear text. The process must be started with
+`--import ./dist/instrument.js`, as every npm script and the image are; without it, it warns and sends nothing.
+
 `APP_RELEASE` is the commit `/api/v1/health` reports as `release`, and the release Sentry and the
 logs carry (ADR-0039). An empty value counts as unset. The Compose `app` and `worker` images bake
 it in at build time, so a local image reports the commit it was built from:

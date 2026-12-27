@@ -11,6 +11,7 @@ import net from "net";
 import type { AddressInfo } from "net";
 import {
   ERROR_REPORT_FLUSH_MS,
+  TELEMETRY_FLUSH_MS,
   closeHttpServer,
   createShutdown,
   type StopKind,
@@ -27,6 +28,13 @@ jest.mock("@/utils/error-report.js", () => ({
   flushErrorReports: jest.fn(async () => undefined),
 }));
 
+jest.mock("@/telemetry/handle.js", () => ({
+  flushTelemetry: jest.fn(async () => undefined),
+}));
+
+const { flushTelemetry } = jest.requireMock("@/telemetry/handle.js") as {
+  flushTelemetry: jest.Mock<(timeoutMs: number) => Promise<void>>;
+};
 const { flushErrorReports } = jest.requireMock("@/utils/error-report.js") as {
   flushErrorReports: jest.Mock<(timeoutMs: number) => Promise<void>>;
 };
@@ -87,7 +95,7 @@ describe("createShutdown", () => {
 
   // #313 (audit 2026-11-14 Y62), review M1, and #376: the API lost the report of the
   // crash that stopped it. The flush runs after a step that throws, and past the deadline.
-  it("by default sends Sentry's reports with the logs, even when a step throws", async () => {
+  it("by default sends Sentry's reports and the telemetry with the logs, even when a step throws", async () => {
     const exit = jest.fn<(code: number) => void>();
     const shutdown = createShutdown({
       label: "TEST",
@@ -100,6 +108,7 @@ describe("createShutdown", () => {
     await shutdown("uncaughtException", "crashed");
 
     expect(flushErrorReports).toHaveBeenCalledWith(ERROR_REPORT_FLUSH_MS);
+    expect(flushTelemetry).toHaveBeenCalledWith(TELEMETRY_FLUSH_MS);
     expect(flushLogs).toHaveBeenCalledTimes(1);
     expect(exit).toHaveBeenCalledWith(1);
   });

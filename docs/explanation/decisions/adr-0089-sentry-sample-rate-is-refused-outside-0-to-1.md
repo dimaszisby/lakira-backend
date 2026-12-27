@@ -6,6 +6,9 @@
   at startup as [ADR-0088](./adr-0088-cors-origins-are-kept-as-origins.md) and `TRUST_PROXY`
 - **Origin:** issue #247, planned and approved on 2026-11-07
 
+> **Status note (2026-12-27).** A rate above 0 is also refused when `OTEL_EXPORTER_OTLP_ENDPOINT` is set: one system
+> traces ([ADR-0149](./adr-0149-telemetry-starts-before-the-app.md)).
+
 ---
 
 ## Context

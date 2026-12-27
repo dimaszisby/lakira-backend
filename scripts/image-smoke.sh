@@ -310,7 +310,7 @@ done
 docker run -d --name "$WORKER" --network "$NETWORK" "${APP_ENV[@]}" \
   -e "RABBITMQ_ENABLED=true" \
   -e "RABBITMQ_URL=amqp://${MQ_USER}:${MQ_PASSWORD}@${MQ}:5672" \
-  "$IMAGE" node dist/worker.js >/dev/null
+  "$IMAGE" node --import ./dist/instrument.js dist/worker.js >/dev/null
 
 deadline=$((SECONDS + WAIT_SECONDS))
 work_queues=""

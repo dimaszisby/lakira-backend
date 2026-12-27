@@ -74,6 +74,13 @@ describe("what the production image is made of (ADR-0147)", () => {
     );
   });
 
+  // #241, ADR-0149: without the preload the image runs with no traces and no metrics.
+  it("starts the server with the telemetry preload", () => {
+    expect(stages().runtime!.at(-1)).toBe(
+      'CMD ["node", "--import", "./dist/instrument.js", "dist/server.js"]',
+    );
+  });
+
   it("removes npm, yarn and corepack from the runtime stage", () => {
     const runtime = stages().runtime.join("\n");
     for (const left of [

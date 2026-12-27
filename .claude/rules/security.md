@@ -289,6 +289,11 @@ and unexpired, never `UPDATE … WHERE id` alone.
   `architecture.test.ts` fails on a logger call that reads `req.ip`, a user agent or a forwarded
   header other than through `logClient`.
   A lockout or limiter key names an address the same way: it holds `hashEmail`, never the address, and `architecture.test.ts` fails on a limiter key that does otherwise (ADR-0032)
+- Traces and metrics go out through a gate of their own (ADR-0150), since none reaches Sentry's hooks. A trace attribute
+  leaves only if `SPAN_ATTRIBUTES` (`src/telemetry/scrubbing-exporter.ts`) names it, and a metric is split only by
+  `METRIC_ATTRIBUTES` (`src/telemetry/metric-views.ts`): never add one that a caller writes or that has a value per user.
+  No URL, path, SQL, address, user id or error message is on either list. No `traceparent` is read or sent, so a caller
+  can't choose a trace's id or have a request recorded. `docs/reference/telemetry.md` holds both lists, and a test keeps it so
 - A cache key is never written to a log either: a cursor key holds the user's search text. Name the
   entry with `cacheEntryName(key)` (`src/utils/cache-entry-name.ts`), which gives its namespace and
   a short hash, and log how many keys an invalidation deleted, not which

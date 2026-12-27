@@ -9,12 +9,13 @@ type Connections = Pick<
   | "RABBITMQ_ENABLED"
   | "RABBITMQ_URL"
   | "RABBITMQ_HOST"
+  | "OTEL_EXPORTER_OTLP_ENDPOINT"
 >;
 
 /**
- * Production says at every start that its connection to Redis or RabbitMQ is in clear text. A
- * warning and not a refusal, since a private network can make that right (#510, ADR-0036). It
- * names the variable, never the address: a connection URL holds a password.
+ * Production says at every start that a connection to Redis, RabbitMQ or the telemetry backend is
+ * in clear text. A warning and not a refusal, since a private network can make that right (#510,
+ * ADR-0036). It names the variable, never the address: a connection URL holds a password.
  */
 export const warnWhenConnectionsAreInClearText = (
   env: Connections,
@@ -43,6 +44,12 @@ export const warnWhenConnectionsAreInClearText = (
     { name: "REDIS_URL", value: env.REDIS_URL },
     { name: "REDIS_HOST", value: env.REDIS_HOST },
   );
+  const telemetry = env.OTEL_EXPORTER_OTLP_ENDPOINT;
+  if (telemetry?.startsWith("http://") && !isLoopbackUrl(telemetry)) {
+    warn(
+      "[CONFIG] OTEL_EXPORTER_OTLP_ENDPOINT sends traces and metrics in clear text, its credential included. That is right on a private network only; anywhere else, use an https:// address.",
+    );
+  }
   if (!env.RABBITMQ_ENABLED) return;
   check(
     "RabbitMQ",

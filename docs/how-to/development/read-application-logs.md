@@ -81,6 +81,9 @@ docker compose logs --no-log-prefix app \
   | jq -c 'select(.requestId == "3f7c1e88-…") | {timestamp, level, message}'
 ```
 
+With traces turned on, a line also carries `trace_id` and `span_id`, the ids under which the same request is found in the
+tracing backend ([See traces and metrics locally](./see-traces-and-metrics-locally.md)).
+
 To trace a request you are making yourself, set the id and search for it:
 
 ```bash

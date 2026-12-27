@@ -1,0 +1,9 @@
+# Tells the local Grafana in docker-compose.yml where the dashboards are. A deployed Grafana
+# doesn't need this file: import observability/dashboards/*.json there.
+apiVersion: 1
+providers:
+  - name: "App"
+    type: file
+    allowUiUpdates: true
+    options:
+      path: /otel-lgtm/app-dashboards

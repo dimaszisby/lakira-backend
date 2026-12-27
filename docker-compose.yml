@@ -104,6 +104,30 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  grafana: # Local traces and metrics, in one container (ADR-0149)
+    # Started only when asked for: `docker compose --profile observability up -d grafana`. See
+    # docs/how-to/development/see-traces-and-metrics-locally.md. For this machine only: it has
+    # no login, and its data goes with the container.
+    profiles: ["observability"]
+    image: grafana/otel-lgtm:0.30.0
+    container_name: grafana_local
+    environment:
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /otel-lgtm/app-dashboards/api-overview.json
+    volumes:
+      - ./observability/local/grafana-dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/app.yaml:ro
+      - ./observability/dashboards:/otel-lgtm/app-dashboards:ro
+    ports:
+      - "127.0.0.1:3001:3000" # Grafana; 3000 on this machine is the frontend's
+      - "127.0.0.1:4318:4318" # Where the app sends traces and metrics
+    mem_limit: 2g
+    networks:
+      - backend
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   app: # Node.js backend application service
     build: # Define build context and Dockerfile
       context: .
