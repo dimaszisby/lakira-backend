@@ -7,6 +7,9 @@
   [ADR-0148](./adr-0148-a-reset-ends-the-lockout-and-sessions-count-apart.md) for the password it asks for
 - **Origin:** issue #464 (finding G2 of the dated run of 2026-12-23); the owner chose this on 2026-12-27
 
+> **Status note (2026-12-28).** [ADR-0155](./adr-0155-anyone-but-the-last-owner-may-leave.md) adds a way to leave, so a
+> former owner no longer has to ask an owner, as § Consequences says.
+
 ---
 
 ## Context

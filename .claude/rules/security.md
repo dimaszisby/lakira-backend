@@ -54,7 +54,7 @@ Per route (`src/shared/middleware/rate-limiter.ts`):
   `/auth/sessions` routes and `POST /memberships/:id/make-owner`, `RATE_LIMIT_USER_MAX`: one session
   never uses up what another needs to end it (ADR-0148)
 - **Analytics**: 30 req / 1 min (user ID or IP fallback), `RATE_LIMIT_ANALYTICS_MAX`
-- **Switch org**: per 15 min, `RATE_LIMIT_SWITCH_ORG_MAX`
+- **Switch org**: per 15 min, `RATE_LIMIT_SWITCH_ORG_MAX`, on `POST /auth/switch-org` and `/auth/leave-org` together
 - **Email change**: per user per hour, after `authMiddleware` on `POST /auth/change-email`,
   `RATE_LIMIT_EMAIL_CHANGE_USER_MAX`: each request mails an address the caller names. The
   confirmation, `POST /auth/confirm-email-change`, goes through the verify-email per-IP limiter,
@@ -117,7 +117,7 @@ deadline: the limiters' and counters' through `withinDeadline`, and a cache call
 
 1. Client sends `Authorization: Bearer <JWT>` header (a short-lived access token; the refresh
    token travels separately, as an httpOnly cookie scoped to `/api/v1/auth`, so `/auth/refresh`,
-   `/auth/logout` and `/auth/switch-org` all receive it; ADR-0096)
+   `/auth/logout`, `/auth/switch-org` and `/auth/leave-org` all receive it; ADR-0096)
 2. `authMiddleware` validates the token via the `TokenProvider` port
 3. The token must carry an organization claim, and the user must hold an active membership in
    that organization — otherwise 401
@@ -188,9 +188,15 @@ locks the owners' rows, refuse a caller who is no longer among them, and only th
 so two owners who act on each other at once go one after the other (#389). A new path that adds,
 demotes, removes or replaces an owner does the same.
 
-Nobody can sign in without an organization. A removal from the last one a person has makes them a new
-one in its transaction, with their row locked first, through `createOwnOrganization`, as registration
-does. A new path that ends a membership does the same.
+Anyone but the last owner may leave by themselves (ADR-0155): `POST /auth/leave-org`, with the refresh cookie as
+well as the access token, and no password. The body names the organization, which must be the open one. The
+membership ends in the rotation of that session, through `RotateRefreshToken`'s `moveOut`, and the session goes
+on in the organization a sign-in would open.
+
+Nobody can sign in without an organization. A removal from the last one a person has, and a leave, make them a
+new one in their transaction, with their row locked first, through `createOwnOrganization`, as registration
+does. Both end the membership through `endMembership`, which does that and deletes the invites, and a new path
+that ends one does the same.
 
 An organization switch needs both the access token and the session's refresh cookie: it rotates
 that cookie through `RotateRefreshToken`, in its family, into the new organization, refusing one

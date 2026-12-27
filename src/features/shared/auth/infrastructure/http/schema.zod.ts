@@ -117,6 +117,11 @@ export const switchOrgBody = z.object({
   organizationId: zUUID,
 });
 
+/** The organization to leave: the open one, named so an old page cannot leave another. */
+export const leaveOrgBody = z.object({
+  organizationId: zUUID,
+});
+
 export const sessionIdParam = z.object({ id: zUUID });
 export const endSessionBody = z.object({ currentPassword: zCurrentPassword });
 
@@ -130,6 +135,7 @@ export const forgotPasswordSchema = { body: forgotPasswordBody };
 export const resetPasswordSchema = { body: resetPasswordBody };
 export const verifyEmailSchema = { body: verifyEmailBody };
 export const switchOrgSchema = { body: switchOrgBody };
+export const leaveOrgSchema = { body: leaveOrgBody };
 export const endSessionSchema = {
   params: sessionIdParam,
   body: endSessionBody,

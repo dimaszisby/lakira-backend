@@ -48,6 +48,7 @@ describe("response headers in the OpenAPI spec", () => {
     ["/auth/login", "200"],
     ["/auth/refresh", "200"],
     ["/auth/switch-org", "200"],
+    ["/auth/leave-org", "200"],
     ["/auth/change-password", "200"],
   ])("POST %s declares the refresh cookie it sets", (route, status) => {
     expect(spec.paths[route].post.responses[status].headers).toEqual({
@@ -130,6 +131,7 @@ describe("response headers in the OpenAPI spec", () => {
       "GET /analytics/dashboard",
       "GET /analytics/metrics/{metricId}",
       "POST /auth/change-password",
+      "POST /auth/leave-org",
       "POST /auth/login",
       "POST /auth/logout",
       "POST /auth/refresh",

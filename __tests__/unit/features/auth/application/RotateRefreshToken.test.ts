@@ -537,4 +537,91 @@ describe("RotateRefreshToken for an organization switch", () => {
 
     expect(refreshTokenRepo.save).not.toHaveBeenCalled();
   });
+
+  // ADR-0155: what ends a session's stay where it is runs inside the rotation.
+  describe("with a step that moves the session out", () => {
+    const moving = () => {
+      const built = build();
+      built.refreshTokenRepo.findByTokenHashForUpdate.mockResolvedValue(
+        makeRefreshToken(),
+      );
+      built.userRepo.findById.mockResolvedValue(makeUser());
+      built.membershipRepo.findByUserAndOrg.mockResolvedValue(makeMembership());
+      return built;
+    };
+
+    it("runs it in the rotation's transaction, and issues the token where it says", async () => {
+      const { sut, refreshTokenRepo, membershipRepo, tokenProvider } = moving();
+      const moveOut = jest.fn(async () => "org-next");
+
+      await sut.execute({ rawToken: RAW_TOKEN, moveOut });
+
+      expect(moveOut).toHaveBeenCalledTimes(1);
+      expect(moveOut).toHaveBeenCalledWith("fake-tx");
+      expect(membershipRepo.findByUserAndOrg).toHaveBeenCalledWith(
+        "user-1",
+        "org-next",
+        "fake-tx",
+      );
+      const issued = refreshTokenRepo.save.mock.calls[0]![0];
+      expect(issued.organizationId).toBe("org-next");
+      expect(issued.familyId).toBe("fam-1");
+      expect(tokenProvider.sign).toHaveBeenCalledWith(
+        expect.objectContaining({ organizationId: "org-next" }),
+      );
+      // The family's lock comes first, then whatever the step locks (ADR-0124).
+      expect(
+        refreshTokenRepo.findByTokenHashForUpdate.mock.invocationCallOrder[0],
+      ).toBeLessThan(moveOut.mock.invocationCallOrder[0]!);
+    });
+
+    it("says in the log that the session left", async () => {
+      const { sut } = moving();
+      const info = jest.spyOn(logger, "info").mockReturnValue(logger);
+
+      await sut.execute({ rawToken: RAW_TOKEN, moveOut: async () => "org-2" });
+
+      expect(info).toHaveBeenCalledWith(
+        "auth.refresh.success",
+        expect.objectContaining({ organizationId: "org-2", via: "leave" }),
+      );
+    });
+
+    it("issues and saves nothing when the step refuses", async () => {
+      const { sut, refreshTokenRepo } = moving();
+      const refused = new Error("the last owner");
+
+      await expect(
+        sut.execute({
+          rawToken: RAW_TOKEN,
+          moveOut: async () => {
+            throw refused;
+          },
+        }),
+      ).rejects.toBe(refused);
+      expect(refreshTokenRepo.save).not.toHaveBeenCalled();
+      expect(refreshTokenRepo.revokeFamily).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["one that ended", { revokedAt: new Date() }, {}],
+      ["one that expired", { expiresAt: daysAgo(1) }, {}],
+      ["one from before a password change", { passwordVersion: 1 }, {}],
+      ["someone else's", {}, { expectedUserId: "user-2" }],
+    ])(
+      "never runs it for a session it refuses: %s",
+      async (_case, of, input) => {
+        const { sut, refreshTokenRepo } = moving();
+        refreshTokenRepo.findByTokenHashForUpdate.mockResolvedValue(
+          makeRefreshToken(of),
+        );
+        const moveOut = jest.fn(async () => "org-next");
+
+        await expect(
+          sut.execute({ rawToken: RAW_TOKEN, moveOut, ...input }),
+        ).rejects.toBeInstanceOf(UnauthorizedError);
+        expect(moveOut).not.toHaveBeenCalled();
+      },
+    );
+  });
 });

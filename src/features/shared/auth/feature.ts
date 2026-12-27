@@ -41,6 +41,7 @@ import { IssueRefreshToken } from "./application/use-cases/IssueRefreshToken.js"
 import { RotateRefreshToken } from "./application/use-cases/RotateRefreshToken.js";
 import { RevokeRefreshTokenFamily } from "./application/use-cases/RevokeRefreshTokenFamily.js";
 import { SwitchOrganization } from "./application/use-cases/SwitchOrganization.js";
+import { LeaveOrganization } from "./application/use-cases/LeaveOrganization.js";
 import { ListSessions } from "./application/queries/ListSessions.js";
 import { EndSession } from "./application/use-cases/EndSession.js";
 import { EndOtherSessions } from "./application/use-cases/EndOtherSessions.js";
@@ -354,6 +355,13 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
     switchOrganization: new SwitchOrganization(
       membershipRepo,
       repo,
+      rotateRefreshToken,
+    ),
+    leaveOrganization: new LeaveOrganization(
+      membershipRepo,
+      inviteRepo,
+      repo,
+      orgRepo,
       rotateRefreshToken,
     ),
     rotateRefreshToken,

@@ -21,6 +21,7 @@ import {
   confirmEmailChangeBody,
   verifyEmailBody,
   switchOrgBody,
+  leaveOrgBody,
   sessionIdParam,
   endSessionBody,
 } from "./schema.zod.js";
@@ -71,6 +72,7 @@ const pickForgotPassword = pickValidated(
 const pickResetPassword = pickValidated(z.object({ body: resetPasswordBody }));
 const pickVerifyEmail = pickValidated(z.object({ body: verifyEmailBody }));
 const pickSwitchOrg = pickValidated(z.object({ body: switchOrgBody }));
+const pickLeaveOrg = pickValidated(z.object({ body: leaveOrgBody }));
 const pickEndSession = pickValidated(
   z.object({ params: sessionIdParam, body: endSessionBody }),
 );
@@ -349,6 +351,46 @@ const switchOrg = (feature: AuthFeature) =>
     successResponse(res, 200, { token: result.accessToken });
   });
 
+const leaveOrg = (feature: AuthFeature) =>
+  catchAsync(async (req: AuthRequest, res: Response) => {
+    assertAuthenticated(req);
+    const {
+      body: { organizationId },
+    } = pickLeaveOrg(req);
+
+    // A page opened before a switch still shows the other organization.
+    if (req.membership.organizationId !== organizationId) {
+      throw new AppError(
+        "Forbidden: not the organization this session is in",
+        403,
+      );
+    }
+
+    // The session that goes on elsewhere: the access token alone ends nothing (ADR-0155).
+    const rawRefreshToken = refreshCookie(req);
+    if (!rawRefreshToken) {
+      throw new AppError("Unauthorized: No refresh token provided", 401);
+    }
+
+    const result = await feature.leaveOrganization.execute({
+      userId: req.user.id,
+      organizationId,
+      passwordVersion: req.tokenPasswordVersion ?? 0,
+      rawRefreshToken,
+      userAgent: req.headers["user-agent"] ?? null,
+      ip: req.ip ?? null,
+    });
+
+    setRefreshCookie(res, result);
+
+    successResponse(
+      res,
+      200,
+      { token: result.accessToken },
+      "You left the organization",
+    );
+  });
+
 const listSessions = (feature: AuthFeature) =>
   catchAsync(async (req: AuthRequest, res: Response) => {
     assertAuthenticated(req);
@@ -414,6 +456,7 @@ export const createAuthController = (feature: AuthFeature) => ({
   verifyEmail: verifyEmail(feature),
   resendVerification: resendVerification(feature),
   switchOrg: switchOrg(feature),
+  leaveOrg: leaveOrg(feature),
   listSessions: listSessions(feature),
   endSession: endSession(feature),
   endOtherSessions: endOtherSessions(feature),

@@ -18,6 +18,7 @@ let logout: Handlers["logout"];
 let verifyEmail: Handlers["verifyEmail"];
 let resendVerification: Handlers["resendVerification"];
 let switchOrg: Handlers["switchOrg"];
+let leaveOrg: Handlers["leaveOrg"];
 let createAuthController: ControllerModule["createAuthController"];
 
 type AuthFeature = ReturnType<typeof buildAuthFeature>;
@@ -37,6 +38,7 @@ const scheduleEmailVerificationExecute: AsyncMock = jest.fn(
 ) as unknown as AsyncMock;
 const verifyEmailExecute: AsyncMock = jest.fn();
 const switchOrganizationExecute: AsyncMock = jest.fn();
+const leaveOrganizationExecute: AsyncMock = jest.fn();
 
 const assertAuthenticatedMock = jest.fn();
 
@@ -67,6 +69,7 @@ const buildFeatureMocks = (): AuthFeature =>
     scheduleEmailVerification: { execute: scheduleEmailVerificationExecute },
     verifyEmail: { execute: verifyEmailExecute },
     switchOrganization: { execute: switchOrganizationExecute },
+    leaveOrganization: { execute: leaveOrganizationExecute },
   }) as unknown as AuthFeature;
 
 const res = () =>
@@ -100,6 +103,7 @@ describe("Auth HTTP controller", () => {
       verifyEmail,
       resendVerification,
       switchOrg,
+      leaveOrg,
     } = createAuthController(buildFeatureMocks()));
   });
 
@@ -744,5 +748,95 @@ describe("Auth HTTP controller", () => {
     );
 
     expect(errorNext).toHaveBeenCalledWith(expect.any(Error));
+  });
+
+  // ADR-0155: leaving moves the session as a switch does.
+  describe("leaving an organization", () => {
+    const HERE = "00000000-0000-4000-8000-000000000001";
+    const ELSEWHERE = "00000000-0000-4000-8000-000000000002";
+    const request = (organizationId: string, cookies: object) =>
+      ({
+        user: { id: "user-1" },
+        organizationId: HERE,
+        membership: {
+          id: "mem-1",
+          role: "member",
+          organizationId: HERE,
+          userId: "user-1",
+        },
+        body: { organizationId },
+        cookies,
+        headers: { "user-agent": "test" },
+        ip: "127.0.0.1",
+        tokenPasswordVersion: 3,
+      }) as unknown as AuthRequest;
+    const COOKIE = { [`${APP_SHORT_NAME}_refresh`]: "caller-refresh" };
+
+    beforeEach(() => leaveOrganizationExecute.mockReset());
+
+    it("answers the moved session: an access token, and its refresh cookie", async () => {
+      leaveOrganizationExecute.mockResolvedValue({
+        accessToken: "new-jwt",
+        rawRefreshToken: "new-refresh",
+        refreshExpiresAt: new Date(Date.now() + 60_000),
+      });
+      const response = res();
+
+      await leaveOrg(request(HERE, COOKIE), response, next);
+
+      expect(leaveOrganizationExecute).toHaveBeenCalledWith({
+        userId: "user-1",
+        organizationId: HERE,
+        passwordVersion: 3,
+        rawRefreshToken: "caller-refresh",
+        userAgent: "test",
+        ip: "127.0.0.1",
+      });
+      expect(response.cookie).toHaveBeenCalledWith(
+        `${APP_SHORT_NAME}_refresh`,
+        "new-refresh",
+        expect.objectContaining({ httpOnly: true, path: "/api/v1/auth" }),
+      );
+      expect(response.status).toHaveBeenCalledWith(200);
+      expect(response.json).toHaveBeenCalledWith(
+        expect.objectContaining({ data: { token: "new-jwt" } }),
+      );
+    });
+
+    it.each([
+      ["another organization than the open one", ELSEWHERE, COOKIE, 403],
+      ["no refresh cookie", HERE, {}, 401],
+    ])(
+      "refuses %s, before the use case",
+      async (_case, organizationId, cookies, statusCode) => {
+        const response = res();
+        const errorNext = jest.fn();
+
+        await leaveOrg(
+          request(organizationId, cookies),
+          response,
+          errorNext as unknown as NextFunction,
+        );
+
+        expect(errorNext).toHaveBeenCalledWith(
+          expect.objectContaining({ statusCode }),
+        );
+        expect(leaveOrganizationExecute).not.toHaveBeenCalled();
+        expect(response.cookie).not.toHaveBeenCalled();
+      },
+    );
+
+    it("requires authentication", async () => {
+      const errorNext = jest.fn();
+
+      await leaveOrg(
+        { body: { organizationId: HERE } } as unknown as AuthRequest,
+        res(),
+        errorNext,
+      );
+
+      expect(errorNext).toHaveBeenCalledWith(expect.any(Error));
+      expect(leaveOrganizationExecute).not.toHaveBeenCalled();
+    });
   });
 });

@@ -248,6 +248,9 @@ after `<app>-test`, so a local worker may keep running.
 > `POST /memberships/{id}/make-owner`, so one session never uses up what another needs to end it
 > (ADR-0148).
 >
+> `RATE_LIMIT_SWITCH_ORG_MAX` bounds `POST /auth/switch-org` and `POST /auth/leave-org` together, per
+> user: both move the session to another organization (ADR-0155).
+>
 > `RATE_LIMIT_PASSWORD_RESET_EMAIL_MAX` has the window of a reset link's life, 15 minutes: while a
 > request is refused, the link in the newest email still works (ADR-0148).
 >

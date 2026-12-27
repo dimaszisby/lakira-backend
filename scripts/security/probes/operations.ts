@@ -187,7 +187,17 @@ const querySlots = (parameters: Parameter[]): Slot[] =>
       kind: KIND_BY_NAME[/\[(\w+)\]$/.exec(name)?.[1] ?? name],
     }));
 
+/** It ends the caller's own membership, and with it all they could still call. */
+export const isLeaving = ({ label }: Pick<Operation, "label">): boolean =>
+  label === "POST /auth/leave-org";
+
+/** Leaving is the last one, so a probe that sends each in turn still has its caller. */
 export const operations = (): Operation[] =>
+  readOperations().toSorted(
+    (a, b) => Number(isLeaving(a)) - Number(isLeaving(b)),
+  );
+
+const readOperations = (): Operation[] =>
   Object.entries(spec.paths).flatMap(([path, methods]) =>
     Object.entries(methods)
       .filter(([, operation]) => operation.responses)

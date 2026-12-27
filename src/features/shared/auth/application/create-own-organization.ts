@@ -6,7 +6,8 @@ import type { OrganizationRepository } from "../domain/repositories/Organization
 
 /**
  * The organization a person starts with, named after them, and their owning membership in
- * it: at registration, and when they are removed from the last one they had (ADR-0154).
+ * it: at registration, and when they leave or are removed from the last one they had
+ * (ADR-0154, ADR-0155).
  */
 export const createOwnOrganization = async (
   user: { id: string; username: string },

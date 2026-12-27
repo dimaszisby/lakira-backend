@@ -85,7 +85,7 @@ export class AuditClient {
   }
 
   /** One session. It also proves that the API serves the database the seed made. */
-  private async session(member: SeedMember) {
+  async session(member: Pick<SeedMember, "key" | "email">) {
     const answer = await this.call({
       method: "POST",
       path: "/auth/login",

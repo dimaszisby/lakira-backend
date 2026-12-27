@@ -43,6 +43,10 @@ export type AuditSeed = {
   password: string;
   members: SeedMember[];
   spareMemberships: Record<"a" | "b", string[]>;
+  /** Members of organization `a` who only leave it: the others are needed to the end. */
+  leavers: (Pick<SeedMember, "key" | "role" | "email"> & {
+    membership: string;
+  })[];
   /** One for each role that may cancel one, in organization `a`. */
   spareInvites: Record<SeedMember["role"], string>;
   knownAddresses: string[];
