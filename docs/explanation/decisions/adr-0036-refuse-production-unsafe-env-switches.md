@@ -39,6 +39,7 @@ Any environment variable whose `true` value would weaken a production security c
 | `SKIP_DB_LIFECYCLE`      | `true` when `NODE_ENV=production` (added 2026-08-24; twelve-factor TF-6)                                   |
 | `DB_LOGGING`             | `true` when `NODE_ENV=production` (added 2026-10-10; audit finding V2)                                     |
 | `ENABLE_DUMMY_ENDPOINTS` | `true` when `NODE_ENV=production` (added 2026-12-27; #510)                                                 |
+| `FRONTEND_*_URL`, four   | a host that is this machine when `NODE_ENV=production` (2026-12-27; #530)                                  |
 | `JWT_SECRET`             | shorter than 32 characters when `NODE_ENV` is `production` or `staging`                                    |
 | `JWT_SECRET`             | the placeholder from `.env.example`, in the same two environments                                          |
 
@@ -111,3 +112,9 @@ Any environment variable whose `true` value would weaken a production security c
 >   `15m` was 15 seconds and `1m` was one byte, and both are now refused.
 > - **Redis or RabbitMQ in clear text is a warning in production, not a refusal.** A private network makes it right, and
 >   the settings can't tell one from the internet. `src/config/connection-warnings.ts` names the variable at every start.
+
+> **2026-12-27:** #530 added the `FRONTEND_*_URL` row. `FRONTEND_VERIFY_URL`, `FRONTEND_RESET_URL`, `FRONTEND_INVITE_URL` and
+> `FRONTEND_EMAIL_CHANGE_URL` are the pages the links in the emails open, and each defaults to `localhost`.
+> [ADR-0099](./adr-0099-an-email-change-waits-for-the-new-address.md) refused the last one only, so a deployment that forgot
+> another started, and mailed links that opened nothing. Production now refuses all four. Staging warns about each instead:
+> refusing would stop one that has not set them.

@@ -30,6 +30,9 @@ const PRODUCTION_SAFE = {
   DISABLE_RATE_LIMITING: "false",
   ALLOW_TEST_HTTP_SERVER: "false",
   SKIP_DB_LIFECYCLE: "false",
+  FRONTEND_VERIFY_URL: "https://app.example.com/verify-email",
+  FRONTEND_RESET_URL: "https://app.example.com/reset-password",
+  FRONTEND_INVITE_URL: "https://app.example.com/invites/accept",
   FRONTEND_EMAIL_CHANGE_URL: "https://app.example.com/confirm-email-change",
 };
 

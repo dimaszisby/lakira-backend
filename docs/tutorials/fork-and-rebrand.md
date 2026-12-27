@@ -198,6 +198,8 @@ The two findings that used to sit here are **closed**:
   `SWAGGER_REQUIRE_AUTH=false`, `SKIP_DB_LIFECYCLE`, `LOG_LEVEL=silly`, `EMAIL_PROVIDER=mailpit`, `EMAIL_PROVIDER=console` (in staging too), and default `guest`
   RabbitMQ credentials — are refused at startup when `NODE_ENV=production`
   ([ADR-0036](../explanation/decisions/adr-0036-refuse-production-unsafe-env-switches.md)).
+  So is a localhost address in any of the four `FRONTEND_*_URL` settings, which is their default:
+  set them to your frontend's pages, or the links in your emails would open nothing.
 
 ## 6. Prune the internal docs
 
