@@ -82,7 +82,9 @@ holding nothing
 ([ADR-0100](../decisions/adr-0100-the-worker-runs-no-more-jobs-than-its-pool-holds.md)). A job
 frees its slot when its transaction settles, so an email's send, which holds no connection, holds
 back no other queue's jobs. Its own queue waits once `RABBITMQ_PREFETCH` sends are open
-([ADR-0119](../decisions/adr-0119-a-job-frees-its-slot-when-its-transaction-settles.md)).
+([ADR-0119](../decisions/adr-0119-a-job-frees-its-slot-when-its-transaction-settles.md)). The
+test-data job is a bulk job: bulk jobs leave two slots free, so an email never waits for one to finish
+([ADR-0153](../decisions/adr-0153-bulk-jobs-leave-slots-for-the-emails.md)).
 
 ## Request path through the API server
 

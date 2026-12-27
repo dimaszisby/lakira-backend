@@ -191,6 +191,7 @@ promoted from kit `D-NN` entries again (ADR-0043 from `registration-session`, AD
 | [ADR-0150](./adr-0150-telemetry-passes-an-allowlist.md)                                  | Telemetry passes an allowlist before it leaves, and takes nothing from a caller                                           | Accepted                                            | 2026-12-27 | issue #241                                        |
 | [ADR-0151](./adr-0151-the-dev-server-has-one-file-watcher.md)                            | The development server has one file watcher                                                                               | Accepted                                            | 2026-12-27 | issue #504                                        |
 | [ADR-0152](./adr-0152-who-may-invite-sees-and-cancels-what-waits.md)                     | Whoever may invite sees the invites that wait, and may cancel any of them                                                 | Accepted                                            | 2026-12-27 | issue #514                                        |
+| [ADR-0153](./adr-0153-bulk-jobs-leave-slots-for-the-emails.md)                           | Bulk jobs leave some of the worker's slots for the emails                                                                 | Accepted                                            | 2026-12-27 | issue #242                                        |
 
 ## Adding one
 

@@ -78,16 +78,20 @@ const startWorker = async (): Promise<void> => {
   // holds (ADR-0100). A job frees its slot when its transaction settles, so an
   // email's send holds none, and a slow provider holds back no other queue's
   // jobs; its own queue waits once RABBITMQ_PREFETCH sends are open (ADR-0119).
+  // Every consumer says whether its jobs are bulk, which leave some of the slots
+  // free, so an organization's import does not hold up the emails (ADR-0153).
   const slots = new JobSlots(env.DB_POOL_MAX);
   logger.info(
-    `[WORKER] Running at most ${slots.size} job transactions at once (DB_POOL_MAX).`,
+    `[WORKER] Running at most ${slots.size} job transactions at once (DB_POOL_MAX), at most ${slots.bulkSize} of them bulk.`,
   );
 
   workers.push(
+    // Test data: up to 1,000 rows a job, and a user can queue many.
     new RabbitMQConsumer({
       queue: QUEUES.METRIC_LOG_GENERATE_DUMMY,
       handler: (msg, context) => dummyLogsHandler.handle(msg, context),
       slots,
+      bulk: true,
     }),
     // The verification email (ADR-0067).
     new RabbitMQConsumer({
@@ -95,6 +99,7 @@ const startWorker = async (): Promise<void> => {
       handler: (msg, context) =>
         sendVerificationEmailHandler.handle(msg, context),
       slots,
+      bulk: false,
     }),
     // The password-reset email (ADR-0069).
     new RabbitMQConsumer({
@@ -102,12 +107,14 @@ const startWorker = async (): Promise<void> => {
       handler: (msg, context) =>
         sendPasswordResetEmailHandler.handle(msg, context),
       slots,
+      bulk: false,
     }),
     // The invite email (ADR-0070).
     new RabbitMQConsumer({
       queue: QUEUES.AUTH_SEND_INVITE_EMAIL,
       handler: (msg, context) => sendInviteEmailHandler.handle(msg, context),
       slots,
+      bulk: false,
     }),
     // The email-change confirmation link (credential-changes D-05, ADR-0099).
     new RabbitMQConsumer({
@@ -115,12 +122,14 @@ const startWorker = async (): Promise<void> => {
       handler: (msg, context) =>
         sendEmailChangeEmailHandler.handle(msg, context),
       slots,
+      bulk: false,
     }),
     // The account notices: an email change asked for, a password changed (D-05).
     new RabbitMQConsumer({
       queue: QUEUES.AUTH_SEND_ACCOUNT_NOTICE,
       handler: (msg, context) => sendAccountNoticeHandler.handle(msg, context),
       slots,
+      bulk: false,
     }),
   );
 

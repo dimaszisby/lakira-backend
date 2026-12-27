@@ -100,7 +100,9 @@ the per-environment URL is selected by `NODE_ENV`.
 > left for migrations and an admin session. (2) A worker job holds one connection for its
 > transaction, so a worker runs at most `DB_POOL_MAX` job transactions at once, across all its
 > queues (ADR-0100); a job frees its slot when its transaction settles, so an email's send, which
-> holds no connection, holds no slot, and a slow provider holds back no other queue's jobs (ADR-0119). Both must be whole numbers, `DB_POOL_MAX` 1 or more, and `DB_POOL_MIN` cannot be more than
+> holds no connection, holds no slot, and a slow provider holds back no other queue's jobs (ADR-0119). Bulk jobs, such as an
+> import, use all but two of those, and at least one, so that emails don't wait for them (ADR-0153): 3 of 5 by default. Give a
+> worker 2 or more, since with 1 an email waits for a bulk job to finish. Both must be whole numbers, `DB_POOL_MAX` 1 or more, and `DB_POOL_MIN` cannot be more than
 > `DB_POOL_MAX`; startup refuses otherwise. The migrations (`config.cjs`) open one connection and
 > do not read them.
 

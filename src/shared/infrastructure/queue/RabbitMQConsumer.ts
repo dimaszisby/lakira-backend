@@ -49,6 +49,11 @@ export interface ConsumerOptions {
    * (ADR-0119). Required, so no consumer can be built without them.
    */
   slots: JobSlots;
+  /**
+   * Whether these are bulk jobs, which leave some of the slots to the others
+   * (ADR-0153). `src/worker.ts` says it of every consumer. Default false.
+   */
+  bulk?: boolean;
   prefetch?: number;
   /** Retries before parking. 0 parks on the first failure. */
   maxRetries?: number;
@@ -225,8 +230,8 @@ export class RabbitMQConsumer {
     retryCount: number,
     channelGone: AbortSignal,
   ): Promise<void> {
-    const { slots } = this.options;
-    if (slots.running >= slots.size) {
+    const { slots, bulk } = this.options;
+    if (!slots.hasRoom({ bulk })) {
       logger.debug("[RABBITMQ] Message waiting for a job slot.", {
         queue: this.options.queue,
         running: slots.running,
@@ -239,6 +244,7 @@ export class RabbitMQConsumer {
       // One signal per message, so waiters add no listeners to a shared one.
       release = await slots.acquire(
         AbortSignal.any([this.stop.signal, channelGone]),
+        { bulk },
       );
     } catch {
       if (channelGone.aborted) {
