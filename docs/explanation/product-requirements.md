@@ -184,8 +184,7 @@ Product capability gaps:
 Engineering hardening gaps:
 
 - Formalized SLO/SLI objectives and alert thresholds as enforceable repo gates
-- Metrics/APM backing service (ADR-0038, Proposed)
-- Request-ID propagation across RabbitMQ messages (saas-readiness N4)
+- A backend that receives traces and metrics in a deployed environment: the API sends them once an address is set (ADR-0038, ADR-0149), and none sets one yet
 - A deployed worker process and the VPS deployment target (ADR-0040, ADR-0042)
 
 ## 10. Change Management

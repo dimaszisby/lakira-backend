@@ -254,11 +254,10 @@ curl -fsS "$STAGING_BASE_URL/metrics?limit=1" \
 ## 6. References
 
 - `docs/reference/environments.md`
-- `docs/internal/initiatives/ci-pipeline/GITHUB_ACTIONS_PIPELINE_PLAN.md`
-- `docs/internal/archive/frontend/ci-cd/ENVIRONMENTS_MATRIX.md`
-- `docs/internal/initiatives/tests-4-contract-tests/README.md`
-- `docs/internal/initiatives/tests-4-contract-tests/seed-strategy.md`
+- `docs/reference/ci-pipeline/pipeline-overview.md`
 - `docs/reference/ci-pipeline/workflow-guidelines.md`
+- `docs/explanation/testing-strategy.md`
+- `scripts/seed-contract-tests.ts` (the data the contract tests run on)
 - `src/server.ts`
 - `src/features/shared/auth/infrastructure/http/authMiddleware.ts`
 - `src/features/shared/auth/infrastructure/http/controller.ts` (cookie settings)

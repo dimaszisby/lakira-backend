@@ -1,7 +1,7 @@
 # Lakira Backend Testing Strategy
 
 **Status:** Active
-**Last updated:** 2026-04-13
+**Last updated:** 2026-12-27
 
 This document defines the execution order, responsibility, and gate intent of the Lakira backend test stack.
 
@@ -34,6 +34,7 @@ Execution order (left-to-right):
   - `npm run test:contract:schemathesis:local` (the `quick` profile: the spec's examples)
   - `npm run test:contract:schemathesis:local:gate` (adds coverage and fuzzing, seed 42; CI's)
   - `npm run test:contract:schemathesis:staging`
+  - `npm run contract:local:gate` (builds, seeds and starts the API first, then runs the same `gate` profile)
 
 ## 3. CI Gate Expectations
 
@@ -49,12 +50,19 @@ Execution order (left-to-right):
 ## 4. Ownership and Drift Control
 
 - Backend platform owns test scripts/docs and keeps this strategy synchronized with CI.
-- Any change to commands, thresholds, or required checks must update this file and the affected layer README in the same PR.
-- Historical migration docs remain for traceability, but canonical operational guidance lives in layer READMEs.
+- Any change to commands, thresholds, or required checks must update this file in the same PR.
 
-## 5. Canonical Layer Docs
+## 5. What Each Layer Covers
 
-- `docs/internal/initiatives/tests-1-static-checks/README.md`
-- `docs/internal/initiatives/tests-2-unit-tests/README.md`
-- `docs/internal/initiatives/tests-3-integration-tests/README.md`
-- `docs/internal/initiatives/tests-4-contract-tests/README.md`
+| Layer         | What it tests                                                                                                     | Where it lives           | What it needs running                                                          | What fails it, beyond a failing test                                                        |
+| ------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| Static checks | Lint rules, types, formatting, and that the API spec matches the code                                             | The whole repository     | Nothing                                                                        | Any finding                                                                                 |
+| Unit          | Entities, use cases, queries, controllers and middleware, with the database, Redis and every other adapter mocked | `__tests__/unit/`        | Nothing                                                                        | Coverage below the `unit` thresholds in `jest.config.mjs`                                   |
+| Integration   | The real app over HTTP, and its repositories, queues and migrations                                               | `__tests__/integration/` | A migrated Postgres, Redis and RabbitMQ                                        | Coverage below the `integration` thresholds in `jest.config.mjs`                            |
+| Contract      | The running API against its OpenAPI spec, with Schemathesis                                                       | `tests/contract/`        | The built API, its services, and the data `npm run seed:contract-tests` writes | A finding of the profile it runs, set in `tests/contract/schemathesis/scripts/run-local.js` |
+
+Coverage counts only in the `:coverage` scripts, which CI runs.
+
+- How to run each one: [run the test suites](../how-to/testing/run-the-test-suites.md).
+- How a test is written here: `.claude/rules/testing.md`.
+- Every script: [commands](../reference/commands.md#tests).

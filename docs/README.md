@@ -64,8 +64,8 @@ verbatim from a clean clone.
 incidents, dev logs, todos, and archive. **`scripts/bootstrap-fork.sh` deletes it on fork**, so a
 fresh fork inherits documentation about the template rather than Lakira's history.
 
-> `internal/audits/saas-readiness/` tracks **unresolved** risk, including two open P0s as of
-> `audit-2026-06-05.md`. It is current business, not history.
+> `internal/audits/saas-readiness/` tracks **unresolved** risk; its `FINAL-AUDIT-SUMMARY.md` opens with
+> where that stands today. It is current business, not history.
 
 ## Where new documentation goes
 
