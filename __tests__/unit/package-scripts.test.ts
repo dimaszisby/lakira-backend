@@ -35,7 +35,9 @@ describe("package.json scripts (#272, ADR-0090)", () => {
   });
 
   // #241, ADR-0149: started any other way, the app runs with no traces and no metrics.
-  it("every script that starts the server or the worker loads the preload first", () => {
+  // The whole command is checked, so nothing wraps it: `dev` ran tsx's watcher inside
+  // nodemon's (#504, ADR-0151).
+  it("every script that starts the server or the worker runs it directly, with the preload first", () => {
     const starters = Object.entries(scripts).filter(([, script]) =>
       /(?:dist|src)\/(?:server|worker)\.(?:js|ts)/.test(script),
     );
@@ -52,10 +54,17 @@ describe("package.json scripts (#272, ADR-0090)", () => {
       expect({ name, script }).toEqual({
         name,
         script: expect.stringMatching(
-          /(?:node|tsx watch) --import (?:\.\/dist\/instrument\.js dist\/\w+\.js|\.\/src\/instrument\.ts \.\/src\/\w+\.ts)$/,
+          /^(?:[A-Z_]+=\w+ )+(?:node --import \.\/dist\/instrument\.js dist\/\w+\.js|tsx watch (?:--include \S+ )*--import \.\/src\/instrument\.ts \.\/src\/\w+\.ts)$/,
         ),
       });
     }
+  });
+
+  // The server reads both as it starts and imports neither: its name, and the aliases
+  // tsx resolves `@/` with. tsx watches only what is imported, or named here.
+  it("the development server restarts when package.json or tsconfig.json changes", () => {
+    expect(scripts.dev).toContain("--include ./package.json ");
+    expect(scripts.dev).toContain("--include ./tsconfig.json ");
   });
 
   it("every migrate command passes its config and its migrations folder to sequelize-cli", () => {
