@@ -244,8 +244,9 @@ after `<app>-test`, so a local worker may keep running.
 > none of the three has a user to count by (`api-tooling-residuals` D-08).
 >
 > `RATE_LIMIT_USER_MAX` also bounds, per user **and session** and in a bucket of its own,
-> `POST /auth/change-password` and the three `/auth/sessions` routes, so one session never uses up
-> what another needs to end it (ADR-0148).
+> `POST /auth/change-password`, the three `/auth/sessions` routes and
+> `POST /memberships/{id}/make-owner`, so one session never uses up what another needs to end it
+> (ADR-0148).
 >
 > `RATE_LIMIT_PASSWORD_RESET_EMAIL_MAX` has the window of a reset link's life, 15 minutes: while a
 > request is refused, the link in the newest email still works (ADR-0148).

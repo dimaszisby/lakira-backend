@@ -6,6 +6,8 @@ import { EmailSender, type EmailMessage } from "../ports/EmailSender.js";
 export const ACCOUNT_NOTICES = [
   "email_change_requested",
   "password_changed",
+  "made_owner",
+  "owner_added",
 ] as const;
 export type AccountNotice = (typeof ACCOUNT_NOTICES)[number];
 
@@ -25,11 +27,15 @@ type BuiltEmail = { subject: string; text: string; html: string };
 export type SendAccountNoticeDeps = {
   buildEmailChangeNotice: (newEmail: string) => BuiltEmail;
   buildPasswordChanged: () => BuiltEmail;
+  buildMadeOwner: () => BuiltEmail;
+  buildOwnerAdded: () => BuiltEmail;
 };
 
 /**
- * Sends a notice to the owner of an account: to the address a change was asked
- * from, or to the account's address after its password changed (AC-7, AC-10).
+ * Sends a notice to the holder of an account: to the address a change was asked
+ * from (AC-7), or to the account's address after its password changed (AC-10),
+ * after they became an owner of an organization, or after one they own got
+ * another owner (ADR-0154).
  */
 export class SendAccountNotice {
   constructor(
@@ -86,6 +92,11 @@ export class SendAccountNotice {
 
     const user = await this.userRepo.findById(job.userId, tx);
     if (!user) return null;
-    return { to: user.email, ...this.deps.buildPasswordChanged() };
+    const build = {
+      password_changed: this.deps.buildPasswordChanged,
+      made_owner: this.deps.buildMadeOwner,
+      owner_added: this.deps.buildOwnerAdded,
+    }[job.notice];
+    return { to: user.email, ...build() };
   }
 }

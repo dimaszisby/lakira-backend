@@ -192,6 +192,7 @@ promoted from kit `D-NN` entries again (ADR-0043 from `registration-session`, AD
 | [ADR-0151](./adr-0151-the-dev-server-has-one-file-watcher.md)                            | The development server has one file watcher                                                                               | Accepted                                            | 2026-12-27 | issue #504                                        |
 | [ADR-0152](./adr-0152-who-may-invite-sees-and-cancels-what-waits.md)                     | Whoever may invite sees the invites that wait, and may cancel any of them                                                 | Accepted                                            | 2026-12-27 | issue #514                                        |
 | [ADR-0153](./adr-0153-bulk-jobs-leave-slots-for-the-emails.md)                           | Bulk jobs leave some of the worker's slots for the emails                                                                 | Accepted                                            | 2026-12-27 | issue #242                                        |
+| [ADR-0154](./adr-0154-an-organization-may-have-several-owners.md)                        | An organization may have several owners, and is handed over by adding one and stepping down                               | Accepted                                            | 2026-12-27 | issue #464                                        |
 
 ## Adding one
 

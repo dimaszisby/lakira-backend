@@ -1,5 +1,11 @@
-import type { AuditClient, ProbeResult } from "./client.js";
-import { operations, requestFor } from "./operations.js";
+import type { AuditClient, ProbeResult, SignedIn } from "./client.js";
+import {
+  operations,
+  requestFor,
+  withPassword,
+  type IdKind,
+  type Operation,
+} from "./operations.js";
 
 /**
  * LC-AUTHZ-01 and LC-AUTHZ-02, inside one organization. Who may call each route that
@@ -10,11 +16,14 @@ type Role = "owner" | "admin" | "member";
 const EVERYONE: Role[] = ["owner", "admin", "member"];
 
 /** Who may: `.claude/rules/security.md`, and each use case. */
-const ALLOWED: Record<string, Role[]> = {
+export const ALLOWED: Record<string, Role[]> = {
   "POST /organizations/{id}/invites": ["owner", "admin"],
+  "GET /organizations/{id}/invites": ["owner", "admin"],
+  "DELETE /invites/{id}": ["owner", "admin"],
   "GET /organizations/{id}/members": EVERYONE,
   "PATCH /memberships/{id}": ["owner"],
   "DELETE /memberships/{id}": ["owner"],
+  "POST /memberships/{id}/make-owner": ["owner"],
   "GET /admin/_ping": ["owner", "admin"],
   // Into the caller's own organization.
   "POST /auth/switch-org": EVERYONE,
@@ -25,9 +34,17 @@ export const roles = async (client: AuditClient): Promise<ProbeResult> => {
   const failures: string[] = [];
   let checks = 0;
 
-  const ruled = operations().filter(
-    ({ signedIn, statuses }) => signedIn && statuses.includes("403"),
-  );
+  const idFor = (kind: IdKind, caller: SignedIn): string => {
+    if (kind === "membership") return client.seed.spareMemberships.a[0];
+    if (kind === "invite") return client.seed.spareInvites[caller.role];
+    return caller.ids[kind];
+  };
+  const isDelete = ({ method }: Operation) => Number(method === "DELETE");
+
+  // Deletions last: every other route needs the spare member.
+  const ruled = operations()
+    .filter(({ signedIn, statuses }) => signedIn && statuses.includes("403"))
+    .toSorted((a, b) => isDelete(a) - isDelete(b));
   for (const operation of ruled) {
     checks += 1;
     if (!ALLOWED[operation.label]) {
@@ -40,10 +57,10 @@ export const roles = async (client: AuditClient): Promise<ProbeResult> => {
     for (const caller of members.toReversed()) {
       checks += 1;
       const answer = await client.call({
-        ...requestFor(operation, ({ kind }) =>
-          kind === "membership"
-            ? client.seed.spareMemberships.a[0]
-            : caller.ids[kind],
+        ...requestFor(
+          operation,
+          ({ kind }) => idFor(kind, caller),
+          withPassword(operation, client.seed.password),
         ),
         token: caller.token,
         cookie: caller.cookie,

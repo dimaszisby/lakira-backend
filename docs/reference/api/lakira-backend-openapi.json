@@ -638,6 +638,17 @@
         },
         "required": ["role"]
       },
+      "MakeOwnerRequest": {
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "type": "string",
+            "minLength": 1,
+            "example": "OldPass123!"
+          }
+        },
+        "required": ["currentPassword"]
+      },
       "Member": {
         "type": "object",
         "properties": {
@@ -4146,7 +4157,7 @@
       "patch": {
         "tags": ["Organizations"],
         "summary": "Change a member's role",
-        "description": "Only organization owners can change roles. Cannot demote the last owner. Changing a role to member deletes the pending invites that person sent.",
+        "description": "Only organization owners can change roles, their own and another owner's included. Cannot demote the last owner. Changing a role to member deletes the pending invites that person sent. To make someone an owner, use `POST /memberships/{id}/make-owner`.",
         "security": [
           {
             "BearerAuth": []
@@ -4213,7 +4224,7 @@
       "delete": {
         "tags": ["Organizations"],
         "summary": "Remove a member from the organization",
-        "description": "Only organization owners can remove members. Cannot remove yourself or the last owner. Also deletes the pending invites that person sent, and the one to their own address.",
+        "description": "Only organization owners can remove members, other owners included. Cannot remove yourself. Also deletes the pending invites that person sent, and the one to their own address. Someone removed from their only organization gets a new, empty one that they own, so they can still sign in.",
         "security": [
           {
             "BearerAuth": []
@@ -4261,6 +4272,87 @@
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequestsError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
+    },
+    "/memberships/{id}/make-owner": {
+      "post": {
+        "tags": ["Organizations"],
+        "summary": "Make a member an owner",
+        "description": "Only organization owners can. An organization may have several, and each may change or remove the others. To hand one over, make someone an owner, then change your own role. Asks for the current password, as `POST /auth/change-password` does, and shares its per-session count of wrong ones. The new owner and every other owner are told by email. Someone who is an owner already answers 200, and nothing changes.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            },
+            "required": true,
+            "description": "A UUID identifier for the resource",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MakeOwnerRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The member is an owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequestError"
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFoundError"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLargeError"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaTypeError"
+          },
+          "429": {
+            "description": "Too many wrong current passwords in this session (5 within 15 minutes, shared with `POST /auth/change-password` and `POST /auth/change-email`), or too many requests (RATE_LIMIT_USER_MAX per 15 minutes)",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitError"
+                }
+              }
+            }
           },
           "500": {
             "$ref": "#/components/responses/InternalServerError"

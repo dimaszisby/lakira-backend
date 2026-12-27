@@ -66,6 +66,7 @@ import {
   CreateInviteRequestSchema,
   AcceptInviteRequestSchema,
   ChangeMemberRoleRequestSchema,
+  MakeOwnerRequestSchema,
   MemberListResponseSchema,
   MembershipPageQuerySchema,
   UserOrganizationListResponseSchema,
@@ -1207,8 +1208,9 @@ registry.registerPath({
   tags: ["Organizations"],
   summary: "Change a member's role",
   description:
-    "Only organization owners can change roles. Cannot demote the last owner. " +
-    "Changing a role to member deletes the pending invites that person sent.",
+    "Only organization owners can change roles, their own and another owner's included. Cannot " +
+    "demote the last owner. Changing a role to member deletes the pending invites that person sent. " +
+    "To make someone an owner, use `POST /memberships/{id}/make-owner`.",
   security: [{ BearerAuth: [] }],
   request: {
     params: GetByIdParamSchema,
@@ -1249,13 +1251,74 @@ registry.registerPath({
 });
 
 registry.registerPath({
+  method: "post",
+  path: "/memberships/{id}/make-owner",
+  tags: ["Organizations"],
+  summary: "Make a member an owner",
+  description:
+    "Only organization owners can. An organization may have several, and each may change or remove " +
+    "the others. To hand one over, make someone an owner, then change your own role. Asks for the " +
+    "current password, as `POST /auth/change-password` does, and shares its per-session count of " +
+    "wrong ones. The new owner and every other owner are told by email. Someone who is an owner " +
+    "already answers 200, and nothing changes.",
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: GetByIdParamSchema,
+    body: {
+      required: true,
+      content: {
+        "application/json": {
+          schema: MakeOwnerRequestSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "The member is an owner",
+      content: {
+        "application/json": {
+          schema: SuccessResponseSchema,
+        },
+      },
+    },
+    400: {
+      $ref: "#/components/responses/BadRequestError",
+    },
+    401: {
+      $ref: "#/components/responses/UnauthorizedError",
+    },
+    403: {
+      $ref: "#/components/responses/ForbiddenError",
+    },
+    404: {
+      $ref: "#/components/responses/NotFoundError",
+    },
+    429: {
+      description: TOO_MANY_PASSWORD_PROOFS,
+      headers: RETRY_AFTER_HEADER,
+      content: {
+        "application/json": {
+          schema: RateLimitErrorSchema,
+        },
+      },
+    },
+    500: {
+      $ref: "#/components/responses/InternalServerError",
+    },
+  },
+});
+
+registry.registerPath({
   method: "delete",
   path: "/memberships/{id}",
   tags: ["Organizations"],
   summary: "Remove a member from the organization",
   description:
-    "Only organization owners can remove members. Cannot remove yourself or the last owner. " +
-    "Also deletes the pending invites that person sent, and the one to their own address.",
+    "Only organization owners can remove members, other owners included. Cannot remove yourself. " +
+    "Also deletes the pending invites that person sent, and the one to their own address. Someone " +
+    "removed from their only organization gets a new, empty one that they own, so they can still " +
+    "sign in.",
   security: [{ BearerAuth: [] }],
   request: {
     params: GetByIdParamSchema,

@@ -14,7 +14,8 @@ import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
 extendZodWithOpenApi(z);
 
 /** The proof a credential change, or ending a session, asks for (ADR-0098, ADR-0131). */
-const zCurrentPassword = z
+/** For every route that asks for it before it acts, the organization ones included. */
+export const zCurrentPassword = z
   .string()
   .min(1, { message: ZodMessages.user.currentPasswordRequired });
 

@@ -16,7 +16,10 @@ export type ChangeMemberRoleInput = {
   organizationId: string;
   newRole: MembershipRole;
   actorRole: string;
+  actorUserId: string;
 };
+
+const ONLY_OWNERS = "Forbidden: only owner can change member roles";
 
 export class ChangeMemberRole {
   constructor(
@@ -27,15 +30,19 @@ export class ChangeMemberRole {
 
   async execute(input: ChangeMemberRoleInput): Promise<void> {
     if (input.actorRole !== "owner") {
-      throw new ForbiddenError("Forbidden: only owner can change member roles");
+      throw new ForbiddenError(ONLY_OWNERS);
     }
 
     await this.tx.runInTransaction(async (tx) => {
       // Before the membership is read, so what is read is not about to change (#389).
-      const ownerCount = await this.membershipRepo.countOwnersForUpdate(
+      const owners = await this.membershipRepo.findOwnersForUpdate(
         input.organizationId,
         tx,
       );
+      // Another owner may have demoted or removed them since the request came in (ADR-0154).
+      if (!owners.some((owner) => owner.userId === input.actorUserId)) {
+        throw new ForbiddenError(ONLY_OWNERS);
+      }
 
       const membership = await this.membershipRepo.findById(
         input.membershipId,
@@ -53,7 +60,7 @@ export class ChangeMemberRole {
         return;
       }
 
-      if (membership.isOwner() && ownerCount <= 1) {
+      if (membership.isOwner() && owners.length <= 1) {
         throw new ValidationError(
           "Cannot demote the last owner of the organization",
         );

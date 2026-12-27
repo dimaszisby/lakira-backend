@@ -1,12 +1,14 @@
 import { describe, it, expect, jest, beforeEach } from "@jest/globals";
 import {
   createInviteRouter,
+  createMembershipRouter,
   createOrganizationRouter,
 } from "@/features/auth/infrastructure/http/organization.router.js";
 
 type RouterDouble = {
   get: jest.Mock;
   post: jest.Mock;
+  patch: jest.Mock;
   delete: jest.Mock;
   all: jest.Mock;
 };
@@ -16,6 +18,7 @@ jest.mock("express", () => ({
     (): RouterDouble => ({
       get: jest.fn(),
       post: jest.fn(),
+      patch: jest.fn(),
       delete: jest.fn(),
       all: jest.fn(),
     }),
@@ -30,6 +33,7 @@ const { Router: RouterMock } = jest.requireMock("express") as {
 jest.mock("@/shared/middleware/rate-limiter.js", () => ({
   userRateLimiter: "userRateLimiter",
   inviteRateLimiter: "inviteRateLimiter",
+  credentialRateLimiter: "credentialRateLimiter",
 }));
 
 jest.mock("@/shared/middleware/require-json-object.js", () => ({
@@ -63,6 +67,7 @@ jest.mock(
       acceptInvite: "acceptInvite",
       removeMembership: "removeMembership",
       changeMemberRole: "changeMemberRole",
+      makeOwner: "makeOwner",
       listMembers: "listMembers",
       listMyOrganizations: "listMyOrganizations",
       listInvites: "listInvites",
@@ -116,6 +121,21 @@ describe("organization router", () => {
     ]);
     expect(routerFor(createInviteRouter).delete.mock.calls).toEqual([
       ["/:id", "authMiddleware", "userRateLimiter", "validate", "cancelInvite"],
+    ]);
+  });
+
+  // #464: it asks for the password, so it is counted per session, as every route that does
+  // (ADR-0148).
+  it("puts the credential limiter after auth on POST /:id/make-owner", () => {
+    expect(routerFor(createMembershipRouter).post.mock.calls).toEqual([
+      [
+        "/:id/make-owner",
+        "authMiddleware",
+        "credentialRateLimiter",
+        "requireJsonObjectBody",
+        "validate",
+        "makeOwner",
+      ],
     ]);
   });
 });

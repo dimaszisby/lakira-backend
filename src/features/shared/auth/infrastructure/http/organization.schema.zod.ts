@@ -4,6 +4,7 @@ import { zUUID, zEmail, zQueryInteger } from "@/constants/zod/zod-rules.js";
 import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
 import { decodeInviteCursor } from "./invite-cursor.js";
 import { decodeMembershipCursor } from "./membership-cursor.js";
+import { zCurrentPassword } from "./schema.zod.js";
 
 extendZodWithOpenApi(z);
 
@@ -27,6 +28,8 @@ export const changeMemberRoleBody = z.object({
   role: inviteRoleEnum.openapi({ example: "admin" }),
 });
 
+export const makeOwnerBody = z.object({ currentPassword: zCurrentPassword });
+
 export const orgIdParam = z.object({
   id: zUUID,
 });
@@ -46,6 +49,10 @@ export const createInviteSchema = {
 export const acceptInviteSchema = { body: acceptInviteBody };
 export const changeMemberRoleSchema = {
   body: changeMemberRoleBody,
+  params: membershipIdParam,
+};
+export const makeOwnerSchema = {
+  body: makeOwnerBody,
   params: membershipIdParam,
 };
 export const removeMembershipSchema = { params: membershipIdParam };

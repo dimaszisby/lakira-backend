@@ -146,6 +146,16 @@ Secret naming already used in docs:
   cookie as well as the access token, and answers `401` without it: it rotates that cookie, as
   `/auth/refresh` does, and ends no other session. A cookie already rotated away ends its session,
   so a switch and a refresh must not race with the same cookie (ADR-0120).
+- An organization may have several owners (ADR-0154). `POST /api/v1/memberships/{id}/make-owner` with
+  `{ currentPassword }` makes a member an owner beside the caller, and answers `200`. It shares
+  change-password's count of wrong current passwords: a `400` on `currentPassword`, then `429` with
+  `Retry-After`. To hand an organization over, an owner makes someone an owner, then changes their own
+  role with `PATCH /api/v1/memberships/{id}`, which takes `admin` or `member` as before and refuses the
+  last owner with a `400`.
+  - A new owner can remove the one who added them: say so before the password.
+  - `403` can also mean that the caller stopped being an owner a moment ago: refresh the member list.
+- Someone removed from an organization gets a `401` on their next request. If it was their only one,
+  they have a new, empty one that they own, and signing in opens it.
 
 ### CORS behavior
 
