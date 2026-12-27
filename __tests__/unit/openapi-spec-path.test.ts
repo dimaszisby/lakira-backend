@@ -1,5 +1,6 @@
-import { execFileSync } from "child_process";
+import { execFileSync, spawnSync } from "child_process";
 import fs from "fs";
+import os from "os";
 import path from "path";
 
 /**
@@ -17,6 +18,35 @@ const scriptFiles = (dir: string): string[] =>
     const full = path.join(dir, entry.name);
     return entry.isDirectory() ? scriptFiles(full) : [full];
   });
+
+/** What the generator's name module does in a project whose package has this name. */
+const pinNameFor = (packageName: string, appName: string) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "openapi-app-name-"));
+  try {
+    fs.mkdirSync(path.join(dir, "scripts"));
+    for (const file of ["openapi-app-name.js", "openapi-spec-path.js"]) {
+      fs.copyFileSync(
+        path.join(SCRIPTS, file),
+        path.join(dir, "scripts", file),
+      );
+    }
+    fs.writeFileSync(
+      path.join(dir, "package.json"),
+      JSON.stringify({ name: packageName, type: "module" }),
+    );
+    return spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        'import "./scripts/openapi-app-name.js"; process.stdout.write(process.env.APP_NAME ?? "");',
+      ],
+      { cwd: dir, encoding: "utf-8", env: { APP_NAME: appName } },
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+};
 
 describe("the OpenAPI spec path", () => {
   const packageName = JSON.parse(read("package.json")).name as string;
@@ -95,6 +125,39 @@ describe("the OpenAPI spec path", () => {
     );
 
     expect(seen).toBe(packageName);
+  });
+
+  it("takes a scoped package's name without its scope, whatever the environment says", () => {
+    const { status, stdout } = pinNameFor("@acme/my-app", "something-else");
+
+    expect({ status, stdout }).toEqual({ status: 0, stdout: "my-app" });
+  });
+
+  // #500: the app refused the pinned name as an APP_NAME, a value the reader had
+  // not set, and setting a valid one changed nothing.
+  it.each([
+    ["my_app", "my_app"],
+    ["@acme/Shop_Api", "Shop_Api"],
+  ])(
+    "refuses the package %s by naming package.json, not APP_NAME",
+    (packageName, name) => {
+      const { status, stderr } = pinNameFor(packageName, "my-app");
+
+      expect(status).not.toBe(0);
+      expect(stderr).toContain(
+        `The name in package.json gives the app name "${name}", which is not a valid app name.`,
+      );
+      expect(stderr).toContain("rename the package");
+      expect(stderr).not.toContain(`APP_NAME "${name}"`);
+    },
+  );
+
+  it("holds the generator to the app's own rule for a name", async () => {
+    const { APP_NAME_PATTERN } = await import("@/config/app-name.js");
+
+    expect(read("scripts/openapi-app-name.js")).toContain(
+      `= /${APP_NAME_PATTERN.source}/;`,
+    );
   });
 
   it("the generator imports that module before anything else", () => {
