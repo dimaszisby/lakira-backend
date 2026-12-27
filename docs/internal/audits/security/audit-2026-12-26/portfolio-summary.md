@@ -6,7 +6,7 @@
 
 - Scope completed: 34 controls over the code, the dependencies, the workflows and the runtime settings
 - Standards baseline: OWASP ASVS 4.0.3 L2, OWASP Top 10 2021, NIST SSDF
-- Headline outcome: 21 controls pass, 9 pass in part, and 4 are withheld until their findings are fixed
+- Headline outcome: 21 controls pass and 13 pass in part
 
 ## Controls and Coverage
 
@@ -18,12 +18,12 @@
 
 ## Findings Overview (Sanitized)
 
-| Severity | Count | Status Summary                     |
-| -------- | ----- | ---------------------------------- |
-| Critical | 0     | None                               |
-| High     | 1     | Fixed during the run               |
-| Medium   | 3     | Fixed since the run                |
-| Low      | 10    | Six fixed since the run, four open |
+| Severity | Count | Status Summary                      |
+| -------- | ----- | ----------------------------------- |
+| Critical | 0     | None                                |
+| High     | 1     | Fixed during the run                |
+| Medium   | 3     | Fixed since the run                 |
+| Low      | 10    | Eight fixed since the run, two open |
 
 ## Remediation Posture
 
@@ -36,7 +36,7 @@
 This summary intentionally excludes:
 
 - Secret values and internal credentials.
-- The details of findings that are not fixed yet.
+- The details of a finding that can be used and is not fixed yet. None is left.
 - Infrastructure internals that increase attack surface disclosure.
 
 ## Definition of Done

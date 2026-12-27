@@ -4,9 +4,9 @@
 | -------------------------------- | ----------------------- | --------------------- | --------------------------------------------------------- | ---------------- | ---------------------------------------- |
 | Critical findings open           | 0                       | 0                     | 0                                                         | Repository owner | None                                     |
 | High findings open               | 0                       | 0                     | 0                                                         | Repository owner | None                                     |
-| Time-to-mitigate (Critical/High) | Within SLA              | Not measured          | The one High finding: fixed on `dev` the day it was found | Repository owner | Promote it to staging                    |
+| Time-to-mitigate (Critical/High) | Within SLA              | Not measured          | The one High finding: fixed on `dev` the day it was found | Repository owner | None: staging runs it                    |
 | CI gate pass rate                | 100% for compliant runs | Not measured          | The run of `debadeb` passed                               | Repository owner | None. Since #506 a pass means a scan ran |
-| Evidence completeness            | 100% findings mapped    | 100%                  | 100%, the private ones by advisory                        | Repository owner | None                                     |
+| Evidence completeness            | 100% findings mapped    | 100%                  | 100%                                                      | Repository owner | None                                     |
 | Controls with test steps         | 34                      | 0                     | 34                                                        | Repository owner | None                                     |
 
 ## Definition of Done
