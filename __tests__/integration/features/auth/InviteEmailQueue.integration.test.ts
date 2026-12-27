@@ -457,6 +457,37 @@ describe("The invite email via RabbitMQ", () => {
     expect(await depth(QUEUES.PARKING)).toBe(0);
   });
 
+  // #514, ADR-0152.
+  it("sends nothing for an invite cancelled before its job runs", async () => {
+    const { token, orgId, email } = await owner();
+    await invite(token, orgId, email);
+    await pollUntil(
+      "the job to be queued",
+      () => depth(QUEUE),
+      (n) => n === 1,
+    );
+    const [row] = await invitesFor(orgId);
+    await api
+      .delete(`/api/v1/invites/${row.id}`)
+      .set("Authorization", authHeader(token))
+      .expect(200);
+
+    startConsumer();
+    await pollUntil(
+      "the queue to empty",
+      () => depth(QUEUE),
+      (n) => n === 0,
+    );
+    await pollUntil(
+      "the delivery",
+      () => invocations,
+      (n) => n === 1,
+    );
+
+    expect(sender.calls).toBe(0);
+    expect(await depth(QUEUES.PARKING)).toBe(0);
+  });
+
   // AC-6.
   describe("when the publish fails", () => {
     const publishFails = (): MessageQueuePort => ({

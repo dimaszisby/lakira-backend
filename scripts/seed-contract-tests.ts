@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { Transaction } from "sequelize";
@@ -106,6 +106,13 @@ const MEMBER_MEMBERSHIP_IDS = Array.from(
   { length: 41 },
   (_, index) =>
     `f2f2f2f2-f2f2-4f2f-8f2f-${String(1 + index).padStart(12, "0")}`,
+);
+
+// Waiting invites of the primary org, consumed one per DELETE /invites/{id} (#514).
+const INVITE_IDS = Array.from(
+  { length: 40 },
+  (_, index) =>
+    `f3f3f3f3-f3f3-4f3f-8f3f-${String(1 + index).padStart(12, "0")}`,
 );
 
 const BASE_DATES = {
@@ -240,6 +247,20 @@ async function seedData(transaction: Transaction) {
       { transaction },
     );
   }
+
+  await models.OrganizationInvite.bulkCreate(
+    INVITE_IDS.map((id, index) => ({
+      id,
+      organizationId: SEED_IDS.primaryOrg,
+      email: `contract-invitee-${index}@example.com`,
+      role: "member" as const,
+      tokenHash: createHash("sha256").update(id).digest("hex"),
+      expiresAt: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000),
+      invitedByUserId: SEED_IDS.primaryUser,
+      inviterPasswordVersion: 0,
+    })),
+    { transaction },
+  );
 
   const revenueCategory = await models.MetricCategory.create(
     {
@@ -1047,6 +1068,7 @@ async function main() {
         .map((log) => log?.id ?? null)
         .filter(Boolean),
       membershipIds: MEMBER_MEMBERSHIP_IDS.slice(1),
+      inviteIds: INVITE_IDS,
     },
     // A non-owner membership in the primary org that PATCH may re-role repeatedly.
     patchMembershipId: MEMBER_MEMBERSHIP_IDS[0],

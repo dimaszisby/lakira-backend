@@ -7,6 +7,7 @@ import {
   createMetricLog,
   createTestUser,
 } from "../helpers/test-utils.js";
+import { encodeInviteCursor } from "@/features/auth/infrastructure/http/invite-cursor.js";
 import { encodeMembershipCursor } from "@/features/auth/infrastructure/http/membership-cursor.js";
 import { models } from "@/infrastructure/db/models.js";
 
@@ -110,6 +111,16 @@ describe("a query parameter sent twice (#423 K23)", () => {
       "/metrics/{id}": metric.id,
       "/metric-logs/{id}": log.id,
       "/organizations/{id}/members": membership.organizationId,
+      "/organizations/{id}/invites": membership.organizationId,
+    };
+    // The organization lists refuse a blank `after`, which the others read as none.
+    const cursors: Record<string, string> = {
+      "/organizations": encodeMembershipCursor(membership),
+      "/organizations/{id}/members": encodeMembershipCursor(membership),
+      "/organizations/{id}/invites": encodeInviteCursor({
+        createdAt: membership.joinedAt,
+        id: membership.id,
+      }),
     };
     const url = `/api/v1${route
       .replace("{metricId}", metric.id)
@@ -123,10 +134,9 @@ describe("a query parameter sent twice (#423 K23)", () => {
 
     for (const [name, schema] of query.flatMap(flat)) {
       const key = name.replace(/^filter\[(.*)\]$/, "$1");
-      // The organization lists refuse a blank `after`, which the others read as none.
       const value =
-        name === "after" && route.startsWith("/organizations")
-          ? encodeMembershipCursor(membership)
+        name === "after" && cursors[route]
+          ? cursors[route]
           : sample(key, schema, metric.id);
       const rest = beside(route, name, metric.id);
 

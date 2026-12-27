@@ -14,6 +14,17 @@ export type CreateOrganizationInviteDTO = {
   inviterPasswordVersion: number;
 };
 
+/** Where a page of invites ended, in `createdAt, id` order. */
+export type InvitePosition = { createdAt: Date; id: string };
+
+export type InvitePageRequest = { limit: number; after?: InvitePosition };
+
+export type InvitePage = {
+  items: OrganizationInvite[];
+  /** The last row read, when more follow; null on the last page. */
+  next: InvitePosition | null;
+};
+
 export interface OrganizationInviteRepository {
   save(
     data: CreateOrganizationInviteDTO,
@@ -39,6 +50,20 @@ export interface OrganizationInviteRepository {
     organizationId: string,
     tx: PersistenceTransaction,
   ): Promise<void>;
+  /**
+   * The organization's invites that are neither accepted nor expired, oldest first. Some
+   * may no longer work: `senderMayStillInvite` says which (ADR-0152).
+   */
+  findWaitingPage(
+    organizationId: string,
+    page: InvitePageRequest,
+    now: Date,
+  ): Promise<InvitePage>;
+  /**
+   * Deletes the organization's invite with this id, if nobody has accepted it. False when
+   * there is none: unknown, another organization's or accepted, which look the same.
+   */
+  cancel(id: string, organizationId: string): Promise<boolean>;
   /**
    * The token is minted when the email is sent (durable-invite-email D-02). True when
    * a pending invite now holds it; false when the invite was deleted, replaced or

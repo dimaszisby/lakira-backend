@@ -69,6 +69,7 @@ import {
   MemberListResponseSchema,
   MembershipPageQuerySchema,
   UserOrganizationListResponseSchema,
+  WaitingInviteListResponseSchema,
   successEnvelope,
 } from "./openapi-schemas.js";
 import {
@@ -998,6 +999,50 @@ registry.registerPath({
 
 registry.registerPath({
   method: "get",
+  path: "/organizations/{id}/invites",
+  tags: ["Organizations"],
+  summary: "List the invites that wait for an answer",
+  description:
+    "Returns the organization's invites that can still be accepted, oldest first, with who sent each. " +
+    "Only owners and admins can list them. An invite that was accepted or has expired is left out, and so is " +
+    "one that ended because its sender changed or reset their password. The token of an invite is never returned. " +
+    "Paged by cursor, 100 per page unless `limit` says fewer; follow `nextCursor` until it is null.",
+  security: [{ BearerAuth: [] }],
+  request: {
+    query: MembershipPageQuerySchema,
+    params: z.object({
+      id: z.string().uuid().openapi({
+        description: "Organization ID",
+        example: "123e4567-e89b-42d3-a456-426614174000",
+      }),
+    }),
+  },
+  responses: {
+    200: {
+      description: "The invites that wait",
+      content: {
+        "application/json": {
+          schema: WaitingInviteListResponseSchema,
+        },
+      },
+    },
+    400: {
+      $ref: "#/components/responses/BadRequestError",
+    },
+    401: {
+      $ref: "#/components/responses/UnauthorizedError",
+    },
+    403: {
+      $ref: "#/components/responses/ForbiddenError",
+    },
+    500: {
+      $ref: "#/components/responses/InternalServerError",
+    },
+  },
+});
+
+registry.registerPath({
+  method: "get",
   path: "/organizations",
   tags: ["Organizations"],
   summary: "List the caller's organizations",
@@ -1108,6 +1153,47 @@ registry.registerPath({
     },
     401: {
       $ref: "#/components/responses/UnauthorizedError",
+    },
+    500: {
+      $ref: "#/components/responses/InternalServerError",
+    },
+  },
+});
+
+registry.registerPath({
+  method: "delete",
+  path: "/invites/{id}",
+  tags: ["Organizations"],
+  summary: "Cancel an invite that waits",
+  description:
+    "Takes back an invite of the organization the access token is scoped to, whoever sent it. Only owners and " +
+    "admins can cancel one. Its link then answers as an expired one, and the invited person is not told. " +
+    "The address can be invited again. An invite that was already accepted, that belongs to another " +
+    "organization, or that does not exist is answered 404.",
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: GetByIdParamSchema,
+  },
+  responses: {
+    200: {
+      description: "Invitation cancelled",
+      content: {
+        "application/json": {
+          schema: SuccessResponseSchema,
+        },
+      },
+    },
+    400: {
+      $ref: "#/components/responses/BadRequestError",
+    },
+    401: {
+      $ref: "#/components/responses/UnauthorizedError",
+    },
+    403: {
+      $ref: "#/components/responses/ForbiddenError",
+    },
+    404: {
+      $ref: "#/components/responses/NotFoundError",
     },
     500: {
       $ref: "#/components/responses/InternalServerError",

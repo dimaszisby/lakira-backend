@@ -115,6 +115,8 @@ const build = () => {
     findByTokenHash: jest.fn(),
     deletePendingByEmailAndOrg: jest.fn(),
     deletePendingSentBy: jest.fn(),
+    findWaitingPage: jest.fn(),
+    cancel: jest.fn(),
     replaceTokenHash: jest.fn(async () => true),
     spend: jest.fn(),
   };
@@ -124,6 +126,7 @@ const build = () => {
     findDefaultByUser: jest.fn(),
     findActivePageByUser: jest.fn(),
     findPageByOrganization: jest.fn(),
+    findActiveByUsers: jest.fn(),
     countOwnersForUpdate: jest.fn(),
     create: jest.fn(),
     save: jest.fn(),

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ZodMessages } from "@/constants/zod/zod-messages.js";
 import { zUUID, zEmail, zQueryInteger } from "@/constants/zod/zod-rules.js";
 import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
+import { decodeInviteCursor } from "./invite-cursor.js";
 import { decodeMembershipCursor } from "./membership-cursor.js";
 
 extendZodWithOpenApi(z);
@@ -34,6 +35,10 @@ export const membershipIdParam = z.object({
   id: zUUID,
 });
 
+export const inviteIdParam = z.object({
+  id: zUUID,
+});
+
 export const createInviteSchema = {
   body: createInviteBody,
   params: orgIdParam,
@@ -44,34 +49,42 @@ export const changeMemberRoleSchema = {
   params: membershipIdParam,
 };
 export const removeMembershipSchema = { params: membershipIdParam };
-// Both organization lists page by cursor, 100 rows unless asked for fewer
+// The organization lists page by cursor, 100 rows unless asked for fewer
 // (api-tooling-residuals D-09, audit X27).
-export const membershipPageQuery = z.object({
-  limit: zQueryInteger({ min: 1, max: 100 })
-    .default(100)
-    .openapi({ example: 100, description: "Rows per page, 1 to 100." }),
-  after: z
-    .string()
-    .transform((cursor, ctx) => {
-      const position = decodeMembershipCursor(cursor);
-      if (!position) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: ZodMessages.common.invalidCursor,
-        });
-        return z.NEVER;
-      }
-      return position;
-    })
-    .optional()
-    .openapi({
-      type: "string",
-      description: "The `nextCursor` of the previous page.",
-    }),
-});
+const pageQuery = <Position>(decode: (cursor: string) => Position | null) =>
+  z.object({
+    limit: zQueryInteger({ min: 1, max: 100 })
+      .default(100)
+      .openapi({ example: 100, description: "Rows per page, 1 to 100." }),
+    after: z
+      .string()
+      .transform((cursor, ctx) => {
+        const position = decode(cursor);
+        if (!position) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: ZodMessages.common.invalidCursor,
+          });
+          return z.NEVER;
+        }
+        return position;
+      })
+      .optional()
+      .openapi({
+        type: "string",
+        description: "The `nextCursor` of the previous page.",
+      }),
+  });
+export const membershipPageQuery = pageQuery(decodeMembershipCursor);
+export const invitePageQuery = pageQuery(decodeInviteCursor);
 
 export const listMembersSchema = {
   params: orgIdParam,
   query: membershipPageQuery,
 };
+export const listInvitesSchema = {
+  params: orgIdParam,
+  query: invitePageQuery,
+};
+export const cancelInviteSchema = { params: inviteIdParam };
 export const listMyOrganizationsSchema = { query: membershipPageQuery };

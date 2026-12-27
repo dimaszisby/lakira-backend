@@ -13,6 +13,10 @@
 - **Origin:** the owner approved the plan for the advisory on 2026-12-26, and chose that a password change
   or reset ends the sender's invites, and that listing and cancelling invites is a task of its own.
 
+> **Status note (2026-12-27).** An owner or admin can now list and cancel the invites that wait
+> ([ADR-0152](./adr-0152-who-may-invite-sees-and-cancels-what-waits.md), #514). Decision 2's rule is
+> `OrganizationInvite.senderMayStillInvite`, which the list uses too.
+
 ---
 
 ## Context

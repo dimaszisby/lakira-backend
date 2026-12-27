@@ -217,19 +217,20 @@ Removing it from the history is not a fix: assume it was read.
 The integration tests hold the database at the moment that matters, which a probe can only hope to hit. For
 each row, also remove the lock or the condition in a copy, and check that the test fails.
 
-| Used at the same time       | Test file                              | Test                                                                       |
-| --------------------------- | -------------------------------------- | -------------------------------------------------------------------------- |
-| One password reset link     | `auth-password-reset.test.ts`          | sets one password when two resets race with the same token                 |
-| One verification link       | `auth-verify.test.ts`                  | spends the link once when two verifications race with it                   |
-| One email change link       | `auth-credential-changes.test.ts`      | two confirmations racing each other change the email once                  |
-| One invite link             | `organization-membership.test.ts`      | creates one membership when two accepts race with one invite               |
-| Two invites for one address | `organization-membership.test.ts`      | AC-1: two concurrent invites leave one invite                              |
-| An accept and a removal     | `invite-sender-rights.test.ts`         | refuses an accept that waited for it                                       |
-| An invite and a removal     | `invite-sender-rights.test.ts`         | refuses an invite that was saved just after it                             |
-| One refresh cookie          | `auth-session-family-ordering.test.ts` | a spent cookie ends the token a rotation was issuing when it was presented |
-| A refresh and a logout      | `auth-session-family-ordering.test.ts` | a logout ends the token a rotation was issuing when it arrived             |
-| Sign-in guesses             | `auth-lockout.test.ts`                 | judges at most 5 of 30 parallel wrong guesses                              |
-| Current password guesses    | `auth-credential-changes.test.ts`      | parallel guesses cannot outrun the limit: at most 5 are judged             |
+| Used at the same time       | Test file                                      | Test                                                                       |
+| --------------------------- | ---------------------------------------------- | -------------------------------------------------------------------------- |
+| One password reset link     | `auth-password-reset.test.ts`                  | sets one password when two resets race with the same token                 |
+| One verification link       | `auth-verify.test.ts`                          | spends the link once when two verifications race with it                   |
+| One email change link       | `auth-credential-changes.test.ts`              | two confirmations racing each other change the email once                  |
+| One invite link             | `organization-membership.test.ts`              | creates one membership when two accepts race with one invite               |
+| Two invites for one address | `organization-membership.test.ts`              | AC-1: two concurrent invites leave one invite                              |
+| An accept and a removal     | `invite-sender-rights.test.ts`                 | refuses an accept that waited for it                                       |
+| An invite and a removal     | `invite-sender-rights.test.ts`                 | refuses an invite that was saved just after it                             |
+| An accept and a cancel      | `organization-invites-list-and-cancel.test.ts` | lets the accept through when it was first, and the cancel finds nothing    |
+| One refresh cookie          | `auth-session-family-ordering.test.ts`         | a spent cookie ends the token a rotation was issuing when it was presented |
+| A refresh and a logout      | `auth-session-family-ordering.test.ts`         | a logout ends the token a rotation was issuing when it arrived             |
+| Sign-in guesses             | `auth-lockout.test.ts`                         | judges at most 5 of 30 parallel wrong guesses                              |
+| Current password guesses    | `auth-credential-changes.test.ts`              | parallel guesses cannot outrun the limit: at most 5 are judged             |
 
 What to remove, one at a time, in a copy:
 
@@ -237,6 +238,7 @@ What to remove, one at a time, in a copy:
 - **Two invites:** the unique index, in the copy's migration and a new database.
 - **An accept and a removal:** the call to `deletePendingSentBy` in `RemoveMembership`.
 - **An invite and a removal:** the check of `senderMayStillInvite` in `AcceptInvite`.
+- **An accept and a cancel:** the condition that nobody has accepted it, in the invite repository's `cancel`.
 - **One refresh cookie:** the family lock in `findByTokenHashForUpdate`. The one in `revokeFamily` changes nothing
   here, since the look-up has already taken it.
 - **A refresh and a logout:** the family lock in `revokeFamily`.

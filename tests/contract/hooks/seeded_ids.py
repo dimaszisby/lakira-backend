@@ -100,6 +100,7 @@ DELETABLE_SETTINGS_IDS = _rotate_ids_for_worker(
 )
 DELETABLE_LOG_IDS = _rotate_ids_for_worker(list(DELETABLE.get("metricLogIds") or []))
 DELETABLE_MEMBERSHIP_IDS = _rotate_ids_for_worker(list(DELETABLE.get("membershipIds") or []))
+DELETABLE_INVITE_IDS = _rotate_ids_for_worker(list(DELETABLE.get("inviteIds") or []))
 PATCH_MEMBERSHIP_ID = SEED_DATA.get("patchMembershipId")
 CREATED_METRIC_IDS: list[str] = []
 CREATED_CATEGORY_IDS: list[str] = []
@@ -565,14 +566,21 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
             _set_case_body(case, body)
 
     # Organization routes (fuzz-organization-routes kit)
-    # Both lists page by an opaque cursor: `after` must be a nextCursor this API issued, and
+    # The lists page by an opaque cursor: `after` must be a nextCursor this API issued, and
     # any other value is answered 400 by design, so a generated one would read as a refused
     # schema-compliant request. A positive case drops it rather than the gate excusing every
     # 400 on these operations, which would hide a wrong 400 on `limit` (#315, ADR-0104).
     if (
         is_positive
         and method == "GET"
-        and (_is_path(case, "/organizations") or _is_path(case, "/organizations/{id}/members"))
+        and any(
+            _is_path(case, path)
+            for path in (
+                "/organizations",
+                "/organizations/{id}/members",
+                "/organizations/{id}/invites",
+            )
+        )
         and isinstance(case.query, dict)
     ):
         case.query.pop("after", None)
@@ -600,6 +608,12 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
                 body["role"] = "member"
             _set_case_body(case, body)
         case.path_parameters = _update(case.path_parameters, {"id": membership_id})
+    if method == "DELETE" and _is_path(case, "/invites/{id}"):
+        case.path_parameters = _update(
+            case.path_parameters, {"id": _pop_deletable(DELETABLE_INVITE_IDS, "invite")}
+        )
+    if method == "GET" and _is_path(case, "/organizations/{id}/invites"):
+        case.path_parameters = _update(case.path_parameters, {"id": PRIMARY_ORG_ID})
     if method == "POST" and _is_path(case, "/organizations/{id}/invites"):
         case.path_parameters = _update(case.path_parameters, {"id": PRIMARY_ORG_ID})
         body = case.body if isinstance(case.body, dict) else {}
