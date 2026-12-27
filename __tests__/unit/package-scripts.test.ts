@@ -34,6 +34,30 @@ describe("package.json scripts (#272, ADR-0090)", () => {
     ).toEqual([]);
   });
 
+  // #241, ADR-0149: started any other way, the app runs with no traces and no metrics.
+  it("every script that starts the server or the worker loads the preload first", () => {
+    const starters = Object.entries(scripts).filter(([, script]) =>
+      /(?:dist|src)\/(?:server|worker)\.(?:js|ts)/.test(script),
+    );
+
+    expect(starters.map(([name]) => name).sort()).toEqual([
+      "dev",
+      "start",
+      "start:staging",
+      "start:test",
+      "worker",
+      "worker:dev",
+    ]);
+    for (const [name, script] of starters) {
+      expect({ name, script }).toEqual({
+        name,
+        script: expect.stringMatching(
+          /(?:node|tsx watch) --import (?:\.\/dist\/instrument\.js dist\/\w+\.js|\.\/src\/instrument\.ts \.\/src\/\w+\.ts)$/,
+        ),
+      });
+    }
+  });
+
   it("every migrate command passes its config and its migrations folder to sequelize-cli", () => {
     const migrateCommands = Object.entries(scripts).flatMap(([name, script]) =>
       commands(script)

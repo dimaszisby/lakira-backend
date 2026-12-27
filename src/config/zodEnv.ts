@@ -49,6 +49,51 @@ const holdsLogin = (value: string): boolean => {
   return username !== "" || password !== "";
 };
 
+const OTLP_ENDPOINT = "OTEL_EXPORTER_OTLP_ENDPOINT";
+
+/** What is wrong with an address for traces and metrics, never quoting it. */
+const otlpEndpointFault = (value: string): string | undefined => {
+  if (!URL.canParse(value)) return "be a full http:// or https:// address";
+  const { protocol, search, hash, pathname } = new URL(value);
+  if (protocol !== "http:" && protocol !== "https:") {
+    return "be a full http:// or https:// address";
+  }
+  if (holdsLogin(value) || search || hash) {
+    return "not hold a login or a query string; a credential goes in OTEL_EXPORTER_OTLP_HEADERS";
+  }
+  // The usual slip: a backend's page often shows one signal's full address.
+  if (/\/v1\/(traces|metrics|logs)\/*$/.test(pathname)) {
+    return "be the base address; /v1/traces and /v1/metrics are added to it";
+  }
+  return undefined;
+};
+
+const HEADER_NAME = /^[\w!#$%&'*+.^`|~-]+$/;
+// eslint-disable-next-line no-control-regex -- a control character ends a header or splits it.
+const CONTROL_CHARACTER = /[\u0000-\u001f\u007f]/;
+
+/**
+ * `name=value` pairs, comma-separated, each value percent-encoded: the form OpenTelemetry
+ * defines, and the one backends give to copy. Undefined for anything else.
+ */
+const parseOtlpHeaders = (text: string): Record<string, string> | undefined => {
+  const headers: Record<string, string> = {};
+  for (const pair of text.split(",")) {
+    const at = pair.indexOf("=");
+    const name = pair.slice(0, Math.max(at, 0)).trim();
+    if (!HEADER_NAME.test(name)) return undefined;
+    let value: string;
+    try {
+      value = decodeURIComponent(pair.slice(at + 1).trim());
+    } catch {
+      return undefined;
+    }
+    if (value === "" || CONTROL_CHARACTER.test(value)) return undefined;
+    headers[name] = value;
+  }
+  return headers;
+};
+
 // An ended session, or one from before a password change, keeps its access token until it
 // expires (ADR-0097, ADR-0131), so a token lasts an hour at most (#510).
 const ACCESS_TOKEN_TTL_MAX_SEC = 3600;
@@ -454,6 +499,50 @@ const buildEnvSchema = (nodeEnv: NodeEnv) =>
         })
         .default("0")
         .transform((val) => (val === "" ? 0 : Number(val))),
+      // Traces and metrics, over OTLP (ADR-0149). Blank or unset leaves them off, and no
+      // OpenTelemetry SDK is loaded. No message quotes a value: envManager prints the
+      // issues with console.error, unredacted.
+      OTEL_EXPORTER_OTLP_ENDPOINT: z
+        .string()
+        .trim()
+        .superRefine((val, ctx) => {
+          const fault = val === "" ? undefined : otlpEndpointFault(val);
+          if (fault) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              message: `${OTLP_ENDPOINT} must ${fault}`,
+            });
+          }
+        })
+        .transform((val) => val.replace(/\/+$/, "") || undefined)
+        .optional(),
+      // The backend's credential, as `name=value` pairs.
+      OTEL_EXPORTER_OTLP_HEADERS: z
+        .string()
+        .trim()
+        .transform((val, ctx) => {
+          if (val === "") return undefined;
+          const headers = parseOtlpHeaders(val);
+          if (!headers) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              message:
+                "OTEL_EXPORTER_OTLP_HEADERS must be name=value pairs, separated by commas, with each value percent-encoded",
+            });
+          }
+          return headers;
+        })
+        .optional(),
+      // The share of requests that are traced. Metrics count every request, whatever it is.
+      OTEL_TRACES_SAMPLER_ARG: z
+        .string()
+        .trim()
+        .regex(/^(?:|0(?:\.\d+)?|1(?:\.0+)?)$/, {
+          message:
+            "OTEL_TRACES_SAMPLER_ARG must be a number from 0 to 1, or be removed to use 1",
+        })
+        .default("1")
+        .transform((val) => (val === "" ? 1 : Number(val))),
       // Release identity (ADR-0039 Part 1). CI/platform supplies the commit SHA via
       // APP_RELEASE; Render also auto-sets RENDER_GIT_COMMIT from the branch tip it builds,
       // used as a fallback when APP_RELEASE is unset — APP_RELEASE always wins when both are
@@ -684,6 +773,18 @@ const buildEnvSchema = (nodeEnv: NodeEnv) =>
         refuse(
           "SESSION_MAX_DAYS",
           `SESSION_MAX_DAYS (${data.SESSION_MAX_DAYS}) cannot be less than REFRESH_TOKEN_TTL_DAYS (${data.REFRESH_TOKEN_TTL_DAYS}).`,
+        );
+      }
+
+      // One system traces. Sentry's spans and OpenTelemetry's don't join, so both would
+      // each send part of the picture (ADR-0149).
+      if (
+        data.OTEL_EXPORTER_OTLP_ENDPOINT !== undefined &&
+        data.SENTRY_TRACES_SAMPLE_RATE > 0
+      ) {
+        refuse(
+          "SENTRY_TRACES_SAMPLE_RATE",
+          `SENTRY_TRACES_SAMPLE_RATE must be 0 when ${OTLP_ENDPOINT} is set — traces go to OpenTelemetry, and Sentry keeps errors (ADR-0149).`,
         );
       }
 

@@ -20,7 +20,7 @@ docker run -d --name audit-pg --tmpfs /var/lib/postgresql/data -p 127.0.0.1:5543
 docker run -d --name audit-redis --tmpfs /data -p 127.0.0.1:56379:6379 redis:7-alpine
 export DB_PORT=55432 DB_USER=postgres DB_PASSWORD=audit REDIS_PORT=56379
 npm run security:audit:seed
-node --env-file=tmp/security/audit/api.env dist/server.js
+node --env-file=tmp/security/audit/api.env --import ./dist/instrument.js dist/server.js
 ```
 
 The seed makes a new database each time, with two organizations and an owner, an admin and a member in each.

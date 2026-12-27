@@ -258,9 +258,11 @@ const APPLICATION_LAYER_ALLOWLIST = layerAllowlist(
 // unless it is named here, with exactly what it imports today; a new entry needs a reason.
 // It reads the lists, so a file added to one is held from the start.
 const LEAF_MODULE_IMPORTS = {
-  // It writes the log, and names the request it belongs to.
+  // It writes the log, and names the request and the trace it belongs to. OpenTelemetry's API
+  // package holds no SDK: with telemetry off it does nothing (ADR-0149).
   "@/utils/logger": [
     "winston$",
+    "@opentelemetry/api$",
     "@/config/app-name\\.js$",
     "@/config/sensitive-keys\\.js$",
     "@/shared/middleware/request-id\\.js$",
@@ -889,6 +891,26 @@ export default [
             message: `No ${object}.${property} under src/: read ${property}.x directly, so the boundary rules can see what it loads.`,
           })),
         ),
+      ],
+    },
+  },
+  // The one lazy import under src/ (ADR-0149): with telemetry off, no OpenTelemetry SDK is
+  // loaded, which only an import that may not run can do. Its specifier is a plain string, and
+  // what it names, src/telemetry/start.ts, is held to every rule above.
+  {
+    files: ["src/instrument.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...NO_UNCHECKED_IMPORT_FORMS.filter(
+          ({ selector }) => selector !== "ImportExpression",
+        ),
+        {
+          selector:
+            "ImportExpression:not([source.value='./telemetry/start.js'])",
+          message:
+            "This file's exemption is for one import(), of ./telemetry/start.js. Use a static import.",
+        },
       ],
     },
   },

@@ -54,6 +54,9 @@ describe("docker-compose.yml published ports (S10)", () => {
       "rabbitmq 127.0.0.1:15692:15692",
       "mailpit 127.0.0.1:8025:8025",
       "mailpit 127.0.0.1:1025:1025",
+      // No login at all: whoever reaches it reads every trace (#241).
+      "grafana 127.0.0.1:3001:3000",
+      "grafana 127.0.0.1:4318:4318",
     ]);
   });
 

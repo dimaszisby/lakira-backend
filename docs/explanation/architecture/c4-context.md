@@ -17,6 +17,7 @@ graph TB
     mq["RabbitMQ<br/><small>async jobs</small>"]
     mail["Resend<br/><small>transactional email · Mailpit locally</small>"]
     sentry["Sentry<br/><small>error tracking</small>"]
+    otel["OpenTelemetry backend<br/><small>traces · metrics · Grafana locally</small>"]
 
     user --> web
     admin --> web
@@ -28,12 +29,13 @@ graph TB
     mq -->|"consume"| api
     api -->|"verification · reset · invite mail"| mail
     api -.->|"errors, when SENTRY_DSN set"| sentry
+    api -.->|"traces · metrics, when OTEL_EXPORTER_OTLP_ENDPOINT set"| otel
 
     classDef sys fill:#1f6feb,stroke:#1a4f8a,color:#fff
     classDef ext fill:#6e7781,stroke:#4a5058,color:#fff
     classDef person fill:#0d7a5f,stroke:#0a5d48,color:#fff
     class api sys
-    class web,pg,redis,mq,mail,sentry ext
+    class web,pg,redis,mq,mail,sentry,otel ext
     class user,admin person
     style boundary fill:none,stroke:#1f6feb,stroke-dasharray:4 4
 ```
@@ -48,11 +50,13 @@ is the generated OpenAPI spec plus
 admins hit the same endpoints; authorisation is a role check on the membership row, not a
 different deployment. See [ADR-0030](../decisions/adr-0030-membership-role-replaces-users-role.md).
 
-**Three of the six externals are optional.** RabbitMQ is off unless `RABBITMQ_ENABLED=true` (a
-no-op queue is substituted). Sentry is off unless `SENTRY_DSN` is set. Email falls back to a
-console adapter unless `EMAIL_PROVIDER` is `resend`, or `mailpit`, a local catcher that is
-refused in production (ADR-0048). While Redis is down the app counts its rate limits in memory (ADR-0121). By default the API
-stops after about 30 s of that; with `REDIS_REQUIRED=false` it carries on, as the job worker always does (ADR-0142).
+**Four of the seven externals are optional.** RabbitMQ is off unless `RABBITMQ_ENABLED=true` (a
+no-op queue is substituted). Sentry is off unless `SENTRY_DSN` is set, and traces and metrics are
+unless `OTEL_EXPORTER_OTLP_ENDPOINT` is (ADR-0149). Email falls back to a console adapter unless
+`EMAIL_PROVIDER` is `resend`, or `mailpit`, a local catcher that is refused in production
+(ADR-0048). While Redis is down the app counts its rate limits in memory (ADR-0121). By default the
+API stops after about 30 s of that; with `REDIS_REQUIRED=false` it carries on, as the job worker
+always does (ADR-0142).
 
 That optionality is deliberate: a fork should boot with only PostgreSQL running. See
 [`../../reference/configuration.md`](../../reference/configuration.md).

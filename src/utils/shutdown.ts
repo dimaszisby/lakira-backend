@@ -1,4 +1,5 @@
 import type http from "http";
+import { flushTelemetry } from "@/telemetry/handle.js";
 import { flushErrorReports } from "@/utils/error-report.js";
 import logger, { flushLogs } from "@/utils/logger.js";
 
@@ -26,13 +27,17 @@ const DEADLINE_FLUSH_TIMEOUT_MS = 1_000;
 /** How long the flush gives Sentry; past the deadline it is cut to the time above. */
 export const ERROR_REPORT_FLUSH_MS = 2_000;
 
+/** The same for traces and metrics, whose collector may be the thing that is down (ADR-0149). */
+export const TELEMETRY_FLUSH_MS = 2_000;
+
 /**
- * Sends what a process still holds before it exits: its logs, and what Sentry has queued,
- * side by side, so neither one's failure loses the other (ADR-0103).
+ * Sends what a process still holds before it exits: its logs, and what Sentry and telemetry
+ * have queued, side by side, so none's failure loses the others (ADR-0103).
  */
 export const flushLogsAndReports = async (): Promise<void> => {
   await Promise.allSettled([
     flushErrorReports(ERROR_REPORT_FLUSH_MS),
+    flushTelemetry(TELEMETRY_FLUSH_MS),
     flushLogs(),
   ]);
 };

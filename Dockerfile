@@ -37,4 +37,5 @@ COPY --from=dependencies /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 USER node
 ENTRYPOINT ["dumb-init", "--"]
-CMD ["node", "dist/server.js"]
+# The preload does nothing until OTEL_EXPORTER_OTLP_ENDPOINT is set (ADR-0149).
+CMD ["node", "--import", "./dist/instrument.js", "dist/server.js"]

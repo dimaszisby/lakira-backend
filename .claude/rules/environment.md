@@ -41,6 +41,8 @@ Six files read `process.env` themselves, and `architecture.test.ts` fails on a s
 - Rate limits: `RATE_LIMIT_GLOBAL_MAX`, `RATE_LIMIT_USER_MAX`, `RATE_LIMIT_ANALYTICS_MAX`,
   `RATE_LIMIT_LOGIN_MAX`, `RATE_LIMIT_AUTH_SESSION_MAX` and the rest in `docs/reference/configuration.md`
 - Feature flags: `ENABLE_DUMMY_ENDPOINTS`, `ALLOW_TEST_HTTP_SERVER`, `ENABLE_REDIS_INTEGRATION`
+- Traces and metrics: `OTEL_EXPORTER_OTLP_ENDPOINT` (off when blank), `OTEL_EXPORTER_OTLP_HEADERS`,
+  `OTEL_TRACES_SAMPLER_ARG`. `src/instrument.ts` reads them before the app is loaded (ADR-0149)
 - HTTP: `REQUEST_BODY_LIMIT` (default: `"1mb"`, at most `10mb`), `SWAGGER_REQUIRE_AUTH`
 
 ## Adding New Env Variables

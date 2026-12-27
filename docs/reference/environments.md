@@ -344,7 +344,7 @@ worker from it, so it is ready to run (`image_smoke`, [`pipeline-overview.md`](c
 
 - **Until it is deployed,** `RABBITMQ_ENABLED` stays `false` on staging and production, its default. The API then sends each
   email itself. Turned on with no worker, the API queues the emails, and nobody receives them.
-- **Whoever sets up production adds it:** a second service from the API's own image, started with `node dist/worker.js`, and
-  a deploy step beside the API's ([ADR-0040](../explanation/decisions/adr-0040-worker-process-deployment-topology.md),
+- **Whoever sets up production adds it:** a second service from the API's own image, started with
+  `node --import ./dist/instrument.js dist/worker.js`, and a deploy step beside the API's ([ADR-0040](../explanation/decisions/adr-0040-worker-process-deployment-topology.md),
   [ADR-0042](../explanation/decisions/adr-0042-vps-compose-deployment-topology.md)). The queue is turned on after the worker
   is consuming. Issue #493 tracks it.

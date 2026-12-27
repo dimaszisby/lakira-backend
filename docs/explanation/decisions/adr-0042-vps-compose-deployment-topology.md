@@ -20,6 +20,10 @@
 > in place: CI now builds and smoke-tests the image this stack will run
 > ([ADR-0055](./adr-0055-production-image-built-and-smoked-in-ci.md)).
 
+> **Status note (2026-12-27).** Item 6 is now a choice, not a rule. The app sends its traces and metrics to an address,
+> and each deployment chooses what is behind it, on this server or elsewhere
+> ([ADR-0149](./adr-0149-telemetry-starts-before-the-app.md)).
+
 ---
 
 ## Context
