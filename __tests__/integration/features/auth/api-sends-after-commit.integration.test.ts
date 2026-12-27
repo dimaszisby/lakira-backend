@@ -70,6 +70,7 @@ describe("with the queue off, the API sends after its transaction commits (ADR-0
       } else if (path === "email change") {
         await feature.requestEmailChange.execute({
           userId: user.id,
+          callerSessionId: null,
           currentPassword: "Current1!",
           email: `moved-${user.id}@example.com`,
         });
@@ -162,6 +163,7 @@ describe("with the queue off, the API sends after its transaction commits (ADR-0
 
     await feature.requestEmailChange.execute({
       userId: user.id,
+      callerSessionId: null,
       currentPassword: "Current1!",
       email,
     });

@@ -11,6 +11,7 @@ import { SequelizeTransactionPort } from "@/shared/infrastructure/persistence/Se
 import {
   api,
   authHeader,
+  buildUserPayload,
   createTestUser,
   sessionCookieOf,
   uniqueName,
@@ -50,6 +51,14 @@ const rowOf = async (cookie: string) => {
   return row!;
 };
 const idOf = async (cookie: string) => (await rowOf(cookie)).familyId;
+
+/** The session an access token names. */
+const sidOf = (token: string) =>
+  (
+    JSON.parse(
+      Buffer.from(token.split(".")[1]!, "base64url").toString("utf8"),
+    ) as { sid?: string }
+  ).sid;
 
 const login = async (
   payload: { email: string; password: string },
@@ -214,6 +223,32 @@ describe("GET /auth/sessions lists the caller's live sessions (#469)", () => {
     expect(
       (await sessionsOf(phone.token, phone.cookie)).map((s) => s.id),
     ).toEqual([phone.id, laptop.id]);
+  });
+
+  // ADR-0148: what a session's wrong passwords are counted by.
+  it("is named, by the id the list gives, in every access token it gets", async () => {
+    const payload = buildUserPayload();
+    const registered = await api.post("/api/v1/auth/register").send(payload);
+    expect(registered.status).toBe(201);
+    const row = await rowOf(sessionCookieOf(registered));
+    expect(sidOf(registered.body.data.token as string)).toBe(row.familyId);
+
+    const signedIn = await login(payload);
+    const id = await idOf(signedIn.cookie);
+    expect(id).not.toBe(row.familyId);
+    expect(sidOf(signedIn.token)).toBe(id);
+
+    const refreshed = await refreshWith(signedIn.cookie);
+    expect(sidOf(refreshed.body.data.token as string)).toBe(id);
+
+    const switched = await switchOrg(
+      {
+        token: refreshed.body.data.token as string,
+        cookie: sessionCookieOf(refreshed),
+      },
+      await secondOrganizationFor(row.userId),
+    );
+    expect(sidOf(switched.token)).toBe(id);
   });
 
   it("knows its own session by a cookie already rotated away", async () => {

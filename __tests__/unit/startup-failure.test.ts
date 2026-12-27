@@ -79,7 +79,11 @@ describe("a process that cannot start", () => {
     fs.rmSync(cwd, { recursive: true, force: true });
   });
 
-  const start = async (entry: string, project: string) => {
+  const start = async (
+    entry: string,
+    project: string,
+    settings: Record<string, string> = {},
+  ) => {
     const child = spawn(
       process.execPath,
       [
@@ -110,6 +114,7 @@ describe("a process that cannot start", () => {
           RABBITMQ_PORT: String(closedPort),
           EMAIL_PROVIDER: "console",
           SENTRY_DSN: `http://key@${LOOPBACK}:${sentryPort}/${project}`,
+          ...settings,
         },
       },
     );
@@ -140,6 +145,33 @@ describe("a process that cannot start", () => {
         }),
       ]);
       expect(code).toBe(1);
+    },
+    30_000,
+  );
+
+  // #510: said at every start, before anything connects.
+  it.each([
+    ["server", "3"],
+    ["worker", "4"],
+  ])(
+    "%s says first, in production, that Redis and RabbitMQ are in clear text",
+    async (entry, project) => {
+      const { output } = await start(entry, project, {
+        NODE_ENV: "production",
+        PRODUCTION_DATABASE_URL: `postgres://none:none@${LOOPBACK}:${closedPort}/none`,
+        REDIS_HOST: "redis.invalid",
+        RABBITMQ_HOST: "rabbitmq.invalid",
+        RABBITMQ_USER: "svc",
+        RABBITMQ_PASSWORD: "Str0ngPw",
+        EMAIL_PROVIDER: "resend",
+        RESEND_API_KEY: "none",
+        FRONTEND_EMAIL_CHANGE_URL: "https://app.example.com/confirm",
+      });
+
+      expect(output.match(/\[CONFIG\] (\w+)/g)).toEqual([
+        "[CONFIG] REDIS_HOST",
+        "[CONFIG] RABBITMQ_HOST",
+      ]);
     },
     30_000,
   );

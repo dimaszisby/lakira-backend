@@ -29,6 +29,7 @@ const { Router: RouterMock } = jest.requireMock("express") as {
 jest.mock("@/shared/middleware/rate-limiter.js", () => ({
   registerIpRateLimiter: "registerIpRateLimiter",
   userRateLimiter: "userRateLimiter",
+  credentialRateLimiter: "credentialRateLimiter",
   loginRateLimiter: "loginRateLimiter",
   authSessionRateLimiter: "authSessionRateLimiter",
   passwordResetEmailRateLimiter: "passwordResetEmailRateLimiter",
@@ -145,12 +146,17 @@ describe("auth router", () => {
   // register-rate-limiter, D-06).
   it.each<["get" | "put" | "post", string, string, string]>([
     ["put", "/profile", "userRateLimiter", "updateProfile"],
-    ["post", "/change-password", "userRateLimiter", "changePassword"],
+    ["post", "/change-password", "credentialRateLimiter", "changePassword"],
     ["post", "/change-email", "emailChangeRateLimiter", "changeEmail"],
     ["post", "/switch-org", "switchOrgRateLimiter", "switchOrg"],
-    ["get", "/sessions", "userRateLimiter", "listSessions"],
-    ["post", "/sessions/:id/end", "userRateLimiter", "endSession"],
-    ["post", "/sessions/end-others", "userRateLimiter", "endOtherSessions"],
+    ["get", "/sessions", "credentialRateLimiter", "listSessions"],
+    ["post", "/sessions/:id/end", "credentialRateLimiter", "endSession"],
+    [
+      "post",
+      "/sessions/end-others",
+      "credentialRateLimiter",
+      "endOtherSessions",
+    ],
   ])(
     "runs authMiddleware ahead of the limiter on %s %s",
     (method, path, limiter, handler) => {

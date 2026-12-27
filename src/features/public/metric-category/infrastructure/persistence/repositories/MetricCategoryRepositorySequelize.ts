@@ -27,16 +27,14 @@ import {
   toDomain,
 } from "../../mappers/MetricCategoryMapper.js";
 import { metricCategoryCursor } from "../../metric-category-cursor.js";
+import { metricCountOf } from "../metric-count.js";
 
 type MetricCategoryListCursor = NonNullable<
   ReturnType<typeof metricCategoryCursor.decode>
 >;
 
-const METRIC_COUNT_SQL =
-  '(SELECT COUNT(*) FROM "metrics" m WHERE m."category_id" = "MetricCategory"."id" AND m."deleted_at" IS NULL)';
-
 const metricCount = (): ProjectionAlias => [
-  Sequelize.literal(METRIC_COUNT_SQL),
+  metricCountOf("MetricCategory"),
   "metricCount",
 ];
 
@@ -273,7 +271,7 @@ function buildCursorPredicate(
     }
     case "metricCount": {
       const last = c.metricCount!;
-      const scalar = Sequelize.literal(METRIC_COUNT_SQL);
+      const scalar = metricCountOf("MetricCategory");
       return {
         [Op.or]: [
           Sequelize.where(scalar, { [ltgt]: last }),
@@ -297,7 +295,7 @@ function buildOrder(field: SortField, dir: Dir): OrderItem[] {
       ];
     case "metricCount":
       return [
-        [Sequelize.literal(METRIC_COUNT_SQL), dir],
+        [metricCountOf("MetricCategory"), dir],
         ["id", dir],
       ];
     case "updatedAt":

@@ -29,11 +29,11 @@ export class ClearMetricCaches {
   ): Promise<void> {
     if (!this.cache.isEnabled()) return;
     const { userId, organizationId } = owner;
-    const categories = only(...metrics.map(({ categoryId }) => categoryId));
+    const recounted = only(...metrics.map(({ categoryId }) => categoryId));
     await Promise.all([
-      this.cache.invalidateMetrics(userId, organizationId),
+      this.metrics(owner, recounted),
       this.related.settings.invalidateSettingsLists(userId, organizationId),
-      this.categories(owner, categories),
+      this.categories(owner, recounted),
     ]);
   }
 
@@ -42,12 +42,10 @@ export class ClearMetricCaches {
     if (!this.cache.isEnabled()) return;
     const { userId, organizationId } = owner;
     const moved = before.categoryId !== after.categoryId;
+    const recounted = moved ? only(before.categoryId, after.categoryId) : [];
     await Promise.all([
-      this.cache.invalidateMetrics(userId, organizationId, after.id),
-      this.categories(
-        owner,
-        moved ? only(before.categoryId, after.categoryId) : [],
-      ),
+      this.metrics(owner, recounted, after.id),
+      this.categories(owner, recounted),
       // A chart carries the unit. The dashboard's key follows the metric by itself.
       ...(before.defaultUnit !== after.defaultUnit
         ? [
@@ -68,9 +66,10 @@ export class ClearMetricCaches {
   async deleted(owner: Owner, metric: Shown): Promise<void> {
     if (!this.cache.isEnabled()) return;
     const { userId, organizationId } = owner;
+    const recounted = only(metric.categoryId);
     await Promise.all([
-      this.cache.invalidateMetrics(userId, organizationId, metric.id),
-      this.categories(owner, only(metric.categoryId)),
+      this.metrics(owner, recounted, metric.id),
+      this.categories(owner, recounted),
       this.related.settings.invalidateAllSettings(userId, organizationId),
       this.related.logs.invalidateLogsOfMetric(
         userId,
@@ -78,6 +77,20 @@ export class ClearMetricCaches {
         metric.id,
       ),
     ]);
+  }
+
+  /**
+   * The metric lists, and the written metric's detail; or every detail when the write changed how
+   * many metrics a category holds, since each carries its category with that count (#491).
+   */
+  private metrics(
+    { userId, organizationId }: Owner,
+    recounted: string[],
+    metricId?: string,
+  ): Promise<void> {
+    return recounted.length
+      ? this.cache.invalidateAllMetrics(userId, organizationId)
+      : this.cache.invalidateMetrics(userId, organizationId, metricId);
   }
 
   private async categories(

@@ -67,6 +67,12 @@ const LIMITERS: [FactoryName, string, string, Subject][] = [
     "client",
   ],
   [
+    "createCredentialRateLimiter",
+    "Too many requests, please try again later.",
+    "[RATE LIMITER] Credential limit hit",
+    "client",
+  ],
+  [
     "createAnalyticsRateLimiter",
     "Too many visualization requests, slow down.",
     "[RATE LIMITER] Analytics limit hit",
@@ -80,7 +86,7 @@ const LIMITERS: [FactoryName, string, string, Subject][] = [
   ],
   [
     "createPasswordResetEmailRateLimiter",
-    "Too many password reset requests, please try again later.",
+    "Too many password reset requests. If this address has an account, the link in the newest email still works.",
     "[RATE LIMITER] Password reset email limit hit",
     "emailHash",
   ],

@@ -30,7 +30,7 @@ const toCategoryRow = (
     : category.createdAt
       ? new Date(category.createdAt)
       : new Date(0),
-  metricCount: Number(category.metricCount ?? 0),
+  metricCount: Number(computedOf(category, "metricCount") ?? 0),
 });
 
 const validateUserId = (userId: string | null | undefined) => {
@@ -62,10 +62,10 @@ export const toDomainMetric = (metric: Metric): MetricDomain => {
 };
 
 /**
- * A column the list query computes. A Sequelize row holds one only in its
+ * A column the query computes. A Sequelize row holds one only in its
  * dataValues, readable through `get`; as a property it is undefined, so every
- * metric listed with a `logCount` of 0 (#251). A plain object carries it as a
- * property.
+ * metric listed with a `logCount` of 0 (#251), and would show its category with
+ * a `metricCount` of 0 (#491). A plain object carries it as a property.
  */
 const computedOf = (row: object, column: string): unknown =>
   typeof (row as { get?: unknown }).get === "function"

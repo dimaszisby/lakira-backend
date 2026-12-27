@@ -9,6 +9,7 @@ import { PasswordHasher } from "@/features/auth/application/ports/PasswordHasher
 import { RefreshTokenRepository } from "@/features/auth/domain/repositories/RefreshTokenRepository.js";
 import { EmailChangeTokenRepository } from "@/features/auth/domain/repositories/EmailChangeTokenRepository.js";
 import { ScheduleAccountNotice } from "@/features/auth/application/use-cases/ScheduleAccountNotice.js";
+import type { LoginAttemptsPort } from "@/features/auth/application/ports/LoginAttemptsPort.js";
 import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 import logger from "@/utils/logger.js";
 import { AuthUser } from "@/features/auth/domain/entities/AuthUser.js";
@@ -94,6 +95,10 @@ const build = () => {
   const notices = {
     execute: jest.fn<ScheduleAccountNotice["execute"]>(),
   } as unknown as jest.Mocked<ScheduleAccountNotice>;
+  const attempts: jest.Mocked<LoginAttemptsPort> = {
+    reserve: jest.fn(),
+    reset: jest.fn(),
+  };
   tokenRepo.spendVoidingOthers.mockResolvedValue(true);
   const sut = new ResetPassword(
     userRepo,
@@ -104,6 +109,7 @@ const build = () => {
     emailChangeTokenRepo,
     notices,
     linkTokens,
+    attempts,
     { now: () => FROZEN_NOW },
   );
   return {
@@ -115,6 +121,7 @@ const build = () => {
     tx,
     emailChangeTokenRepo,
     notices,
+    attempts,
   };
 };
 
@@ -129,6 +136,47 @@ const linkTokens = new LinkTokenCrypto();
 describe("ResetPassword use case", () => {
   beforeEach(() => {
     jest.resetAllMocks();
+  });
+
+  // ADR-0148: the guesses counted before a reset were at the password it replaced.
+  it("clears the address's sign-in lockout, after the reset commits", async () => {
+    const { sut, userRepo, tokenRepo, hasher, tx, attempts } = build();
+    userRepo.findById.mockResolvedValue(makeUser());
+    tokenRepo.findByTokenHash.mockResolvedValue(makeToken());
+    hasher.hash.mockResolvedValue("new-hash");
+    let committed = false;
+    tx.runInTransaction.mockImplementation(async (fn: any) => {
+      const result = await fn("fake-tx");
+      committed = true;
+      return result;
+    });
+    attempts.reset.mockImplementation(async () => {
+      expect(committed).toBe(true);
+    });
+
+    await sut.execute(VALID_INPUT);
+
+    expect(attempts.reset).toHaveBeenCalledTimes(1);
+    expect(attempts.reset).toHaveBeenCalledWith("user@example.com");
+  });
+
+  it("leaves the lockout alone when the reset is refused", async () => {
+    const { sut, userRepo, tokenRepo, hasher, attempts } = build();
+    userRepo.findById.mockResolvedValue(makeUser());
+    hasher.hash.mockResolvedValue("new-hash");
+    tokenRepo.findByTokenHash.mockResolvedValue(null);
+    await expect(sut.execute(VALID_INPUT)).rejects.toBeInstanceOf(
+      ValidationError,
+    );
+
+    // Found live, then spent by another reset before this one could.
+    tokenRepo.findByTokenHash.mockResolvedValue(makeToken());
+    tokenRepo.spendVoidingOthers.mockResolvedValue(false);
+    await expect(sut.execute(VALID_INPUT)).rejects.toBeInstanceOf(
+      ValidationError,
+    );
+
+    expect(attempts.reset).not.toHaveBeenCalled();
   });
 
   it("hashes new password, updates user, and marks token used on happy path", async () => {

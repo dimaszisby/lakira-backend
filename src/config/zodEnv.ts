@@ -49,6 +49,22 @@ const holdsLogin = (value: string): boolean => {
   return username !== "" || password !== "";
 };
 
+// An ended session, or one from before a password change, keeps its access token until it
+// expires (ADR-0097, ADR-0131), so a token lasts an hour at most (#510).
+const ACCESS_TOKEN_TTL_MAX_SEC = 3600;
+
+// No request this API takes comes near 10 MB (#510).
+const BODY_LIMIT_MAX_BYTES = 10 * 1024 * 1024;
+// The sizes body-parser reads in full. It takes any other for the digits it starts with, so
+// `1m` was one byte.
+const BODY_LIMIT = /^(\d+)$|^(\d+(?:\.\d+)?) *(kb|mb)$/i;
+
+const bodyLimitBytes = (value: string): number => {
+  const [, bytes, size, unit] = BODY_LIMIT.exec(value) ?? [];
+  if (bytes !== undefined) return Number(bytes);
+  return Number(size) * (unit?.toLowerCase() === "mb" ? 1024 * 1024 : 1024);
+};
+
 const nodeEnvSchema = z
   .preprocess(
     (val) => (typeof val === "string" ? val.toLowerCase() : val),
@@ -88,14 +104,16 @@ const buildEnvSchema = (nodeEnv: NodeEnv) =>
       JWT_SECRET: z.string().min(1, { message: "JWT_SECRET is required" }),
       ACCESS_TOKEN_TTL_SEC: z
         .string()
-        .transform((val) => {
-          const parsed = parseInt(val, 10);
-          if (isNaN(parsed) || parsed <= 0) {
-            throw new Error("ACCESS_TOKEN_TTL_SEC must be a positive number");
-          }
-          return parsed;
+        .trim()
+        .regex(/^[1-9]\d*$/, {
+          message:
+            "ACCESS_TOKEN_TTL_SEC must be a whole number of seconds, 1 or more, or be removed to use 900",
         })
-        .prefault("900"),
+        .default("900")
+        .transform(Number)
+        .refine((seconds) => seconds <= ACCESS_TOKEN_TTL_MAX_SEC, {
+          message: `ACCESS_TOKEN_TTL_SEC cannot be more than ${ACCESS_TOKEN_TTL_MAX_SEC}, one hour`,
+        }),
       // How long a session may go unused: each refresh issues a token that lasts this
       // long (ADR-0130).
       REFRESH_TOKEN_TTL_DAYS: z
@@ -460,7 +478,20 @@ const buildEnvSchema = (nodeEnv: NodeEnv) =>
         })
         .default("1")
         .transform(Number),
-      REQUEST_BODY_LIMIT: z.string().default("1mb"),
+      REQUEST_BODY_LIMIT: z
+        .string()
+        .trim()
+        .refine(
+          (value) => {
+            const bytes = bodyLimitBytes(value);
+            return bytes >= 1 && bytes <= BODY_LIMIT_MAX_BYTES;
+          },
+          {
+            message:
+              'REQUEST_BODY_LIMIT must be a size up to 10mb, such as "500kb", "1mb" or a number of bytes, or be removed to use 1mb',
+          },
+        )
+        .default("1mb"),
       SWAGGER_REQUIRE_AUTH: z
         .string()
         .transform((val) => val !== "false")
@@ -718,6 +749,15 @@ const buildEnvSchema = (nodeEnv: NodeEnv) =>
         refuse(
           "FRONTEND_EMAIL_CHANGE_URL",
           "FRONTEND_EMAIL_CHANGE_URL cannot point at localhost when NODE_ENV=production — email-change confirmation links would open nothing.",
+        );
+      }
+
+      // They write made-up rows for any user who is signed in. Testers use them in staging
+      // (#510).
+      if (data.NODE_ENV === "production" && data.ENABLE_DUMMY_ENDPOINTS) {
+        refuse(
+          "ENABLE_DUMMY_ENDPOINTS",
+          "ENABLE_DUMMY_ENDPOINTS cannot be true when NODE_ENV=production — it opens the routes that write made-up data.",
         );
       }
 

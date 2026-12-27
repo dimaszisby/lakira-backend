@@ -24,4 +24,9 @@ export interface AuthRequest extends Request {
    * keeps its own refresh cookie's version (ADR-0120).
    */
   tokenPasswordVersion?: number;
+  /**
+   * The session the access token names, by its token family's id: what wrong passwords
+   * are counted by, with the user (ADR-0148). Null for a token signed before it named one.
+   */
+  sessionId?: string | null;
 }

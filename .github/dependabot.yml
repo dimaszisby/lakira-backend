@@ -1,6 +1,6 @@
-# Proposes newer versions of the pinned actions, once a month in one pull request into dev
-# (#507, ADR-0145). npm and Docker are not here: docs/reference/security/dependency-policy.md
-# says how those are kept.
+# Proposes newer versions, in pull requests into dev, of what is pinned to exact content: the
+# actions once a month (#507, ADR-0145), and the production image's Node release (#510,
+# ADR-0147). npm is not here: docs/reference/security/dependency-policy.md says how it is kept.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -19,3 +19,17 @@ updates:
           - "*"
     commit-message:
       prefix: "chore(ci)"
+
+  - package-ecosystem: docker
+    # Reads both Dockerfiles. Dockerfile.dev names a major only, so nothing is proposed for it.
+    directory: "/"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    # The next major is a decision of its own, with .nvmrc and package.json (ADR-0046).
+    ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+    commit-message:
+      prefix: "chore(docker)"

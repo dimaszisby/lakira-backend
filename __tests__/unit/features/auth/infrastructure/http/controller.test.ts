@@ -367,6 +367,7 @@ describe("Auth HTTP controller", () => {
   const profileRequest = (body: Record<string, unknown>) =>
     ({
       user: { id: "user-1" },
+      sessionId: "session-1",
       organizationId: "org-1",
       membership: {
         id: "mem-1",
@@ -427,6 +428,8 @@ describe("Auth HTTP controller", () => {
 
     expect(changePasswordExecute).toHaveBeenCalledWith({
       userId: "user-1",
+      // The session that asks, which its wrong passwords are counted by (ADR-0148).
+      callerSessionId: "session-1",
       organizationId: "org-1",
       userAgent: "jest-agent",
       ip: "203.0.113.7",
@@ -489,6 +492,7 @@ describe("Auth HTTP controller", () => {
 
     expect(requestEmailChangeExecute).toHaveBeenCalledWith({
       userId: "user-1",
+      callerSessionId: "session-1",
       currentPassword: "Current1!",
       email: "new@example.com",
     });

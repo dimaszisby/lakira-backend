@@ -10,6 +10,11 @@
   kit, with D-04 (the guess counter) and D-08 (a refusal that names its field); the owner chose it
   on 2026-11-24
 
+> **Status note (2026-12-27).** Decision 3 is amended by
+> [ADR-0148](./adr-0148-a-reset-ends-the-lockout-and-sessions-count-apart.md): wrong guesses
+> are counted per session of the user, not per user. The consequence below about a user's 5 attempts no longer
+> holds between sessions.
+
 > **Status note (2026-12-14).** Decision 3's count is taken by `ConfirmCurrentPassword`, not the
 > edge: it reserves each attempt before it compares, and the refusal is a `TooManyAttemptsError`
 > that the error handler answers 429 with `Retry-After` (#320 R7,

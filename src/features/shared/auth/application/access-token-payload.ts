@@ -8,6 +8,7 @@ import type { TokenPayload } from "./ports/TokenProvider.js";
 export const accessTokenPayload = (
   user: AuthUser,
   organizationId: string,
+  sessionId: string,
 ): TokenPayload => ({
   id: user.id,
   email: user.email,
@@ -15,4 +16,6 @@ export const accessTokenPayload = (
   organizationId,
   // A session opened under an older password ends at its next refresh (ADR-0109).
   pv: user.passwordVersion,
+  // Wrong passwords are counted per session (ADR-0148). It grants nothing.
+  sid: sessionId,
 });

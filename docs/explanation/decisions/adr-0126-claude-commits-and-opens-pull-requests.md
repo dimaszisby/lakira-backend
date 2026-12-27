@@ -7,6 +7,9 @@
 
 > **Status note (2026-12-26).** Consequences names two changes that do not start from an issue. Decision 3 makes a third: a
 > security hole, which starts from a private advisory.
+>
+> **Status note (2026-12-27).** An approved plan is not enough to change a workflow or a Compose file: the owner is asked
+> before each edit (#516). The review before the merge stays as it was. The rule is in `workflow.md` § Protected files.
 
 ---
 

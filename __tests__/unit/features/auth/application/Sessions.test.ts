@@ -26,6 +26,7 @@ const daysAgo = (days: number) => new Date(Date.now() - days * DAY_MS);
 const LIMITS = { unusedDays: 14, totalDays: 30 };
 const INPUT = {
   userId: "user-1",
+  callerSessionId: "own",
   rawRefreshToken: "raw",
   currentPassword: "OldPassword1!",
 };
@@ -200,10 +201,14 @@ describe("EndSession", () => {
   const input = { ...INPUT, sessionId: "other-1" };
 
   it("ends the family in a transaction, and logs ids only", async () => {
-    const { endSession, repo } = build();
+    const { endSession, repo, confirm } = build();
 
     await endSession.execute(input);
 
+    // Counted for the caller's session, not the one it ends (ADR-0148).
+    expect(confirm.execute).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionId: "own" }),
+    );
     expect(repo.isFamilyOpen).toHaveBeenCalledWith("other-1", "user-1");
     expect(repo.revokeFamily).toHaveBeenCalledWith("other-1", "tx-1");
     expect(info).toHaveBeenCalledWith("auth.sessions.revoked", {
@@ -245,10 +250,13 @@ describe("EndSession", () => {
 
 describe("EndOtherSessions", () => {
   it("ends each other family in a transaction of its own, and never the caller's", async () => {
-    const { endOthers, repo } = build();
+    const { endOthers, repo, confirm } = build();
 
     await endOthers.execute(INPUT);
 
+    expect(confirm.execute).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionId: "own" }),
+    );
     expect(repo.isFamilyOpen).toHaveBeenCalledWith("own", "user-1");
     expect(repo.revokeFamily.mock.calls).toEqual([
       ["other-1", "tx-1"],

@@ -9,6 +9,8 @@
  */
 export { toResponseDTO as toMetricCategoryResponseDTO } from "./infrastructure/http/dto.js";
 export { toDomain as toMetricCategoryDomain } from "./infrastructure/mappers/MetricCategoryMapper.js";
+// A metric's detail carries its category, count included (#491).
+export { metricCountOf as categoryMetricCountOf } from "./infrastructure/persistence/metric-count.js";
 // Metric clears the categories that count a metric with it (#437).
 export { MetricCategoryCacheRedis } from "./infrastructure/cache/MetricCategoryCacheRedis.js";
 export type { MetricCategoryRow } from "./infrastructure/mappers/MetricCategoryMapper.js";

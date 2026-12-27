@@ -14,6 +14,11 @@
 > image smoke build with `--pull`, so neither a runner's cached 24.x nor a locally cached
 > `node:24-alpine` holds back a security release (node-24-runtime D-05). Decisions 2 and 3 stand.
 
+> **Status note (2026-12-27).** Decision 3 is replaced by
+> [ADR-0147](./adr-0147-the-production-image-is-pinned-and-holds-no-package-manager.md): `Dockerfile` names one exact release
+> by digest, which Dependabot keeps current, and neither `npm run docker:build` nor the image check passes `--pull` any more
+> (#510). `Dockerfile.dev` keeps the tag.
+
 ---
 
 ## Context

@@ -50,6 +50,9 @@ App-wide:
 Per route (`src/shared/middleware/rate-limiter.ts`):
 
 - **User**: 50 req / 15 min (user ID or IP fallback), `RATE_LIMIT_USER_MAX`
+- **Credential**: per user and session per 15 min, on `POST /auth/change-password` and the three
+  `/auth/sessions` routes, `RATE_LIMIT_USER_MAX`: one session never uses up what another needs to
+  end it (ADR-0148)
 - **Analytics**: 30 req / 1 min (user ID or IP fallback), `RATE_LIMIT_ANALYTICS_MAX`
 - **Switch org**: per 15 min, `RATE_LIMIT_SWITCH_ORG_MAX`
 - **Email change**: per user per hour, after `authMiddleware` on `POST /auth/change-email`,
@@ -64,13 +67,15 @@ Per route (`src/shared/middleware/rate-limiter.ts`):
 - **Login**: 50 req / 15 min per client IP, `RATE_LIMIT_LOGIN_MAX`; **refresh and logout**
   together: 50 req / 15 min per client IP, `RATE_LIMIT_AUTH_SESSION_MAX`. Each is first in its
   chain, apart from the other's budget (`api-tooling-residuals` D-08)
-- **Password reset** and **email verification**: per hour, each keyed both by email and by IP.
+- **Password reset** and **email verification**: each keyed both by email and by IP, per hour, but
+  15 min for a reset request by email: never longer than a reset link lives
+  (`RESET_TOKEN_TTL_MINUTES`), so while a request is refused the newest email still works (ADR-0148).
   The token-submitting routes, `/reset-password` and `/verify-email`, go through the per-IP
   limiter of the route that sent the token, first in their chain
   (`RATE_LIMIT_PASSWORD_RESET_{EMAIL,IP}_MAX`, `RATE_LIMIT_EMAIL_VERIFICATION_{EMAIL,IP}_MAX`)
 
-A limiter keyed by user (`userRateLimiter`, `switchOrgRateLimiter`, `analyticsRateLimiter`,
-`emailChangeRateLimiter`, `inviteRateLimiter`) runs
+A limiter keyed by user (`userRateLimiter`, `credentialRateLimiter`, `switchOrgRateLimiter`,
+`analyticsRateLimiter`, `emailChangeRateLimiter`, `inviteRateLimiter`) runs
 **after** `authMiddleware` on any route that has it: ahead of it there is no `req.user`, and the
 request is counted by IP (`register-rate-limiter` D-06). `architecture.test.ts` fails on a router
 call that puts one first, and on one in a route no `authMiddleware` covers: login, refresh and
@@ -100,7 +105,9 @@ deadline: the limiters' and counters' through `withinDeadline`, and a cache call
 
 - `DISABLE_RATE_LIMITING=true` disables all limiters (test/fuzzing only). Startup refuses it
   when `NODE_ENV` is `production` or `staging` — see ADR-0036 for the full refused set, which
-  covers staging too except `EMAIL_PROVIDER=mailpit` and `DB_SSL_REJECT_UNAUTHORIZED=false`.
+  covers staging too except `EMAIL_PROVIDER=mailpit`, `ENABLE_DUMMY_ENDPOINTS=true` and
+  `DB_SSL_REJECT_UNAUTHORIZED=false`. Redis or RabbitMQ in clear text is a warning in production
+  (`src/config/connection-warnings.ts`), since a private network makes it right.
   Production refuses an unverified database certificate; staging may opt out, with a warning,
   and `DB_SSL_CA` gives a private CA to trust
 
@@ -182,11 +189,18 @@ verifies a credential, as login does.
 A credential changes only through its own route, which asks for the current password through
 `ConfirmCurrentPassword`: `POST /auth/change-password` and `POST /auth/change-email`;
 `PUT /auth/profile` refuses `password` and `email` (ADR-0098). A wrong current password is a 400 on `currentPassword`, never a 401. Wrong
-guesses are bounded per user by `credentialAttemptCounter` (`auth:credential-attempts:<userId>`, 5
+guesses are bounded per user and session by `credentialAttemptCounter`
+(`auth:credential-attempts:<userId>:<sessionId>`, 5
 in 15 minutes, apart from the login lockout): `ConfirmCurrentPassword` reserves each attempt
 before it compares, and past the limit refuses with a `TooManyAttemptsError`, which the error
 handler answers 429 with `Retry-After`, so parallel guesses cannot outrun it (ADR-0116). A new
-credential route goes through both.
+credential route goes through both, and through `credentialRateLimiter`.
+
+An access token names its session in `sid`, its token family's id (ADR-0148). It is read as
+`req.sessionId`, for counting only: it grants nothing and nothing checks that the session is open. A
+token signed before it has none, and is counted per user. A new path that signs a token passes the id
+of the session it opens or continues to `accessTokenPayload`, which requires it. Nothing that a user
+needs to end a session may be counted per user alone.
 
 Sign-in is bounded per address by the login lockout (`auth:lockout:<hashEmail>`, 5 in 15 minutes,
 ADR-0032) the same way: `LoginUser` reserves each attempt through `LoginAttemptsPort` before it
@@ -195,7 +209,8 @@ looks the address up, and past the limit refuses with a `TooManyAttemptsError`, 
 attempt: a new path that checks a password reserves through its port first. An unknown address is counted like a real one, and costs a bcrypt comparison against a dummy hash, so
 its answer takes as long as a wrong password's (ADR-0111). Registration and `POST /auth/change-email`
 do say that an address is in use, with a 409: a known gap, accepted for both (`SECURITY.md`, ADR-0099). `LoginUser` clears the
-count once the password is verified, before the membership check. A counter's key is created with
+count once the password is verified, before the membership check, and `ResetPassword` once a reset has
+committed (ADR-0148). A counter's key is created with
 its expiry (`SET … EX NX`) before it is counted, and a key found without one is given one, so a count
 never outlives its window (#317 Y5). Forgot-password answers before it looks the address up, and does
 its work through `runInBackground`, reported to Sentry if it fails (ADR-0111). While Redis is not

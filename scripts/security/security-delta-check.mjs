@@ -5,6 +5,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { evaluateCorsMethodsRule } from "./cors-methods-rule.mjs";
+import { readEnvDefaults } from "./env-defaults-rule.mjs";
 import { scanWithRetries } from "./npm-audit-scan.mjs";
 
 const ROOT = process.cwd();
@@ -223,7 +224,6 @@ const runStaticChecks = async (nowIso) => {
   const rules = [];
 
   const pipeline = await readText(PIPELINE_PATH);
-  const zodEnv = await readText("src/config/zodEnv.ts");
   const dbConfig = await readText("src/config/db.ts");
   const sequelizeConfig = await readText("src/config/config.cjs");
 
@@ -252,17 +252,35 @@ const runStaticChecks = async (nowIso) => {
     );
   }
 
-  // `.prefault` is zod 4's spelling of a default that is parsed like a sent value, which
-  // a default followed by a transform needs (zod-4-migration D-04); either counts.
+  const { defaults, failure } = readEnvDefaults(
+    path.join(ROOT, "src/config/zodEnv.ts"),
+  );
+  if (failure !== undefined) {
+    // High, so the gate trips: a default that was not read is not known to be safe (#510).
+    findings.push(
+      buildStaticFinding({
+        id: "AUTO-CFG-ENV-001",
+        title: "The defaults of the settings cannot be read",
+        severity: "high",
+        description: `src/config/zodEnv.ts did not load in scripts/security/env-defaults-rule.mjs, so two rules checked nothing: ${failure}`,
+        evidenceRefs: [
+          "src/config/zodEnv.ts",
+          "scripts/security/env-defaults-rule.mjs",
+        ],
+        owaspAsvsRef: "V14",
+        owaspTop10Ref: "A05",
+        nistSsdfRef: "PW.8",
+        nowIso,
+      }),
+    );
+  }
+
   const ruleSwaggerDefault = {
     id: "CFG-SWAGGER-001",
-    passed: hasRegex(
-      zodEnv.text,
-      /SWAGGER_REQUIRE_AUTH[\s\S]*?\.(?:default|prefault)\("true"\)/,
-    ),
+    passed: defaults?.SWAGGER_REQUIRE_AUTH === true,
   };
   rules.push(ruleSwaggerDefault);
-  if (!ruleSwaggerDefault.passed) {
+  if (defaults && !ruleSwaggerDefault.passed) {
     findings.push(
       buildStaticFinding({
         id: "AUTO-CFG-SWAGGER-001",
@@ -280,13 +298,10 @@ const runStaticChecks = async (nowIso) => {
 
   const ruleRateLimitDefault = {
     id: "CFG-RATE-LIMIT-001",
-    passed: hasRegex(
-      zodEnv.text,
-      /DISABLE_RATE_LIMITING[\s\S]*?\.(?:default|prefault)\("false"\)/,
-    ),
+    passed: defaults?.DISABLE_RATE_LIMITING === false,
   };
   rules.push(ruleRateLimitDefault);
-  if (!ruleRateLimitDefault.passed) {
+  if (defaults && !ruleRateLimitDefault.passed) {
     findings.push(
       buildStaticFinding({
         id: "AUTO-CFG-RATE-LIMIT-001",

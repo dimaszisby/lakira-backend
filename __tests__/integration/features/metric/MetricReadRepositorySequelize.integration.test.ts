@@ -96,6 +96,34 @@ describe("MetricReadRepositorySequelize (integration)", () => {
     expect(detailed?.logs?.[0].logValue).toBe(42);
   });
 
+  // #491. The join carries the category's count, which is 0 and not null for a row that is not
+  // there: a metric without a category must still answer none.
+  it("counts a category's live metrics in a metric's detail, and gives no category when there is none", async () => {
+    const user = await createUserRow();
+    const category = await createMetricCategoryRow(user.id);
+    const otherCategory = await createMetricCategoryRow(user.id);
+    const counted = { userId: user.id, categoryId: category.id };
+    const metric = await createMetricRow(counted);
+    await createMetricRow(counted);
+    await createMetricRow({ ...counted, deletedAt: new Date() });
+    await createMetricRow({ userId: user.id, categoryId: otherCategory.id });
+    const loose = await createMetricRow({ userId: user.id });
+
+    const detailOf = (metricId: string) =>
+      repo.findDetailedMetric({
+        userId: user.id,
+        organizationId: TEST_ORG_ID,
+        metricId,
+        includes: ["category"],
+      });
+
+    expect((await detailOf(metric.id))?.category?.metricCount).toBe(2);
+    expect(await detailOf(loose.id)).toMatchObject({
+      id: loose.id,
+      category: null,
+    });
+  });
+
   it("continues pagination when createdAt values are identical", async () => {
     const user = await createUserRow();
     const category = await createMetricCategoryRow(user.id);

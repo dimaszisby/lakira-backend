@@ -873,7 +873,7 @@ describe("Architecture enforcement", () => {
       "analytics/infrastructure/persistence/VisualizationReadRepositorySequelize.ts -> metrics",
       "analytics/infrastructure/sql/visualization.dashboard.sql.ts -> metric_logs",
       "analytics/infrastructure/sql/visualization.sql.ts -> metric_logs",
-      "metric-category/infrastructure/persistence/repositories/MetricCategoryRepositorySequelize.ts -> metrics",
+      "metric-category/infrastructure/persistence/metric-count.ts -> metrics",
       "metric/infrastructure/persistence/repositories/MetricReadRepositorySequelize.ts -> metric_logs",
     ];
 
@@ -1850,9 +1850,10 @@ describe("Architecture enforcement", () => {
       expect(offenders).toEqual([]);
       expect(
         limiterCalls(fs.readFileSync(path.join(SRC, LIMITER_FILE), "utf-8")),
-        // 13: login and auth-session (api-tooling-residuals D-08),
-        // change-email (credential-changes D-06), and invite (#373 Y11).
-      ).toHaveLength(13);
+        // 14: login and auth-session (api-tooling-residuals D-08),
+        // change-email (credential-changes D-06), invite (#373 Y11), and
+        // credential (ADR-0148).
+      ).toHaveLength(14);
     });
 
     it("only rate-limiter.ts imports express-rate-limit", () => {
@@ -1971,7 +1972,7 @@ describe("Architecture enforcement", () => {
   // every request by IP. Reads source text, one entry per router call.
   describe("a limiter keyed by user runs after auth", () => {
     const USER_KEYED_LIMITER =
-      /\b(?:userRateLimiter|switchOrgRateLimiter|analyticsRateLimiter|emailChangeRateLimiter|inviteRateLimiter)\b/;
+      /\b(?:userRateLimiter|credentialRateLimiter|switchOrgRateLimiter|analyticsRateLimiter|emailChangeRateLimiter|inviteRateLimiter)\b/;
 
     const routerCalls = (content: string): string[] =>
       content
@@ -1997,9 +1998,10 @@ describe("Architecture enforcement", () => {
         'router.post("/d", userRateLimiter, d);',
         "router.use(authMiddleware);",
         'router.get("/e", analyticsRateLimiter, e);',
+        'router.post("/f", credentialRateLimiter, authMiddleware, f);',
       ].join("\n");
 
-      expect(limitersAheadOfAuth(sample)).toHaveLength(2);
+      expect(limitersAheadOfAuth(sample)).toHaveLength(3);
     });
 
     it("finds none in src/features", () => {

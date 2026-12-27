@@ -132,7 +132,10 @@ const happyPath = (b: ReturnType<typeof build>) => {
   b.token.sign.mockReturnValue("jwt-token");
   b.issueRefreshToken.executeInTransaction.mockResolvedValue({
     rawToken: "raw-refresh-token",
-    refreshToken: { expiresAt: REFRESH_EXPIRES_AT } as RefreshToken,
+    refreshToken: {
+      expiresAt: REFRESH_EXPIRES_AT,
+      familyId: "session-1",
+    } as RefreshToken,
   });
   return { user, org };
 };
@@ -183,6 +186,8 @@ describe("RegisterUser use case", () => {
       username: user.username,
       organizationId: org.id,
       pv: 0,
+      // The session the registration opens (ADR-0148).
+      sid: "session-1",
     });
     expect(result).toEqual({
       user,

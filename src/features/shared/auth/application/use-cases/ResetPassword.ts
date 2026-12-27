@@ -8,6 +8,7 @@ import { EmailChangeTokenRepository } from "../../domain/repositories/EmailChang
 import { PasswordHasher } from "../ports/PasswordHasher.js";
 import { ScheduleAccountNotice } from "./ScheduleAccountNotice.js";
 import type { TokenHasher } from "../ports/TokenHasher.js";
+import type { LoginAttemptsPort } from "../ports/LoginAttemptsPort.js";
 
 const INVALID_TOKEN_MESSAGE = "Invalid or expired reset token";
 
@@ -31,6 +32,7 @@ export class ResetPassword {
     private emailChangeTokenRepo: EmailChangeTokenRepository,
     private scheduleAccountNotice: ScheduleAccountNotice,
     private linkTokens: TokenHasher,
+    private loginAttempts: LoginAttemptsPort,
     private deps: ResetPasswordDeps = {},
   ) {}
 
@@ -83,6 +85,11 @@ export class ResetPassword {
       userId: user.id,
       reason: "password_reset",
     });
+
+    // The sign-ins counted so far were at the old password, and this reset proves
+    // control of the inbox, so the lockout ends with it (ADR-0148). After the commit:
+    // a reset that rolled back leaves the count.
+    await this.loginAttempts.reset(user.email);
 
     // After the commit, so the notice never reports a change that rolled back (AC-10).
     await this.scheduleAccountNotice.execute({

@@ -34,6 +34,7 @@ const makeUser = (passwordVersion = 0) =>
 
 const INPUT = {
   userId: "user-1",
+  callerSessionId: "session-1",
   organizationId: "org-1",
   userAgent: "jest-agent",
   ip: "203.0.113.7",
@@ -180,6 +181,7 @@ describe("ChangePassword (credential-changes D-01, ADR-0097)", () => {
     });
     expect(confirm.execute).toHaveBeenCalledWith({
       user,
+      sessionId: "session-1",
       currentPassword: "OldPassword1!",
     });
     expect(user.passwordHash).toBe("new-hash");

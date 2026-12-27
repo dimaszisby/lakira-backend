@@ -18,7 +18,8 @@ import {
 /**
  * #437 J42 and J43. A metric shows in more than the metric feature's own caches: a category
  * counts it, a settings row and logs belong to it, a chart carries its unit. A metric write
- * cleared its own only, so the rest answered with the old state for up to ten minutes.
+ * cleared its own only, so the rest answered with the old state for up to ten minutes. The other
+ * metrics of its category count it too, inside the category their detail carries (#491).
  * `cacheMiddleware` is off under NODE_ENV=test, so this drives the wired use cases against a
  * live Redis when the run opts in, as the category suite does (#424). Built through
  * buildWiredFeatures, so it also proves the composition hands every port in.
@@ -49,7 +50,11 @@ describeRedis("a metric write clears what shows the metric (#437)", () => {
       userId: user.id,
       categoryId: home.id,
     });
-    const other = await createMetricRow({ userId: user.id });
+    // In the same category, so its detail shows the count that a write to `metric` changes.
+    const other = await createMetricRow({
+      userId: user.id,
+      categoryId: home.id,
+    });
     const settings = await createMetricSettingsRow({ metricId: metric.id });
     const log = await createMetricLogRow({ metricId: metric.id });
 
@@ -59,7 +64,7 @@ describeRedis("a metric write clears what shows the metric (#437)", () => {
       return {
         metricList: list("metrics"),
         metricEntry: metricEntryKey(org, userId, metric.id, "category", 20),
-        otherMetricEntry: metricEntryKey(org, userId, other.id, "flat", 20),
+        otherMetricEntry: metricEntryKey(org, userId, other.id, "category", 20),
         categoryList: list("metric-categories"),
         homeEntry: categoryEntryKey(org, userId, home.id),
         targetEntry: categoryEntryKey(org, userId, target.id),
@@ -123,7 +128,14 @@ describeRedis("a metric write clears what shows the metric (#437)", () => {
     [
       "a create in a category",
       (s) => create(s, s.home.id),
-      ["metricList", "categoryList", "homeEntry", "settingsList"],
+      [
+        "metricList",
+        "metricEntry",
+        "otherMetricEntry",
+        "categoryList",
+        "homeEntry",
+        "settingsList",
+      ],
     ],
     [
       "a create with no category",
@@ -153,7 +165,14 @@ describeRedis("a metric write clears what shows the metric (#437)", () => {
           ...scope(s),
           data: { categoryId: s.target.id },
         }),
-      ["metricList", "metricEntry", "categoryList", "homeEntry", "targetEntry"],
+      [
+        "metricList",
+        "metricEntry",
+        "otherMetricEntry",
+        "categoryList",
+        "homeEntry",
+        "targetEntry",
+      ],
     ],
     [
       "a move out of every category",
@@ -162,7 +181,13 @@ describeRedis("a metric write clears what shows the metric (#437)", () => {
           ...scope(s),
           data: { categoryId: null },
         }),
-      ["metricList", "metricEntry", "categoryList", "homeEntry"],
+      [
+        "metricList",
+        "metricEntry",
+        "otherMetricEntry",
+        "categoryList",
+        "homeEntry",
+      ],
     ],
     [
       "an update that names the category it has",
@@ -188,6 +213,7 @@ describeRedis("a metric write clears what shows the metric (#437)", () => {
       [
         "metricList",
         "metricEntry",
+        "otherMetricEntry",
         "categoryList",
         "homeEntry",
         "settingsList",

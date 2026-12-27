@@ -73,7 +73,10 @@ When you are done: `docker rm -f -v audit-pg audit-redis`.
    looked up.
 2. Run `auth-lockout.test.ts` with `ENABLE_REDIS_INTEGRATION=true`. Without it the file is skipped, which is
    not a pass.
+   It also proves that a completed reset ends the lockout (ADR-0148).
 3. Run the `address` probe. CI turns the limiters off, so its tests do not prove them.
+4. Run `rate-limiter.test.ts`: the window of the reset limit is no longer than a reset link's life, so an address
+   that is refused a reset still has a working link.
 
 ### LC-AUTH-03: whether an answer reveals an account
 
@@ -90,6 +93,7 @@ Run the tests below, then read each use case for a path they miss.
 | -------------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------- |
 | A change needs the current password                      | `auth-credential-changes.test.ts`            | a wrong current password answers 400 on the field, never 401, and changes nothing     |
 | Guesses at it are bounded                                | `auth-credential-changes.test.ts`            | parallel guesses cannot outrun the limit: at most 5 are judged                        |
+| One session's guesses leave another's count alone        | `auth-credential-changes.test.ts`            | counts per session: another session still ends it, and changes the password           |
 | A changed password ends the other sessions               | `auth-session-revocation.test.ts`            | revokes every earlier refresh cookie and sends this session a new one                 |
 | A reset password ends every session                      | `auth-session-revocation.test.ts`            | revokes every refresh cookie, and the new password logs in                            |
 | A sign-in that was under way does not outlive the change | `auth-session-password-version.test.ts`      | refuses a login that verified the old password while a change committed               |

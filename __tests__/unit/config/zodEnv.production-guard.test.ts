@@ -31,6 +31,8 @@ const PRODUCTION_BASE: Record<string, string> = {
   // npm run test:unit exports SKIP_DB_LIFECYCLE=true, and it is refused in production —
   // without this every case would trip on the ambient value instead of the rule under test.
   SKIP_DB_LIFECYCLE: "false",
+  // A .env copied from an older .env.example switches the dummy routes on.
+  ENABLE_DUMMY_ENDPOINTS: "false",
   // loadEnv falls back to .env for anything .env.test leaves unset, and a developer's
   // .env commonly says EMAIL_PROVIDER=console, which production refuses (ADR-0049).
   EMAIL_PROVIDER: "resend",
@@ -61,6 +63,8 @@ describe("zodEnv production-unsafe switch refusal (ADR-0036)", () => {
     // Kit log-redaction-coverage, D-11: SQL text goes to the log with the
     // values of its WHERE clause inlined.
     ["DB_LOGGING", { DB_LOGGING: "true" }],
+    // #510, finding SEC-20261226-008.
+    ["ENABLE_DUMMY_ENDPOINTS", { ENABLE_DUMMY_ENDPOINTS: "true" }],
   ])("refuses %s in production", async (name, overrides) => {
     await expect(inProduction(overrides)).rejects.toMatchObject(
       refusalFor(name),
@@ -348,8 +352,8 @@ describe("zodEnv production-unsafe switch refusal (ADR-0036)", () => {
 });
 
 // Kit database-tls-and-staging-refusals, D-02 (audit 2026-10-20, X2). Staging is
-// reachable from the internet, so it takes the production refusals; only
-// EMAIL_PROVIDER="mailpit" stays allowed there (ADR-0048).
+// reachable from the internet, so it takes the production refusals. What stays allowed
+// there is EMAIL_PROVIDER="mailpit" (ADR-0048) and the dummy routes (#510).
 describe("zodEnv refusals in staging (ADR-0036)", () => {
   const inStaging = (overrides: Record<string, string>) =>
     withTestEnv(noop, {
@@ -391,6 +395,12 @@ describe("zodEnv refusals in staging (ADR-0036)", () => {
         }),
       ]),
     });
+  });
+
+  it("still allows the dummy routes, which testers use there (#510)", async () => {
+    await expect(
+      inStaging({ ENABLE_DUMMY_ENDPOINTS: "true" }),
+    ).resolves.toBeUndefined();
   });
 
   it('still allows EMAIL_PROVIDER="mailpit"', async () => {

@@ -3,6 +3,10 @@ import { redisClient } from "@/utils/redis-client.js";
 import { redisReady } from "../helpers/redis-ready.js";
 import { createHash } from "crypto";
 import { api, buildUserPayload } from "../helpers/test-utils.js";
+import { appWith } from "../helpers/app-with.js";
+import { buildAuthFeature } from "@/features/auth/feature.js";
+import type { EmailMessage } from "@/features/auth/application/ports/EmailSender.js";
+import { drainBackgroundTasks } from "@/utils/background-tasks.js";
 
 const describeRedis = env.ENABLE_REDIS_INTEGRATION ? describe : describe.skip;
 
@@ -120,6 +124,46 @@ describeRedis("POST /api/v1/auth/login — account lockout", () => {
     const counter = await redisClient.get(lockoutKey(payload.email));
     expect(counter).toBeNull();
 
+    await redisClient.del(lockoutKey(payload.email));
+  });
+
+  // ADR-0148: a reset is the way back in for whoever holds the inbox.
+  it("a completed reset ends the lockout, and a refused one does not", async () => {
+    const sent: EmailMessage[] = [];
+    const app = appWith({
+      auth: buildAuthFeature({
+        emailSender: { send: async (message) => void sent.push(message) },
+      }),
+    });
+    const payload = buildUserPayload();
+    await app.post("/api/v1/auth/register").send(payload).expect(201);
+    await redisClient.del(lockoutKey(payload.email));
+    const signIn = (password: string) =>
+      app.post("/api/v1/auth/login").send({ email: payload.email, password });
+    const reset = (token: string) =>
+      app.post("/api/v1/auth/reset-password").send({
+        token,
+        password: "BrandNewPass123!",
+        passwordConfirmation: "BrandNewPass123!",
+      });
+    for (let attempt = 1; attempt <= 5; attempt += 1) {
+      expect((await signIn("WrongPassword!")).status).toBe(401);
+    }
+    expect((await signIn(payload.password)).status).toBe(429);
+
+    expect((await reset("not-a-token-that-was-ever-sent")).status).toBe(400);
+    expect((await signIn(payload.password)).status).toBe(429);
+
+    await app
+      .post("/api/v1/auth/forgot-password")
+      .send({ email: payload.email })
+      .expect(200);
+    await drainBackgroundTasks();
+    const email = sent.find((message) => /reset/i.test(message.subject));
+    const token = /[?&]token=([^&\s"]+)/.exec(email?.text ?? "")?.[1] ?? "";
+    expect((await reset(decodeURIComponent(token))).status).toBe(200);
+
+    expect((await signIn("BrandNewPass123!")).status).toBe(200);
     await redisClient.del(lockoutKey(payload.email));
   });
 });

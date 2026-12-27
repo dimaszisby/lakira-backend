@@ -9,7 +9,7 @@ This index tracks all Lakira backend security audit runs and their follow-up sta
 | 2025-11-21 | `docs/internal/audits/security/audit-2025-11-21` | Baseline + feature deep dive     | Completed (historical) | Identified and documented major authz, API surface, and config hardening issues; multiple mitigations captured in control matrix.                         |
 | 2026-02-18 | `docs/internal/audits/security/audit-2026-02-18` | Framework-driven full audit (v1) | Completed              | Introduced reusable framework/templates/scripts, executed delta checks, and closed in-cycle findings with passing soft-gate.                              |
 | 2026-05-18 | `docs/internal/audits/security/audit-2026-05-18` | Framework-driven quarterly audit | Not carried out        | A package filled in ahead of time on 2026-02-18. No audit ran on this date; the next was 2026-12-26                                                       |
-| 2026-12-26 | `docs/internal/audits/security/audit-2026-12-26` | Framework-driven full audit      | Completed              | First run by the procedure of #349. 34 controls checked: one High finding, fixed in #511, three Medium, fixed since, and ten Low, two of them fixed since |
+| 2026-12-26 | `docs/internal/audits/security/audit-2026-12-26` | Framework-driven full audit      | Completed              | First run by the procedure of #349. 34 controls checked: one High finding, fixed in #511, three Medium, fixed since, and ten Low, six of them fixed since |
 
 ## Cadence Policy
 

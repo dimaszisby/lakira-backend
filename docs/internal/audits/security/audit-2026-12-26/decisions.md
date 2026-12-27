@@ -28,20 +28,29 @@
 - Context: the framework does not let a run close with a High finding open, unless an exception with an end date
   is recorded.
 - Decision: the owner chose the fix, merged in #511.
-- Consequences: the record describes `debadeb`, except for this one finding. Its row stays private until staging runs
-  the fix.
+- Consequences: the record describes `debadeb`, except for this one finding. Staging runs the fix since 2026-12-26.
+  Its row stays private: see ADR-006.
 - Related finding IDs: `SEC-20261226-001`
 
 ## ADR-005 - A fix after the run changes the finding, not the control (Accepted 2026-12-26)
 
-- Context: the three Medium findings and two of the Low were fixed after the run closed. The record describes
+- Context: the three Medium findings and six of the Low were fixed after the run closed. The record describes
   `debadeb`.
 - Decision: a finding's status, its remediation row and the counts follow the fix. A control keeps the result
   this run gave it, until the next run tests it again.
-- Consequences: `LC-AUTH-01`, `LC-INPUT-01`, `LC-CICD-02` and `LC-CICD-03` stay `Partial`. The row of
-  `SEC-20261226-002` stays private until staging runs the fix, as for `SEC-20261226-001`.
-- Related finding IDs: `SEC-20261226-002`, `SEC-20261226-005`, `SEC-20261226-006`, `SEC-20261226-009`,
-  `SEC-20261226-010`
+- Consequences: every `Partial` and `Withheld` control stays so. Staging runs the fix of `SEC-20261226-002` since
+  2026-12-26. Its row stays private: see ADR-006.
+- Related finding IDs: `SEC-20261226-002`, `SEC-20261226-005`, `SEC-20261226-006`, `SEC-20261226-008`,
+  `SEC-20261226-009`, `SEC-20261226-010`, `SEC-20261226-011`, `SEC-20261226-013`, `SEC-20261226-014`
+
+## ADR-006 - The four private rows are written out together (Accepted 2026-12-27)
+
+- Context: `SEC-20261226-001` and `SEC-20261226-002` are fixed, and staging runs both fixes. A row that is written out
+  is linked from a control, and four controls are `Withheld` for four private findings.
+- Decision: the four rows and the four controls stay as they are until `SEC-20261226-003` and `SEC-20261226-004` are
+  fixed too.
+- Consequences: until then, `docs/explanation/decisions/` says what the two fixed ones were: ADR-0143 and ADR-0144.
+- Related finding IDs: `SEC-20261226-001`, `SEC-20261226-002`, `SEC-20261226-003`, `SEC-20261226-004`
 
 ## Definition of Done
 

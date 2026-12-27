@@ -21,6 +21,7 @@ const CLAIMS: TokenClaims = {
   email: "user@example.com",
   organizationId: "org-1",
   passwordVersion: 0,
+  sessionId: "session-1",
   iat: 0,
   exp: 0,
 };
@@ -96,6 +97,19 @@ describe("authMiddleware", () => {
     expect(req.user?.id).toBe("user-1");
     expect(req.organizationId).toBe("org-1");
     expect(req.membership).toMatchObject({ role: "owner", userId: "user-1" });
+    // What a wrong password is counted by, with the user (ADR-0148).
+    expect(req.sessionId).toBe("session-1");
+  });
+
+  it("lets in a token that names no session", async () => {
+    const { middleware, tokenProvider } = build();
+    tokenProvider.verify.mockResolvedValue({ ...CLAIMS, sessionId: null });
+
+    const { req, passed } = await run(middleware);
+
+    expect(passed).toBeUndefined();
+    expect(req.user?.id).toBe("user-1");
+    expect(req.sessionId).toBeNull();
   });
 
   it("answers 401 with no bearer token", async () => {

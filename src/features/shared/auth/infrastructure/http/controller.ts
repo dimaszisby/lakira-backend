@@ -174,6 +174,7 @@ const changePassword = (feature: AuthFeature) =>
 
     const result = await feature.changePassword.execute({
       userId: req.user.id,
+      callerSessionId: req.sessionId ?? null,
       organizationId: req.organizationId,
       userAgent: req.headers["user-agent"] ?? null,
       ip: req.ip ?? null,
@@ -199,10 +200,16 @@ const changeEmail = (feature: AuthFeature) =>
     } = pickChangeEmail(req);
 
     const userId = req.user.id;
+    const callerSessionId = req.sessionId ?? null;
     // It may send before it answers, so a shutdown waits for it, and for the notice to
     // the old address, which is scheduled last (#392 Q60).
     await runInRequest("email-change", () =>
-      feature.requestEmailChange.execute({ userId, currentPassword, email }),
+      feature.requestEmailChange.execute({
+        userId,
+        callerSessionId,
+        currentPassword,
+        email,
+      }),
     );
 
     // Accepted, not done: the address changes once the new inbox confirms it (D-02).
@@ -362,6 +369,7 @@ const endSession = (feature: AuthFeature) =>
 
     await feature.endSession.execute({
       userId: req.user.id,
+      callerSessionId: req.sessionId ?? null,
       sessionId,
       currentPassword,
     });
@@ -383,6 +391,7 @@ const endOtherSessions = (feature: AuthFeature) =>
 
     await feature.endOtherSessions.execute({
       userId: req.user.id,
+      callerSessionId: req.sessionId ?? null,
       rawRefreshToken,
       currentPassword,
     });

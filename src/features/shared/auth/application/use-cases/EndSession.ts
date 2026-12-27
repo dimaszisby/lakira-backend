@@ -7,6 +7,8 @@ import { ConfirmCurrentPassword } from "./ConfirmCurrentPassword.js";
 
 export type EndSessionInput = {
   userId: string;
+  /** The session the access token names, whose wrong passwords are counted (ADR-0148). */
+  callerSessionId: string | null;
   /** A session's id as the list gives it: its token family's. */
   sessionId: string;
   currentPassword: string;
@@ -31,6 +33,7 @@ export class EndSession {
 
     await this.confirmCurrentPassword.execute({
       user,
+      sessionId: input.callerSessionId,
       currentPassword: input.currentPassword,
     });
 

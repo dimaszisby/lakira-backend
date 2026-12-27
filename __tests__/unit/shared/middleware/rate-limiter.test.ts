@@ -2,10 +2,12 @@ import { describe, beforeEach, it, expect, jest } from "@jest/globals";
 import type { AuthRequest } from "@/types/request.context.js";
 import type { Response } from "express";
 import { hashEmail } from "@/utils/email-hash.js";
+import { RESET_TOKEN_TTL_MINUTES } from "@/features/auth/application/use-cases/RequestPasswordReset.js";
 import {
   clientIpKey,
   createGlobalRateLimiter,
   createUserRateLimiter,
+  createCredentialRateLimiter,
   createAnalyticsRateLimiter,
   createSwitchOrgRateLimiter,
   createPasswordResetEmailRateLimiter,
@@ -137,6 +139,7 @@ describe("rate limiter middleware", () => {
     const factories = [
       createGlobalRateLimiter,
       createUserRateLimiter,
+      createCredentialRateLimiter,
       createAnalyticsRateLimiter,
       createSwitchOrgRateLimiter,
       createPasswordResetEmailRateLimiter,
@@ -152,7 +155,7 @@ describe("rate limiter middleware", () => {
       (create) => unwrapLimiter(create()).store.prefix,
     );
 
-    expect(prefixes).toHaveLength(11);
+    expect(prefixes).toHaveLength(12);
     for (const prefix of prefixes) {
       expect(prefix).toMatch(/^rl:[a-z-]+:$/);
     }
@@ -186,6 +189,38 @@ describe("rate limiter middleware", () => {
       status: "fail",
       message: limiter.message,
     });
+  });
+
+  // ADR-0148: one session's requests leave another's budget alone.
+  it("counts the routes that ask for the current password by user and session", () => {
+    const limiter = unwrapLimiter(createCredentialRateLimiter());
+    const res = createResponse();
+    const from = (sessionId: string | null | undefined) =>
+      ({ user: { id: "user-9" }, sessionId, ip: "1.1.1.1" }) as AuthRequest;
+
+    expect(limiter.keyGenerator(from("s-1"))).toBe("credential:user-9:s-1");
+    expect(limiter.keyGenerator(from("s-2"))).toBe("credential:user-9:s-2");
+    // A token signed before it named its session: the user's own, as before.
+    expect(limiter.keyGenerator(from(null))).toBe("credential:user-9");
+    expect(limiter.keyGenerator(from(undefined))).toBe("credential:user-9");
+    expect(limiter.max).toBe(envMock.RATE_LIMIT_USER_MAX);
+    expect(limiter.windowMs).toBe(15 * 60 * 1000);
+
+    limiter.handler(from("s-1"), res, jest.fn(), { statusCode: 429 });
+
+    expect(loggerMock.warn).toHaveBeenCalledWith(
+      "[RATE LIMITER] Credential limit hit",
+      { userId: "user-9" },
+    );
+    expect(res.status).toHaveBeenCalledWith(429);
+  });
+
+  // ADR-0148: a refused request then means the newest email still holds a working link.
+  it("refuses reset requests for no longer than a reset link lives", () => {
+    const { windowMs } = unwrapLimiter(createPasswordResetEmailRateLimiter());
+
+    expect(windowMs).toBeGreaterThan(0);
+    expect(windowMs).toBeLessThanOrEqual(RESET_TOKEN_TTL_MINUTES * 60 * 1000);
   });
 
   // Each invite mails an address the caller names: an hourly budget per user (#373 Y11).
@@ -417,6 +452,7 @@ describe("every per-IP key groups an IPv6 /64 (ADR-0063)", () => {
   it.each([
     ["global", createGlobalRateLimiter, ""],
     ["user", createUserRateLimiter, ""],
+    ["credential", createCredentialRateLimiter, ""],
     ["analytics", createAnalyticsRateLimiter, ""],
     ["switch-org", createSwitchOrgRateLimiter, ""],
     [
