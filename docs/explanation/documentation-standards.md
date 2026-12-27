@@ -94,7 +94,7 @@ See `docs/explanation/decisions/README.md` for the format; the next free number 
    touch docs/internal/initiatives/<topic>/{README.md,<topic>-plan.md,<topic>-checklist.md,<topic>-ticket.md,decisions.md,incidents.md}
    ```
 2. **Populate README first** so teammates know why the folder exists.
-3. **Draft the plan** (phases, dependencies, guardrails). Reuse content blocks from `docs/internal/initiatives/tests-overhaul/test-structure-plan.md`.
+3. **Draft the plan** (phases, dependencies, guardrails).
 4. **Open the ticket doc** with summary + acceptance criteria; link to the GitHub issue/Jira ID if relevant.
 5. **Maintain checklist** as work proceeds; add `commit: <sha>` or branch references to every completed item for traceability in a single-developer workflow.
 6. **Tag related docs** (`decisions.md`, `incidents.md`, trackers) with the same commit/branch links so readers can jump straight to the change.
@@ -260,4 +260,4 @@ Use the snippets below as copy/paste starters.
 | Lint duration | < 2m   | 3m 10s (2025-01-05) | 2m 45s (2025-02-10) | @your-handle | Optimize ESLint cache (#123) |
 ```
 
-Adhering to this guide ensures each future topic—static checks, observability, feature migrations—ships with the same high-quality documentation kit showcased in `docs/internal/initiatives/tests-overhaul/`, reinforcing both team DX and portfolio polish.
+Adhering to this guide ensures each future topic—static checks, observability, feature migrations—ships with the same high-quality documentation kit, reinforcing both team DX and portfolio polish.

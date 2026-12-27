@@ -15,16 +15,14 @@ Goals:
     before being considered “ready to consume”.
 - Keep the strategy realistic for a **single-developer portfolio project**, while reflecting **production-grade practices**.
 
-> Special Note for Codex: When asked “how is CI/CD structured for Lakira?” or when generating pipeline definitions, use this file as the root reference and then drill into the backend docs in `docs/reference/ci-pipeline/` and the (archived) frontend docs under `docs/internal/archive/frontend/ci-cd/**`.
+> Special Note for Codex: When asked “how is CI/CD structured for Lakira?” or when generating pipeline definitions, use this file as the root reference and then drill into the backend docs in `docs/reference/ci-pipeline/`. The frontend's pipeline is documented in its own repository.
 
 ---
 
 ## 2. CI/CD Principles
 
 1. **Pipelines as Code**
-   - All CI/CD logic is defined via configuration files in the repo:
-     - GitHub Actions workflows (`.github/workflows/*.yml`).
-     - Optional Jenkins pipeline (`Jenkinsfile`) for experiments.
+   - All CI/CD logic is defined in the repo, as GitHub Actions workflows (`.github/workflows/*.yml`).
    - No hidden manual steps for core flows.
 
 2. **Testing Pyramid Before Deployment**
@@ -54,23 +52,21 @@ Goals:
    - Prefer **managed PaaS + GitHub Actions** for the primary path:
      - Lower operational overhead,
      - Little or no recurring cost.
-   - Use self-hosted Jenkins on a small VPS **only** as a short-term learning/portfolio exercise.
 
 ---
 
 ## 3. Tooling Overview
 
 - **Source Control:** GitHub
-- **Primary CI Engine:** GitHub Actions
-- **Optional CI Engine:** Jenkins (short-lived, self-hosted for learning)
+- **CI Engine:** GitHub Actions
 - **Backend Deploy Target:** Managed PaaS (Render) today; [ADR-0042](../../explanation/decisions/adr-0042-vps-compose-deployment-topology.md) (Accepted 2026-09-15, not yet implemented) moves staging and production to a VPS running Docker Compose
-- **Frontend Deploy Target:** Vercel
+- **Frontend Deploy Target:** decided in the frontend's own repository
 - **Artifacts:**
   - Jest test reports (optional).
   - Schemathesis contract test reports (JUnit + HAR).
   - Build artifacts (Docker images, or platform-specific bundles).
 
-> Special Note for Codex: Prefer GitHub Actions as the default CI implementation. Only reference Jenkins for the optional `JENKINS_NOTES.md` scenarios.
+> Special Note for Codex: Prefer GitHub Actions as the default CI implementation.
 
 ---
 
@@ -91,10 +87,8 @@ Standard pipeline stages (applies to both FE and BE, with variations):
 8. **E2E Tests (Optional)**
 9. **Manual Approval or Auto-Deploy to Production (Optional)**
 
-Each service (BE/FE) has its own implementation details, described in:
-
-- `docs/reference/ci-pipeline/pipeline-overview.md`
-- `docs/internal/archive/frontend/ci-cd/README.md`
+How the backend implements them is in `docs/reference/ci-pipeline/pipeline-overview.md`. The frontend
+describes its own in its repository.
 
 ---
 
@@ -124,14 +118,8 @@ Each service (BE/FE) has its own implementation details, described in:
 
 ### 5.2 Frontend (Next.js)
 
-- Similar pattern, with FE-specific pipeline:
-  - Static checks (lint, typecheck),
-  - Unit/component tests,
-  - Integration/E2E (Cypress/Playwright),
-  - Build & deploy to Vercel Preview,
-  - Optional Lighthouse/web-vitals checks.
-
-(Details to be expanded in `docs/internal/archive/frontend/ci-cd/README.md`.)
+The frontend is a separate repository, with its own branches, triggers, checks and deploys. What it
+needs from this one is in `docs/reference/frontend-handoff.md`.
 
 ---
 
@@ -144,7 +132,7 @@ Logical environments:
   - All tests can run here.
 
 - **Staging**
-  - Managed PaaS (backend) + Vercel Preview (frontend).
+  - Managed PaaS (backend). The frontend's own staging is set in its repository.
   - Target for contract tests.
   - Uses test/synthetic data.
 
@@ -152,10 +140,7 @@ Logical environments:
   - A `deploy_production` CI job exists (runs on `main`), but no production service is provisioned.
   - Per ADR-0042 it will run on the same VPS topology as staging, not on Render.
 
-Detailed environment URLs, config, and secrets are captured in:
-
-- `docs/reference/environments.md`
-- `docs/internal/archive/frontend/ci-cd/ENVIRONMENTS_MATRIX.md` (optional)
+Detailed environment URLs, config, and secrets are captured in `docs/reference/environments.md`.
 
 ---
 
@@ -168,26 +153,19 @@ docs/reference/ci-pipeline/          reference (this folder)
   strategy.md
   pipeline-overview.md
   workflow-guidelines.md
+docs/reference/branch-protection.md  which checks a merge needs
 docs/reference/environments.md       environment matrix
-docs/internal/initiatives/ci-pipeline/   working plan and checklist
-docs/internal/archive/JENKINS_NOTES.md   archived Jenkins experiment
 ```
 
 ---
 
 ## 8. Frontend CI/CD Docs
 
-Frontend-specific docs live under:
+The frontend's workflow and its docs live in the frontend's repository, not here. These pages hold
+what the two share:
 
-```text
-docs/internal/archive/frontend/ci-cd/
-  README.md
-  GITHUB_ACTIONS_PIPELINE_PLAN.md
-  GITHUB_ACTIONS_PIPELINE_CHECKLIST.md
-  ENVIRONMENTS_MATRIX.md
-```
-
-> Special Note for Codex: The frontend workflow lives in the lakira-frontend repository, not here; these archived docs are background only.
+- `docs/reference/frontend-handoff.md`: how the frontend uses this API.
+- `docs/reference/environments.md`: the API's address in each environment, and the origins it allows.
 
 ---
 

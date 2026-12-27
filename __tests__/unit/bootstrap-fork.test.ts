@@ -1162,6 +1162,54 @@ describeTemplate("bootstrap-fork.sh: the security reporting links", () => {
   });
 });
 
+// #495. The script deletes docs/internal/ and unlinks what pointed into it, but it cannot see a
+// path in plain text. These pages gave such a path as a place to start or a file to update.
+describeTemplate(
+  "bootstrap-fork.sh: the pages that named deleted files",
+  () => {
+    const DELETED = [
+      "docs/internal",
+      "GITHUB_ACTIONS_PIPELINE_PLAN",
+      "GITHUB_ACTIONS_PIPELINE_CHECKLIST",
+      "FOLLOW_UP_BACKLOG",
+      "JENKINS_NOTES",
+      "layer README",
+    ];
+    // The last four are held to what each named: some name the folder too, for files a fork
+    // creates there itself.
+    const PAGES: [string, string[]][] = [
+      ["docs/how-to/testing/run-the-test-suites.md", DELETED],
+      ["docs/explanation/testing-strategy.md", DELETED],
+      ["docs/reference/frontend-handoff.md", DELETED],
+      ["docs/reference/ci-pipeline/strategy.md", DELETED],
+      ["docs/reference/ci-pipeline/pipeline-overview.md", DELETED],
+      ["docs/reference/ci-pipeline/workflow-guidelines.md", DELETED],
+      ["docs/explanation/documentation-standards.md", ["tests-overhaul"]],
+      ["__tests__/unit/features/analytics/README.md", ["docs/internal"]],
+      ["docs/how-to/ci-cd/daily-pipeline-playbook.md", ["initiatives/"]],
+      ["docs/reference/security/dependency-policy.md", ["audit-2025-11-21"]],
+    ];
+    let dir: string;
+    beforeAll(() => {
+      dir = bootstrap("my-app", (scratch) => {
+        for (const [page] of PAGES) {
+          fs.mkdirSync(path.dirname(path.join(scratch, page)), {
+            recursive: true,
+          });
+          fs.copyFileSync(path.join(ROOT, page), path.join(scratch, page));
+        }
+      });
+    });
+    afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+    it.each(PAGES)("%s sends a fork's reader to none", (page, deleted) => {
+      const text = fs.readFileSync(path.join(dir, page), "utf-8");
+
+      expect(deleted.filter((name) => text.includes(name))).toEqual([]);
+    });
+  },
+);
+
 // #436 J20. A rename shifts the columns of a Markdown table, so a new fork's own CI failed
 // at format:check, on these four files.
 describeTemplate("bootstrap-fork.sh: the format of the renamed docs", () => {

@@ -12,7 +12,7 @@ It describes:
 
 For high-level project-wide strategy, see `docs/reference/ci-pipeline/strategy.md`.
 
-For migrated non-blocking CI/contract follow-ups, see `docs/internal/initiatives/ci-pipeline/FOLLOW_UP_BACKLOG.md`.
+Open work on the pipeline is in the issue tracker, like all other open work: `docs/reference/issue-tracker.md`.
 
 ---
 
@@ -29,13 +29,12 @@ For migrated non-blocking CI/contract follow-ups, see `docs/internal/initiatives
   - AI agents (Codex) helping maintain or extend the pipeline.
 
 - Keep the implementation **cost-aware and simple**, using:
-  - GitHub Actions as primary CI engine.
+  - GitHub Actions as the CI engine.
   - Managed PaaS for staging deployments (Render) today; ADR-0042 (Accepted, not yet implemented)
     moves staging and production to a VPS running Docker Compose.
 
 > Special Note for Codex: When modifying or generating workflow YAMLs for the backend, read this file and
-> [`GITHUB_ACTIONS_PIPELINE_PLAN.md`](../../internal/initiatives/ci-pipeline/GITHUB_ACTIONS_PIPELINE_PLAN.md) first.
-> The workflow file itself (`.github/workflows/backend-ci.yml`) is the source of truth.
+> `docs/reference/ci-pipeline/workflow-guidelines.md` first. The workflow file itself (`.github/workflows/backend-ci.yml`) is the source of truth.
 
 ---
 
@@ -222,7 +221,7 @@ The backend CI pipeline is tightly coupled with:
 
 - `docs/explanation/testing-strategy.md`
 - `docs/reference/ci-pipeline/workflow-guidelines.md`
-- `docs/internal/initiatives/tests-4-contract-tests/README.md`
+- `docs/reference/commands.md`
 
 CI jobs call the same scripts and commands referenced in those documents, ensuring that:
 
@@ -243,18 +242,13 @@ CI jobs call the same scripts and commands referenced in those documents, ensuri
 - Document exceptions in PR descriptions and re-run the workflow rather than bypassing checks, since contract seeds + Schemathesis rely on deterministic fixtures to catch regressions early.
 - When new jobs are added (e.g., a nightly Schemathesis run), update this section and the branch protection configuration accordingly.
 
-> Special Note for Codex: If you modify job names or add/remove required checks, update this section plus `GITHUB_ACTIONS_PIPELINE_PLAN.md` so future contributors know which jobs gate merges.
+> Special Note for Codex: If you modify job names or add/remove required checks, update this section, § 3.2 and `docs/reference/branch-protection.md` so future contributors know which jobs gate merges.
 
 ---
 
 ## 8. Future Extensions
 
 Planned/optional enhancements:
-
-- **Jenkins experimental pipeline**:
-  - Short-lived Jenkins setup documented in
-    [`JENKINS_NOTES.md`](../../internal/archive/JENKINS_NOTES.md) (archived).
-  - Mirrors the GitHub Actions pipeline stages for learning.
 
 - **Staging hardening**:
   - Run Schemathesis against staging (`npm run test:contract:schemathesis:staging` exists; no CI job runs it).
@@ -268,7 +262,7 @@ Planned/optional enhancements:
 
 ## 9. Summary
 
-- The Lakira Backend CI/CD is implemented primarily with **GitHub Actions**, following the strategy in [`strategy.md`](./strategy.md).
+- The Lakira Backend CI/CD is implemented with **GitHub Actions**, following the strategy in [`strategy.md`](./strategy.md).
 - Pipelines are designed to:
   - Run on every push/PR,
   - Enforce lint, typecheck, unit, integration, and contract tests,
