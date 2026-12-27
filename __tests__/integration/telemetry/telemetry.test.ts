@@ -50,6 +50,22 @@ describeRedis("traces and metrics of the real app (#241)", () => {
       .map((span) => span.name);
   };
 
+  /** The job this registration queued. The queue is the suite's, so it can hold others' too. */
+  const ownJob = (): ReceivedSpan | undefined => {
+    const request = collector.spans.find(
+      ({ name }) => name === "POST /api/v1/auth/register",
+    );
+    const published = collector.spans.find(
+      ({ traceId, name }) =>
+        traceId === request?.traceId && name.startsWith("publish "),
+    );
+    const id = published?.attributes["messaging.message_id"];
+    return collector.spans.find(
+      ({ kind, attributes }) =>
+        kind === 5 && id && attributes["messaging.message_id"] === id,
+    );
+  };
+
   beforeAll(async () => {
     // A folder with no .env file in it.
     cwd = fs.mkdtempSync(path.join(os.tmpdir(), "telemetry-app-"));
@@ -121,7 +137,7 @@ describeRedis("traces and metrics of the real app (#241)", () => {
     await call("GET", `/metrics/${randomUUID()}`);
 
     // The job is over once its step arrives. Stopping sends what is left.
-    await collector.until(() => collector.spans.find(({ kind }) => kind === 5));
+    await collector.until(ownJob);
     const stopped = await Promise.all([api.stop(), worker.stop()]);
     expect(stopped.map(({ code }) => code)).toEqual([0, 0]);
   }, 90_000);
@@ -162,24 +178,14 @@ describeRedis("traces and metrics of the real app (#241)", () => {
   });
 
   it("shows the job in the worker, with its database steps under it", () => {
-    const job = collector.spans.find(
-      ({ service, kind }) =>
-        String(service["service.name"]).endsWith("-worker") && kind === 5,
-    );
+    const job = ownJob();
     expect(job?.name).toMatch(/send-verification-email process$/);
+    expect(job?.service["service.name"]).toMatch(/-worker$/);
     expect(
       collector.spans
         .filter(({ parentSpanId }) => parentSpanId === job?.spanId)
         .map(({ name }) => name),
     ).toEqual(expect.arrayContaining(["postgresql INSERT"]));
-    // The message's id is in both traces, so one leads to the other.
-    expect(
-      collector.spans.filter(
-        ({ attributes }) =>
-          attributes["messaging.message_id"] ===
-          job?.attributes["messaging.message_id"],
-      ),
-    ).toHaveLength(2);
   });
 
   it("sends only what is on the two lists", () => {
