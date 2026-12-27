@@ -1451,6 +1451,21 @@ describe("Architecture enforcement", () => {
       }
     });
 
+    // ADR-0153 (#242): bulk jobs leave slots free for the emails. A new consumer says
+    // which it is, since one that forgets could take every slot.
+    it("src/worker.ts says of every consumer whether its jobs are bulk", () => {
+      const consumers = read("worker.ts")
+        .split("new RabbitMQConsumer({")
+        .slice(1);
+
+      expect(consumers.length).toBeGreaterThan(0);
+      for (const options of consumers) {
+        expect(options.slice(0, options.indexOf("})"))).toMatch(
+          /^\s*bulk: (?:true|false),\s*$/m,
+        );
+      }
+    });
+
     // ADR-0105, ADR-0108 (#310, X62 of 2026-11-29 and 2026-12-04): no email job sends
     // inside its transaction. The worker's email handlers and the API's fallbacks go
     // through runOnceThenSend, which commits the job's record pending, sends holding no

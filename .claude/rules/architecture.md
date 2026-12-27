@@ -251,7 +251,10 @@ the drain waits for what is registered here, and nothing else. The invite and th
   when its transaction settles: an email handler passes its whole `MessageContext` to
   `runQueuedSend`, whose `afterTransaction` frees it before the send (ADR-0119);
   `ConsumerOptions.slots` is required, and
-  `architecture.test.ts` fails on a consumer that gets a set of its own. The password-reset email does the same,
+  `architecture.test.ts` fails on a consumer that gets a set of its own. It also says `bulk: true` or
+  `bulk: false`, or that test fails: a job is bulk when one person can queue many at once, or when one runs
+  for seconds, such as an import. Bulk jobs leave two slots free, so an email never waits for one to
+  finish (ADR-0153). The password-reset email does the same,
   with its fallback in the request (ADR-0069), and so does the invite email (ADR-0070).
 - **No process sends inside a transaction** (ADR-0105, ADR-0108; X62). A request or a job that
   waited on the provider inside a transaction held a pooled connection, and the rows it wrote, for

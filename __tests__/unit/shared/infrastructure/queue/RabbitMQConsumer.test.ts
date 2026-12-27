@@ -285,6 +285,7 @@ describe("RabbitMQConsumer job slots", () => {
       msg: { properties: { messageId: string } },
       context: { queue: string; afterTransaction?: () => void },
     ) => Promise<void>,
+    options: { bulk?: boolean } = {},
   ) => {
     const { RabbitMQConsumer } =
       await import("@/shared/infrastructure/queue/RabbitMQConsumer.js");
@@ -294,6 +295,7 @@ describe("RabbitMQConsumer job slots", () => {
       handler: handler as never,
       maxRetries: 3,
       retryBaseDelayMs: 1000,
+      ...options,
     });
     let deliver: ((msg: unknown) => void) | undefined;
     // The broker's confirm, sent at once unless a test holds or refuses it.
@@ -628,6 +630,31 @@ describe("RabbitMQConsumer job slots", () => {
     await flush();
     expect(started).toEqual(["m-1"]);
     expect(raw.nack).not.toHaveBeenCalled();
+  });
+
+  // ADR-0153 (#242): bulk jobs leave slots free, and jobs that are not bulk take them.
+  it("keeps a bulk consumer to its share, and runs another consumer's job past it", async () => {
+    const slots = new JobSlots(3);
+    const holder = deferred();
+    const started: string[] = [];
+    const run = async (msg: { properties: { messageId: string } }) => {
+      started.push(msg.properties.messageId);
+      await holder.promise;
+    };
+    const bulk = await start(slots, run, { bulk: true });
+    const email = await start(slots, run);
+
+    bulk.deliver("bulk-1");
+    bulk.deliver("bulk-2");
+    email.deliver("email-1");
+    await flush();
+    expect(started).toEqual(["bulk-1", "email-1"]);
+    expect(slots.waiting).toBe(1);
+
+    holder.resolve();
+    await flush();
+    expect(started).toEqual(["bulk-1", "email-1", "bulk-2"]);
+    expect(slots.running).toBe(0);
   });
 
   // ADR-0119 (#310, K60): a job holds its slot only for its transaction, so a
