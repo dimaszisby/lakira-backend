@@ -1,3 +1,6 @@
+import type { AuthUser } from "./AuthUser.js";
+import { canInvite, type Membership } from "./Membership.js";
+
 export type InviteRole = "admin" | "member";
 
 export type OrganizationInviteProps = {
@@ -59,5 +62,22 @@ export class OrganizationInvite {
 
   isAccepted(): boolean {
     return this.props.acceptedAt !== null;
+  }
+
+  /**
+   * An invite works only while its sender could still send it (ADR-0144): they exist, their
+   * password is the one their session was opened with, and their role here may invite. One
+   * rule, for accepting an invite and for listing the ones that wait (ADR-0152).
+   */
+  senderMayStillInvite(
+    sender: AuthUser | null,
+    membership: Membership | null,
+  ): boolean {
+    return (
+      this.props.invitedByUserId !== null &&
+      sender?.passwordVersion === this.props.inviterPasswordVersion &&
+      membership !== null &&
+      canInvite(membership.role)
+    );
   }
 }

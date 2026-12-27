@@ -66,9 +66,11 @@ import {
   CreateInviteRequestSchema,
   AcceptInviteRequestSchema,
   ChangeMemberRoleRequestSchema,
+  MakeOwnerRequestSchema,
   MemberListResponseSchema,
   MembershipPageQuerySchema,
   UserOrganizationListResponseSchema,
+  WaitingInviteListResponseSchema,
   successEnvelope,
 } from "./openapi-schemas.js";
 import {
@@ -998,6 +1000,50 @@ registry.registerPath({
 
 registry.registerPath({
   method: "get",
+  path: "/organizations/{id}/invites",
+  tags: ["Organizations"],
+  summary: "List the invites that wait for an answer",
+  description:
+    "Returns the organization's invites that can still be accepted, oldest first, with who sent each. " +
+    "Only owners and admins can list them. An invite that was accepted or has expired is left out, and so is " +
+    "one that ended because its sender changed or reset their password. The token of an invite is never returned. " +
+    "Paged by cursor, 100 per page unless `limit` says fewer; follow `nextCursor` until it is null.",
+  security: [{ BearerAuth: [] }],
+  request: {
+    query: MembershipPageQuerySchema,
+    params: z.object({
+      id: z.string().uuid().openapi({
+        description: "Organization ID",
+        example: "123e4567-e89b-42d3-a456-426614174000",
+      }),
+    }),
+  },
+  responses: {
+    200: {
+      description: "The invites that wait",
+      content: {
+        "application/json": {
+          schema: WaitingInviteListResponseSchema,
+        },
+      },
+    },
+    400: {
+      $ref: "#/components/responses/BadRequestError",
+    },
+    401: {
+      $ref: "#/components/responses/UnauthorizedError",
+    },
+    403: {
+      $ref: "#/components/responses/ForbiddenError",
+    },
+    500: {
+      $ref: "#/components/responses/InternalServerError",
+    },
+  },
+});
+
+registry.registerPath({
+  method: "get",
   path: "/organizations",
   tags: ["Organizations"],
   summary: "List the caller's organizations",
@@ -1116,13 +1162,55 @@ registry.registerPath({
 });
 
 registry.registerPath({
+  method: "delete",
+  path: "/invites/{id}",
+  tags: ["Organizations"],
+  summary: "Cancel an invite that waits",
+  description:
+    "Takes back an invite of the organization the access token is scoped to, whoever sent it. Only owners and " +
+    "admins can cancel one. Its link then answers as an expired one, and the invited person is not told. " +
+    "The address can be invited again. An invite that was already accepted, that belongs to another " +
+    "organization, or that does not exist is answered 404.",
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: GetByIdParamSchema,
+  },
+  responses: {
+    200: {
+      description: "Invitation cancelled",
+      content: {
+        "application/json": {
+          schema: SuccessResponseSchema,
+        },
+      },
+    },
+    400: {
+      $ref: "#/components/responses/BadRequestError",
+    },
+    401: {
+      $ref: "#/components/responses/UnauthorizedError",
+    },
+    403: {
+      $ref: "#/components/responses/ForbiddenError",
+    },
+    404: {
+      $ref: "#/components/responses/NotFoundError",
+    },
+    500: {
+      $ref: "#/components/responses/InternalServerError",
+    },
+  },
+});
+
+registry.registerPath({
   method: "patch",
   path: "/memberships/{id}",
   tags: ["Organizations"],
   summary: "Change a member's role",
   description:
-    "Only organization owners can change roles. Cannot demote the last owner. " +
-    "Changing a role to member deletes the pending invites that person sent.",
+    "Only organization owners can change roles, their own and another owner's included. Cannot " +
+    "demote the last owner. Changing a role to member deletes the pending invites that person sent. " +
+    "To make someone an owner, use `POST /memberships/{id}/make-owner`.",
   security: [{ BearerAuth: [] }],
   request: {
     params: GetByIdParamSchema,
@@ -1163,13 +1251,74 @@ registry.registerPath({
 });
 
 registry.registerPath({
+  method: "post",
+  path: "/memberships/{id}/make-owner",
+  tags: ["Organizations"],
+  summary: "Make a member an owner",
+  description:
+    "Only organization owners can. An organization may have several, and each may change or remove " +
+    "the others. To hand one over, make someone an owner, then change your own role. Asks for the " +
+    "current password, as `POST /auth/change-password` does, and shares its per-session count of " +
+    "wrong ones. The new owner and every other owner are told by email. Someone who is an owner " +
+    "already answers 200, and nothing changes.",
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: GetByIdParamSchema,
+    body: {
+      required: true,
+      content: {
+        "application/json": {
+          schema: MakeOwnerRequestSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "The member is an owner",
+      content: {
+        "application/json": {
+          schema: SuccessResponseSchema,
+        },
+      },
+    },
+    400: {
+      $ref: "#/components/responses/BadRequestError",
+    },
+    401: {
+      $ref: "#/components/responses/UnauthorizedError",
+    },
+    403: {
+      $ref: "#/components/responses/ForbiddenError",
+    },
+    404: {
+      $ref: "#/components/responses/NotFoundError",
+    },
+    429: {
+      description: TOO_MANY_PASSWORD_PROOFS,
+      headers: RETRY_AFTER_HEADER,
+      content: {
+        "application/json": {
+          schema: RateLimitErrorSchema,
+        },
+      },
+    },
+    500: {
+      $ref: "#/components/responses/InternalServerError",
+    },
+  },
+});
+
+registry.registerPath({
   method: "delete",
   path: "/memberships/{id}",
   tags: ["Organizations"],
   summary: "Remove a member from the organization",
   description:
-    "Only organization owners can remove members. Cannot remove yourself or the last owner. " +
-    "Also deletes the pending invites that person sent, and the one to their own address.",
+    "Only organization owners can remove members, other owners included. Cannot remove yourself. " +
+    "Also deletes the pending invites that person sent, and the one to their own address. Someone " +
+    "removed from their only organization gets a new, empty one that they own, so they can still " +
+    "sign in.",
   security: [{ BearerAuth: [] }],
   request: {
     params: GetByIdParamSchema,

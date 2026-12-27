@@ -1,12 +1,4 @@
-import {
-  Op,
-  Transaction,
-  col,
-  fn,
-  where as sqlWhere,
-  type OrderItem,
-  type WhereOptions,
-} from "sequelize";
+import { Op, Transaction, type OrderItem, type WhereOptions } from "sequelize";
 import { models } from "@/infrastructure/db/models.js";
 import { NotFoundError } from "@/shared/domain/errors/DomainError.js";
 import { reloadRow } from "@/shared/infrastructure/persistence/reload-row.js";
@@ -19,6 +11,7 @@ import {
   MembershipRepository,
 } from "../../domain/repositories/MembershipRepository.js";
 import { toDomainMembership } from "../mappers/MembershipMapper.js";
+import { oldestFirst } from "./oldest-first.js";
 
 // Oldest membership first. `id` settles a tie on `joinedAt`, so the default
 // organization chosen at login cannot flip (kit deterministic-query-ordering).
@@ -27,15 +20,7 @@ const ORDER_BY_JOINED: OrderItem[] = [
   ["id", "ASC"],
 ];
 
-// A page's position is `joinedAt` to the millisecond, the precision of the Date its
-// cursor carries. Postgres keeps microseconds, and the backfill wrote `NOW()`: compared
-// at full precision, such a row sorted after its own cursor and was read again, page
-// after page (api-tooling-residuals D-09).
-const joinedAtMs = fn("date_trunc", "milliseconds", col("joined_at"));
-const ORDER_BY_JOINED_MS: OrderItem[] = [
-  [joinedAtMs, "ASC"],
-  ["id", "ASC"],
-];
+const byJoinedAt = oldestFirst("joined_at");
 
 // One page, after `page.after` when given. One row past the limit is read to learn
 // whether another page follows.
@@ -44,21 +29,11 @@ const findPage = async (
   page: MembershipPageRequest,
 ): Promise<MembershipPage> => {
   const after = page.after
-    ? {
-        [Op.or]: [
-          sqlWhere(joinedAtMs, Op.gt, page.after.joinedAt),
-          {
-            [Op.and]: [
-              sqlWhere(joinedAtMs, Op.eq, page.after.joinedAt),
-              { id: { [Op.gt]: page.after.id } },
-            ],
-          },
-        ],
-      }
+    ? byJoinedAt.after(page.after.joinedAt, page.after.id)
     : {};
   const rows = await models.Membership.findAll({
     where: { [Op.and]: [where, after] },
-    order: ORDER_BY_JOINED_MS,
+    order: byJoinedAt.order,
     limit: page.limit + 1,
   });
   const items = rows.slice(0, page.limit).map(toDomainMembership);
@@ -121,6 +96,21 @@ export class MembershipRepositorySequelize implements MembershipRepository {
     return findPage({ organizationId }, page);
   }
 
+  async findActiveByUsers(
+    userIds: string[],
+    organizationId: string,
+  ): Promise<Membership[]> {
+    if (userIds.length === 0) return [];
+    const rows = await models.Membership.findAll({
+      where: {
+        userId: { [Op.in]: userIds },
+        organizationId,
+        status: "active",
+      },
+    });
+    return rows.map(toDomainMembership);
+  }
+
   async create(
     data: CreateMembershipDTO,
     tx?: PersistenceTransaction,
@@ -154,20 +144,19 @@ export class MembershipRepositorySequelize implements MembershipRepository {
     return toDomainMembership(row);
   }
 
-  async countOwnersForUpdate(
+  async findOwnersForUpdate(
     organizationId: string,
     tx: PersistenceTransaction,
-  ): Promise<number> {
+  ): Promise<Membership[]> {
     // A row whose role changed while this waited is checked again, and left out.
     const owners = await models.Membership.findAll({
-      attributes: ["id"],
       where: { organizationId, role: "owner", status: "active" },
       // One order for every caller, so two of them cannot deadlock.
       order: [["id", "ASC"]],
       lock: Transaction.LOCK.UPDATE,
       transaction: tx as Transaction,
     });
-    return owners.length;
+    return owners.map(toDomainMembership);
   }
 
   async delete(id: string, tx?: PersistenceTransaction): Promise<void> {

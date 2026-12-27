@@ -9,6 +9,8 @@ export const SEED_FILE = path.join(AUDIT_DIR, "seed.json");
 export type OwnedIds = {
   organization: string;
   membership: string;
+  /** One they sent into their organization, which waits. */
+  invite: string;
   category: string;
   metric: string;
   settings: string;
@@ -41,6 +43,8 @@ export type AuditSeed = {
   password: string;
   members: SeedMember[];
   spareMemberships: Record<"a" | "b", string[]>;
+  /** One for each role that may cancel one, in organization `a`. */
+  spareInvites: Record<SeedMember["role"], string>;
   knownAddresses: string[];
 };
 

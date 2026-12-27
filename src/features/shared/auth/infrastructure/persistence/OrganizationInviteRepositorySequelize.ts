@@ -12,13 +12,18 @@ import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransact
 import type { OrganizationInvite } from "../../domain/entities/OrganizationInvite.js";
 import {
   CreateOrganizationInviteDTO,
+  InvitePage,
+  InvitePageRequest,
   OrganizationInviteRepository,
 } from "../../domain/repositories/OrganizationInviteRepository.js";
 import { PENDING_INVITE_EXISTS_MESSAGE } from "../../application/use-cases/InviteUserToOrganization.js";
 import { toDomainOrganizationInvite } from "../mappers/OrganizationInviteMapper.js";
+import { oldestFirst } from "./oldest-first.js";
 
 // Migration 20261018000001: one unaccepted invite per organization and email.
 const PENDING_EMAIL_INDEX = "uq_organization_invites_pending_email";
+
+const byCreatedAt = oldestFirst("created_at");
 
 const isPendingEmailConflict = (err: unknown): boolean =>
   err instanceof UniqueConstraintError &&
@@ -103,6 +108,45 @@ export class OrganizationInviteRepositorySequelize implements OrganizationInvite
       },
       transaction: tx as Transaction,
     });
+  }
+
+  async findWaitingPage(
+    organizationId: string,
+    page: InvitePageRequest,
+    now: Date,
+  ): Promise<InvitePage> {
+    const waiting = {
+      organizationId,
+      acceptedAt: { [Op.is]: null },
+      expiresAt: { [Op.gt]: now },
+    };
+    const after = page.after
+      ? byCreatedAt.after(page.after.createdAt, page.after.id)
+      : {};
+    // One row past the limit is read to learn whether another page follows.
+    const rows = await models.OrganizationInvite.findAll({
+      where: { [Op.and]: [waiting, after] },
+      order: byCreatedAt.order,
+      limit: page.limit + 1,
+    });
+    const items = rows.slice(0, page.limit).map(toDomainOrganizationInvite);
+    const last = items[items.length - 1];
+    return {
+      items,
+      next:
+        rows.length > page.limit && last
+          ? { createdAt: last.createdAt, id: last.id }
+          : null,
+    };
+  }
+
+  async cancel(id: string, organizationId: string): Promise<boolean> {
+    // Waits for the row's lock while an accept holds it, then finds the invite accepted
+    // and deletes nothing. An accept that comes second finds no row to spend.
+    const deleted = await models.OrganizationInvite.destroy({
+      where: { id, organizationId, acceptedAt: { [Op.is]: null } },
+    });
+    return deleted === 1;
   }
 
   async replaceTokenHash(

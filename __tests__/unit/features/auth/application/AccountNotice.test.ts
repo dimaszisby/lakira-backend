@@ -199,6 +199,16 @@ describe("SendAccountNotice (AC-7, AC-10)", () => {
         text: "t",
         html: "h",
       })),
+      buildMadeOwner: jest.fn(() => ({
+        subject: "Made owner",
+        text: "t",
+        html: "h",
+      })),
+      buildOwnerAdded: jest.fn(() => ({
+        subject: "Owner added",
+        text: "t",
+        html: "h",
+      })),
     };
     const sut = new SendAccountNotice(userRepo, tokenRepo, emailSender, deps);
     return { sut, userRepo, tokenRepo, emailSender, deps };
@@ -242,22 +252,19 @@ describe("SendAccountNotice (AC-7, AC-10)", () => {
     expect(emailSender.send).not.toHaveBeenCalled();
   });
 
-  it("sends the password notice to the account's address", async () => {
+  it.each([
+    ["password_changed", "Changed"],
+    ["made_owner", "Made owner"],
+    ["owner_added", "Owner added"],
+  ])("sends %s to the account's address", async (notice, subject) => {
     const { sut, userRepo, emailSender } = build();
     userRepo.findById.mockResolvedValue(user());
 
-    await runJob(
-      sut,
-      { userId: USER_ID, notice: "password_changed" },
-      "job-tx",
-    );
+    await runJob(sut, { userId: USER_ID, notice }, "job-tx");
 
     expect(userRepo.findById).toHaveBeenCalledWith(USER_ID, "job-tx");
     expect(emailSender.send).toHaveBeenCalledWith(
-      expect.objectContaining({
-        to: "account@example.com",
-        subject: "Changed",
-      }),
+      expect.objectContaining({ to: "account@example.com", subject }),
     );
   });
 

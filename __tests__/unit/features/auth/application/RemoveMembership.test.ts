@@ -2,9 +2,11 @@ import { jest } from "@jest/globals";
 import { RemoveMembership } from "@/features/auth/application/use-cases/RemoveMembership.js";
 import { MembershipRepository } from "@/features/auth/domain/repositories/MembershipRepository.js";
 import type { OrganizationInviteRepository } from "@/features/auth/domain/repositories/OrganizationInviteRepository.js";
+import type { OrganizationRepository } from "@/features/auth/domain/repositories/OrganizationRepository.js";
 import type { UserRepository } from "@/features/auth/domain/repositories/UserRepository.js";
 import { AuthUser } from "@/features/auth/domain/entities/AuthUser.js";
 import { Membership } from "@/features/auth/domain/entities/Membership.js";
+import { Organization } from "@/features/auth/domain/entities/Organization.js";
 import { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 
 const makeMembership = (
@@ -34,6 +36,18 @@ const makeUser = () =>
     deletedAt: null,
   });
 
+const owner = (userId: string) =>
+  Membership.fromPersistence({
+    id: `mem-${userId}`,
+    userId,
+    organizationId: "org-1",
+    role: "owner",
+    status: "active",
+    joinedAt: new Date(),
+  });
+const CALLER = owner("user-owner");
+const OTHER = owner("user-other-owner");
+
 const build = () => {
   const membershipRepo: jest.Mocked<MembershipRepository> = {
     findById: jest.fn(),
@@ -41,7 +55,8 @@ const build = () => {
     findDefaultByUser: jest.fn(),
     findActivePageByUser: jest.fn(),
     findPageByOrganization: jest.fn(),
-    countOwnersForUpdate: jest.fn(),
+    findActiveByUsers: jest.fn(),
+    findOwnersForUpdate: jest.fn(async () => [CALLER]),
     create: jest.fn(),
     save: jest.fn(),
     delete: jest.fn(),
@@ -52,14 +67,16 @@ const build = () => {
     findByTokenHash: jest.fn(),
     deletePendingByEmailAndOrg: jest.fn(),
     deletePendingSentBy: jest.fn(),
+    findWaitingPage: jest.fn(),
+    cancel: jest.fn(),
     replaceTokenHash: jest.fn(),
     spend: jest.fn(),
   };
   const userRepo: jest.Mocked<UserRepository> = {
     existsByEmail: jest.fn(),
     existsByUsername: jest.fn(),
-    findById: jest.fn(async () => makeUser()),
-    findByIdForUpdate: jest.fn(),
+    findById: jest.fn(),
+    findByIdForUpdate: jest.fn(async () => makeUser()),
     findByIds: jest.fn(),
     findByEmail: jest.fn(),
     create: jest.fn(),
@@ -68,8 +85,28 @@ const build = () => {
   const tx: jest.Mocked<TransactionPort> = {
     runInTransaction: jest.fn().mockImplementation((fn: any) => fn("fake-tx")),
   } as never;
-  const sut = new RemoveMembership(membershipRepo, inviteRepo, userRepo, tx);
-  return { sut, membershipRepo, inviteRepo, userRepo };
+  const orgRepo: jest.Mocked<OrganizationRepository> = {
+    findById: jest.fn(),
+    findByIds: jest.fn(),
+    create: jest.fn(async ({ name, slug }) =>
+      Organization.fromPersistence({
+        id: "org-new",
+        name,
+        slug,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        deletedAt: null,
+      }),
+    ),
+  };
+  const sut = new RemoveMembership(
+    membershipRepo,
+    inviteRepo,
+    userRepo,
+    orgRepo,
+    tx,
+  );
+  return { sut, membershipRepo, inviteRepo, userRepo, orgRepo };
 };
 
 describe("RemoveMembership", () => {
@@ -147,12 +184,11 @@ describe("RemoveMembership", () => {
     ).rejects.toMatchObject({ kind: "validation" });
   });
 
-  it("throws 400 when removing the last owner", async () => {
+  // #464: with several owners, one can be demoted while their own request is on its way.
+  it("throws 403, and removes nobody, when the actor stopped being an owner meanwhile", async () => {
     const { sut, membershipRepo } = build();
-    membershipRepo.findById.mockResolvedValue(
-      makeMembership({ role: "owner" }),
-    );
-    membershipRepo.countOwnersForUpdate.mockResolvedValue(1);
+    membershipRepo.findOwnersForUpdate.mockResolvedValue([OTHER]);
+    membershipRepo.findById.mockResolvedValue(makeMembership());
 
     await expect(
       sut.execute({
@@ -161,7 +197,8 @@ describe("RemoveMembership", () => {
         actorRole: "owner",
         actorUserId: "user-owner",
       }),
-    ).rejects.toMatchObject({ kind: "validation" });
+    ).rejects.toMatchObject({ kind: "forbidden" });
+    expect(membershipRepo.delete).not.toHaveBeenCalled();
   });
 
   it("allows removing an owner when there are multiple owners", async () => {
@@ -169,7 +206,7 @@ describe("RemoveMembership", () => {
     membershipRepo.findById.mockResolvedValue(
       makeMembership({ role: "owner" }),
     );
-    membershipRepo.countOwnersForUpdate.mockResolvedValue(2);
+    membershipRepo.findOwnersForUpdate.mockResolvedValue([CALLER, OTHER]);
     membershipRepo.delete.mockResolvedValue(undefined);
 
     await sut.execute({
@@ -184,7 +221,7 @@ describe("RemoveMembership", () => {
 
   it("locks the owners, then reads the membership, and deletes in that transaction (#389)", async () => {
     const { sut, membershipRepo } = build();
-    membershipRepo.countOwnersForUpdate.mockResolvedValue(2);
+    membershipRepo.findOwnersForUpdate.mockResolvedValue([CALLER, OTHER]);
     membershipRepo.findById.mockResolvedValue(
       makeMembership({ role: "owner" }),
     );
@@ -196,7 +233,7 @@ describe("RemoveMembership", () => {
       actorUserId: "user-owner",
     });
 
-    expect(membershipRepo.countOwnersForUpdate).toHaveBeenCalledWith(
+    expect(membershipRepo.findOwnersForUpdate).toHaveBeenCalledWith(
       "org-1",
       "fake-tx",
     );
@@ -206,7 +243,7 @@ describe("RemoveMembership", () => {
     );
     expect(membershipRepo.delete).toHaveBeenCalledWith("mem-target", "fake-tx");
     expect(
-      membershipRepo.countOwnersForUpdate.mock.invocationCallOrder[0],
+      membershipRepo.findOwnersForUpdate.mock.invocationCallOrder[0],
     ).toBeLessThan(membershipRepo.findById.mock.invocationCallOrder[0]);
   });
 
@@ -244,7 +281,7 @@ describe("RemoveMembership", () => {
   it("still removes a person whose account is gone", async () => {
     const { sut, membershipRepo, inviteRepo, userRepo } = build();
     membershipRepo.findById.mockResolvedValue(makeMembership());
-    userRepo.findById.mockResolvedValue(null);
+    userRepo.findByIdForUpdate.mockResolvedValue(null);
 
     await sut.execute({
       membershipId: "mem-target",
@@ -260,9 +297,8 @@ describe("RemoveMembership", () => {
 
   it("deletes no invite when the removal is refused", async () => {
     const { sut, membershipRepo, inviteRepo } = build();
-    membershipRepo.countOwnersForUpdate.mockResolvedValue(1);
     membershipRepo.findById.mockResolvedValue(
-      makeMembership({ role: "owner" }),
+      makeMembership({ role: "owner", userId: "user-owner" }),
     );
 
     await expect(
@@ -275,5 +311,62 @@ describe("RemoveMembership", () => {
     ).rejects.toMatchObject({ kind: "validation" });
     expect(inviteRepo.deletePendingSentBy).not.toHaveBeenCalled();
     expect(inviteRepo.deletePendingByEmailAndOrg).not.toHaveBeenCalled();
+  });
+
+  // #464: nobody can sign in without an organization, and no route makes one.
+  describe("someone who has no other organization", () => {
+    const input = {
+      membershipId: "mem-target",
+      organizationId: "org-1",
+      actorRole: "owner",
+      actorUserId: "user-owner",
+    };
+
+    it("gets a new one that they own, in the same transaction", async () => {
+      const { sut, membershipRepo, orgRepo, userRepo } = build();
+      membershipRepo.findById.mockResolvedValue(makeMembership());
+      membershipRepo.findDefaultByUser.mockResolvedValue(null);
+
+      await sut.execute(input);
+
+      expect(orgRepo.create).toHaveBeenCalledWith(
+        { name: "target", slug: expect.stringMatching(/^target-[0-9a-f]{8}$/) },
+        "fake-tx",
+      );
+      expect(membershipRepo.create).toHaveBeenCalledWith(
+        {
+          userId: "user-target",
+          organizationId: "org-new",
+          role: "owner",
+          status: "active",
+        },
+        "fake-tx",
+      );
+      // Their row is locked before what they have left is read, and that after the removal.
+      const order = [
+        userRepo.findByIdForUpdate,
+        membershipRepo.delete,
+        membershipRepo.findDefaultByUser,
+      ].map((mock) => (mock as jest.Mock).mock.invocationCallOrder[0]);
+      expect(order).toEqual([...order].sort((a, b) => a - b));
+      expect(membershipRepo.findDefaultByUser).toHaveBeenCalledWith(
+        "user-target",
+        "fake-tx",
+      );
+    });
+
+    it("gets none when they still belong to another", async () => {
+      const { sut, membershipRepo, orgRepo } = build();
+      membershipRepo.findById.mockResolvedValue(makeMembership());
+      membershipRepo.findDefaultByUser.mockResolvedValue(
+        makeMembership({ role: "member" }),
+      );
+
+      await sut.execute(input);
+
+      expect(membershipRepo.delete).toHaveBeenCalled();
+      expect(orgRepo.create).not.toHaveBeenCalled();
+      expect(membershipRepo.create).not.toHaveBeenCalled();
+    });
   });
 });

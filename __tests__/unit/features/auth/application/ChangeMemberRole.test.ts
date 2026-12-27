@@ -17,6 +17,18 @@ const makeMembership = (
     joinedAt: new Date(),
   });
 
+const owner = (userId: string) =>
+  Membership.fromPersistence({
+    id: `mem-${userId}`,
+    userId,
+    organizationId: "org-1",
+    role: "owner",
+    status: "active",
+    joinedAt: new Date(),
+  });
+const CALLER = owner("user-owner");
+const OTHER = owner("user-other-owner");
+
 const build = () => {
   const membershipRepo: jest.Mocked<MembershipRepository> = {
     findById: jest.fn(),
@@ -24,7 +36,8 @@ const build = () => {
     findDefaultByUser: jest.fn(),
     findActivePageByUser: jest.fn(),
     findPageByOrganization: jest.fn(),
-    countOwnersForUpdate: jest.fn(),
+    findActiveByUsers: jest.fn(),
+    findOwnersForUpdate: jest.fn(async () => [CALLER]),
     create: jest.fn(),
     save: jest.fn(),
     delete: jest.fn(),
@@ -35,6 +48,8 @@ const build = () => {
     findByTokenHash: jest.fn(),
     deletePendingByEmailAndOrg: jest.fn(),
     deletePendingSentBy: jest.fn(),
+    findWaitingPage: jest.fn(),
+    cancel: jest.fn(),
     replaceTokenHash: jest.fn(),
     spend: jest.fn(),
   };
@@ -59,6 +74,7 @@ describe("ChangeMemberRole", () => {
       organizationId: "org-1",
       newRole: "admin",
       actorRole: "owner",
+      actorUserId: CALLER.userId,
     });
 
     expect(membershipRepo.save).toHaveBeenCalled();
@@ -74,8 +90,27 @@ describe("ChangeMemberRole", () => {
         organizationId: "org-1",
         newRole: "admin",
         actorRole: "admin",
+        actorUserId: "user-admin",
       }),
     ).rejects.toMatchObject({ kind: "forbidden" });
+  });
+
+  // #464: with several owners, one can be demoted while their own request is on its way.
+  it("throws 403, and writes nothing, when the actor stopped being an owner meanwhile", async () => {
+    const { sut, membershipRepo } = build();
+    membershipRepo.findOwnersForUpdate.mockResolvedValue([OTHER]);
+    membershipRepo.findById.mockResolvedValue(makeMembership());
+
+    await expect(
+      sut.execute({
+        membershipId: "mem-1",
+        organizationId: "org-1",
+        newRole: "admin",
+        actorRole: "owner",
+        actorUserId: CALLER.userId,
+      }),
+    ).rejects.toMatchObject({ kind: "forbidden" });
+    expect(membershipRepo.save).not.toHaveBeenCalled();
   });
 
   it("throws 404 when membership does not exist", async () => {
@@ -88,6 +123,7 @@ describe("ChangeMemberRole", () => {
         organizationId: "org-1",
         newRole: "admin",
         actorRole: "owner",
+        actorUserId: CALLER.userId,
       }),
     ).rejects.toMatchObject({ kind: "not_found" });
   });
@@ -102,6 +138,7 @@ describe("ChangeMemberRole", () => {
         organizationId: "org-other",
         newRole: "admin",
         actorRole: "owner",
+        actorUserId: CALLER.userId,
       }),
     ).rejects.toMatchObject({ kind: "not_found" });
   });
@@ -117,6 +154,7 @@ describe("ChangeMemberRole", () => {
       organizationId: "org-1",
       newRole: "admin",
       actorRole: "owner",
+      actorUserId: CALLER.userId,
     });
 
     expect(membershipRepo.save).not.toHaveBeenCalled();
@@ -127,7 +165,7 @@ describe("ChangeMemberRole", () => {
     membershipRepo.findById.mockResolvedValue(
       makeMembership({ role: "owner" }),
     );
-    membershipRepo.countOwnersForUpdate.mockResolvedValue(1);
+    membershipRepo.findOwnersForUpdate.mockResolvedValue([CALLER]);
 
     await expect(
       sut.execute({
@@ -135,6 +173,7 @@ describe("ChangeMemberRole", () => {
         organizationId: "org-1",
         newRole: "admin",
         actorRole: "owner",
+        actorUserId: CALLER.userId,
       }),
     ).rejects.toMatchObject({ kind: "validation" });
   });
@@ -143,7 +182,7 @@ describe("ChangeMemberRole", () => {
     const { sut, membershipRepo } = build();
     const membership = makeMembership({ role: "owner" });
     membershipRepo.findById.mockResolvedValue(membership);
-    membershipRepo.countOwnersForUpdate.mockResolvedValue(2);
+    membershipRepo.findOwnersForUpdate.mockResolvedValue([CALLER, OTHER]);
     membershipRepo.save.mockResolvedValue(membership);
 
     await sut.execute({
@@ -151,6 +190,7 @@ describe("ChangeMemberRole", () => {
       organizationId: "org-1",
       newRole: "member",
       actorRole: "owner",
+      actorUserId: CALLER.userId,
     });
 
     expect(membershipRepo.save).toHaveBeenCalled();
@@ -160,7 +200,7 @@ describe("ChangeMemberRole", () => {
   it("locks the owners, then reads the membership, and writes in that transaction (#389)", async () => {
     const { sut, membershipRepo } = build();
     const membership = makeMembership({ role: "owner" });
-    membershipRepo.countOwnersForUpdate.mockResolvedValue(2);
+    membershipRepo.findOwnersForUpdate.mockResolvedValue([CALLER, OTHER]);
     membershipRepo.findById.mockResolvedValue(membership);
 
     await sut.execute({
@@ -168,16 +208,17 @@ describe("ChangeMemberRole", () => {
       organizationId: "org-1",
       newRole: "member",
       actorRole: "owner",
+      actorUserId: CALLER.userId,
     });
 
-    expect(membershipRepo.countOwnersForUpdate).toHaveBeenCalledWith(
+    expect(membershipRepo.findOwnersForUpdate).toHaveBeenCalledWith(
       "org-1",
       "fake-tx",
     );
     expect(membershipRepo.findById).toHaveBeenCalledWith("mem-1", "fake-tx");
     expect(membershipRepo.save).toHaveBeenCalledWith(membership, "fake-tx");
     expect(
-      membershipRepo.countOwnersForUpdate.mock.invocationCallOrder[0],
+      membershipRepo.findOwnersForUpdate.mock.invocationCallOrder[0],
     ).toBeLessThan(membershipRepo.findById.mock.invocationCallOrder[0]);
   });
 
@@ -193,6 +234,7 @@ describe("ChangeMemberRole", () => {
       organizationId: "org-1",
       newRole: "member",
       actorRole: "owner",
+      actorUserId: CALLER.userId,
     });
 
     expect(inviteRepo.deletePendingSentBy).toHaveBeenCalledWith(
@@ -210,7 +252,7 @@ describe("ChangeMemberRole", () => {
     { from: "member" as const, to: "admin" as const },
   ])("keeps the invites of $from who becomes $to", async ({ from, to }) => {
     const { sut, membershipRepo, inviteRepo } = build();
-    membershipRepo.countOwnersForUpdate.mockResolvedValue(2);
+    membershipRepo.findOwnersForUpdate.mockResolvedValue([CALLER, OTHER]);
     membershipRepo.findById.mockResolvedValue(makeMembership({ role: from }));
 
     await sut.execute({
@@ -218,6 +260,7 @@ describe("ChangeMemberRole", () => {
       organizationId: "org-1",
       newRole: to,
       actorRole: "owner",
+      actorUserId: CALLER.userId,
     });
 
     expect(membershipRepo.save).toHaveBeenCalled();
@@ -226,7 +269,7 @@ describe("ChangeMemberRole", () => {
 
   it("deletes no invite when the demotion is refused", async () => {
     const { sut, membershipRepo, inviteRepo } = build();
-    membershipRepo.countOwnersForUpdate.mockResolvedValue(1);
+    membershipRepo.findOwnersForUpdate.mockResolvedValue([CALLER]);
     membershipRepo.findById.mockResolvedValue(
       makeMembership({ role: "owner" }),
     );
@@ -237,6 +280,7 @@ describe("ChangeMemberRole", () => {
         organizationId: "org-1",
         newRole: "member",
         actorRole: "owner",
+        actorUserId: CALLER.userId,
       }),
     ).rejects.toMatchObject({ kind: "validation" });
     expect(inviteRepo.deletePendingSentBy).not.toHaveBeenCalled();

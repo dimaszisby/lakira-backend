@@ -9,6 +9,13 @@ verdict again. See the paragraph dated 2026-12-23 (re-audit) below and
 [`audit-2026-12-23.md`](./audit-2026-12-23.md). The paragraphs that follow are the history of the
 verdict, oldest first after the update below.
 
+**2026-12-27 update (no new audit run):** a fix for G2 is merged (#464, ADR-0154): an organization may have several owners, so it
+can be handed over. No run has confirmed it.
+
+**2026-12-27 update (no new audit run):** a fix for the part of N6 that delayed emails is merged (#242, ADR-0153): bulk jobs
+leave some of the worker's slots free. Fair sharing of bulk work between organizations is a known gap, kept on purpose
+(`docs/reference/known-gaps.md`). No run has confirmed either.
+
 **2026-12-24 update (no new audit run):** a fix for G24 is merged (#460, ADR-0128) and no run has confirmed
 it. A fork now drops the example's tables with a migration of its own and deletes none. The verdict and the
 grades stay as the run of 2026-12-23 left them.

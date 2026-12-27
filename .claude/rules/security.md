@@ -50,9 +50,9 @@ App-wide:
 Per route (`src/shared/middleware/rate-limiter.ts`):
 
 - **User**: 50 req / 15 min (user ID or IP fallback), `RATE_LIMIT_USER_MAX`
-- **Credential**: per user and session per 15 min, on `POST /auth/change-password` and the three
-  `/auth/sessions` routes, `RATE_LIMIT_USER_MAX`: one session never uses up what another needs to
-  end it (ADR-0148)
+- **Credential**: per user and session per 15 min, on `POST /auth/change-password`, the three
+  `/auth/sessions` routes and `POST /memberships/:id/make-owner`, `RATE_LIMIT_USER_MAX`: one session
+  never uses up what another needs to end it (ADR-0148)
 - **Analytics**: 30 req / 1 min (user ID or IP fallback), `RATE_LIMIT_ANALYTICS_MAX`
 - **Switch org**: per 15 min, `RATE_LIMIT_SWITCH_ORG_MAX`
 - **Email change**: per user per hour, after `authMiddleware` on `POST /auth/change-email`,
@@ -175,12 +175,22 @@ An invite works only while its sender could still send it (ADR-0144). It records
 session that sent it, and `AcceptInvite` checks both, and their role, after the spend. A removal deletes the
 invites the person sent and the one to their own address, and a change to a role that may not invite deletes
 the ones they sent, each before it writes the membership. A new path that ends a membership or a role does the
-same. Who may invite is `canInvite` (`Membership.ts`), nowhere else.
+same. Who may invite is `canInvite` (`Membership.ts`), nowhere else. The same people list the invites that wait
+and may cancel any of them, whoever sent it (ADR-0152): `GET /organizations/{id}/invites` returns no token or
+hash, and leaves out one that could no longer be accepted, by the rule `AcceptInvite` uses,
+`OrganizationInvite.senderMayStillInvite`. `DELETE /invites/{id}` answers another organization's invite as an
+unknown one.
 
-An organization keeps at least one owner. A role change and a removal take `countOwnersForUpdate`
-first in their transaction, which locks the owners' rows, and only then read the membership, so two
-owners who act on each other at once go one after the other (#389). A new path that demotes, removes
-or replaces an owner does the same.
+An organization keeps at least one owner, and may have several (ADR-0154). An owner makes a member one
+at `POST /memberships/:id/make-owner`, with their current password, and every owner is told by email.
+A role change, a removal and that route take `findOwnersForUpdate` first in their transaction, which
+locks the owners' rows, refuse a caller who is no longer among them, and only then read the membership,
+so two owners who act on each other at once go one after the other (#389). A new path that adds,
+demotes, removes or replaces an owner does the same.
+
+Nobody can sign in without an organization. A removal from the last one a person has makes them a new
+one in its transaction, with their row locked first, through `createOwnOrganization`, as registration
+does. A new path that ends a membership does the same.
 
 An organization switch needs both the access token and the session's refresh cookie: it rotates
 that cookie through `RotateRefreshToken`, in its family, into the new organization, refusing one

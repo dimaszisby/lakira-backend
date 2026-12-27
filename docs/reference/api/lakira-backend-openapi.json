@@ -638,6 +638,17 @@
         },
         "required": ["role"]
       },
+      "MakeOwnerRequest": {
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "type": "string",
+            "minLength": 1,
+            "example": "OldPass123!"
+          }
+        },
+        "required": ["currentPassword"]
+      },
       "Member": {
         "type": "object",
         "properties": {
@@ -706,6 +717,86 @@
                   }
                 },
                 "required": ["members", "nextCursor"]
+              }
+            }
+          }
+        ]
+      },
+      "WaitingInvite": {
+        "type": "object",
+        "properties": {
+          "inviteId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "example": "new.member@example.com"
+          },
+          "role": {
+            "type": "string",
+            "enum": ["admin", "member"],
+            "description": "The role the invited person gets when they accept.",
+            "example": "member"
+          },
+          "invitedBy": {
+            "type": "object",
+            "properties": {
+              "userId": {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              "username": {
+                "type": "string",
+                "example": "johndoe"
+              }
+            },
+            "required": ["userId", "username"],
+            "description": "Who sent the invite."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2025-01-15T09:30:00Z"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2025-01-22T09:30:00Z"
+          }
+        },
+        "required": [
+          "inviteId",
+          "email",
+          "role",
+          "invitedBy",
+          "createdAt",
+          "expiresAt"
+        ]
+      },
+      "WaitingInviteListResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SuccessResponse"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "data": {
+                "type": "object",
+                "properties": {
+                  "invites": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/WaitingInvite"
+                    }
+                  },
+                  "nextCursor": {
+                    "type": ["string", "null"],
+                    "description": "Pass as `after` for the next page; null on the last page. A page can hold fewer rows than `limit` and still be followed by another.",
+                    "example": null
+                  }
+                },
+                "required": ["invites", "nextCursor"]
               }
             }
           }
@@ -3714,6 +3805,88 @@
             "$ref": "#/components/responses/InternalServerError"
           }
         }
+      },
+      "get": {
+        "tags": ["Organizations"],
+        "summary": "List the invites that wait for an answer",
+        "description": "Returns the organization's invites that can still be accepted, oldest first, with who sent each. Only owners and admins can list them. An invite that was accepted or has expired is left out, and so is one that ended because its sender changed or reset their password. The token of an invite is never returned. Paged by cursor, 100 per page unless `limit` says fewer; follow `nextCursor` until it is null.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Organization ID",
+              "example": "123e4567-e89b-42d3-a456-426614174000"
+            },
+            "required": true,
+            "description": "Organization ID",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query",
+            "description": "Rows per page, 1 to 100; 100 when omitted"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "required": false,
+            "name": "after",
+            "in": "query",
+            "description": "The `nextCursor` of the previous page, base64url. A value this API did not issue is answered 400."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The invites that wait",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaitingInviteListResponse"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequestError"
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLargeError"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaTypeError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequestsError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
       }
     },
     "/organizations": {
@@ -3921,11 +4094,70 @@
         }
       }
     },
+    "/invites/{id}": {
+      "delete": {
+        "tags": ["Organizations"],
+        "summary": "Cancel an invite that waits",
+        "description": "Takes back an invite of the organization the access token is scoped to, whoever sent it. Only owners and admins can cancel one. Its link then answers as an expired one, and the invited person is not told. The address can be invited again. An invite that was already accepted, that belongs to another organization, or that does not exist is answered 404.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            },
+            "required": true,
+            "description": "A UUID identifier for the resource",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Invitation cancelled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequestError"
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFoundError"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLargeError"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaTypeError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequestsError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
+    },
     "/memberships/{id}": {
       "patch": {
         "tags": ["Organizations"],
         "summary": "Change a member's role",
-        "description": "Only organization owners can change roles. Cannot demote the last owner. Changing a role to member deletes the pending invites that person sent.",
+        "description": "Only organization owners can change roles, their own and another owner's included. Cannot demote the last owner. Changing a role to member deletes the pending invites that person sent. To make someone an owner, use `POST /memberships/{id}/make-owner`.",
         "security": [
           {
             "BearerAuth": []
@@ -3992,7 +4224,7 @@
       "delete": {
         "tags": ["Organizations"],
         "summary": "Remove a member from the organization",
-        "description": "Only organization owners can remove members. Cannot remove yourself or the last owner. Also deletes the pending invites that person sent, and the one to their own address.",
+        "description": "Only organization owners can remove members, other owners included. Cannot remove yourself. Also deletes the pending invites that person sent, and the one to their own address. Someone removed from their only organization gets a new, empty one that they own, so they can still sign in.",
         "security": [
           {
             "BearerAuth": []
@@ -4040,6 +4272,87 @@
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequestsError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
+    },
+    "/memberships/{id}/make-owner": {
+      "post": {
+        "tags": ["Organizations"],
+        "summary": "Make a member an owner",
+        "description": "Only organization owners can. An organization may have several, and each may change or remove the others. To hand one over, make someone an owner, then change your own role. Asks for the current password, as `POST /auth/change-password` does, and shares its per-session count of wrong ones. The new owner and every other owner are told by email. Someone who is an owner already answers 200, and nothing changes.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            },
+            "required": true,
+            "description": "A UUID identifier for the resource",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MakeOwnerRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The member is an owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequestError"
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFoundError"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLargeError"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaTypeError"
+          },
+          "429": {
+            "description": "Too many wrong current passwords in this session (5 within 15 minutes, shared with `POST /auth/change-password` and `POST /auth/change-email`), or too many requests (RATE_LIMIT_USER_MAX per 15 minutes)",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitError"
+                }
+              }
+            }
           },
           "500": {
             "$ref": "#/components/responses/InternalServerError"

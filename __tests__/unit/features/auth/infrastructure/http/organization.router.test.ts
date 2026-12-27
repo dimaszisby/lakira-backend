@@ -1,9 +1,15 @@
 import { describe, it, expect, jest, beforeEach } from "@jest/globals";
-import { createOrganizationRouter } from "@/features/auth/infrastructure/http/organization.router.js";
+import {
+  createInviteRouter,
+  createMembershipRouter,
+  createOrganizationRouter,
+} from "@/features/auth/infrastructure/http/organization.router.js";
 
 type RouterDouble = {
   get: jest.Mock;
   post: jest.Mock;
+  patch: jest.Mock;
+  delete: jest.Mock;
   all: jest.Mock;
 };
 
@@ -12,6 +18,8 @@ jest.mock("express", () => ({
     (): RouterDouble => ({
       get: jest.fn(),
       post: jest.fn(),
+      patch: jest.fn(),
+      delete: jest.fn(),
       all: jest.fn(),
     }),
   ),
@@ -25,6 +33,7 @@ const { Router: RouterMock } = jest.requireMock("express") as {
 jest.mock("@/shared/middleware/rate-limiter.js", () => ({
   userRateLimiter: "userRateLimiter",
   inviteRateLimiter: "inviteRateLimiter",
+  credentialRateLimiter: "credentialRateLimiter",
 }));
 
 jest.mock("@/shared/middleware/require-json-object.js", () => ({
@@ -58,15 +67,18 @@ jest.mock(
       acceptInvite: "acceptInvite",
       removeMembership: "removeMembership",
       changeMemberRole: "changeMemberRole",
+      makeOwner: "makeOwner",
       listMembers: "listMembers",
       listMyOrganizations: "listMyOrganizations",
+      listInvites: "listInvites",
+      cancelInvite: "cancelInvite",
     };
     return { createOrganizationController: jest.fn(() => handlers) };
   },
 );
 
-const routerFor = (): RouterDouble => {
-  createOrganizationRouter({} as any);
+const routerFor = (create = createOrganizationRouter): RouterDouble => {
+  create({} as any);
   return RouterMock.mock.results[RouterMock.mock.results.length - 1]
     .value as RouterDouble;
 };
@@ -92,6 +104,38 @@ describe("organization router", () => {
       "requireJsonObjectBody",
       "validate",
       "createInvite",
+    ]);
+  });
+
+  // #514: neither mails anyone, so neither asks for a verified address or spends the
+  // hourly invite budget.
+  it("puts auth and the per-user limiter ahead of the list and the cancel", () => {
+    expect(
+      routerFor().get.mock.calls.find(([p]) => p === "/:id/invites"),
+    ).toEqual([
+      "/:id/invites",
+      "authMiddleware",
+      "userRateLimiter",
+      "validate",
+      "listInvites",
+    ]);
+    expect(routerFor(createInviteRouter).delete.mock.calls).toEqual([
+      ["/:id", "authMiddleware", "userRateLimiter", "validate", "cancelInvite"],
+    ]);
+  });
+
+  // #464: it asks for the password, so it is counted per session, as every route that does
+  // (ADR-0148).
+  it("puts the credential limiter after auth on POST /:id/make-owner", () => {
+    expect(routerFor(createMembershipRouter).post.mock.calls).toEqual([
+      [
+        "/:id/make-owner",
+        "authMiddleware",
+        "credentialRateLimiter",
+        "requireJsonObjectBody",
+        "validate",
+        "makeOwner",
+      ],
     ]);
   });
 });

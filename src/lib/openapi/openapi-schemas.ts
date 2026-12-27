@@ -564,6 +564,13 @@ export const ChangeMemberRoleRequestSchema = registerSchema(
   }),
 );
 
+export const MakeOwnerRequestSchema = registerSchema(
+  "MakeOwnerRequest",
+  z.object({
+    currentPassword: z.string().min(1).openapi({ example: "OldPass123!" }),
+  }),
+);
+
 export const MemberSchema = registerSchema(
   "Member",
   z.object({
@@ -582,7 +589,7 @@ export const MemberSchema = registerSchema(
   }),
 );
 
-// Both organization lists page by cursor (api-tooling-residuals D-09, audit X27).
+// The organization lists page by cursor (api-tooling-residuals D-09, audit X27).
 export const MembershipPageQuerySchema = z.object({
   limit: z
     .number()
@@ -619,6 +626,42 @@ export const MemberListResponseSchema = registerSchema(
   successEnvelope(
     z.object({
       members: z.array(MemberSchema),
+      nextCursor: membershipNextCursor,
+    }),
+  ),
+);
+
+export const WaitingInviteSchema = registerSchema(
+  "WaitingInvite",
+  z.object({
+    inviteId: UuidSchema,
+    email: z.string().email().openapi({ example: "new.member@example.com" }),
+    role: z.enum(["admin", "member"]).openapi({
+      description: "The role the invited person gets when they accept.",
+      example: "member",
+    }),
+    invitedBy: z
+      .object({
+        userId: UuidSchema,
+        username: z.string().openapi({ example: "johndoe" }),
+      })
+      .openapi({ description: "Who sent the invite." }),
+    createdAt: z
+      .string()
+      .datetime()
+      .openapi({ example: "2025-01-15T09:30:00Z" }),
+    expiresAt: z
+      .string()
+      .datetime()
+      .openapi({ example: "2025-01-22T09:30:00Z" }),
+  }),
+);
+
+export const WaitingInviteListResponseSchema = registerSchema(
+  "WaitingInviteListResponse",
+  successEnvelope(
+    z.object({
+      invites: z.array(WaitingInviteSchema),
       nextCursor: membershipNextCursor,
     }),
   ),

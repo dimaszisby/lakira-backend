@@ -109,8 +109,26 @@ const seedRows = async (password: string) => {
     return membership.id;
   };
 
+  const addInvite = async (
+    name: string,
+    organizationId: string,
+    invitedByUserId: string,
+  ) => {
+    const invite = await models.OrganizationInvite.create({
+      id: randomUUID(),
+      organizationId,
+      email: `${name}@audit.example.com`,
+      role: "member",
+      tokenHash: randomBytes(32).toString("hex"),
+      invitedByUserId,
+      expiresAt: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000),
+    });
+    return invite.id;
+  };
+
   try {
     const members: SeedMember[] = [];
+    const spareInvites = {} as AuditSeed["spareInvites"];
     const spareMemberships: AuditSeed["spareMemberships"] = { a: [], b: [] };
 
     for (const org of ORGANIZATIONS) {
@@ -172,6 +190,14 @@ const seedRows = async (password: string) => {
           type: "manual",
           loggedAt: now,
         });
+        const invite = await addInvite(marker, organizationId, user.id);
+        if (org === "a") {
+          spareInvites[role] = await addInvite(
+            `spare-${role}`,
+            organizationId,
+            user.id,
+          );
+        }
         members.push({
           key: `${org}-${role}`,
           org,
@@ -181,6 +207,7 @@ const seedRows = async (password: string) => {
           ids: {
             organization: organizationId,
             membership,
+            invite,
             category: category.id,
             metric: metric.id,
             settings: settings.id,
@@ -201,7 +228,7 @@ const seedRows = async (password: string) => {
     for (let i = 0; i < KNOWN_ADDRESSES; i += 1) {
       knownAddresses.push((await addUser(`known_${i}`)).email);
     }
-    return { members, spareMemberships, knownAddresses };
+    return { members, spareMemberships, spareInvites, knownAddresses };
   } finally {
     await sequelize.close();
   }

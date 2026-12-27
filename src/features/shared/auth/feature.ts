@@ -46,9 +46,12 @@ import { EndSession } from "./application/use-cases/EndSession.js";
 import { EndOtherSessions } from "./application/use-cases/EndOtherSessions.js";
 import { InviteUserToOrganization } from "./application/use-cases/InviteUserToOrganization.js";
 import { AcceptInvite } from "./application/use-cases/AcceptInvite.js";
+import { CancelInvite } from "./application/use-cases/CancelInvite.js";
 import { RemoveMembership } from "./application/use-cases/RemoveMembership.js";
 import { ChangeMemberRole } from "./application/use-cases/ChangeMemberRole.js";
+import { MakeOwner } from "./application/use-cases/MakeOwner.js";
 import { ListOrganizationMembers } from "./application/queries/ListOrganizationMembers.js";
+import { ListWaitingInvites } from "./application/queries/ListWaitingInvites.js";
 import { ListUserOrganizations } from "./application/queries/ListUserOrganizations.js";
 import { OrganizationInviteRepositorySequelize } from "./infrastructure/persistence/OrganizationInviteRepositorySequelize.js";
 import { RefreshTokenCrypto } from "./infrastructure/providers/RefreshTokenCrypto.js";
@@ -69,6 +72,8 @@ import { SendAccountNoticeHandler } from "./application/use-cases/SendAccountNot
 import { buildEmailChangeConfirmEmail } from "./infrastructure/email/templates/email-change-confirm.js";
 import { buildEmailChangeNoticeEmail } from "./infrastructure/email/templates/email-change-notice.js";
 import { buildPasswordChangedEmail } from "./infrastructure/email/templates/password-changed.js";
+import { buildMadeOwnerEmail } from "./infrastructure/email/templates/made-owner.js";
+import { buildOwnerAddedEmail } from "./infrastructure/email/templates/owner-added.js";
 import type { MessageQueuePort } from "@/shared/application/ports/MessageQueuePort.js";
 import type { MessageIdempotencyPort } from "@/shared/application/ports/MessageIdempotencyPort.js";
 import { NoopMessageQueue } from "@/shared/infrastructure/queue/NoopMessageQueue.js";
@@ -202,6 +207,8 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
     {
       buildEmailChangeNotice: buildEmailChangeNoticeEmail,
       buildPasswordChanged: buildPasswordChangedEmail,
+      buildMadeOwner: buildMadeOwnerEmail,
+      buildOwnerAdded: buildOwnerAddedEmail,
     },
   );
   const scheduleAccountNotice = new ScheduleAccountNotice(
@@ -382,13 +389,27 @@ export const buildAuthFeature = (overrides: AuthFeatureOverrides = {}) => {
       tx,
       linkTokens,
     ),
+    cancelInvite: new CancelInvite(inviteRepo),
+    listWaitingInvites: new ListWaitingInvites(
+      inviteRepo,
+      membershipRepo,
+      repo,
+    ),
     removeMembership: new RemoveMembership(
       membershipRepo,
       inviteRepo,
       repo,
+      orgRepo,
       tx,
     ),
     changeMemberRole: new ChangeMemberRole(membershipRepo, inviteRepo, tx),
+    makeOwner: new MakeOwner(
+      membershipRepo,
+      repo,
+      confirmCurrentPassword,
+      scheduleAccountNotice,
+      tx,
+    ),
     listOrganizationMembers: new ListOrganizationMembers(membershipRepo, repo),
     listUserOrganizations: new ListUserOrganizations(membershipRepo, orgRepo),
   };

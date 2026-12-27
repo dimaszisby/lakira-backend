@@ -17,6 +17,10 @@
 > with `RABBITMQ_PREFETCH` sends open, 10 by default, the next job of that same queue waits for one to end, 10 s at most.
 > `slots-free-at-commit.integration.test.ts` holds both halves.
 
+> **Status note (2026-12-27).** Extended by
+> [ADR-0153](./adr-0153-bulk-jobs-leave-slots-for-the-emails.md) (#242): a slot is still freed as decided
+> here, and bulk jobs no longer take all of them.
+
 ---
 
 ## Context

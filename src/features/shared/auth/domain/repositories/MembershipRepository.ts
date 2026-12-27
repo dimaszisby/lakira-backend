@@ -47,15 +47,21 @@ export interface MembershipRepository {
     organizationId: string,
     page: MembershipPageRequest,
   ): Promise<MembershipPage>;
+  /** The active memberships these users hold in the organization. */
+  findActiveByUsers(
+    userIds: string[],
+    organizationId: string,
+  ): Promise<Membership[]>;
   /**
-   * How many active owners an organization has, holding their rows until `tx` ends.
-   * Taken before the membership is read, so two owners who demote or remove each other
-   * at once go one after the other, and the second sees what the first did (#389).
+   * An organization's active owners, holding their rows until `tx` ends. Taken before
+   * the membership is read, so two owners who act on each other at once go one after the
+   * other, and the second sees what the first did (#389). The caller must still be among
+   * them: they may have lost the role while their request was on its way (ADR-0154).
    */
-  countOwnersForUpdate(
+  findOwnersForUpdate(
     organizationId: string,
     tx: PersistenceTransaction,
-  ): Promise<number>;
+  ): Promise<Membership[]>;
   create(
     data: CreateMembershipDTO,
     tx?: PersistenceTransaction,

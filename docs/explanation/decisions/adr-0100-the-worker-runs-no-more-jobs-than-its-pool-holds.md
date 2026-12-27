@@ -22,6 +22,11 @@
 > prefetches `RABBITMQ_PREFETCH`, no longer capped at `DB_POOL_MAX` (decision 3). Decisions 1, 4
 > and 5 stand.
 
+> **Status note (2026-12-27).** Amended by
+> [ADR-0153](./adr-0153-bulk-jobs-leave-slots-for-the-emails.md) (#242): bulk jobs take at most `DB_POOL_MAX`
+> minus two of the slots, and one that waits holds back no other job, so "in arrival order" (decision 2) now has
+> that exception.
+
 ---
 
 ## Context

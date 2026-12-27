@@ -3,6 +3,7 @@ import type { Answer, AuditClient, ProbeResult, SignedIn } from "./client.js";
 import {
   operations,
   requestFor,
+  withPassword,
   type Operation,
   type Slot,
 } from "./operations.js";
@@ -30,10 +31,11 @@ const comparable = ({ status, text }: Answer, ids: string[]): string =>
 const mixes = (slots: Slot[]): Slot[][] =>
   slots.length === 1 ? [slots] : [slots, ...slots.map((slot) => [slot])];
 
-/** In one organization, an owner may act on its members: the roles probe has those. */
+/** In one organization, an owner may act on its members and invites: the roles probe has those. */
+const THE_ORGANIZATIONS = new Set(["organization", "membership", "invite"]);
 const applies = (slots: Slot[], caller: SignedIn, other: SignedIn) =>
   caller.org !== other.org ||
-  !slots.some(({ kind }) => kind === "organization" || kind === "membership");
+  !slots.some(({ kind }) => THE_ORGANIZATIONS.has(kind));
 
 const lastFirst = (operation: Operation): number =>
   ["GET", "PATCH", "PUT", "POST", "DELETE"].indexOf(operation.method);
@@ -49,17 +51,17 @@ export const tenants = async (client: AuditClient): Promise<ProbeResult> => {
   const failures: string[] = [];
   let checks = 0;
 
-  const withPassword = (operation: Operation) =>
-    operation.body && "currentPassword" in operation.body
-      ? { ...operation.body, currentPassword: client.seed.password }
-      : operation.body;
   const send = (
     operation: Operation,
     caller: SignedIn,
     idFor: (slot: Slot) => string,
   ) =>
     client.call({
-      ...requestFor(operation, idFor, withPassword(operation)),
+      ...requestFor(
+        operation,
+        idFor,
+        withPassword(operation, client.seed.password),
+      ),
       token: caller.token,
       cookie: caller.cookie,
     });

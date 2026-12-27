@@ -100,9 +100,10 @@ const build = () => {
     findDefaultByUser: jest.fn(),
     findActivePageByUser: jest.fn(),
     findPageByOrganization: jest.fn(),
+    findActiveByUsers: jest.fn(),
     create: jest.fn(),
     save: jest.fn(),
-    countOwnersForUpdate: jest.fn(),
+    findOwnersForUpdate: jest.fn(),
     delete: jest.fn(),
   };
   const tokenProvider: jest.Mocked<TokenProvider> = {

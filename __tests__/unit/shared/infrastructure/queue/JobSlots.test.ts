@@ -100,3 +100,91 @@ describe("JobSlots", () => {
     expect(slots.running).toBe(0);
   });
 });
+
+// #242, ADR-0153: one organization's burst of bulk jobs took every slot, and everyone's
+// emails waited for them.
+describe("JobSlots with bulk jobs", () => {
+  const BULK = { bulk: true };
+
+  it.each([
+    [1, 1],
+    [2, 1],
+    [3, 1],
+    [5, 3],
+    [10, 8],
+  ])("of %i slots, lets bulk jobs take %i", async (size, share) => {
+    const slots = new JobSlots(size);
+    expect(slots.bulkSize).toBe(share);
+
+    for (let i = 0; i < size + 1; i++) void slots.acquire(undefined, BULK);
+    await flush();
+
+    expect(slots.running).toBe(share);
+    expect(slots.waiting).toBe(size + 1 - share);
+  });
+
+  it("runs another job past the bulk jobs that wait", async () => {
+    const slots = new JobSlots(3);
+    const release = await slots.acquire(undefined, BULK);
+    let secondBulk = false;
+    void slots.acquire(undefined, BULK).then(() => {
+      secondBulk = true;
+    });
+
+    expect(slots.hasRoom(BULK)).toBe(false);
+    expect(slots.hasRoom()).toBe(true);
+    await slots.acquire();
+    await flush();
+    expect(secondBulk).toBe(false);
+
+    release();
+    await flush();
+    expect(secondBulk).toBe(true);
+    // The one that waited holds the bulk place now.
+    expect(slots.hasRoom(BULK)).toBe(false);
+  });
+
+  it("gives a freed slot to the first waiter that may take it", async () => {
+    const slots = new JobSlots(3);
+    const order: string[] = [];
+    const bulk = await slots.acquire(undefined, BULK);
+    const email = await slots.acquire();
+    await slots.acquire();
+    const waiter = (name: string, options?: { bulk: boolean }) =>
+      void slots.acquire(undefined, options).then(() => order.push(name));
+    waiter("bulk 1", BULK);
+    waiter("email 1");
+    waiter("email 2");
+
+    // The one bulk place is still taken, so the email behind the bulk job goes first.
+    email();
+    await flush();
+    expect(order).toEqual(["email 1"]);
+
+    // Now either may run, and the bulk job came first.
+    bulk();
+    await flush();
+    expect(order).toEqual(["email 1", "bulk 1"]);
+    expect(slots.running).toBe(3);
+    expect(slots.waiting).toBe(1);
+  });
+
+  it("gives a bulk job's place back once, and none for one that never ran", async () => {
+    const slots = new JobSlots(3);
+    const release = await slots.acquire(undefined, BULK);
+    const stop = new AbortController();
+    const aborted = slots.acquire(stop.signal, BULK);
+    stop.abort(new Error("stopping"));
+    await expect(aborted).rejects.toThrow("stopping");
+
+    release();
+    release();
+    expect(slots.running).toBe(0);
+
+    void slots.acquire(undefined, BULK);
+    void slots.acquire(undefined, BULK);
+    await flush();
+    expect(slots.running).toBe(1);
+    expect(slots.waiting).toBe(1);
+  });
+});
