@@ -537,8 +537,8 @@ jobs:
 When changing job structure, timeouts, secrets, or artifact paths:
 
 - Update this file,
-- Update `docs/internal/initiatives/ci-pipeline/GITHUB_ACTIONS_PIPELINE_PLAN.md`,
-- Update `docs/internal/initiatives/ci-pipeline/GITHUB_ACTIONS_PIPELINE_CHECKLIST.md`,
+- Update `docs/reference/ci-pipeline/pipeline-overview.md`, which lists the jobs, what each waits for and why,
+- Update `docs/reference/branch-protection.md` when a required check is added, renamed or removed,
 - Keep `.github/workflows/backend-ci.yml` in sync.
 
 This keeps the backend CI documentation and implementation aligned and ready for portfolio review.

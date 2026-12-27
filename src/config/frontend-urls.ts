@@ -24,18 +24,39 @@ export const isLoopbackUrl = (value: string): boolean => {
 };
 
 /**
- * Production refuses a loopback `FRONTEND_EMAIL_CHANGE_URL` at the schema;
- * staging starts, and says so at every start of the server and the worker,
- * naming the variable, never the URL (credential-changes D-07).
+ * Every setting that names the page an emailed link opens, and what its links are
+ * for. Each defaults to a page on this machine. A test compares this with the
+ * settings the app reads, so a new one is checked too (#530).
  */
-export const warnWhenEmailChangeUrlIsLocal = (
-  nodeEnv: string,
-  url: string,
+export const EMAILED_LINKS = {
+  FRONTEND_VERIFY_URL: "email verification links",
+  FRONTEND_RESET_URL: "password reset links",
+  FRONTEND_INVITE_URL: "organization invite links",
+  FRONTEND_EMAIL_CHANGE_URL: "email-change confirmation links",
+} as const;
+
+type EmailedLinkSetting = keyof typeof EMAILED_LINKS;
+type EmailedLinkSettings = Record<EmailedLinkSetting, string>;
+
+/** The settings that point at this machine, and what their links are for. */
+export const localEmailedLinks = (settings: EmailedLinkSettings) =>
+  (Object.keys(EMAILED_LINKS) as EmailedLinkSetting[])
+    .filter((name) => isLoopbackUrl(settings[name]))
+    .map((name) => ({ name, links: EMAILED_LINKS[name] }));
+
+/**
+ * Production refuses a local emailed link at the schema; staging starts, and says
+ * so at every start of the server and the worker, naming the variable, never the
+ * URL (credential-changes D-07, #530).
+ */
+export const warnWhenEmailedLinksAreLocal = (
+  env: EmailedLinkSettings & { NODE_ENV: string },
   warn: (message: string) => void,
-): boolean => {
-  if (nodeEnv !== "staging" || !isLoopbackUrl(url)) return false;
-  warn(
-    "[CONFIG] FRONTEND_EMAIL_CHANGE_URL points at this machine: email-change confirmation links will open nothing.",
-  );
-  return true;
+): void => {
+  if (env.NODE_ENV !== "staging") return;
+  for (const { name, links } of localEmailedLinks(env)) {
+    warn(
+      `[CONFIG] ${name} points at this machine: ${links} will open nothing.`,
+    );
+  }
 };

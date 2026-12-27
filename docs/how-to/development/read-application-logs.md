@@ -204,5 +204,5 @@ The job worker never exits over Redis (ADR-0142), nor does the API with `REDIS_R
 - [ADR-0041](../../explanation/decisions/adr-0041-logs-as-event-streams-on-stdout.md) — the decision
 - [ADR-0027](../../explanation/decisions/adr-0027-asynclocalstorage-for-request-correlation.md) — request correlation
 - [ADR-0028](../../explanation/decisions/adr-0028-sensitive-key-pattern-out-of-envmanager.md) — redaction
-- [ADR-0038](../../explanation/decisions/adr-0038-observability-stack-as-attached-backing-service.md) — the pending stack decision this unblocks
+- [ADR-0038](../../explanation/decisions/adr-0038-observability-stack-as-attached-backing-service.md) — the traces and metrics that sit beside these logs
 - [`docs/reference/configuration.md`](../../reference/configuration.md) — `LOG_LEVEL`, `DB_LOGGING`

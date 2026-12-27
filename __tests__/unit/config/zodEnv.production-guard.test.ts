@@ -39,7 +39,10 @@ const PRODUCTION_BASE: Record<string, string> = {
   // A developer's .env commonly sets this false for a local database, and production
   // refuses it (database-tls-and-staging-refusals D-01).
   DB_SSL_REJECT_UNAUTHORIZED: "true",
-  // Its default points at localhost, which production refuses (credential-changes D-07).
+  // Their defaults point at localhost, which production refuses (#530).
+  FRONTEND_VERIFY_URL: "https://app.example.com/verify-email",
+  FRONTEND_RESET_URL: "https://app.example.com/reset-password",
+  FRONTEND_INVITE_URL: "https://app.example.com/invites/accept",
   FRONTEND_EMAIL_CHANGE_URL: "https://app.example.com/confirm-email-change",
 };
 
@@ -437,46 +440,75 @@ describe("DB_SSL_REJECT_UNAUTHORIZED", () => {
   });
 });
 
-// Kit credential-changes, D-07 and D-10: a confirmation link to this machine opens nothing.
-describe("FRONTEND_EMAIL_CHANGE_URL", () => {
+// Kit credential-changes, D-07 and D-10, and #530: an emailed link to this machine opens nothing.
+const LOCAL_LINKS = {
+  FRONTEND_VERIFY_URL: "http://localhost:3000/verify-email",
+  FRONTEND_RESET_URL: "http://localhost:3000/reset-password",
+  FRONTEND_INVITE_URL: "http://localhost:3000/invites/accept",
+  FRONTEND_EMAIL_CHANGE_URL: "http://localhost:3000/confirm-email-change",
+};
+
+describe.each(Object.entries(LOCAL_LINKS))("%s", (name, localDefault) => {
   it.each([
-    "http://localhost:3000/confirm-email-change",
-    "https://app.localhost/confirm-email-change",
-    "http://127.0.0.1:3000/confirm-email-change",
-    "http://[::1]:3000/confirm-email-change",
+    localDefault,
+    "https://app.localhost/page",
+    "http://127.0.0.1:3000/page",
+    "http://[::1]:3000/page",
   ])("is refused in production as %s", async (url) => {
-    await expect(
-      inProduction({ FRONTEND_EMAIL_CHANGE_URL: url }),
-    ).rejects.toMatchObject({
-      issues: expect.arrayContaining([
+    await expect(inProduction({ [name]: url })).rejects.toMatchObject({
+      issues: [
         expect.objectContaining({
-          path: ["FRONTEND_EMAIL_CHANGE_URL"],
+          path: [name],
           message: expect.not.stringContaining(url),
         }),
-      ]),
+      ],
     });
   });
 
-  it("is accepted in staging as its localhost default, with a warning at start", async () => {
+  it("is refused in production when it is not set, saying what to do", async () => {
     await expect(
       withTestEnv(noop, {
-        overrides: {
-          ...PRODUCTION_BASE,
-          NODE_ENV: "staging",
-          FRONTEND_EMAIL_CHANGE_URL:
-            "http://localhost:3000/confirm-email-change",
-        },
+        overrides: { ...PRODUCTION_BASE, [name]: undefined },
       }),
-    ).resolves.toBeUndefined();
+    ).rejects.toMatchObject({
+      issues: [
+        expect.objectContaining({
+          path: [name],
+          message: expect.stringContaining(
+            "Set it to the frontend's page; unset, it points at localhost.",
+          ),
+        }),
+      ],
+    });
   });
 
-  it("is accepted in production on a real host", async () => {
-    await expect(
-      inProduction({
-        FRONTEND_EMAIL_CHANGE_URL:
-          "https://app.example.com/confirm-email-change",
-      }),
-    ).resolves.toBeUndefined();
+  it.each(["staging", "development"])(
+    "is accepted in %s as its localhost default",
+    async (nodeEnv) => {
+      await expect(
+        withTestEnv(noop, {
+          overrides: {
+            ...PRODUCTION_BASE,
+            NODE_ENV: nodeEnv,
+            [name]: localDefault,
+          },
+        }),
+      ).resolves.toBeUndefined();
+    },
+  );
+});
+
+describe("the emailed-link settings together", () => {
+  it("are all named at once when all are local", async () => {
+    await expect(inProduction(LOCAL_LINKS)).rejects.toMatchObject({
+      issues: Object.keys(LOCAL_LINKS).map((name) =>
+        expect.objectContaining({ path: [name] }),
+      ),
+    });
+  });
+
+  it("are accepted in production on a real host", async () => {
+    await expect(inProduction({})).resolves.toBeUndefined();
   });
 });
 

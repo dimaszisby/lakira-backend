@@ -270,7 +270,7 @@ after `<app>-test`, so a local worker may keep running.
 > production-unsafe switches listed in
 > [ADR-0036](../explanation/decisions/adr-0036-refuse-production-unsafe-env-switches.md):
 > `ALLOW_TEST_HTTP_SERVER=true`, `SWAGGER_REQUIRE_AUTH=false`, `SKIP_DB_LIFECYCLE=true`,
-> `LOG_LEVEL=silly`, `DB_LOGGING=true`, `ENABLE_DUMMY_ENDPOINTS=true` (production only), `DB_SSL_REJECT_UNAUTHORIZED=false` (production only), `EMAIL_PROVIDER=mailpit` (ADR-0048; production only), a loopback `FRONTEND_EMAIL_CHANGE_URL` (ADR-0099; production only, staging warns), `EMAIL_PROVIDER=console` (ADR-0049), and default `guest` RabbitMQ credentials when `RABBITMQ_ENABLED=true`. Every one of them is refused in staging too, except the four marked production only. The process exits before binding a
+> `LOG_LEVEL=silly`, `DB_LOGGING=true`, `ENABLE_DUMMY_ENDPOINTS=true` (production only), `DB_SSL_REJECT_UNAUTHORIZED=false` (production only), `EMAIL_PROVIDER=mailpit` (ADR-0048; production only), a localhost address in `FRONTEND_VERIFY_URL`, `FRONTEND_RESET_URL`, `FRONTEND_INVITE_URL` or `FRONTEND_EMAIL_CHANGE_URL` (production only, staging warns), `EMAIL_PROVIDER=console` (ADR-0049), and default `guest` RabbitMQ credentials when `RABBITMQ_ENABLED=true`. Every one of them is refused in staging too, except the four marked production only. The process exits before binding a
 > listener and logs a structured `[ENV_ERROR]` line naming the offending variable.
 >
 > `JWT_SECRET` is on the same list for its strength: when `NODE_ENV` is `production` or `staging`,
@@ -293,6 +293,11 @@ after `<app>-test`, so a local worker may keep running.
 | `FRONTEND_EMAIL_CHANGE_URL`  | string                             | `http://localhost:3000/confirm-email-change`              |
 | `EMAIL_VERIFICATION_TTL_SEC` | number                             | `86400` (24 h)                                            |
 | `INVITE_TOKEN_TTL_DAYS`      | number                             | `7`                                                       |
+
+Each of the four `FRONTEND_*_URL` settings is the page that the links in one kind of email open. The
+defaults work on a developer's machine only, so a deployment sets all four, for the server and for
+the worker. Production refuses to start while one points at this machine (`localhost`, `127.0.0.1` or
+`::1`), and names each that does. Staging starts, and logs a warning for each.
 
 The provider is chosen by `EMAIL_PROVIDER`, not by `NODE_ENV`, so a staging environment can send
 real mail without pretending to be production. The `console` adapter logs the message, body and
@@ -384,7 +389,8 @@ The **committed** OpenAPI spec file always takes its names from the package name
 variable says, so that the drift gate cannot depend on a shell or an `.env`
 (`scripts/openapi-app-name.js`). The spec served at `/api/v1/docs/openapi.json` follows the runtime
 name. If you set `APP_NAME` to something other than the package name, the served spec and the
-committed file describe different names.
+committed file describe different names. A valid `APP_NAME` doesn't make up for a package name that
+breaks the rule above: `npm run docs:openapi:generate` stops and asks for the package to be renamed.
 
 **This is the one variable not in the Zod schema.** `src/config/app-name.ts` reads
 `process.env.APP_NAME` directly, because `logger.ts` imports it at module load, and going through

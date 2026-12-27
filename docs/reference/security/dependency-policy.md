@@ -117,7 +117,7 @@ Both are pinned to exact content
   - references advisories or changelog,
   - links to affected docs/checklists,
   - states test evidence.
-- If forced downgrades or patch forks are necessary, log a decision entry in `docs/internal/audits/security/audit-2025-11-21/security-audit-log-baseline-simple.md` (or a dedicated `decisions.md` once the dependency topic expands).
+- If forced downgrades or patch forks are necessary, log the decision in `decisions.md` of the current audit run, as `docs/reference/security/security-exceptions-policy.md` says for an exception.
 
 ## Transitive Overrides
 

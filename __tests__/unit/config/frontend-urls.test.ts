@@ -1,8 +1,11 @@
 import { jest } from "@jest/globals";
 import {
+  EMAILED_LINKS,
   isLoopbackUrl,
-  warnWhenEmailChangeUrlIsLocal,
+  warnWhenEmailedLinksAreLocal,
 } from "@/config/frontend-urls.js";
+import { loadEnvOrExit } from "@/config/envManager.js";
+import { withTestEnv } from "../../helpers/env-test-utils.js";
 
 // Kit credential-changes, D-07 and D-10.
 describe("isLoopbackUrl", () => {
@@ -27,37 +30,63 @@ describe("isLoopbackUrl", () => {
   });
 });
 
-describe("warnWhenEmailChangeUrlIsLocal", () => {
-  const LOCAL = "http://localhost:3000/confirm-email-change";
+describe("warnWhenEmailedLinksAreLocal", () => {
+  const REAL = {
+    FRONTEND_VERIFY_URL: "https://staging.example.com/verify-email",
+    FRONTEND_RESET_URL: "https://staging.example.com/reset-password",
+    FRONTEND_INVITE_URL: "https://staging.example.com/invites/accept",
+    FRONTEND_EMAIL_CHANGE_URL:
+      "https://staging.example.com/confirm-email-change",
+  };
+  const LOCAL = {
+    FRONTEND_VERIFY_URL: "http://localhost:3000/verify-email",
+    FRONTEND_RESET_URL: "http://localhost:3000/reset-password",
+    FRONTEND_INVITE_URL: "http://localhost:3000/invites/accept",
+    FRONTEND_EMAIL_CHANGE_URL: "http://localhost:3000/confirm-email-change",
+  };
 
-  it("warns in staging, naming the variable and not the URL", () => {
+  /** What it says for these settings. */
+  const warnings = (nodeEnv: string, links: typeof REAL): string[] => {
     const warn = jest.fn<(message: string) => void>();
+    warnWhenEmailedLinksAreLocal({ NODE_ENV: nodeEnv, ...links }, warn);
+    return warn.mock.calls.map(([message]) => message);
+  };
 
-    expect(warnWhenEmailChangeUrlIsLocal("staging", LOCAL, warn)).toBe(true);
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0][0]).toContain("FRONTEND_EMAIL_CHANGE_URL");
-    expect(warn.mock.calls[0][0]).not.toContain("localhost:3000");
+  it.each(Object.entries(LOCAL))(
+    "warns in staging when only %s is local, naming it and not the URL",
+    (name, url) => {
+      const said = warnings("staging", { ...REAL, [name]: url });
+
+      expect(said).toEqual([
+        expect.stringContaining(`[CONFIG] ${name} points at this machine`),
+      ]);
+      expect(said[0]).not.toContain("localhost:3000");
+    },
+  );
+
+  it("warns once for each when all are local", () => {
+    expect(
+      warnings("staging", LOCAL).map((message) => message.split(" ")[1]),
+    ).toEqual(Object.keys(LOCAL));
+  });
+
+  it("stays quiet in staging on a real host", () => {
+    expect(warnings("staging", REAL)).toEqual([]);
   });
 
   it.each(["development", "test", "production"])(
     "stays quiet in %s",
     (nodeEnv) => {
-      const warn = jest.fn<(message: string) => void>();
-
-      expect(warnWhenEmailChangeUrlIsLocal(nodeEnv, LOCAL, warn)).toBe(false);
-      expect(warn).not.toHaveBeenCalled();
+      expect(warnings(nodeEnv, LOCAL)).toEqual([]);
     },
   );
+});
 
-  it("stays quiet in staging on a real host", () => {
-    const warn = jest.fn<(message: string) => void>();
+// #530: three settings went unchecked because the check named one of them.
+it("covers every FRONTEND_*_URL setting the app reads", async () => {
+  const settings = await withTestEnv(() => Object.keys(loadEnvOrExit()));
 
-    expect(
-      warnWhenEmailChangeUrlIsLocal(
-        "staging",
-        "https://staging.example.com/confirm-email-change",
-        warn,
-      ),
-    ).toBe(false);
-  });
+  expect(
+    settings.filter((name) => /^FRONTEND_\w+_URL$/.test(name)).sort(),
+  ).toEqual(Object.keys(EMAILED_LINKS).sort());
 });
