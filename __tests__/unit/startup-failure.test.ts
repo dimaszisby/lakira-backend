@@ -165,6 +165,9 @@ describe("a process that cannot start", () => {
         RABBITMQ_PASSWORD: "Str0ngPw",
         EMAIL_PROVIDER: "resend",
         RESEND_API_KEY: "none",
+        FRONTEND_VERIFY_URL: "https://app.example.com/verify",
+        FRONTEND_RESET_URL: "https://app.example.com/reset",
+        FRONTEND_INVITE_URL: "https://app.example.com/invite",
         FRONTEND_EMAIL_CHANGE_URL: "https://app.example.com/confirm",
       });
 

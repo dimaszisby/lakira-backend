@@ -181,7 +181,7 @@ Contract fixtures in CI:
   - Connection string stored as the `REDIS_URL` Render env var.
 
 - **Important environment vars on Render (staging):**
-  - `NODE_ENV=production`
+  - `NODE_ENV=staging`
   - `DATABASE_URL=postgres://.../lakira_stage`
   - `REDIS_URL=redis://...`
   - `JWT_SECRET=...` (the app reads only `JWT_SECRET`; give staging its own value, of at least 32
@@ -331,6 +331,10 @@ the VPS rather than Render.
   ([ADR-0050](../explanation/decisions/adr-0050-production-image-defaults-node-env.md)), so a
   container that sets nothing still gets every production startup refusal. A staging container must
   set `NODE_ENV=staging` explicitly; forgetting it fails safe, under production rules.
+- **Emailed links:** set `FRONTEND_VERIFY_URL`, `FRONTEND_RESET_URL`, `FRONTEND_INVITE_URL` and
+  `FRONTEND_EMAIL_CHANGE_URL` to the frontend's pages before the first deploy, for the server and
+  for the worker. Startup refuses one that is unset or points at localhost
+  ([`configuration.md` § Email](configuration.md#email)).
 
 Document those here once created.
 

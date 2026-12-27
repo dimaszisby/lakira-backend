@@ -2,7 +2,7 @@ import "./loadEnv.js";
 import { z } from "zod";
 import { isIanaTimeZone } from "@/utils/time-zone.js";
 import { zod3Messages } from "@/shared/utils/zod3-messages.js";
-import { isLoopbackUrl } from "./frontend-urls.js";
+import { localEmailedLinks } from "./frontend-urls.js";
 
 // Tokens are HS256, so the secret's strength is the signature's. Both are checked in
 // the superRefine below, in production and staging (ADR-0036; kit
@@ -608,6 +608,8 @@ const buildEnvSchema = (nodeEnv: NodeEnv) =>
         })
         .default("http://localhost:8025"),
       EMAIL_FROM: z.string().default("onboarding@resend.dev"),
+      // The pages the links in the emails open. Production refuses a loopback host;
+      // staging warns (credential-changes D-07, D-10, #530).
       FRONTEND_RESET_URL: z
         .string()
         .url()
@@ -620,8 +622,6 @@ const buildEnvSchema = (nodeEnv: NodeEnv) =>
         .string()
         .url()
         .default("http://localhost:3000/invites/accept"),
-      // The page an email-change confirmation link opens. Production refuses a
-      // loopback host; staging warns (credential-changes D-07, D-10).
       FRONTEND_EMAIL_CHANGE_URL: z
         .string()
         .url()
@@ -843,14 +843,14 @@ const buildEnvSchema = (nodeEnv: NodeEnv) =>
         );
       }
 
-      if (
-        data.NODE_ENV === "production" &&
-        isLoopbackUrl(data.FRONTEND_EMAIL_CHANGE_URL)
-      ) {
-        refuse(
-          "FRONTEND_EMAIL_CHANGE_URL",
-          "FRONTEND_EMAIL_CHANGE_URL cannot point at localhost when NODE_ENV=production — email-change confirmation links would open nothing.",
-        );
+      if (data.NODE_ENV === "production") {
+        // Said for a reader who set nothing: the default is what points here.
+        for (const { name, links } of localEmailedLinks(data)) {
+          refuse(
+            name,
+            `${name} cannot point at localhost when NODE_ENV=production — ${links} would open nothing. Set it to the frontend's page; unset, it points at localhost.`,
+          );
+        }
       }
 
       // They write made-up rows for any user who is signed in. Testers use them in staging
