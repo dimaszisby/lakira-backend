@@ -3,8 +3,9 @@
 # hardened multi-stage build (dumb-init, USER node, no devDependencies, dist/
 # only) and cannot run migrations or Jest, which need src/ and devDependencies.
 # This image trades that hardening for full source + devDependencies so local
-# dev (`npm run dev` via tsx watch, source bind-mounted) works. Tests run on the
-# host against the Compose services; there is no containerised test image.
+# dev (`npm run dev` via tsx watch) works. The source is copied in, not mounted,
+# so a change shows after a rebuild. Tests run on the host against the Compose
+# services; there is no containerised test image.
 #
 # Not used in production. If you change the production build flow, edit
 # `Dockerfile`, not this file.

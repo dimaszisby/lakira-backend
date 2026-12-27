@@ -182,13 +182,15 @@ Rules for adding an override:
 
 ## Current Audit Snapshot (2026-12-26)
 
-Full `npm audit`: **24 moderate, 0 high/critical**. Before the change it reported 36: 1 critical, 4 high and
-31 moderate.
+Full `npm audit`: **23 moderate, 0 high/critical**, since #504 on 2026-12-27. #307 had taken it from 36 (1 critical,
+4 high and 31 moderate) to 24.
 `npm audit --omit=dev`: **2 moderate, 0 high/critical**, down from 6 — the value the CI gate evaluates.
 
 ### What changed
 
-All of it is #307, inside the majors already in use and with no release less than a week old:
+#504 removed `nodemon` and the 19 development packages only it pulled in
+([ADR-0151](../../explanation/decisions/adr-0151-the-dev-server-has-one-file-watcher.md)). The rest is #307, inside the
+majors already in use and with no release less than a week old:
 
 | Package                                    | From → to        | Reached through                                     | Surface | Worst severity |
 | ------------------------------------------ | ---------------- | --------------------------------------------------- | ------- | -------------- |
@@ -217,7 +219,6 @@ plugins.
 | `uuid` via `sequelize`                  | moderate | accepted, `npm-audit-findings` D-04; fixed only by a `sequelize` major (a downgrade)  |
 | `glob`, `minimatch` via `jest`          | moderate | dev only, 16 packages of Jest's; 30.5.2 is the newest, and npm's "fix" is a downgrade |
 | `glob`, `minimatch` via `sequelize-cli` | moderate | dev only; 6.6.5 is the newest, and pins `js-beautify` 1.15.4                          |
-| `minimatch` via `nodemon`               | moderate | dev only; 3.1.14 is the newest                                                        |
 
 The fixes for `glob` and `minimatch` are in majors those tools do not accept yet, so an override would break
 rule 1 above.
