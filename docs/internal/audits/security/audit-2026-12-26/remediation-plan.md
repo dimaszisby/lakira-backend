@@ -4,10 +4,10 @@
 
 | remediation_id | finding_id       | action                                                                                                       | owner            | priority | target_date | status  | verification_evidence |
 | -------------- | ---------------- | ------------------------------------------------------------------------------------------------------------ | ---------------- | -------- | ----------- | ------- | --------------------- |
-| REM-001        | SEC-20261226-001 | private                                                                                                      | private          | High     | private     | Done    | #511                  |
-| REM-002        | SEC-20261226-002 | private                                                                                                      | private          | Medium   | private     | Done    | #513                  |
-| REM-003        | SEC-20261226-003 | private                                                                                                      | private          | Low      | private     | Planned | private               |
-| REM-004        | SEC-20261226-004 | private                                                                                                      | private          | Low      | private     | Planned | private               |
+| REM-001        | SEC-20261226-001 | Give both texts a longest size in the schemas, the entity and the table, and limit the trend                 | Repository owner | High     | 2027-01-02  | Done    | #511                  |
+| REM-002        | SEC-20261226-002 | Record who sent an invite, check them when it is accepted, and end their invites with their right to invite  | Repository owner | Medium   | 2027-01-25  | Done    | #513                  |
+| REM-003        | SEC-20261226-003 | End the lockout when a reset completes, and keep the limit on reset requests no longer than a link lives     | Repository owner | Low      | 2027-03-26  | Done    | #525                  |
+| REM-004        | SEC-20261226-004 | Count password attempts, and the requests of those routes, per session                                       | Repository owner | Low      | 2027-03-26  | Done    | #525                  |
 | REM-005        | SEC-20261226-005 | Fail the check when the audit has an error or no `metadata`, and the gate when a report has no findings list | Repository owner | Medium   | 2027-01-25  | Done    | Fixed for #506        |
 | REM-006        | SEC-20261226-006 | Give each secret to the one step that uses it, drop `JWT_SECRET`, and pin actions by commit                  | Repository owner | Medium   | 2027-01-25  | Done    | Fixed for #507        |
 | REM-007        | SEC-20261226-007 | Turn the three on, and make the default workflow token read-only                                             | Repository owner | Low      | 2027-03-26  | Planned | Tracked in #508       |

@@ -50,6 +50,16 @@
 - Decision: the four rows and the four controls stay as they are until `SEC-20261226-003` and `SEC-20261226-004` are
   fixed too.
 - Consequences: until then, `docs/explanation/decisions/` says what the two fixed ones were: ADR-0143 and ADR-0144.
+  Done on 2026-12-27: see ADR-007.
+- Related finding IDs: `SEC-20261226-001`, `SEC-20261226-002`, `SEC-20261226-003`, `SEC-20261226-004`
+
+## ADR-007 - The four private rows are written out (Accepted 2026-12-27)
+
+- Context: `SEC-20261226-003` and `SEC-20261226-004` are fixed in #525, and staging runs all four fixes.
+- Decision: the four rows, their remediation and their four controls show everything. Each control gets the result
+  that this run gave it on `debadeb`, `Partial`, as ADR-005 asks, and not the one that the fix would give.
+- Consequences: no row of this run is private and no control is `Withheld`. ADR-004, ADR-005 and ADR-006 say why the
+  rows were private until now. Whether the four advisories are published is for the owner to decide.
 - Related finding IDs: `SEC-20261226-001`, `SEC-20261226-002`, `SEC-20261226-003`, `SEC-20261226-004`
 
 ## Definition of Done
