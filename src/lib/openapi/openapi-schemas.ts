@@ -564,6 +564,13 @@ export const ChangeMemberRoleRequestSchema = registerSchema(
   }),
 );
 
+export const MakeOwnerRequestSchema = registerSchema(
+  "MakeOwnerRequest",
+  z.object({
+    currentPassword: z.string().min(1).openapi({ example: "OldPass123!" }),
+  }),
+);
+
 export const MemberSchema = registerSchema(
   "Member",
   z.object({

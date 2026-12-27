@@ -45,6 +45,7 @@ type Spec = { paths: Record<string, Record<string, SpecOperation>> };
 export type IdKind =
   | "organization"
   | "membership"
+  | "invite"
   | "category"
   | "metric"
   | "settings"
@@ -75,6 +76,7 @@ export type Operation = {
 const KIND_BY_COLLECTION: Record<string, IdKind> = {
   "/organizations/": "organization",
   "/memberships/": "membership",
+  "/invites/": "invite",
   "/metric-categories/": "category",
   "/metric-settings/": "settings",
   "/metric-logs/": "log",
@@ -224,6 +226,13 @@ export const operations = (): Operation[] =>
         };
       }),
   );
+
+/** Its body, with the caller's real password where it asks for one. */
+export const withPassword = (
+  { body }: Operation,
+  currentPassword: string,
+): Operation["body"] =>
+  body && "currentPassword" in body ? { ...body, currentPassword } : body;
 
 /** The request that puts `ids` in an operation's slots. */
 export const requestFor = (

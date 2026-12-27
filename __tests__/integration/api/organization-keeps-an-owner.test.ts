@@ -3,6 +3,7 @@ import { ChangeMemberRole } from "@/features/auth/application/use-cases/ChangeMe
 import { RemoveMembership } from "@/features/auth/application/use-cases/RemoveMembership.js";
 import { MembershipRepositorySequelize } from "@/features/auth/infrastructure/persistence/MembershipRepositorySequelize.js";
 import { OrganizationInviteRepositorySequelize } from "@/features/auth/infrastructure/persistence/OrganizationInviteRepositorySequelize.js";
+import { OrganizationRepositorySequelize } from "@/features/auth/infrastructure/persistence/OrganizationRepositorySequelize.js";
 import { UserRepositorySequelize } from "@/features/auth/infrastructure/persistence/UserRepositorySequelize.js";
 import { SequelizeTransactionPort } from "@/shared/infrastructure/persistence/SequelizeTransactionPort.js";
 import { api, authHeader, createTestUser } from "../helpers/test-utils.js";
@@ -14,8 +15,8 @@ import {
 
 /**
  * #389, Q3. An organization keeps an owner when two of them demote or remove each
- * other at once: the second request acts on what the first committed. No route makes
- * a second owner today (#464), so the tests write one to the database.
+ * other at once: the second request acts on what the first committed, and by then its
+ * caller is no longer an owner (#464).
  */
 
 const membershipOf = async (userId: string, organizationId: string) => {
@@ -36,10 +37,17 @@ const organizationWith = async (role: "owner" | "admin") => {
   const theirs = await models.Membership.create({
     userId: other.user.id,
     organizationId,
-    role,
+    role: role === "owner" ? "member" : role,
     status: "active",
     joinedAt: new Date(),
   });
+  if (role === "owner") {
+    const made = await api
+      .post(`/api/v1/memberships/${theirs.id}/make-owner`)
+      .set("Authorization", authHeader(caller.token))
+      .send({ currentPassword: caller.payload.password });
+    expect(made.status).toBe(200);
+  }
   return {
     organizationId,
     token: caller.token,
@@ -77,6 +85,7 @@ const heldAtTheWrite = () => {
       memberships,
       invites,
       new UserRepositorySequelize(),
+      new OrganizationRepositorySequelize(),
       tx,
     ),
   };
@@ -115,6 +124,7 @@ describe("two owners who act on each other at once leave one owner (#389)", () =
             organizationId: org.organizationId,
             newRole: "member",
             actorRole: "owner",
+            actorUserId: org.otherUserId,
           })
         : held.remove.execute({
             membershipId: org.callerMembershipId,
@@ -135,8 +145,8 @@ describe("two owners who act on each other at once leave one owner (#389)", () =
       where: { organizationId: org.organizationId, role: "owner" },
     });
     expect(owners.map((row) => row.userId)).toEqual([org.otherUserId]);
-    expect(refused.status).toBe(400);
-    expect(refused.body.message).toMatch(/last owner of the organization/);
+    expect(refused.status).toBe(403);
+    expect(refused.body.message).toMatch(/^Forbidden: only owner can /);
   });
 
   it("still lets an owner demote another while a second one stays", async () => {

@@ -8,6 +8,7 @@ import { MembershipRepository } from "../../domain/repositories/MembershipReposi
 import { PasswordHasher } from "../ports/PasswordHasher.js";
 import { TokenProvider } from "../ports/TokenProvider.js";
 import { accessTokenPayload } from "../access-token-payload.js";
+import { createOwnOrganization } from "../create-own-organization.js";
 import { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 import { IssueRefreshToken } from "./IssueRefreshToken.js";
 import { AuthUser } from "../../domain/entities/AuthUser.js";
@@ -68,20 +69,9 @@ export class RegisterUser {
           tx,
         );
 
-        const slugPrefix = username
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, "-")
-          .slice(0, 91);
-        const slug = slugPrefix + "-" + user.id.slice(0, 8);
-        const org = await this.orgRepo.create({ name: username, slug }, tx);
-
-        await this.membershipRepo.create(
-          {
-            userId: user.id,
-            organizationId: org.id,
-            role: "owner",
-            status: "active",
-          },
+        const org = await createOwnOrganization(
+          { id: user.id, username },
+          { orgRepo: this.orgRepo, membershipRepo: this.membershipRepo },
           tx,
         );
 

@@ -144,20 +144,19 @@ export class MembershipRepositorySequelize implements MembershipRepository {
     return toDomainMembership(row);
   }
 
-  async countOwnersForUpdate(
+  async findOwnersForUpdate(
     organizationId: string,
     tx: PersistenceTransaction,
-  ): Promise<number> {
+  ): Promise<Membership[]> {
     // A row whose role changed while this waited is checked again, and left out.
     const owners = await models.Membership.findAll({
-      attributes: ["id"],
       where: { organizationId, role: "owner", status: "active" },
       // One order for every caller, so two of them cannot deadlock.
       order: [["id", "ASC"]],
       lock: Transaction.LOCK.UPDATE,
       transaction: tx as Transaction,
     });
-    return owners.length;
+    return owners.map(toDomainMembership);
   }
 
   async delete(id: string, tx?: PersistenceTransaction): Promise<void> {

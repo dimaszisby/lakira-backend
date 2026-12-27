@@ -271,8 +271,8 @@ export const createUserRateLimiter = () =>
 export const userRateLimiter = createUserRateLimiter();
 
 /**
- * The password change, the list of sessions and both ways to end one: per user and
- * session, with the user limiter's numbers. Under the user limiter a user's sessions
+ * The password change, the list of sessions, both ways to end one, and making an owner:
+ * per user and session, with the user limiter's numbers. Under the user limiter a user's sessions
  * shared one budget, with every other write they made (ADR-0148).
  */
 export const createCredentialRateLimiter = () =>

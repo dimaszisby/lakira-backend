@@ -23,7 +23,8 @@ npm run security:audit:seed
 node --env-file=tmp/security/audit/api.env --import ./dist/instrument.js dist/server.js
 ```
 
-The seed makes a new database each time, with two organizations and an owner, an admin and a member in each.
+The seed makes a new database each time, with two organizations and an owner, an admin and a member in each,
+and an invite from each of them.
 It writes their password, the token secret and the API's settings to `tmp/security/audit/`, which git ignores.
 
 In another terminal:

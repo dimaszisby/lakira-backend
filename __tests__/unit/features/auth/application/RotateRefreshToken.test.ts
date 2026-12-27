@@ -103,7 +103,7 @@ const build = () => {
     findActiveByUsers: jest.fn(),
     create: jest.fn(),
     save: jest.fn(),
-    countOwnersForUpdate: jest.fn(),
+    findOwnersForUpdate: jest.fn(),
     delete: jest.fn(),
   };
   const tokenProvider: jest.Mocked<TokenProvider> = {

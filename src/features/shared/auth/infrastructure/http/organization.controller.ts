@@ -11,6 +11,7 @@ import {
   createInviteBody,
   acceptInviteBody,
   changeMemberRoleBody,
+  makeOwnerBody,
   orgIdParam,
   membershipIdParam,
   membershipPageQuery,
@@ -29,6 +30,9 @@ const pickCreateInvite = pickValidated(
 const pickAcceptInvite = pickValidated(z.object({ body: acceptInviteBody }));
 const pickChangeMemberRole = pickValidated(
   z.object({ body: changeMemberRoleBody, params: membershipIdParam }),
+);
+const pickMakeOwner = pickValidated(
+  z.object({ body: makeOwnerBody, params: membershipIdParam }),
 );
 const pickMembershipId = pickValidated(z.object({ params: membershipIdParam }));
 const pickMembersPage = pickValidated(
@@ -158,9 +162,30 @@ const changeMemberRole = (feature: OrgFeature) =>
       organizationId: req.membership.organizationId,
       newRole: role,
       actorRole: req.membership.role,
+      actorUserId: req.user.id,
     });
 
     successResponse(res, 200, null, "Member role updated successfully");
+  });
+
+const makeOwner = (feature: OrgFeature) =>
+  catchAsync(async (req: AuthRequest, res: Response) => {
+    assertAuthenticated(req);
+    const {
+      body: { currentPassword },
+      params: { id: membershipId },
+    } = pickMakeOwner(req);
+
+    await feature.makeOwner.execute({
+      membershipId,
+      organizationId: req.membership.organizationId,
+      actorRole: req.membership.role,
+      actorUserId: req.user.id,
+      callerSessionId: req.sessionId ?? null,
+      currentPassword,
+    });
+
+    successResponse(res, 200, null, "Member is now an owner");
   });
 
 const listMembers = (feature: OrgFeature) =>
@@ -216,6 +241,7 @@ export const createOrganizationController = (feature: OrgFeature) => ({
   cancelInvite: cancelInvite(feature),
   removeMembership: removeMembership(feature),
   changeMemberRole: changeMemberRole(feature),
+  makeOwner: makeOwner(feature),
   listMembers: listMembers(feature),
   listMyOrganizations: listMyOrganizations(feature),
 });

@@ -4,6 +4,7 @@ import type { AuthFeature } from "../../feature.js";
 import { authMiddleware } from "./authMiddleware.js";
 import { requireVerifiedEmail } from "./requireVerifiedEmail.js";
 import {
+  credentialRateLimiter,
   inviteRateLimiter,
   userRateLimiter,
 } from "@/shared/middleware/rate-limiter.js";
@@ -12,6 +13,7 @@ import {
   createInviteSchema,
   acceptInviteSchema,
   changeMemberRoleSchema,
+  makeOwnerSchema,
   removeMembershipSchema,
   listMembersSchema,
   listInvitesSchema,
@@ -120,7 +122,17 @@ export const createMembershipRouter = (feature: AuthFeature) => {
     controller.changeMemberRole,
   );
 
+  router.post(
+    "/:id/make-owner",
+    authMiddleware,
+    credentialRateLimiter,
+    requireJsonObjectBody(),
+    validate(makeOwnerSchema),
+    controller.makeOwner,
+  );
+
   router.all("/:id", methodNotAllowed(["DELETE", "PATCH"]));
+  router.all("/:id/make-owner", methodNotAllowed(["POST"]));
 
   return router;
 };

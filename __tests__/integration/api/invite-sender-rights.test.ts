@@ -393,6 +393,7 @@ describe("a removal that runs at the same moment", () => {
       new HeldMemberships(),
       new OrganizationInviteRepositorySequelize(),
       new UserRepositorySequelize(),
+      new OrganizationRepositorySequelize(),
       new SequelizeTransactionPort(),
     ).execute({
       membershipId: org.staffMembershipId,
