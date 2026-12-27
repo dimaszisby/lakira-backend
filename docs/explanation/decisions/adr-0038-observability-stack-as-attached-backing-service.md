@@ -1,12 +1,18 @@
 # ADR-0038 — The observability stack attaches as a backing service, not a bundled dependency
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-27), as amended by [ADR-0149](./adr-0149-telemetry-starts-before-the-app.md)
 - **Date:** 2026-08-17
 - **Related:** Depends on [ADR-0041](./adr-0041-logs-as-event-streams-on-stdout.md) — the log stream
   must exist before a collector can be pointed at it. Extends the deferral recorded in
   [ADR-0021](./adr-0021-sentry-init-lifecycle.md) ("APM/tracing is its own (P2-5.4) decision and
   likely Prometheus + OpenTelemetry, not Sentry traces"). Made cheaper by [ADR-0042](./adr-0042-vps-compose-deployment-topology.md).
 - **Origin:** `TF-5` in the twelve-factor audit kit — [`twelve-factor`](../../internal/audits/twelve-factor/audit-2026-08-17.md)
+
+> **Status note (2026-12-27).** The owner accepted this record in the plan for #241.
+> [ADR-0149](./adr-0149-telemetry-starts-before-the-app.md) changes four points of it. Telemetry starts in a preload, not
+> beside `Sentry.init`. The local stack is one container in `docker-compose.yml`, not a second Compose file. Each
+> deployment chooses what receives the data, so decision 3 no longer binds production. There is no `OTEL_SERVICE_NAME`.
+> Its remark that Sentry's metrics are weak is out of date, and the choice doesn't rest on it.
 
 ---
 

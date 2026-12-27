@@ -370,7 +370,7 @@ done
 # name, which does not change. The pattern matches only the template's own
 # values, so a second run changes nothing.
 # ---------------------------------------------------------------------------
-COMPOSE_NAMES="postgres_db|redis_cache|rabbitmq_queue|mailpit|node_app|node_worker|backend_network|db_data_volume|redis_data_volume|rabbitmq_data_volume"
+COMPOSE_NAMES="postgres_db|redis_cache|rabbitmq_queue|mailpit|grafana_local|node_app|node_worker|backend_network|db_data_volume|redis_data_volume|rabbitmq_data_volume"
 rewrite_file "$REPO_ROOT/docker-compose.yml" sed -E \
   "s/^([[:space:]]*(container_name|name):[[:space:]]*)(${COMPOSE_NAMES})([[:space:]]*(#.*)?)$/\1${DB_SLUG}_\3\4/"
 

@@ -6,6 +6,7 @@ import type { InitSentryOptions } from "@/utils/sentry-init.js";
 // SDK and load the module fresh under each env, so no event is ever sent.
 jest.mock("@sentry/node", () => ({
   init: jest.fn(),
+  openTelemetryIntegration: jest.fn(() => ({ name: "OpenTelemetry" })),
   onUnhandledRejectionIntegration: jest.fn((options: unknown) => ({
     name: "OnUnhandledRejection",
     options,
@@ -17,6 +18,7 @@ type Named = { name: string; options?: unknown };
 const callInit = async (
   dsn: string,
   options: InitSentryOptions,
+  telemetryRuns = false,
 ): Promise<jest.Mock> => {
   let init: jest.Mock = jest.fn();
   await withTestEnv(
@@ -25,6 +27,8 @@ const callInit = async (
       init = Sentry.init as unknown as jest.Mock;
       init.mockClear();
       await jest.isolateModulesAsync(async () => {
+        const { setTelemetryRunning } = await import("@/telemetry/handle.js");
+        if (telemetryRuns) setTelemetryRunning(async () => undefined);
         const { initSentry } = await import("@/utils/sentry-init.js");
         initSentry(options);
       });
@@ -94,5 +98,21 @@ describe("initSentry (#313, ADR-0103)", () => {
       .integrations(DEFAULTS)
       .map(({ name }) => name);
     expect(names).toEqual(["Http", "OnUnhandledRejection"]);
+  });
+
+  // #241, ADR-0149: one system traces, and an error leads to its trace.
+  it("leaves tracing to OpenTelemetry when that runs", async () => {
+    const alone = optionsOf(await callInit(DSN, { processName: "api" }));
+    expect(alone.tracesSampleRate).toBe(0);
+
+    const beside = optionsOf(await callInit(DSN, { processName: "api" }, true));
+    // Not 0: at 0 Sentry decides about traces, and gives errors ids of its own.
+    expect(beside).not.toHaveProperty("tracesSampleRate");
+    expect(beside.integrations(DEFAULTS).map(({ name }) => name)).toEqual([
+      "Dedupe",
+      "Http",
+      "OnUnhandledRejection",
+      "OpenTelemetry",
+    ]);
   });
 });

@@ -16,6 +16,7 @@ const SAFE: Settings = {
   RABBITMQ_ENABLED: true,
   RABBITMQ_URL: `amqps://svc:${PASSWORD}@${HOST}:5671`,
   RABBITMQ_HOST: HOST,
+  OTEL_EXPORTER_OTLP_ENDPOINT: `https://${HOST}/otlp`,
 };
 
 const warningsFor = (settings: Partial<Settings>): string[] => {
@@ -36,6 +37,12 @@ describe("warnWhenConnectionsAreInClearText (#510)", () => {
       "RabbitMQ",
     ],
     ["RABBITMQ_HOST", { RABBITMQ_URL: undefined }, "RabbitMQ"],
+    // #241
+    [
+      "OTEL_EXPORTER_OTLP_ENDPOINT",
+      { OTEL_EXPORTER_OTLP_ENDPOINT: `http://${HOST}:4318` },
+      "traces and metrics",
+    ],
   ])("warns once about %s for %j", (variable, settings, service) => {
     const warnings = warningsFor(settings);
 
@@ -53,17 +60,19 @@ describe("warnWhenConnectionsAreInClearText (#510)", () => {
   });
 
   it.each<[string, Partial<Settings>]>([
-    ["both use TLS", {}],
+    ["all use TLS", {}],
     ["a TLS scheme is in capitals", { REDIS_URL: `REDISS://${HOST}:6379` }],
     [
-      "both are on this machine",
+      "all are on this machine",
       {
         REDIS_URL: "redis://localhost:6379",
         REDIS_HOST: "localhost",
         RABBITMQ_URL: undefined,
         RABBITMQ_HOST: "127.0.0.1",
+        OTEL_EXPORTER_OTLP_ENDPOINT: "http://localhost:4318",
       },
     ],
+    ["telemetry is off", { OTEL_EXPORTER_OTLP_ENDPOINT: undefined }],
     [
       "RabbitMQ is off",
       { RABBITMQ_ENABLED: false, RABBITMQ_URL: `amqp://${HOST}` },

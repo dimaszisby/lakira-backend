@@ -1,5 +1,6 @@
 import * as Sentry from "@sentry/node";
 import { env } from "@/config/envManager.js";
+import { isTelemetryRunning } from "@/telemetry/handle.js";
 import { SENTRY_DATA_COLLECTION, SENTRY_SCRUB_HOOKS } from "./sentry-scrub.js";
 
 type Integration = ReturnType<typeof Sentry.onUnhandledRejectionIntegration>;
@@ -24,10 +25,15 @@ export const initSentry = ({
   dedupe = true,
 }: InitSentryOptions): void => {
   if (!env.SENTRY_DSN) return;
+  const telemetryTraces = isTelemetryRunning();
 
   Sentry.init({
     dsn: env.SENTRY_DSN,
-    tracesSampleRate: env.SENTRY_TRACES_SAMPLE_RATE,
+    // With OpenTelemetry running, Sentry traces nothing. Left out rather than 0: at 0 Sentry
+    // still decides about traces, and errors would carry its ids, not the trace's (ADR-0149).
+    ...(telemetryTraces
+      ? {}
+      : { tracesSampleRate: env.SENTRY_TRACES_SAMPLE_RATE }),
     environment: env.NODE_ENV,
     release: env.APP_RELEASE,
     initialScope: { tags: { process: processName } },
@@ -52,6 +58,8 @@ export const initSentry = ({
       // Its default "warn" mode prints the rejection's raw stack with console.error,
       // past the logger's masking; the entry point's own handler logs it (ADR-0103).
       Sentry.onUnhandledRejectionIntegration({ mode: "none" }),
+      // An error then carries the id of the trace it happened in.
+      ...(telemetryTraces ? [Sentry.openTelemetryIntegration()] : []),
       ...integrations,
     ],
   });

@@ -142,6 +142,18 @@ describe("feature boundaries in ESLint (ADR-0044)", () => {
       60_000,
     );
 
+    // ADR-0149: its one lazy import keeps the telemetry SDK out of a process that has it off.
+    it("lets src/instrument.ts import telemetry lazily, and nothing else", () => {
+      expect(rejected("src/instrument.ts")).toEqual(ALL_LINES);
+      expect([
+        ...reportedLines(
+          "src/instrument.ts",
+          'export const a = () => import("./telemetry/start.js");\n',
+          "no-restricted-syntax",
+        ),
+      ]).toEqual([]);
+    }, 60_000);
+
     it("is not triggered by a package whose name only contains `module`", () => {
       const source = 'import "module-alias";\nimport "@/shared/module.js";\n';
       expect([

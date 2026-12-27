@@ -179,15 +179,15 @@ upstream that alters a metric table, leave that one out
 
 ## 5. Read the open findings before you ship
 
-The script removed `docs/internal/`, which held the upstream SaaS-readiness audit — the honest
-assessment of this template. To read it, re-run step 2 with `--keep-internal` on a fresh copy, or
-read it in the upstream repository; its live status is
-`docs/internal/audits/saas-readiness/FINAL-AUDIT-SUMMARY.md`. As of the run of 2026-12-23 the
-verdict is **GOLD**: no P0 or P1 is open, the session-handling finding that held the base back is
-confirmed closed, and all six caveats hold closed. Read its open P2 findings before you ship. The
-production deploy gate cannot be passed by a pull-request merge, and there is no metrics or tracing
-beyond Sentry. The script generates `JWT_SECRET`, the database password and the broker login, not a
-Redis password (step 3). Other open findings are P3 hardening.
+The script removed `docs/internal/`, which held the upstream SaaS-readiness audit — the honest assessment of
+this template. To read it, re-run step 2 with `--keep-internal` on a fresh copy, or read it in the upstream
+repository; its live status is `docs/internal/audits/saas-readiness/FINAL-AUDIT-SUMMARY.md`. As of the run of
+2026-12-23 the verdict is **GOLD**: no P0 or P1 is open, the session-handling finding that held the base back
+is confirmed closed, and all six caveats hold closed. Read its open P2 findings before you ship. The
+production deploy gate cannot be passed by a pull-request merge. Errors, traces and metrics are built in and
+off: [Turn on observability](../how-to/operations/turn-on-observability.md) is the checklist. The script
+generates `JWT_SECRET`, the database password and the broker login, not a Redis password (step 3). Other open
+findings are P3 hardening.
 
 The two findings that used to sit here are **closed**:
 

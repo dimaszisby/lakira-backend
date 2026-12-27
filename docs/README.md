@@ -25,9 +25,10 @@ verbatim from a clean clone.
 ## How-to guides — task-oriented
 
 - [`development/`](./how-to/development/) — regenerate the OpenAPI spec, run Postgres in Docker,
-  read application logs, read outbound email locally
+  read application logs, read outbound email, see traces and metrics locally
 - [`testing/`](./how-to/testing/) — run the test suites
 - [`ci-cd/`](./how-to/ci-cd/) — the daily pipeline playbook, the pre-production smoke sequence
+- [`operations/`](./how-to/operations/) — turn on observability: errors, traces, metrics, alerts
 - [`security/`](./how-to/security/) — run an audit, the release delta SOP, the branch model
 
 ## Reference — information-oriented
@@ -36,6 +37,7 @@ verbatim from a clean clone.
 | ---------------------------------------------------------- | -------------------------------------------------------------------------- |
 | [`api/`](./reference/api/)                                 | Generated OpenAPI 3.1 contract. **Do not hand-edit.**                      |
 | [`configuration.md`](./reference/configuration.md)         | Every environment variable, its type and default                           |
+| [`telemetry.md`](./reference/telemetry.md)                 | Every metric and trace attribute the app sends, and what never leaves      |
 | [`commands.md`](./reference/commands.md)                   | Every npm script worth running                                             |
 | [`database-schema.md`](./reference/database-schema.md)     | Tables, columns, constraints                                               |
 | [`environments.md`](./reference/environments.md)           | Environment/secret matrix                                                  |

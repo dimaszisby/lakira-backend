@@ -1,3 +1,4 @@
+import { isSpanContextValid, trace, TraceFlags } from "@opentelemetry/api";
 import { createLogger, format, transports, Logger } from "winston";
 import { SENSITIVE_KEY_PATTERN } from "../config/sensitive-keys.js";
 import { requestIdStorage } from "@/shared/middleware/request-id.js";
@@ -289,13 +290,28 @@ const attachRequestId = format((info) => {
   return info;
 });
 
+// The ids of the trace being recorded, under the names a log backend links by (ADR-0149). Only
+// of one that is kept: with a sampling rate below 1, the id of any other leads nowhere. With
+// telemetry off there is never one, and the API package alone does nothing.
+const attachTraceIds = format((info) => {
+  const span = trace.getActiveSpan()?.spanContext();
+  if (
+    span &&
+    isSpanContextValid(span) &&
+    (span.traceFlags & TraceFlags.SAMPLED) !== 0
+  ) {
+    Object.assign(info, { trace_id: span.traceId, span_id: span.spanId });
+  }
+  return info;
+});
+
 // Winston's `colorize()` rewrites `info.level` to "\x1b[32minfo\x1b[39m". Uppercasing that
 // whole string also uppercases the escape terminator ("\x1b[39m" -> "\x1b[39M"), which is not
 // a valid SGR sequence — which is why the dev console colours never actually rendered.
 // The uncolourised level is still available under winston's LEVEL symbol, so uppercase only
 // that word within the colourised string and leave the escape codes untouched.
 const logFormat = printf((info) => {
-  const { message, timestamp, stack, requestId } = info;
+  const { message, timestamp, stack, requestId, trace_id: traceId } = info;
   const plainLevel = String(
     (info as unknown as Record<symbol, unknown>)[LEVEL] ?? info.level,
   );
@@ -303,7 +319,9 @@ const logFormat = printf((info) => {
     plainLevel,
     plainLevel.toUpperCase(),
   );
-  const rid = requestId ? ` [${requestId}]` : "";
+  const rid =
+    (requestId ? ` [${requestId}]` : "") +
+    (traceId ? ` [trace ${traceId}]` : "");
   return `${timestamp}${rid} [${level}]: ${String(stack || message)}`;
 });
 
@@ -315,6 +333,7 @@ const logger: Logger = createLogger({
     errors({ stack: true }),
     splat(),
     attachRequestId(),
+    attachTraceIds(),
     redactSensitive(),
     json(),
   ),

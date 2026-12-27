@@ -90,7 +90,7 @@ The workflow (`name: Lakira Backend CI`) has these jobs:
    dependencies only and no package manager (ADR-0147), `NODE_ENV` defaulting to `production`,
    `/health` and `/ready` served in production mode against its own TLS Postgres and Redis, and a
    clean stop on SIGTERM (ADR-0055).
-   It then starts the worker, `node dist/worker.js`, from the same image against its own RabbitMQ,
+   It then starts the worker, `node --import ./dist/instrument.js dist/worker.js`, from the same image against its own RabbitMQ,
    waits until every work queue has a consumer, and stops it cleanly (#319 Y63). It is the only
    place CI builds the image; the image is not pushed or deployed. It waits for no other job
 8. **deploy_staging** (needs `checks`, `tests`, `contract_local` and `image_smoke`) – Deploy backend

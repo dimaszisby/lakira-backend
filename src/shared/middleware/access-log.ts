@@ -2,6 +2,7 @@ import morgan from "morgan";
 import type { Request, Response } from "express";
 import logger from "@/utils/logger.js";
 import { maskEmails } from "@/utils/mask-emails.js";
+import { isProbePath } from "@/shared/constants/probe-paths.js";
 
 /**
  * HTTP access logging — ADR-0041 item 4.
@@ -15,9 +16,6 @@ import { maskEmails } from "@/utils/mask-emails.js";
  * tells morgan to write nothing itself. That is the seam morgan offers for handing
  * the structured token values to another sink instead of stringifying them.
  */
-
-/** Probe paths excluded so orchestrator traffic does not drown the stream. */
-const PROBE_PATHS = new Set(["/api/v1/health", "/api/v1/ready"]);
 
 /**
  * Path only — the query string is deliberately dropped.
@@ -49,7 +47,8 @@ export const accessLogMiddleware = morgan<Request, Response>(
     return null;
   },
   {
-    skip: (req) => PROBE_PATHS.has(pathWithoutQuery(req as Request)),
+    // Left out so a platform's health checks do not drown the stream.
+    skip: (req) => isProbePath((req as Request).originalUrl),
   },
 );
 

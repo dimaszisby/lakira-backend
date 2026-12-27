@@ -21,7 +21,7 @@ import {
  * with an owner, an admin and a member in each, and data that belongs to each of them.
  *
  *   npm run security:audit:seed
- *   node --env-file=tmp/security/audit/api.env dist/server.js
+ *   node --env-file=tmp/security/audit/api.env --import ./dist/instrument.js dist/server.js
  *   npm run security:audit:probe
  *
  * It takes the database server and Redis from `.env.test` or the shell, creates a
@@ -300,7 +300,7 @@ const main = async () => {
 
   logger.info(`[security:audit:seed] Created ${connection.database}`);
   logger.info(
-    `[security:audit:seed] Start the built API with: node --env-file=${path.relative(process.cwd(), API_ENV_FILE)} dist/server.js`,
+    `[security:audit:seed] Start the built API with: node --env-file=${path.relative(process.cwd(), API_ENV_FILE)} --import ./dist/instrument.js dist/server.js`,
   );
 };
 

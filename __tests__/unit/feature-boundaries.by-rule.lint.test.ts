@@ -201,6 +201,9 @@ describe("each boundary rule refuses an import itself (#424 K41)", () => {
   it("holds the files on the inner layers' lists to what they import today", () => {
     expectCases("src/utils/logger.ts", [
       { spec: "winston", rejected: false },
+      // The API package only: an SDK would be loaded with telemetry off (ADR-0149).
+      { spec: "@opentelemetry/api", rejected: false },
+      { spec: "@opentelemetry/sdk-trace", rejected: true },
       { spec: "../config/sensitive-keys.js", rejected: false },
       { spec: "@/shared/middleware/request-id.js", rejected: false },
       { spec: "@/utils/redis-client.js", rejected: true, rule: "leafList" },
