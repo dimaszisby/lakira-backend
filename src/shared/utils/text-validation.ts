@@ -1,3 +1,13 @@
+// Characters for a pattern in the spec, written as the inside of a `[...]`. They are spelled
+// out because the contract run reads the pattern with Python's `re`, whose `\s` is not
+// JavaScript's (ADR-0107).
+export const CONTROL_CHARS = "\\u0000-\\u001F\\u007F";
+/** What `trim()` removes, but for the control characters among it. */
+export const TRIM_SPACES =
+  "\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF";
+/** What `trim()` removes. */
+export const TRIM_WHITESPACE = `\\u0009-\\u000D${TRIM_SPACES}`;
+
 export const getUnicodeLength = (value: string) => Array.from(value).length;
 
 export const hasInvalidControlChars = (

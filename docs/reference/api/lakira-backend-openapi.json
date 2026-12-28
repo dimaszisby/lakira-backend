@@ -1094,7 +1094,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 64,
-            "pattern": "^[^\\u0000-\\u001F\\u007F]*$"
+            "pattern": "^[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]*[^\\u0000-\\u001F\\u007F\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]+[^\\u0000-\\u001F\\u007F]*$"
           },
           "color": {
             "type": "string",
@@ -1123,7 +1123,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 64,
-            "pattern": "^[^\\u0000-\\u001F\\u007F]*$"
+            "pattern": "^[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]*[^\\u0000-\\u001F\\u007F\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]+[^\\u0000-\\u001F\\u007F]*$"
           },
           "color": {
             "type": "string",
@@ -1366,7 +1366,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 128,
-            "pattern": "^[^\\u0000-\\u001F\\u007F]*$"
+            "pattern": "^[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]*[^\\u0000-\\u001F\\u007F\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]+[^\\u0000-\\u001F\\u007F]*$"
           },
           "description": {
             "type": "string",
@@ -1377,7 +1377,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 32,
-            "pattern": "^[^\\u0000-\\u001F\\u007F]*$"
+            "pattern": "^[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]*[^\\u0000-\\u001F\\u007F\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]+[^\\u0000-\\u001F\\u007F]*$"
           },
           "isPublic": {
             "type": "boolean",
@@ -1403,7 +1403,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 128,
-            "pattern": "^[^\\u0000-\\u001F\\u007F]*$"
+            "pattern": "^[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]*[^\\u0000-\\u001F\\u007F\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]+[^\\u0000-\\u001F\\u007F]*$"
           },
           "description": {
             "type": "string",
@@ -1414,7 +1414,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 32,
-            "pattern": "^[^\\u0000-\\u001F\\u007F]*$"
+            "pattern": "^[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]*[^\\u0000-\\u001F\\u007F\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]+[^\\u0000-\\u001F\\u007F]*$"
           },
           "isPublic": {
             "type": "boolean"
@@ -4589,7 +4589,8 @@
                   "minLength": 1,
                   "pattern": "[^\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
                 }
-              }
+              },
+              "additionalProperties": false
             },
             "required": false,
             "name": "filter",
@@ -5000,7 +5001,8 @@
                 "categoryId": {
                   "$ref": "#/components/schemas/Uuid"
                 }
-              }
+              },
+              "additionalProperties": false
             },
             "required": false,
             "name": "filter",
@@ -5452,7 +5454,8 @@
                   "type": "number",
                   "minimum": 0
                 }
-              }
+              },
+              "additionalProperties": false
             },
             "required": false,
             "name": "filter",
@@ -6189,7 +6192,8 @@
                 "isActive": {
                   "type": "boolean"
                 }
-              }
+              },
+              "additionalProperties": false
             },
             "required": false,
             "name": "filter",

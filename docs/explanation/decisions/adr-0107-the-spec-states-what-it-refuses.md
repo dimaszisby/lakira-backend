@@ -181,6 +181,18 @@ it, `not: {}` on the two properties and `additionalProperties: false`, are below
   without its flag is judged by the stored flag ([ADR-0133](./adr-0133-metric-settings-are-judged-as-stored.md)). Its
   one rewrite is `_pair_settings_flags`.
 
+- **Four filters and three text fields, added 2026-12-28 (#543, #544).** Each is a refusal decision 2 has the spec
+  state, and `openapi-request-rules.test.ts` compares each with its route:
+  - the `filter` of the four metric lists is closed (`additionalProperties: false`), since the routes refuse a filter
+    they do not know;
+  - a metric's `name` and `defaultUnit` and a category's `name` ask for one character that trimming keeps. The
+    display pattern does not fit them: it takes a tab at either end, and these routes refuse one anywhere.
+
+  The contract run had not seen the filters, because the hook made the tool take 459 of 1,735 requests for invalid
+  ones, and then any refusal passes. The hook now changes a query in place, and `require_a_judged_answer` fails the
+  run on any request that would not count. It excepts the body of `PUT /metric-settings/{id}`, where the tool ignores
+  the `if` rules above and makes bodies the spec refuses.
+
 - **`npm run contract:local:gate`** exits 0 with 1544 cases on 45 operations, in all three phases.
 
 ## Links

@@ -6,6 +6,8 @@ import { sequelize, models } from "@/infrastructure/db/models.js";
 import { env } from "@/config/envManager.js";
 import { BcryptPasswordHasher } from "@/features/auth/infrastructure/providers/BcryptPasswordHasher.js";
 import { JwtTokenProvider } from "@/features/auth/infrastructure/providers/JwtTokenProvider.js";
+import { LinkTokenCrypto } from "@/features/auth/infrastructure/providers/LinkTokenCrypto.js";
+import { RefreshTokenCrypto } from "@/features/auth/infrastructure/providers/RefreshTokenCrypto.js";
 import logger from "./logger.js";
 
 const OUTPUT_PATH = path.resolve(process.cwd(), "tmp/contract-seed.json");
@@ -115,6 +117,137 @@ const INVITE_IDS = Array.from(
     `f3f3f3f3-f3f3-4f3f-8f3f-${String(1 + index).padStart(12, "0")}`,
 );
 
+// The people the contract hook spends, one per request, on the routes that need a password, a
+// link or a session, or that end what they act on (#248). A run that uses them all fails and
+// says so: raise this number then.
+const PEOPLE_COUNT = 1000;
+const PERSON_PASSWORD = "ContractPerson!123";
+const PEOPLE_EXPIRE_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Each secret as its owner would hold it. The database gets only its hash. */
+const buildPeople = () => {
+  const links = new LinkTokenCrypto();
+  const sessions = new RefreshTokenCrypto();
+  return Array.from({ length: PEOPLE_COUNT }, (_, index) => ({
+    id: randomUUID(),
+    email: `contract-person-${index}@example.com`,
+    username: `contract_person_${index}`,
+    // The organization they own. They are a member of the primary one, where they are signed in.
+    organizationId: randomUUID(),
+    membershipId: randomUUID(),
+    sessionId: randomUUID(),
+    otherSessionId: randomUUID(),
+    refreshToken: sessions.generate(),
+    resetToken: links.generate(),
+    verificationToken: links.generate(),
+    emailChangeToken: links.generate(),
+    inviteToken: links.generate(),
+  }));
+};
+
+type ContractPerson = ReturnType<typeof buildPeople>[number];
+
+async function seedPeople(
+  people: ContractPerson[],
+  passwordHash: string,
+  transaction: Transaction,
+) {
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + PEOPLE_EXPIRE_MS);
+  const links = new LinkTokenCrypto();
+  const sessions = new RefreshTokenCrypto();
+  const link = (userId: string, token: string) => ({
+    userId,
+    tokenHash: links.hash(token),
+    expiresAt,
+  });
+
+  await models.User.bulkCreate(
+    people.map(({ id, email, username }) => ({
+      id,
+      email,
+      username,
+      password: passwordHash,
+      isPublicProfile: false,
+    })),
+    { transaction },
+  );
+  await models.Organization.bulkCreate(
+    people.map((person, index) => ({
+      id: person.organizationId,
+      name: `Contract Person ${index}`,
+      slug: `contract-person-${index}`,
+    })),
+    { transaction },
+  );
+  await models.Membership.bulkCreate(
+    people.flatMap((person) => [
+      {
+        userId: person.id,
+        organizationId: person.organizationId,
+        role: "owner" as const,
+        status: "active" as const,
+        joinedAt: now,
+      },
+      {
+        id: person.membershipId,
+        userId: person.id,
+        organizationId: SEED_IDS.primaryOrg,
+        role: "member" as const,
+        status: "active" as const,
+        joinedAt: now,
+      },
+    ]),
+    { transaction },
+  );
+  await models.RefreshToken.bulkCreate(
+    people.flatMap((person) =>
+      [
+        { familyId: person.sessionId, token: person.refreshToken },
+        // Only ever ended by its id, so nobody needs to know its token.
+        { familyId: person.otherSessionId, token: sessions.generate() },
+      ].map(({ familyId, token }) => ({
+        userId: person.id,
+        organizationId: SEED_IDS.primaryOrg,
+        familyId,
+        tokenHash: sessions.hash(token),
+        issuedAt: now,
+        expiresAt,
+      })),
+    ),
+    { transaction },
+  );
+  await models.PasswordResetToken.bulkCreate(
+    people.map((person) => link(person.id, person.resetToken)),
+    { transaction },
+  );
+  await models.EmailVerificationToken.bulkCreate(
+    people.map((person) => link(person.id, person.verificationToken)),
+    { transaction },
+  );
+  await models.EmailChangeToken.bulkCreate(
+    people.map((person, index) => ({
+      ...link(person.id, person.emailChangeToken),
+      newEmail: `contract-person-${index}-new@example.com`,
+      oldEmail: person.email,
+      passwordVersion: 0,
+    })),
+    { transaction },
+  );
+  await models.OrganizationInvite.bulkCreate(
+    people.map((person) => ({
+      organizationId: SEED_IDS.secondaryOrg,
+      email: person.email,
+      role: "member" as const,
+      tokenHash: links.hash(person.inviteToken),
+      expiresAt,
+      invitedByUserId: SEED_IDS.secondaryUser,
+      inviterPasswordVersion: 0,
+    })),
+    { transaction },
+  );
+}
+
 const BASE_DATES = {
   oldest: new Date("2024-12-15T00:00:00.000Z"),
   mid: new Date("2024-12-22T00:00:00.000Z"),
@@ -220,13 +353,17 @@ async function seedData(transaction: Transaction) {
     { transaction },
   );
 
+  const people = buildPeople();
+  await seedPeople(people, await hasher.hash(PERSON_PASSWORD), transaction);
+
+  const memberPasswordHash = await hasher.hash("ContractMember!123");
   for (const [index, userId] of MEMBER_USER_IDS.entries()) {
     await models.User.create(
       {
         id: userId,
         email: `contract-member-${index}@example.com`,
         username: `contract_member_${index}`,
-        password: await hasher.hash("ContractMember!123"),
+        password: memberPasswordHash,
         isPublicProfile: false,
         createdAt: now,
         updatedAt: now,
@@ -931,6 +1068,7 @@ async function seedData(transaction: Transaction) {
   return {
     primaryUser,
     secondaryUser,
+    people,
     revenueCategory,
     productivityCategory,
     revenueMetric,
@@ -1072,6 +1210,19 @@ async function main() {
     },
     // A non-owner membership in the primary org that PATCH may re-role repeatedly.
     patchMembershipId: MEMBER_MEMBERSHIP_IDS[0],
+    // One per request (`_use_a_person` in tests/contract/hooks/seeded_ids.py).
+    people: result.people.map((person) => ({
+      ...person,
+      password: PERSON_PASSWORD,
+      token: tokens.sign({
+        id: person.id,
+        email: person.email,
+        username: person.username,
+        organizationId: SEED_IDS.primaryOrg,
+        pv: 0,
+        sid: person.sessionId,
+      }),
+    })),
   };
 
   await writeSeedOutput(output);

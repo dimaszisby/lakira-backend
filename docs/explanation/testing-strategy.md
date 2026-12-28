@@ -43,7 +43,7 @@ Execution order (left-to-right):
   2. unit tests green
   3. integration tests green
   4. `contract_local` green, on the `gate` profile, so a body the spec admits and the API
-     refuses fails the merge (#370)
+     refuses fails the merge (#370), and so does a route that refuses everything it is sent (#248)
 - Staging contract runs depend on deploy readiness + secrets.
 - Coverage artifacts are retained for unit/integration and contract reports.
 

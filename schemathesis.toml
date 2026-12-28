@@ -1,47 +1,20 @@
-# Per-operation Schemathesis overrides.
-# Auto-discovered by `schemathesis run` when invoked from the repo root.
+# Schemathesis settings of the local and CI contract runs.
+# Auto-discovered by `schemathesis run` when invoked from the repo root. The run against staging,
+# started by hand, has its own: `tests/contract/schemathesis/staging.toml`.
 #
-# Name every operation a block covers with `include-name` ("METHOD /path"), which matches it
-# exactly. In Schemathesis 4.4.4 a block's `include-*` keys combine as OR, so `include-path`
-# with `include-method` covered every operation of that method: this file's one block excused
-# 400 and 5xx on every POST until #364. Each block excuses only 400, never a 5xx.
+# No operation excuses a status here. A route that needs a password, a link or a session gets a
+# prepared person who has one, and a value the generator merely gets wrong, such as a cursor it
+# did not receive, is fixed in the contract hook (`tests/contract/hooks/seeded_ids.py`), so a
+# wrong 400 stays visible (#248, ADR-0104). A rule the spec cannot state as a schema is stated in
+# its description and gets one hook rewrite naming ADR-0107; nothing else is rewritten (#371).
 #
-# Excuse a 400 here only for a secret the generator cannot know (a token, a password). A value
-# the generator merely gets wrong, such as a cursor it did not receive, is fixed in the contract
-# hook instead (`tests/contract/hooks/seeded_ids.py`), so the operation's other 400s stay
-# visible (ADR-0104). A rule the spec cannot state as a schema is stated in its description
-# and gets one hook rewrite naming ADR-0107; nothing else is rewritten (#371). `POST /invites/accept` is excluded from the run instead, in
-# `run-local.js`: its success needs a token no generated request carries.
+# A block for one operation names it with `include-name` ("METHOD /path"), which matches it
+# exactly. In Schemathesis 4.4.4 a block's `include-*` keys combine as OR, so `include-path` with
+# `include-method` covers every operation of that method (#364).
 
-# A token the generator cannot know. Each route refuses one that is not in the database with
-# 400, by design (anti-enumeration): the reset link, the verification link and the
-# email-change link (#364).
-[[operations]]
-include-name = [
-  "POST /auth/reset-password",
-  "POST /auth/verify-email",
-  "POST /auth/confirm-email-change",
-]
-
-[operations.checks.positive_data_acceptance]
-expected-statuses = ["2xx", "400", "401", "403", "404"]
-
-# A current password the generator cannot know. A wrong one is a 400 on `currentPassword`, by
-# design (ADR-0098). The contract hook does not inject the real one: a change-password would
-# then change the contract user's password, and a change-email start a pending change, under
-# every later case (#364), and a make-owner promote the member the role change is tested on. It
-# holds while the contract server runs with Redis off and DISABLE_RATE_LIMITING=true: the
-# credential-attempt counter then lets each attempt through uncounted (ADR-0121). With Redis on,
-# the sixth wrong guess answers 429, which this block must not excuse, since it would hide a
-# real limiter bug: turning Redis on for the contract run means revisiting this block.
-[[operations]]
-include-name = [
-  "POST /auth/change-password",
-  "POST /auth/change-email",
-  "POST /auth/sessions/{id}/end",
-  "POST /auth/sessions/end-others",
-  "POST /memberships/{id}/make-owner",
-]
-
-[operations.checks.positive_data_acceptance]
-expected-statuses = ["2xx", "400", "401", "403", "404"]
+# A route that refuses every request it is sent is untested, and the run says so in a warning.
+# It fails the run: as text only, the list grew from four routes to eleven unread (#248). Give the
+# route what it needs in the seed and the hook. Where that costs too much, name it in a block with
+# `warnings = false` and write down why.
+[warnings]
+fail-on = true

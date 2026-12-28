@@ -1,15 +1,23 @@
 import fs from "fs";
 import path from "path";
+import { z } from "zod";
 import { zDateOptional } from "@/constants/zod/zod-rules.js";
 import { getDashboardVizSchema } from "@/features/public/analytics/infrastructure/http/schema.zod.js";
-import { listMetricQueryDocSchema } from "@/features/public/metric/infrastructure/http/schema.zod.js";
-import { listCategoriesQuery } from "@/features/public/metric-category/infrastructure/http/schema.zod.js";
+import {
+  listMetricQueryDocSchema,
+  metricBody,
+} from "@/features/public/metric/infrastructure/http/schema.zod.js";
+import {
+  listCategoriesQuery,
+  metricCategoryBody,
+} from "@/features/public/metric-category/infrastructure/http/schema.zod.js";
 import {
   aggregatedStatsQuery,
   listMetricLogsViaCursorSchema,
   metricLogBody,
 } from "@/features/public/metric-log/infrastructure/http/schema.zod.js";
 import {
+  listMetricSettingsViaCursorSchema,
   settingsBody,
   settingsBodyPartial,
   updateDisplayOptionsSchema,
@@ -513,6 +521,84 @@ describe("patterns the contract run reads (#390 Q21)", () => {
     expect(search.route("\n a \u2028")).toBe(true);
     expect(search.route("")).toBe(false);
   });
+});
+
+// The routes refuse a control character anywhere, trim the text, then refuse it empty. The spec
+// said only the first, so it allowed a name of spaces that the API answers with 400 (#544).
+describe("names and units of nothing but blanks (#544)", () => {
+  const { name, defaultUnit } = metricBody.shape;
+  const fields = [
+    ["CreateMetricRequest", "name", name],
+    ["CreateMetricRequest", "defaultUnit", defaultUnit],
+    ["UpdateMetricRequest", "name", name],
+    ["UpdateMetricRequest", "defaultUnit", defaultUnit],
+    ["CreateMetricCategoryRequest", "name", metricCategoryBody.shape.name],
+    ["UpdateMetricCategoryRequest", "name", metricCategoryBody.shape.name],
+  ] as const;
+
+  it.each(fields)(
+    "admits on %s.%s exactly the texts the route accepts",
+    (request, field, route) => {
+      const pattern = new RegExp(
+        schemas[request]!.properties![field]!.pattern!,
+      );
+      const wrong: string[] = [];
+      // Every BMP code point alone, inside text, at both ends of it, and among spaces. A lone
+      // surrogate is left out: the route refuses it, and a pattern cannot.
+      for (let c = 0; c <= 0xffff; c += 1) {
+        if (c >= 0xd800 && c <= 0xdfff) continue;
+        const ch = String.fromCharCode(c);
+        for (const text of [ch, `a${ch}b`, `${ch}a${ch}`, ` ${ch} `]) {
+          if (pattern.test(text) !== route.safeParse(text).success) {
+            wrong.push(`${c.toString(16)}:${JSON.stringify(text)}`);
+          }
+        }
+      }
+      expect(wrong).toEqual([]);
+    },
+  );
+});
+
+// The routes refuse a filter they do not know. The spec allowed any (#543).
+describe("the filters of the lists (#543)", () => {
+  type FilterParameter = Parameter & { style?: string; schema: Schema };
+  const routes: Record<string, z.ZodType> = {
+    "/metrics": listMetricQueryDocSchema,
+    "/metric-categories": listCategoriesQuery,
+    "/metric-logs": listMetricLogsViaCursorSchema.shape.query,
+    "/metric-settings": listMetricSettingsViaCursorSchema.shape.query,
+  };
+  const filters = Object.entries(spec.paths).flatMap(([route, methods]) =>
+    Object.values(methods).flatMap(({ parameters = [] }) =>
+      (parameters as FilterParameter[])
+        .filter(({ style }) => style === "deepObject")
+        .map(({ schema }) => ({ route, schema })),
+    ),
+  );
+
+  it("covers every filter in the spec", () => {
+    expect(filters.map(({ route }) => route).sort()).toEqual(
+      Object.keys(routes).sort(),
+    );
+  });
+
+  it.each(filters)(
+    "names on $route the filters the route takes, and no other",
+    ({ route, schema }) => {
+      const query = z.toJSONSchema(routes[route]!, {
+        io: "input",
+        unrepresentable: "any",
+      });
+      const filter = query.properties!.filter as Schema;
+      expect(Object.keys(schema.properties!).sort()).toEqual(
+        Object.keys(filter.properties!).sort(),
+      );
+      expect(schema.additionalProperties).toBe(false);
+      expect(
+        routes[route]!.safeParse({ filter: { unknown: "1" } }).success,
+      ).toBe(false);
+    },
+  );
 });
 
 describe("the contract hook's rewrites on the #371 operations", () => {

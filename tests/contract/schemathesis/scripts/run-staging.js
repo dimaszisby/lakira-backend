@@ -106,6 +106,9 @@ async function main() {
   const harPath = path.join(reportDir, "schemathesis-staging.har");
 
   const args = [
+    // Not the repo root's: that one is for a database the contract seed filled (#248).
+    "--config-file",
+    path.join(schemathesisDir, "staging.toml"),
     "run",
     specPath,
     "--url",

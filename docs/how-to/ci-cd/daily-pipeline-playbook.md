@@ -159,14 +159,14 @@ Always push fixes to the same branch; reruns are automatic once CI detects new c
    - Start the API with throttling disabled so fuzzing doesn’t hit 429s:  
      `DISABLE_RATE_LIMITING=true ALLOW_TEST_HTTP_SERVER=true npm run start:test`
 2. **Seed deterministic data**  
-   `npm run seed:contract-tests` writes `tmp/contract-seed.json` containing the `primaryUser.token` consumed by Schemathesis.
+   `npm run seed:contract-tests` writes `tmp/contract-seed.json`: the main user's token, the seeded ids, and the prepared people whose passwords, links and sessions the hook spends, one person per request. A run changes that data, so seed again before the next one.
 3. **Export Schemathesis vars**
    ```bash
    export SCHEMATHESIS_LOCAL_TOKEN=$(node -e 'const seed=require("./tmp/contract-seed.json"); if(!seed?.primaryUser?.token) process.exit(1); process.stdout.write(seed.primaryUser.token);')
    export SCHEMATHESIS_LOCAL_BASE_URL=${SCHEMATHESIS_LOCAL_BASE_URL:-http://localhost:4000/api/v1}
    export SCHEMATHESIS_HOOKS=${SCHEMATHESIS_HOOKS:-tests.contract.hooks.seeded_ids}
    ```
-   The hook module keeps Hypothesis pointing at seeded IDs; the npm scripts set this env var automatically, but export it when invoking `schemathesis run …` manually.
+   The hook module signs each request in and keeps Hypothesis pointing at seeded IDs; the npm scripts set this env var automatically, but export it when invoking `schemathesis run …` manually. Don't pass the token as `--header`: it would replace the one of each prepared person.
 4. **Run suites**
    - Schemathesis: `npm run docs:openapi:generate && npm run test:contract:schemathesis:local:gate`, the profile CI runs. The bare `test:contract:schemathesis:local` runs `quick`, the spec's examples only.
 5. **CI parity**  
@@ -177,6 +177,39 @@ Always push fixes to the same branch; reruns are automatic once CI detects new c
 - JSON bodies must be valid objects. Sending `""`, `0`, or `null` now triggers the shared guard middleware with a structured `400` before the request reaches Zod; treat that as the expected outcome rather than a crash.
 - Metric settings enforce conditional fields. When you turn on `goalEnabled`, also set `goalType` + `goalValue`; when you flip `timeFrameEnabled`, include both `startDate` and `deadlineDate`, with the deadline on a later UTC day (the dates are stored as days). The OpenAPI spec states these with `anyOf` and `if`/`then`, and the day order in the description.
 - "API rejected schema-compliant request" is a defect, not an expected 400: the spec admits a value the API refuses. Fix it as ADR-0107 orders: the API accepts the value, or the spec states the refusal as a schema, or in the description with one hook rewrite naming `ADR-0107` (ADR-0104 for the cursor lists).
+
+### When a warning fails the run
+
+Every case can pass and the run still exit 1, with one of these under `Warnings:`. The route
+refused (nearly) every request, so nothing checked what it answers when it works (`fail-on` in
+`schemathesis.toml`, #248).
+
+| Warning                                                        | Meaning                                                |
+| -------------------------------------------------------------- | ------------------------------------------------------ |
+| `Missing authentication: … returned only 401/403 responses`    | The request was signed in as nobody, or the wrong user |
+| `Missing valid test data: … repeatedly returned 404 responses` | The id it was sent is not in the seeded data           |
+| `Schema validation mismatch: … mostly rejected generated data` | It needs a value no generated request can hold         |
+
+1. If the route used to work, it is broken: fix the route.
+2. If it is new, give it its data in `scripts/seed-contract-tests.ts`, and use it in
+   `tests/contract/hooks/seeded_ids.py`. For a password, a link, a session or a membership, add the
+   route to `PERSON_BODY` there: each request then spends one prepared person.
+3. Only where that costs too much, name the route in a block of `schemathesis.toml` with
+   `warnings = false`, and write down why. The owner decides that in the pull request.
+
+`No prepared person left` means that the run used them all: seed the database again, or raise
+`PEOPLE_COUNT` in the seed script.
+
+### When a request would not count
+
+`The query of GET /… is not one the spec allows, so no refusal of it would count` stops the run
+(`require_a_judged_answer` in the hook, #543). The tool ignores a refusal of a request that breaks the
+spec, so a wrong 400 there would pass. The message names the part of the request:
+
+- **The hook changed it.** Send a value the spec allows. Change a query in `_fit_query`, never by
+  assigning `case.query`: the tool then checks it again as text, and takes it for invalid.
+- **The tool made it that way,** because it does not follow a rule of the spec. Only then add the
+  operation to `BODIES_THE_TOOL_GETS_WRONG`, and write down which rule.
 
 ## 8. Escalation & Support
 

@@ -147,8 +147,9 @@ Contract fixtures in CI:
 
 - `contract_local` runs `npm run seed:contract-tests` as an explicit step, writing
   `tmp/contract-seed.json`. Schemathesis reads `primaryUser.token` from it for
-  `SCHEMATHESIS_LOCAL_TOKEN`, and `tests/contract/hooks/seeded_ids.py` reads the seeded IDs.
-  The hook degrades **silently** if the file is absent, so keep the seed step ahead of it.
+  `SCHEMATHESIS_LOCAL_TOKEN`, and `tests/contract/hooks/seeded_ids.py` reads the seeded IDs and
+  the prepared people, one for each request that needs a password, a link or a session (#248).
+  Without the file the run fails with `No prepared person left`, so keep the seed step ahead of it.
 
 > Special Note for Codex: Default GitHub Actions jobs run directly on the Ubuntu host, so reference `localhost` for `DATABASE_URL`/`REDIS_URL` (ports are forwarded from the service containers). Only use the container hostnames (`postgres`, `redis`) when the workflow job itself runs inside another container. Always keep `DATABASE_URL` as the source of truth and export `DB_*` variables only when a tool (e.g., `sequelize-cli`) still expects discrete fields.
 
