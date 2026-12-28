@@ -20,10 +20,13 @@ import {
   passwordBytes,
 } from "@/shared/constants/credential-rules.js";
 import {
+  CONTROL_CHARS,
   getUnicodeLength,
   hasInvalidControlChars,
   hasNulByte,
   hasUnpairedSurrogates,
+  TRIM_SPACES,
+  TRIM_WHITESPACE,
 } from "@/shared/utils/text-validation.js";
 
 extendZodWithOpenApi(z);
@@ -167,6 +170,10 @@ export const zPublicProfile = z.boolean().optional();
 const CONTROL_CHARS_PATTERN_SOURCE = "^[^\\u0000-\\u001F\\u007F]*$";
 const CONTROL_CHARS_WITH_NEWLINES_PATTERN_SOURCE =
   "^[^\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]*$";
+// What a field admits that refuses control characters, is trimmed and then may not be empty
+// (#544): spaces, one character `trim()` keeps, then anything. Every part repeats, and the `+`
+// has to stay: without it Schemathesis no longer tries the longest text allowed.
+const NOT_BLANK_PATTERN_SOURCE = `^[${TRIM_SPACES}]*[^${CONTROL_CHARS}${TRIM_WHITESPACE}]+[^${CONTROL_CHARS}]*$`;
 
 const exceedsUnicodeLength = (value: string, max: number) =>
   getUnicodeLength(value) > max;
@@ -198,7 +205,7 @@ export const zMetricName = z
     }
   })
   .openapi({
-    pattern: CONTROL_CHARS_PATTERN_SOURCE,
+    pattern: NOT_BLANK_PATTERN_SOURCE,
     minLength: METRIC_NAME_RULE.min,
     maxLength: METRIC_NAME_RULE.max,
   });
@@ -234,7 +241,7 @@ export const zMetricCategoryName = z
     }
   })
   .openapi({
-    pattern: CONTROL_CHARS_PATTERN_SOURCE,
+    pattern: NOT_BLANK_PATTERN_SOURCE,
     minLength: METRIC_CATEGORY_NAME_RULE.min,
     maxLength: METRIC_CATEGORY_NAME_RULE.max,
   });
@@ -322,7 +329,7 @@ export const zMetricDefaultUnit = z
     }
   })
   .openapi({
-    pattern: CONTROL_CHARS_PATTERN_SOURCE,
+    pattern: NOT_BLANK_PATTERN_SOURCE,
     minLength: METRIC_UNIT_RULE.min,
     maxLength: METRIC_UNIT_RULE.max,
   });

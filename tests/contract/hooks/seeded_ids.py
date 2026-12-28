@@ -554,14 +554,6 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
         if _is_path(case, "/auth/register"):
             raise SkipTest("Skip negative register cases (false positives).")
 
-    query = _ensure_mapping(case.query)
-    if "" in query:
-        query.pop("", None)
-        case.query = query
-    if isinstance(query, dict):
-        _sanitize_filter(query)
-        case.query = query
-
     if is_positive and method == "POST" and _is_path(case, "/auth/login"):
         body = case.body if isinstance(case.body, dict) else {}
         if PRIMARY_USER_EMAIL and PRIMARY_USER_PASSWORD:
@@ -580,6 +572,10 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
 
     # Keep generated negative cases intact so Schemathesis can assert rejection paths.
     if not is_positive:
+        query = _ensure_mapping(case.query)
+        query.pop("", None)
+        _sanitize_filter(query)
+        case.query = query
         return
 
     _use_a_person(case)
@@ -642,36 +638,6 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
             _set_case_body(case, body)
 
     # Organization routes (fuzz-organization-routes kit)
-    # The lists page by an opaque cursor: `after` must be a nextCursor this API issued, and
-    # any other value is answered 400 by design, so a generated one would read as a refused
-    # schema-compliant request. A positive case drops it rather than the gate excusing every
-    # 400 on these operations, which would hide a wrong 400 on `limit` (#315, ADR-0104).
-    if (
-        is_positive
-        and method == "GET"
-        and any(
-            _is_path(case, path)
-            for path in (
-                "/organizations",
-                "/organizations/{id}/members",
-                "/organizations/{id}/invites",
-            )
-        )
-        and isinstance(case.query, dict)
-    ):
-        case.query.pop("after", None)
-    # The four metric lists page the same way since #317 (ADR-0112): a generated `after`
-    # answers 400 "Invalid cursor", so a positive case drops it, as above.
-    if (
-        is_positive
-        and method == "GET"
-        and any(
-            _is_path(case, path)
-            for path in ("/metrics", "/metric-logs", "/metric-categories", "/metric-settings")
-        )
-        and isinstance(case.query, dict)
-    ):
-        case.query.pop("after", None)
     if _is_path(case, "/organizations/{id}/members"):
         case.path_parameters = _update(case.path_parameters, {"id": PRIMARY_ORG_ID})
     if _is_path(case, "/memberships/{id}"):
@@ -699,24 +665,11 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
             body["role"] = "member"
         _set_case_body(case, body)
 
-    # Analytics dashboard range normalization (no seed data required).
-    if _is_path(case, "/analytics/dashboard"):
-        query = _ensure_mapping(case.query)
-        _normalize_range(query)
-        _normalize_last(query)
-        _force_valid_tz(query)
-        case.query = query
-
     # Analytics visualizations per metric
     if _is_path(case, "/analytics/metrics/{metricId}"):
         case.path_parameters = _update(
             case.path_parameters, {"metricId": PRIMARY_METRIC_ID}
         )
-        query = _ensure_mapping(case.query)
-        _normalize_range(query)
-        _normalize_last(query)
-        _force_valid_tz(query)
-        case.query = query
 
     # Metric Settings endpoints with {id} + query metricId
     if _is_path(case, "/metric-settings/{id}"):
@@ -751,10 +704,6 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
                 body["displayOptions"] = {"showOnDashboard": True}
             _set_case_body(case, body)
 
-    # Metric Settings cursor filters
-    if method == "GET" and _is_path(case, "/metric-settings"):
-        case.query = _update(case.query, {"filter[metricId]": PRIMARY_METRIC_ID})
-
     # Metric Logs endpoints
     if _is_path(case, "/metric-logs/{id}"):
         log_id = PRIMARY_LOG_ID
@@ -764,17 +713,9 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
             else:
                 log_id = _pop_deletable(DELETABLE_LOG_IDS, "metric log")
         case.path_parameters = _update(case.path_parameters, {"id": log_id})
-        if method == "GET":
-            case.query = _update(case.query, {"metricId": PRIMARY_METRIC_ID})
         # As the settings below: an update takes only the log's own metric (ADR-0138).
         if method == "PUT" and isinstance(case.body, dict) and "metricId" in case.body:
             _set_case_body(case, {**case.body, "metricId": PRIMARY_METRIC_ID})
-
-    if method == "GET" and _is_path(case, "/metric-logs"):
-        case.query = _update(case.query, {"filter[metricId]": PRIMARY_METRIC_ID})
-
-    if _is_path(case, "/metric-logs/stats"):
-        case.query = _update(case.query, {"metricId": PRIMARY_METRIC_ID})
 
     # Ensure POST bodies reference seeded metric IDs when applicable
     if method == "POST" and _is_path(case, "/metric-logs"):
@@ -855,34 +796,88 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
         _set_case_body(case, body)
 
 
-@schemathesis.hook("before_call")
-def send_only_its_own_cookies(context, case, kwargs) -> None:
-    """The tool keeps the cookie of each answer and sends it first on that route's next request:
-    every refresh after the first would renew the first person's session, and one without a
-    cookie would have one. A `Cookie` header wins over what it kept (#248).
+# Each list pages by an opaque cursor: `after` must be a nextCursor this API issued, and any
+# other value is answered 400 by design, so a generated one would read as a refused
+# schema-compliant request. A positive case drops it rather than the gate excusing every 400
+# on these operations, which would hide a wrong 400 on `limit` (#315, #317, ADR-0104, ADR-0112).
+CURSOR_LISTS = (
+    "/organizations",
+    "/organizations/{id}/members",
+    "/organizations/{id}/invites",
+    "/metrics",
+    "/metric-logs",
+    "/metric-categories",
+    "/metric-settings",
+)
 
-    After `inject_seeded_ids`, and in place: reading `meta` has the tool check the request
-    against the spec, and an assignment would have it check again, now with a header the spec
-    does not name. `require_a_judged_answer` fails the run if this stops working.
+
+def _fit_query(query: Dict[str, Any], method: str, route: str) -> None:
+    query.pop("", None)
+    _sanitize_filter(query)
+    if method != "GET":
+        return
+    if route in CURSOR_LISTS:
+        query.pop("after", None)
+    if route in ("/analytics/dashboard", "/analytics/metrics/{metricId}"):
+        _normalize_range(query)
+        _normalize_last(query)
+        _force_valid_tz(query)
+    if route in ("/metric-logs", "/metric-settings"):
+        query["filter[metricId]"] = PRIMARY_METRIC_ID
+    if route in ("/metric-logs/{id}", "/metric-logs/stats"):
+        query["metricId"] = PRIMARY_METRIC_ID
+
+
+@schemathesis.hook("before_call")
+def change_in_place(context, case, kwargs) -> None:
+    """The query and the cookies, which cannot be assigned like the rest.
+
+    After an assignment the tool checks the request against the spec again. It has already
+    written the query as text by then (`"true"`, `filter[metricId]`), which the spec does not
+    allow, so it would take the request for an invalid one and let any refusal pass (#543).
+
+    So this comes after `inject_seeded_ids`: reading `meta` has the tool check the request, and
+    nothing may be assigned after it. `require_a_judged_answer` fails the run if this stops
+    working.
     """
+    _ = case.meta
+    if _is_positive_case(case) and isinstance(case.query, dict):
+        _fit_query(case.query, case.method.upper(), _normalize_path(case.operation.path))
+
+    # The tool keeps the cookie of each answer and sends it first on that route's next request:
+    # every refresh after the first would renew the first person's session, and one without a
+    # cookie would have one. A `Cookie` header wins over what it kept (#248).
     if not len(case.operation.cookies):
         return
-    _ = case.meta
     cookie = "; ".join(f"{name}={value}" for name, value in (case.cookies or {}).items())
     if HEADER_VALUE_RE.match(cookie):
         case.headers["Cookie"] = cookie
 
 
+# The tool itself makes some bodies here that break the spec: it does not follow the `if` rules
+# on the dates (ADR-0107). A refusal of those is right, so only their body goes unjudged.
+BODIES_THE_TOOL_GETS_WRONG = ("PUT /metric-settings/{id}",)
+
+
 @schemathesis.hook("after_call")
 def require_a_judged_answer(context, case, response) -> None:
     """The tool lets any refusal of a request it holds for invalid pass, and a value a hook set
-    can make it one. On these routes that would hide the wrong 400 they are here to show (#248).
+    can make it one. That would hide a wrong 400, so it fails the run (#248, #543).
     """
     if FORCED_MODE != "positive" or case.meta is None:
         return
-    route = _normalize_path(case.operation.path)
-    if route in PERSON_BODY and not case.meta.generation.mode.is_positive:
-        raise RuntimeError(f"The hook made the request to {route} one the spec does not allow.")
+    parts = [
+        location.value
+        for location, part in case.meta.components.items()
+        if not part.mode.is_positive
+    ]
+    if case.operation.label in BODIES_THE_TOOL_GETS_WRONG and parts == ["body"]:
+        return
+    if parts or not case.meta.generation.mode.is_positive:
+        raise RuntimeError(
+            f"The {' and '.join(parts) or 'request'} of {case.operation.label} is not one the "
+            "spec allows, so no refusal of it would count."
+        )
 
 
 @schemathesis.hook("after_call")

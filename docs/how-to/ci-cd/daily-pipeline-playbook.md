@@ -200,6 +200,17 @@ refused (nearly) every request, so nothing checked what it answers when it works
 `No prepared person left` means that the run used them all: seed the database again, or raise
 `PEOPLE_COUNT` in the seed script.
 
+### When a request would not count
+
+`The query of GET /… is not one the spec allows, so no refusal of it would count` stops the run
+(`require_a_judged_answer` in the hook, #543). The tool ignores a refusal of a request that breaks the
+spec, so a wrong 400 there would pass. The message names the part of the request:
+
+- **The hook changed it.** Send a value the spec allows. Change a query in `_fit_query`, never by
+  assigning `case.query`: the tool then checks it again as text, and takes it for invalid.
+- **The tool made it that way,** because it does not follow a rule of the spec. Only then add the
+  operation to `BODIES_THE_TOOL_GETS_WRONG`, and write down which rule.
+
 ## 8. Escalation & Support
 
 - **Docs**: `docs/how-to/testing/`, `docs/reference/ci-pipeline/`.
