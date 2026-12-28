@@ -3,7 +3,8 @@ Schemathesis hook that injects deterministic IDs sourced from tmp/contract-seed.
 
 The hook ensures Hypothesis-generated cases always reference seeded metrics,
 metric settings, and metric logs so stateful endpoints hit real resources
-instead of random UUIDs that would 404.
+instead of random UUIDs that would 404. It also signs every request in, and gives
+the routes that need a password, a link or a session a person who has one (#248).
 """
 
 from __future__ import annotations
@@ -55,6 +56,10 @@ PRIMARY_USER_PASSWORD = PRIMARY_USER.get("password")
 # The organization the primary token is scoped to. Organization routes answer 403 for any
 # other id, so fuzzing them with random UUIDs would only exercise the rejection.
 PRIMARY_ORG_ID = PRIMARY_USER.get("organizationId")
+PRIMARY_USER_TOKEN = os.getenv("SCHEMATHESIS_LOCAL_TOKEN") or PRIMARY_USER.get("token")
+# Each has a password, two sessions, an organization of their own, a membership in the primary
+# one, and one unused link of every kind. Spent one per request, in `_use_a_person`.
+PEOPLE = list(SEED_DATA.get("people") or [])
 
 
 def _pick_metric(keys: tuple[str, ...]) -> Optional[Dict[str, Any]]:
@@ -184,6 +189,85 @@ def _pop_deletable(pool: list[str], label: str) -> str:
     raise SkipTest(f"No seeded {label} IDs available for delete operations.")
 
 
+@schemathesis.auth(refresh_interval=None)
+class PrimaryUserAuth:
+    """Signs every request in as the primary user.
+
+    Here and not as `--header` on the command line: that one wins over the header a hook sets,
+    so no request could be another person's (#248).
+    """
+
+    def get(self, case, context) -> Optional[str]:
+        return PRIMARY_USER_TOKEN
+
+    def set(self, case, data: str, context) -> None:
+        case.headers = {**(case.headers or {}), "Authorization": f"Bearer {data}"}
+
+
+# What a prepared person puts in the body, by route. These routes need a secret no generated
+# request can hold, or end what they act on (a session, a link, a membership), so each request
+# to one gets a person of its own and leaves nothing behind for the next (#248).
+PERSON_BODY = {
+    "/auth/refresh": lambda person: {},
+    "/auth/logout": lambda person: {},
+    "/auth/switch-org": lambda person: {"organizationId": person["organizationId"]},
+    "/auth/leave-org": lambda person: {"organizationId": PRIMARY_ORG_ID},
+    "/auth/sessions/{id}/end": lambda person: {"currentPassword": person["password"]},
+    "/auth/sessions/end-others": lambda person: {"currentPassword": person["password"]},
+    "/auth/change-password": lambda person: {"currentPassword": person["password"]},
+    "/auth/change-email": lambda person: {"currentPassword": person["password"]},
+    "/auth/reset-password": lambda person: {"token": person["resetToken"]},
+    "/auth/verify-email": lambda person: {"token": person["verificationToken"]},
+    "/auth/confirm-email-change": lambda person: {"token": person["emailChangeToken"]},
+    "/invites/accept": lambda person: {"token": person["inviteToken"]},
+    # The primary user is the owner who promotes them, so it is their password.
+    "/memberships/{id}/make-owner": lambda person: {"currentPassword": PRIMARY_USER_PASSWORD},
+}
+PERSON_PATH_ID = {
+    "/auth/sessions/{id}/end": "otherSessionId",
+    "/memberships/{id}/make-owner": "membershipId",
+}
+
+
+def _use_a_person(case) -> None:
+    route = _normalize_path(case.operation.path)
+    if route not in PERSON_BODY:
+        return
+    if not PEOPLE:
+        # An error, not a skip: a skipped route goes untested and the run still passes.
+        raise RuntimeError(
+            f"No prepared person left for {route}: seed the database again, or raise "
+            "PEOPLE_COUNT in scripts/seed-contract-tests.ts."
+        )
+    person = PEOPLE.pop(0)
+
+    if route != "/memberships/{id}/make-owner":
+        case.headers = {**case.headers, "Authorization": f"Bearer {person['token']}"}
+    # Only where the case sent a cookie: signing out without one must work too. The refresh
+    # token is the only cookie the API reads.
+    if case.cookies:
+        case.cookies = {name: person["refreshToken"] for name in case.cookies}
+    if route in PERSON_PATH_ID:
+        case.path_parameters = {"id": person[PERSON_PATH_ID[route]]}
+
+    secrets = PERSON_BODY[route](person)
+    if secrets:
+        body = {**(case.body if isinstance(case.body, dict) else {}), **secrets}
+        if route in ("/auth/change-password", "/auth/reset-password"):
+            # The confirmation must be the password's, which no schema can say (#364).
+            body["password"] = _password_within_72_bytes(body.get("password"))
+            body["passwordConfirmation"] = body["password"]
+        _set_case_body(case, body)
+
+
+def _password_within_72_bytes(value: Any) -> str:
+    # The spec can say 72 characters, not 72 bytes: a generated password of multi-byte
+    # characters can pass the spec and break the rule (#317 Y10).
+    if not isinstance(value, str) or not value or len(value.encode("utf-8")) > 72:
+        return "newpassword123"
+    return value
+
+
 def _normalize_path(value: Any) -> Optional[str]:
     if not isinstance(value, str):
         return None
@@ -250,16 +334,6 @@ def _debug_case_path(case, method: str, is_positive: bool) -> None:
 
 def _unique_suffix() -> str:
     return uuid.uuid4().hex[:8]
-
-
-def _is_uuid(value: Any) -> bool:
-    if not isinstance(value, str) or not value:
-        return False
-    try:
-        uuid.UUID(value)
-        return True
-    except Exception:
-        return False
 
 
 def _next_settings_metric_id() -> Optional[str]:
@@ -508,6 +582,8 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
     if not is_positive:
         return
 
+    _use_a_person(case)
+
     # Metrics CRUD
     if _is_path(case, "/metrics/{id}"):
         override_id = PRIMARY_METRIC_ID
@@ -529,14 +605,14 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
                 category_id = body.get("categoryId")
                 if category_id in (None, ""):
                     body.pop("categoryId", None)
-                elif PRIMARY_CATEGORY_ID is not None and not _is_uuid(category_id):
+                elif PRIMARY_CATEGORY_ID is not None:
                     body["categoryId"] = PRIMARY_CATEGORY_ID
             if "originalMetricId" in body:
                 original_id = body.get("originalMetricId")
                 if original_id in (None, ""):
                     body.pop("originalMetricId", None)
-                elif not _is_uuid(original_id):
-                    body["originalMetricId"] = None
+                elif PRIMARY_METRIC_ID is not None:
+                    body["originalMetricId"] = PRIMARY_METRIC_ID
             if "name" in body:
                 body["name"] = f"metric-{_unique_suffix()}"
             if not body:
@@ -740,31 +816,13 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
         _pair_settings_flags(body)
         _set_case_body(case, body)
 
-    # change-password and reset-password refuse a confirmation that differs from the password,
-    # which a generated pair almost always does. Matched here, the 400 the gate excuses on them
-    # is the unknown current password or token, not this refine (#364).
-    if (
-        is_positive
-        and method == "POST"
-        and (_is_path(case, "/auth/change-password") or _is_path(case, "/auth/reset-password"))
-        and isinstance(case.body, dict)
-        and isinstance(case.body.get("password"), str)
-    ):
-        body = dict(case.body)
-        body["passwordConfirmation"] = body["password"]
-        _set_case_body(case, body)
-
     # Ensure creates use unique identifiers to avoid conflict 409s.
     if method == "POST" and _is_path(case, "/auth/register"):
         body = case.body if isinstance(case.body, dict) else {}
         suffix = _unique_suffix()
         body["username"] = f"schemathesis_{suffix}"
         body["email"] = f"schemathesis_{suffix}@example.com"
-        password = body.get("password") or "newpassword123"
-        # The spec can say 72 characters, not 72 bytes: a generated password of
-        # multi-byte characters can pass the spec and break the rule (#317 Y10).
-        if not isinstance(password, str) or len(password.encode("utf-8")) > 72:
-            password = "newpassword123"
+        password = _password_within_72_bytes(body.get("password"))
         body["password"] = password
         body["passwordConfirmation"] = password
         body["isPublicProfile"] = True
@@ -786,15 +844,45 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
             category_id = body.get("categoryId")
             if category_id in (None, ""):
                 body.pop("categoryId", None)
-            elif PRIMARY_CATEGORY_ID is not None and not _is_uuid(category_id):
+            elif PRIMARY_CATEGORY_ID is not None:
                 body["categoryId"] = PRIMARY_CATEGORY_ID
         if "originalMetricId" in body:
             original_id = body.get("originalMetricId")
             if original_id in (None, ""):
                 body.pop("originalMetricId", None)
-            elif PRIMARY_METRIC_ID is not None and not _is_uuid(original_id):
+            elif PRIMARY_METRIC_ID is not None:
                 body["originalMetricId"] = PRIMARY_METRIC_ID
         _set_case_body(case, body)
+
+
+@schemathesis.hook("before_call")
+def send_only_its_own_cookies(context, case, kwargs) -> None:
+    """The tool keeps the cookie of each answer and sends it first on that route's next request:
+    every refresh after the first would renew the first person's session, and one without a
+    cookie would have one. A `Cookie` header wins over what it kept (#248).
+
+    After `inject_seeded_ids`, and in place: reading `meta` has the tool check the request
+    against the spec, and an assignment would have it check again, now with a header the spec
+    does not name. `require_a_judged_answer` fails the run if this stops working.
+    """
+    if not len(case.operation.cookies):
+        return
+    _ = case.meta
+    cookie = "; ".join(f"{name}={value}" for name, value in (case.cookies or {}).items())
+    if HEADER_VALUE_RE.match(cookie):
+        case.headers["Cookie"] = cookie
+
+
+@schemathesis.hook("after_call")
+def require_a_judged_answer(context, case, response) -> None:
+    """The tool lets any refusal of a request it holds for invalid pass, and a value a hook set
+    can make it one. On these routes that would hide the wrong 400 they are here to show (#248).
+    """
+    if FORCED_MODE != "positive" or case.meta is None:
+        return
+    route = _normalize_path(case.operation.path)
+    if route in PERSON_BODY and not case.meta.generation.mode.is_positive:
+        raise RuntimeError(f"The hook made the request to {route} one the spec does not allow.")
 
 
 @schemathesis.hook("after_call")

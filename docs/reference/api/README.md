@@ -50,18 +50,21 @@ three, and `docs:openapi:validate` fails on an operation that lacks one
 D-03).
 
 The contract run fuzzes only the tags in `DEFAULT_TAGS`, minus the operations named in
-`EXCLUDED_OPERATIONS` (both in `tests/contract/schemathesis/scripts/run-local.js`). Each run prints
+`EXCLUDED_OPERATIONS`, which is empty today (both in
+`tests/contract/schemathesis/scripts/run-local.js`). Each run prints
 how many operations that selects, out of the spec's total. The table lists what it leaves out. The
 organization routes are fuzzed against the seeded primary
 organization, its members and a pool of deletable memberships
 ([`fuzz-organization-routes`](../../internal/initiatives/fuzz-organization-routes/README.md)).
+A route that needs a password, a link or a session gets a prepared person for each request, and one
+that refuses every request fails the run (#248):
+[what to do then](../../how-to/ci-cd/daily-pipeline-playbook.md#when-a-warning-fails-the-run).
 
-| Route                         | Why                                                                                                                                                                                                                                                                                              |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `Health` tag                  | `GET /health` and `GET /ready`: the platform's probes. `/ready` answers 503 when Postgres, or a Redis the API requires, fails, so fuzzing it would test the infrastructure, not the contract ([`openapi-contract-polish`](../../internal/initiatives/openapi-contract-polish/decisions.md) D-01) |
-| `GET /api/v1/admin/_ping`     | documented under the `Admin` tag, which is **excluded from the contract-test tag set** — the seeded fixtures hold no admin role, so fuzzing it would only produce 403s                                                                                                                           |
-| `POST /api/v1/invites/accept` | excluded by name: a valid token exists only in an invite email, so every generated body is a random token the API rightly answers with 400. Included, it passes but tests only that rejection. The accept path is covered by the integration suite                                               |
-| `Dummy Data` tag              | no recorded reason                                                                                                                                                                                                                                                                               |
+| Route                     | Why                                                                                                                                                                                                                                                                                              |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Health` tag              | `GET /health` and `GET /ready`: the platform's probes. `/ready` answers 503 when Postgres, or a Redis the API requires, fails, so fuzzing it would test the infrastructure, not the contract ([`openapi-contract-polish`](../../internal/initiatives/openapi-contract-polish/decisions.md) D-01) |
+| `GET /api/v1/admin/_ping` | documented under the `Admin` tag, which is **excluded from the contract-test tag set** — the seeded fixtures hold no admin role, so fuzzing it would only produce 403s                                                                                                                           |
+| `Dummy Data` tag          | no recorded reason                                                                                                                                                                                                                                                                               |
 
 ## Request id
 

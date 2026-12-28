@@ -31,17 +31,9 @@ const hookFilePath = path.join(
 const DEFAULT_TAGS =
   process.env.SCHEMATHESIS_LOCAL_ENDPOINT_TAGS ??
   "Auth,Analytics,Metrics,Metric Logs,Metric Settings,Metric Categories,Trends,Organizations";
-// Operations inside an included tag that the gate cannot fuzz meaningfully. Each is
-// excluded by name, and each carries its reason (fuzz-organization-routes kit).
-const EXCLUDED_OPERATIONS = [
-  {
-    name: "POST /invites/accept",
-    // A valid token exists only in an invite email, so every generated body is a random
-    // token the API rightly answers with 400. Included, it passes but tests only that
-    // rejection and adds a "schema validation mismatch" warning (observed 2026-09-29).
-    reason: "no reachable valid token; would test only the 400 path",
-  },
-];
+// Operations inside an included tag that no run should send. Each is excluded by name, and
+// carries its reason (fuzz-organization-routes D-01). None today.
+const EXCLUDED_OPERATIONS = [];
 const HEALTH_TIMEOUT_MS = Number(
   process.env.SCHEMATHESIS_HEALTH_TIMEOUT_MS ?? 10000,
 );
@@ -291,8 +283,6 @@ async function main() {
     junitPath,
     "--report-har-path",
     harPath,
-    "--header",
-    `Authorization: Bearer ${token}`,
   ];
   if (suppressHealthChecks) {
     suppressHealthChecks
@@ -331,6 +321,7 @@ async function main() {
   try {
     const env = {
       ...process.env,
+      // The hook signs each request in with it (`PrimaryUserAuth`).
       SCHEMATHESIS_LOCAL_TOKEN: token,
       SCHEMATHESIS_LOCAL_MODE_EFFECTIVE: mode,
       SCHEMATHESIS_SEED_FILE: process.env.SCHEMATHESIS_SEED_FILE ?? seedPath,
