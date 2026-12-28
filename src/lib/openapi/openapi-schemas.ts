@@ -36,6 +36,10 @@ import {
   METRIC_DISPLAY_TEXT_RULE,
   METRIC_TREND_RULE,
 } from "@/shared/constants/metric-constraints.js";
+import {
+  CONTROL_CHARS,
+  TRIM_WHITESPACE,
+} from "@/shared/utils/text-validation.js";
 
 // openapi3-ts's `SchemaObject`, which the generator's metadata takes, has no `if`,
 // `then`, `else` or `propertyNames`, though OpenAPI 3.1 allows them: such rules are cast
@@ -56,18 +60,13 @@ const CONTROL_CHARS_PATTERN = "^[^\\u0000-\\u001F\\u007F]*$";
 const CONTROL_CHARS_REGEX = new RegExp(CONTROL_CHARS_PATTERN);
 // What the display-option patch admits: the route trims the text, then refuses it empty or
 // holding a control character (#371). So whitespace, control whitespace such as a tab
-// included, may sit at either end; inside, no control character may. The sets are spelled
-// out, because the contract run generates from this pattern with Python's `re`, whose `\s`
-// is not JavaScript's.
-const TRIM_WHITESPACE =
-  "\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF";
-const CONTROL_CHARS = "\\u0000-\\u001F\\u007F";
+// included, may sit at either end; inside, no control character may.
 const KEPT_CHAR = `[^${CONTROL_CHARS}${TRIM_WHITESPACE}]`;
 const NOT_BLANK_TEXT_PATTERN = `^[${TRIM_WHITESPACE}]*${KEPT_CHAR}(?:[^${CONTROL_CHARS}]*${KEPT_CHAR})?[${TRIM_WHITESPACE}]*$`;
 const NOT_BLANK_TEXT_REGEX = new RegExp(NOT_BLANK_TEXT_PATTERN);
 // What a list's search admits: the route trims it and refuses it empty, so one character that
-// trimming keeps is enough, wherever it sits. No `\S`, for the reason above, and no `.`, which
-// stops at a line break the route accepts (#390 Q21).
+// trimming keeps is enough, wherever it sits. No `\S`, for the reason `CONTROL_CHARS` gives,
+// and no `.`, which stops at a line break the route accepts (#390 Q21).
 const SEARCH_PATTERN = `[^${TRIM_WHITESPACE}]`;
 const SEARCH_REGEX = new RegExp(SEARCH_PATTERN);
 
@@ -293,6 +292,7 @@ export const MetricCursorQueryParamsSchema = z.object({
       categoryId: UuidSchema.optional(),
     })
     .partial()
+    .strict()
     .optional()
     .openapi(
       deepObjectParamMetadata(
@@ -325,6 +325,7 @@ export const MetricCategoryCursorQueryParamsSchema = z.object({
       name: nonWhitespaceSearchFieldSchema.optional(),
     })
     .partial()
+    .strict()
     .optional()
     .openapi(
       deepObjectParamMetadata(
@@ -369,6 +370,7 @@ export const MetricLogCursorQueryParamsSchema = z.object({
       logValue: z.number().min(0).optional(),
     })
     .partial()
+    .strict()
     .optional()
     .openapi(
       deepObjectParamMetadata(
@@ -399,6 +401,7 @@ export const MetricSettingsCursorQueryParamsSchema = z.object({
       isActive: z.boolean().optional(),
     })
     .partial()
+    .strict()
     .optional()
     .openapi(
       deepObjectParamMetadata(
