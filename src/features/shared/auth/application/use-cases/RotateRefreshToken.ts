@@ -27,6 +27,12 @@ export type RotateRefreshTokenInput = {
    * refused and nothing is revoked: it is no evidence of theft from its family (ADR-0120).
    */
   expectedUserId?: string;
+  /**
+   * Ends the session's stay where it is, and returns the organization it goes to
+   * (ADR-0155). It runs in the rotation's transaction, once the token is accepted, and a
+   * throw rolls both back.
+   */
+  moveOut?: (tx: PersistenceTransaction) => Promise<string>;
 };
 
 export type RotateRefreshTokenResult = {
@@ -136,8 +142,11 @@ export class RotateRefreshToken {
       }
 
       let organizationId: string;
-      // A switch's target first, then the token's own (ADR-0120).
-      const named = input.organizationId ?? existing.organizationId;
+      // Where a leave goes, then a switch's target, then the token's own (ADR-0120).
+      const named =
+        (await input.moveOut?.(transaction)) ??
+        input.organizationId ??
+        existing.organizationId;
       if (named) {
         // Through the rotation's own transaction: one connection, and the
         // membership a switch moves into is read where the rotation commits.
@@ -186,12 +195,16 @@ export class RotateRefreshToken {
         accessTokenPayload(user, organizationId, existing.familyId),
       );
 
-      // A switch rotates as a refresh does, and says so (ADR-0120): ids only.
+      // A switch and a leave rotate as a refresh does, and say so (ADR-0120): ids only.
       logger.info("auth.refresh.success", {
         userId: existing.userId,
         familyId: existing.familyId,
         organizationId,
-        via: input.organizationId === undefined ? "refresh" : "switch",
+        via: input.moveOut
+          ? "leave"
+          : input.organizationId === undefined
+            ? "refresh"
+            : "switch",
       });
 
       return {

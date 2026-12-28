@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Answer, AuditClient, ProbeResult, SignedIn } from "./client.js";
 import {
+  isLeaving,
   operations,
   requestFor,
   withPassword,
@@ -16,7 +17,7 @@ import {
  * - It holds nothing the other member wrote.
  * - No row of the database has changed when every such call is done.
  *
- * And each route is called once by an owner with their own ids, which must work:
+ * And each route is called once by someone who may, with their own ids, which must work:
  * without that, a refusal might only mean that the request was wrong.
  */
 
@@ -37,8 +38,9 @@ const applies = (slots: Slot[], caller: SignedIn, other: SignedIn) =>
   caller.org !== other.org ||
   !slots.some(({ kind }) => THE_ORGANIZATIONS.has(kind));
 
+const METHODS = ["GET", "PATCH", "PUT", "POST", "DELETE"];
 const lastFirst = (operation: Operation): number =>
-  ["GET", "PATCH", "PUT", "POST", "DELETE"].indexOf(operation.method);
+  isLeaving(operation) ? METHODS.length : METHODS.indexOf(operation.method);
 
 // A metric's deletion takes its logs and settings with it, and a category's comes last.
 const DELETE_ORDER = ["log", "settings", "metric", "category"];
@@ -161,6 +163,8 @@ export const tenants = async (client: AuditClient): Promise<ProbeResult> => {
 
   // The controls, with what deletes last.
   const owner = members.find(({ key }) => key === "a-owner")!;
+  // The owner is the last one, and may not leave.
+  const leaver = members.find(({ key }) => key === "a-member")!;
   const spare = client.seed.spareMemberships.a.at(-1)!;
   const deleteRank = (operation: Operation) =>
     DELETE_ORDER.indexOf(operation.slots[0].kind);
@@ -168,17 +172,18 @@ export const tenants = async (client: AuditClient): Promise<ProbeResult> => {
     (a, b) => lastFirst(a) - lastFirst(b) || deleteRank(a) - deleteRank(b),
   )) {
     checks += 1;
-    const answer = await send(operation, owner, ({ kind }) =>
-      kind === "membership" ? spare : owner.ids[kind],
+    const caller = isLeaving(operation) ? leaver : owner;
+    const answer = await send(operation, caller, ({ kind }) =>
+      kind === "membership" ? spare : caller.ids[kind],
     );
     // A second row of its kind, 409, was refused after the owner check.
     if (answer.status >= 300 && answer.status !== 409) {
       failures.push(
-        `Control: ${operation.label} by its owner answered ${answer.status}, so its refusals prove nothing: ${answer.text.slice(0, 200)}`,
+        `Control: ${operation.label} by ${caller.key} with their own answered ${answer.status}, so its refusals prove nothing: ${answer.text.slice(0, 200)}`,
       );
     }
     const cookie = answer.headers.getSetCookie()[0]?.split(";")[0];
-    if (cookie) owner.cookie = cookie;
+    if (cookie) caller.cookie = cookie;
   }
 
   return { checks, failures };

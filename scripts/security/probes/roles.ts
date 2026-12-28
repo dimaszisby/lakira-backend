@@ -1,5 +1,6 @@
 import type { AuditClient, ProbeResult, SignedIn } from "./client.js";
 import {
+  isLeaving,
   operations,
   requestFor,
   withPassword,
@@ -27,6 +28,8 @@ export const ALLOWED: Record<string, Role[]> = {
   "GET /admin/_ping": ["owner", "admin"],
   // Into the caller's own organization.
   "POST /auth/switch-org": EVERYONE,
+  // But the last owner. Asked at the end, of people who are there only for it.
+  "POST /auth/leave-org": EVERYONE,
 };
 
 export const roles = async (client: AuditClient): Promise<ProbeResult> => {
@@ -53,6 +56,7 @@ export const roles = async (client: AuditClient): Promise<ProbeResult> => {
       );
       continue;
     }
+    if (isLeaving(operation)) continue;
     // Refused roles first, so what an allowed one changes is still there.
     for (const caller of members.toReversed()) {
       checks += 1;
@@ -102,6 +106,31 @@ export const roles = async (client: AuditClient): Promise<ProbeResult> => {
     checks += 1;
     if (held.find(({ id }) => id === ids.membership)?.role !== role) {
       failures.push(`${key} no longer has the role it was seeded with`);
+    }
+  }
+
+  // Each role may leave, but the last owner. The two who leave are there only for this.
+  const { ids, ...owner } = members.find(({ role }) => role === "owner")!;
+  const leaving = [
+    { ...owner, membership: ids.membership, status: 400, left: 1 },
+    ...client.seed.leavers.map((one) => ({ ...one, status: 200, left: 0 })),
+  ];
+  for (const { membership, status, left, ...person } of leaving) {
+    checks += 1;
+    const answer = await client.call({
+      method: "POST",
+      path: "/auth/leave-org",
+      body: { organizationId: ids.organization },
+      ...(await client.session(person)),
+    });
+    const found = await client.rows(
+      "SELECT id FROM memberships WHERE id = $1",
+      [membership],
+    );
+    if (answer.status !== status || found.length !== left) {
+      failures.push(
+        `POST /auth/leave-org by ${person.key}: answered ${answer.status} with ${found.length} memberships left, and should be ${status} with ${left}`,
+      );
     }
   }
 

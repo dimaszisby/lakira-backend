@@ -14,7 +14,7 @@ graph TB
     end
 
     subgraph app ["application — orchestration"]
-        uc["use-cases/<br/><small>RegisterUser · LoginUser<br/>RotateRefreshToken · AcceptInvite<br/>SwitchOrganization · ChangePassword<br/>RequestEmailChange · ConfirmEmailChange<br/>VerifyEmail…</small>"]
+        uc["use-cases/<br/><small>RegisterUser · LoginUser<br/>RotateRefreshToken · AcceptInvite<br/>SwitchOrganization · LeaveOrganization<br/>ChangePassword<br/>RequestEmailChange · ConfirmEmailChange<br/>VerifyEmail…</small>"]
         q["queries/<br/><small>GetProfile<br/>ListOrganizationMembers</small>"]
         ports["ports/<br/><small>TokenProvider · PasswordHasher<br/>TokenHasher · EmailSender</small>"]
     end
@@ -104,7 +104,9 @@ whole family is revoked ([ADR-0019](../decisions/adr-0019-refresh-token-storage-
 A token revoked without being replaced is a session that ended (logout, a password reset or
 change) and is refused without that alarm. An organization switch rotates the caller's token, in
 its family, into the new organization, and ends no other session
-([ADR-0120](../decisions/adr-0120-an-organization-switch-rotates-the-callers-session.md)). A password reset or change revokes
+([ADR-0120](../decisions/adr-0120-an-organization-switch-rotates-the-callers-session.md)). Leaving an
+organization does the same, and ends the membership in that transaction
+([ADR-0155](../decisions/adr-0155-anyone-but-the-last-owner-may-leave.md)). A password reset or change revokes
 every token the user has, and a change issues the session making it a new one
 ([ADR-0097](../decisions/adr-0097-a-password-reset-or-change-ends-every-other-session.md)).
 

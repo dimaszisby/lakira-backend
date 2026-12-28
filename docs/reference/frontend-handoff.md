@@ -138,7 +138,7 @@ Secret naming already used in docs:
   - An ended session cannot refresh or switch, but the access token it holds works until it expires, up
     to 15 minutes, as after a logout or a password change. Say so where the user ends one.
 - Other auth routes: `/forgot-password`, `/reset-password`, `/verify-email`,
-  `/resend-verification`, `/switch-org` (all under `/api/v1/auth`).
+  `/resend-verification`, `/switch-org`, `/leave-org` (all under `/api/v1/auth`).
 - `GET /api/v1/organizations` lists the caller's organizations, each with `organizationId`,
   `name`, `slug`, `role`, `joinedAt` and `isCurrent` (true for the one the token is scoped to).
   Any listed `organizationId` is a valid body for `POST /api/v1/auth/switch-org`, which returns a
@@ -156,6 +156,16 @@ Secret naming already used in docs:
   - `403` can also mean that the caller stopped being an owner a moment ago: refresh the member list.
 - Someone removed from an organization gets a `401` on their next request. If it was their only one,
   they have a new, empty one that they own, and signing in opens it.
+- `POST /api/v1/auth/leave-org` with `{ organizationId }` lets the caller leave the organization their token is
+  scoped to, whatever their role (ADR-0155). It answers as `/switch-org` does, with a new `data.token` and refresh
+  cookie, so a client goes on the same way: reload into the new organization, which `GET /organizations` marks
+  `isCurrent`. That is the one they have been in the longest, or a new, empty one when it was their only one.
+  - It needs the refresh cookie too, and must not race with a refresh, as for a switch. It asks for no password: ask
+    the person to confirm, and say that what they recorded stays with the organization and that coming back needs an
+    invite.
+  - `400`: they are the last owner. They make someone else an owner first.
+  - `403`: the session is in another organization by now, such as after a switch in another tab. Reload.
+  - Their other devices in that organization get a `401`, and sign in again.
 
 ### CORS behavior
 
@@ -179,7 +189,7 @@ Guidance for FE deployment surfaces (documentation-only, no backend code change 
 - The refresh token is an **httpOnly cookie** named `<app>_refresh` (`lakira_refresh` for this
   repo), `SameSite=Strict`, `Path=/api/v1/auth` (ADR-0096), `Secure` in staging and production. The
   FE never reads it; it only needs to send `credentials: "include"` on the operations whose contract
-  names the cookie: `/auth/refresh`, `/auth/logout`, `/auth/switch-org`, `/auth/sessions` and
+  names the cookie: `/auth/refresh`, `/auth/logout`, `/auth/switch-org`, `/auth/leave-org`, `/auth/sessions` and
   `/auth/sessions/end-others`. No `Domain` attribute is set, so it is host-only.
 - `SameSite=Strict` means the FE and API must be same-site for the cookie to be sent. A
   cross-site setup (different registrable domains) will not refresh; do not weaken it to `None`

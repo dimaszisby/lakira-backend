@@ -69,6 +69,7 @@ jest.mock("@/features/auth/infrastructure/http/controller.js", () => {
     verifyEmail: "verifyEmail",
     resendVerification: "resendVerification",
     switchOrg: "switchOrg",
+    leaveOrg: "leaveOrg",
     listSessions: "listSessions",
     endSession: "endSession",
     endOtherSessions: "endOtherSessions",
@@ -149,6 +150,8 @@ describe("auth router", () => {
     ["post", "/change-password", "credentialRateLimiter", "changePassword"],
     ["post", "/change-email", "emailChangeRateLimiter", "changeEmail"],
     ["post", "/switch-org", "switchOrgRateLimiter", "switchOrg"],
+    // One budget with the switch: both move the session (ADR-0155).
+    ["post", "/leave-org", "switchOrgRateLimiter", "leaveOrg"],
     ["get", "/sessions", "credentialRateLimiter", "listSessions"],
     ["post", "/sessions/:id/end", "credentialRateLimiter", "endSession"],
     [

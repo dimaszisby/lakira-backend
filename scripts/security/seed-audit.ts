@@ -130,6 +130,7 @@ const seedRows = async (password: string) => {
     const members: SeedMember[] = [];
     const spareInvites = {} as AuditSeed["spareInvites"];
     const spareMemberships: AuditSeed["spareMemberships"] = { a: [], b: [] };
+    const leavers: AuditSeed["leavers"] = [];
 
     for (const org of ORGANIZATIONS) {
       const organizationId = randomUUID();
@@ -224,11 +225,27 @@ const seedRows = async (password: string) => {
       }
     }
 
+    for (const role of ["admin", "member"] as const) {
+      const { id, email } = await addUser(`a_leaver_${role}`);
+      leavers.push({
+        key: `a-leaver-${role}`,
+        role,
+        email,
+        membership: await addMembership(id, members[0].ids.organization, role),
+      });
+    }
+
     const knownAddresses: string[] = [];
     for (let i = 0; i < KNOWN_ADDRESSES; i += 1) {
       knownAddresses.push((await addUser(`known_${i}`)).email);
     }
-    return { members, spareMemberships, spareInvites, knownAddresses };
+    return {
+      members,
+      spareMemberships,
+      leavers,
+      spareInvites,
+      knownAddresses,
+    };
   } finally {
     await sequelize.close();
   }
