@@ -1,6 +1,8 @@
 # Todo — the four Schemathesis gate warnings, characterised
 
-- **Status:** Issue #248 (was register row B-48). Investigated — decision needed, no code change proposed
+- **Status:** Complete (2026-12-28) — #248 (was register row B-48), option 3 below. By then the list
+  had grown from four routes to eleven. Each request on them now spends a prepared person, who has
+  a password, a session and a link, and a warning fails the run
 - **Created:** 2026-09-01
 - **Owner:** unassigned
 

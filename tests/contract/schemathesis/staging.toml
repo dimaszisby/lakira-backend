@@ -1,0 +1,33 @@
+# Schemathesis settings of the run against staging (`run-staging.js`), started by hand.
+#
+# Staging holds none of the people `scripts/seed-contract-tests.ts` prepares, so here a request
+# cannot carry a real link or password, and its 400 is excused. The local and CI runs excuse
+# nothing: their settings are `schemathesis.toml` at the repo root (#248). Each block names its
+# operations with `include-name`, which matches exactly, and excuses only a 400 (#364).
+
+# A token the generator cannot know. Each route refuses one that is not in the database with
+# 400, by design (anti-enumeration): the reset link, the verification link and the
+# email-change link (#364).
+[[operations]]
+include-name = [
+  "POST /auth/reset-password",
+  "POST /auth/verify-email",
+  "POST /auth/confirm-email-change",
+]
+
+[operations.checks.positive_data_acceptance]
+expected-statuses = ["2xx", "400", "401", "403", "404"]
+
+# A current password the generator cannot know. A wrong one is a 400 on `currentPassword`, by
+# design (ADR-0098).
+[[operations]]
+include-name = [
+  "POST /auth/change-password",
+  "POST /auth/change-email",
+  "POST /auth/sessions/{id}/end",
+  "POST /auth/sessions/end-others",
+  "POST /memberships/{id}/make-owner",
+]
+
+[operations.checks.positive_data_acceptance]
+expected-statuses = ["2xx", "400", "401", "403", "404"]

@@ -78,3 +78,42 @@ describe("contract_local runs the gate profile (#370)", () => {
     );
   });
 });
+
+/**
+ * #248 — the contract check printed 11 routes that refused every request and stayed green, so
+ * nobody read the list as it grew from four. Each of them now gets data it accepts, and a route
+ * that refuses everything fails the run.
+ */
+describe("a route the contract run cannot use fails it (#248)", () => {
+  const CONTRACT = "tests/contract/schemathesis";
+  const read = (file: string) =>
+    fs.readFileSync(path.join(ROOT, file), "utf-8");
+  /** A settings file without its comments. */
+  const settings = (file: string) => read(file).replace(/^\s*#.*$/gm, "");
+
+  it("fails on every kind of warning", () => {
+    expect(settings("schemathesis.toml")).toMatch(
+      /^\[warnings\]\nfail-on = true$/m,
+    );
+  });
+
+  // A 400 used to be accepted on eight routes, for a password or a token the generator could
+  // not know, and with it any wrong 400 on their other fields.
+  it("accepts no 400 for a request the spec admits", () => {
+    expect(settings("schemathesis.toml")).not.toMatch(/expected-statuses/);
+  });
+
+  // A `--header` on the command line wins over the one the hook sets, so every request would
+  // be the main user's again.
+  it("leaves signing in to the hook", () => {
+    expect(read(`${CONTRACT}/scripts/run-local.js`)).not.toContain("--header");
+  });
+
+  // Staging holds none of the prepared people, so the run by hand keeps the older rules.
+  it("gives the staging run settings of its own", () => {
+    expect(read(`${CONTRACT}/scripts/run-staging.js`)).toContain(
+      '"--config-file"',
+    );
+    expect(settings(`${CONTRACT}/staging.toml`)).not.toContain("[warnings]");
+  });
+});

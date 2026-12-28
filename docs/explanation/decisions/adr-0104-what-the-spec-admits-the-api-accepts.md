@@ -24,6 +24,11 @@
 > `emailSchema` and `openapi-request-patterns.test.ts` pin the email and cookie rules, and the
 > hook matches the password confirmation so the excused 400 is the intended one.
 >
+> **Status note (2026-12-28).** No route excuses a 400 any more (#248). The contract seed prepares
+> people who hold a real password, session and link of every kind, and the hook gives each request
+> on those routes one of them. The blocks the note above describes are kept for the run against
+> staging, which has no such data, in `tests/contract/schemathesis/staging.toml`.
+>
 > **Status note (2026-12-04).** The title now holds beyond the stats range and the organization
 > lists. #371 applied the same rule to the profile, the metric-settings bodies, the display patch
 > and both analytics routes, and wrote the order down as

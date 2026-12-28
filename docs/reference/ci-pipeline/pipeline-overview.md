@@ -83,7 +83,8 @@ The workflow (`name: Lakira Backend CI`) has these jobs:
    failed suite would leave it skipped, which GitHub counts as passed (ADR-0081)
 6. **contract_local** (needs `security_delta`) – Schemathesis against a locally started backend,
    on the `gate` profile: the spec's examples, then its coverage and fuzzing phases, with a fixed
-   seed (#370). It starts its own server, so it does not wait for the tests
+   seed (#370). A route that refuses every request fails it too (#248). It starts its own server,
+   so it does not wait for the tests
 7. **image_smoke** (`Build and smoke the production image`) – Runs `scripts/image-smoke.sh`, which
    builds the production `Dockerfile` and checks the image by running it: non-root user, runtime
    dependencies only and no package manager (ADR-0147), `NODE_ENV` defaulting to `production`,
@@ -188,7 +189,7 @@ Detailed mapping (URLs, env vars, secrets) is maintained in:
 ### 5.1 Database Migrations in CI
 
 - `npm run db:migrate:test` currently runs test migrations (`sequelize-cli db:migrate`) after ensuring build artifacts exist.
-- Seeding for deterministic contract fixtures is handled separately by `npm run seed:contract-tests`, an explicit step in `contract_local` — Schemathesis reads both its token and its seeded IDs from `tmp/contract-seed.json`.
+- Seeding for deterministic contract fixtures is handled separately by `npm run seed:contract-tests`, an explicit step in `contract_local` — Schemathesis reads its token, its seeded IDs and the people it signs in as from `tmp/contract-seed.json`.
 - `npm run start:test` should assume those migrations have already run.
 - Staging and production are migrated only by `migrate:staging:ci` and `migrate:production:ci`, in
   their deploy jobs (ADR-0090). There are no hand-run scripts for them (#319).

@@ -327,8 +327,10 @@ When a job fails:
      green runs — the job log is the reliable source on failure,
    - To see what the run covered, read the `Operations:` line of its header. The count comes from
      the tags and names that `tests/contract/schemathesis/scripts/run-local.js` selects,
-   - If the seeded routes answer 403 or 404, check that `tmp/contract-seed.json` exists: without
-     it the seeded-ID hook sends random ids and says nothing,
+   - If every case passed and a warning failed the run, a route refused every request it was sent:
+     see [the playbook](../../how-to/ci-cd/daily-pipeline-playbook.md#when-a-warning-fails-the-run),
+   - If the seeded routes answer 403 or 404, or the run says `No prepared person left`, check that
+     `tmp/contract-seed.json` exists,
    - Decide whether the bug is in:
      - Backend implementation,
      - OpenAPI spec (an undocumented status code is a spec bug, not a test bug).

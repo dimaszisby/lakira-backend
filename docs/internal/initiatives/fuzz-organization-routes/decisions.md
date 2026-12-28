@@ -71,7 +71,8 @@ turns into skipped cases.
 
 ## D-05 — `POST /invites/accept` is excluded by name
 
-- **Status:** Accepted
+- **Status:** Superseded by #248 (2026-12-28). The option deferred below was built: the contract seed
+  makes one person per request, each with an invite of their own, so the route is in the run
 - **Date:** 2026-09-29
 
 **Context.** A valid token exists only in an invite email; the fuzzer can only send random ones.
