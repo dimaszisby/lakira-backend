@@ -27,6 +27,7 @@ import {
   confirmEmailChangeSchema,
   verifyEmailSchema,
   switchOrgSchema,
+  leaveOrgSchema,
   endSessionSchema,
   endOtherSessionsSchema,
 } from "./schema.zod.js";
@@ -136,6 +137,17 @@ export const createAuthRouter = (feature: AuthFeature) => {
     controller.switchOrg,
   );
 
+  // Here, not under /organizations: a browser sends the refresh cookie to /auth alone
+  // (ADR-0096), and the session it names goes on elsewhere (ADR-0155).
+  router.post(
+    "/leave-org",
+    authMiddleware,
+    switchOrgRateLimiter,
+    requireJsonObjectBody(),
+    validate(leaveOrgSchema),
+    controller.leaveOrg,
+  );
+
   // The caller's sessions (ADR-0131). Ending one asks for the current password, as a
   // credential change does, and counts wrong ones with it. Limited per session, so none
   // can keep another from ending it (ADR-0148).
@@ -175,6 +187,7 @@ export const createAuthRouter = (feature: AuthFeature) => {
   router.all("/verify-email", methodNotAllowed(["POST"]));
   router.all("/resend-verification", methodNotAllowed(["POST"]));
   router.all("/switch-org", methodNotAllowed(["POST"]));
+  router.all("/leave-org", methodNotAllowed(["POST"]));
   router.all("/sessions", methodNotAllowed(["GET"]));
   router.all("/sessions/end-others", methodNotAllowed(["POST"]));
   router.all("/sessions/:id/end", methodNotAllowed(["POST"]));

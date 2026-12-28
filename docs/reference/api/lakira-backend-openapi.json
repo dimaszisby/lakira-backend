@@ -531,6 +531,19 @@
         },
         "required": ["organizationId"]
       },
+      "LeaveOrgRequest": {
+        "type": "object",
+        "properties": {
+          "organizationId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",
+            "description": "The organization to leave: the one the access token is scoped to",
+            "example": "123e4567-e89b-42d3-a456-426614174000"
+          }
+        },
+        "required": ["organizationId"]
+      },
       "Session": {
         "type": "object",
         "properties": {
@@ -3508,6 +3521,80 @@
         }
       }
     },
+    "/auth/leave-org": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Leave the active organization",
+        "description": "Ends the caller's own membership of the organization the access token is scoped to, whatever their role. The body names it, and any other is answered 403. The last owner is refused with a 400: they make someone else an owner first. Needs the bearer access token and the caller's `lakira_refresh` HttpOnly cookie: without the cookie it answers 401. The caller's session goes on in the organization a sign-in would open, or in a new, empty one that they own when this was their only one: the refresh token is rotated within its family, as `/auth/switch-org` does, and `GET /organizations` marks the new one. Their other sessions in the organization can no longer be used. The invites they sent there, and one that waits for their own address, are deleted. What they recorded stays with the organization. An access token issued for it stops working at once.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{86}$",
+              "description": "Opaque refresh token of the session that goes on elsewhere; 86 base64url characters",
+              "example": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "required": true,
+            "description": "Opaque refresh token of the session that goes on elsewhere; 86 base64url characters",
+            "name": "lakira_refresh",
+            "in": "cookie"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeaveOrgRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Left the organization; new tokens issued for the next one",
+            "headers": {
+              "Set-Cookie": {
+                "$ref": "#/components/headers/RefreshCookie"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequestError"
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLargeError"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaTypeError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequestsError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
+    },
     "/auth/sessions": {
       "get": {
         "tags": ["Auth"],
@@ -4224,7 +4311,7 @@
       "delete": {
         "tags": ["Organizations"],
         "summary": "Remove a member from the organization",
-        "description": "Only organization owners can remove members, other owners included. Cannot remove yourself. Also deletes the pending invites that person sent, and the one to their own address. Someone removed from their only organization gets a new, empty one that they own, so they can still sign in.",
+        "description": "Only organization owners can remove members, other owners included. Cannot remove yourself: use `POST /auth/leave-org` to leave. Also deletes the pending invites that person sent, and the one to their own address. Someone removed from their only organization gets a new, empty one that they own, so they can still sign in.",
         "security": [
           {
             "BearerAuth": []

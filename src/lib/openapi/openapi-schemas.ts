@@ -490,6 +490,19 @@ export const SwitchOrgRequestSchema = registerSchema(
   }),
 );
 
+export const LeaveOrgRequestSchema = registerSchema(
+  "LeaveOrgRequest",
+  z.object({
+    organizationId: z.string().guid().regex(UUID_REGEX).openapi({
+      format: "uuid",
+      description:
+        "The organization to leave: the one the access token is scoped to",
+      example: "123e4567-e89b-42d3-a456-426614174000",
+      pattern: UUID_PATTERN,
+    }),
+  }),
+);
+
 // `id` is the session's own through every refresh and organization switch: its token
 // family's, never a token's.
 export const SessionSchema = registerSchema(

@@ -9,12 +9,13 @@ import {
   createTestUser,
 } from "../helpers/test-utils.js";
 import { APP_SHORT_NAME } from "@/config/app-name.js";
+import { models } from "@/infrastructure/db/models.js";
 
 /**
  * Register row B-13 (kit error-envelope-residuals, D-09). The spec declares the
- * response headers of seven operations. The contract gate holds a response to
- * them, but it never reaches a success on `POST /auth/refresh` or
- * `POST /auth/switch-org` (it has no refresh cookie and no second organization),
+ * response headers of some operations. The contract gate holds a response to
+ * them, but it never reaches a success on `POST /auth/refresh`, `POST /auth/switch-org`
+ * or `POST /auth/leave-org` (it has no refresh cookie and no second organization),
  * and it never sends `If-None-Match`. This sends each request for real and checks
  * the response carries every header the spec says that status has.
  */
@@ -111,6 +112,29 @@ describe("the response headers the spec declares are sent", () => {
       .send({ organizationId: organizationIdOf(token) });
     expectDeclaredHeaders(switched, "post", "/auth/switch-org", 200);
     expect(refreshCookie(switched)).toBeDefined();
+  });
+
+  it("POST /auth/leave-org sets the refresh cookie", async () => {
+    const { token, cookie } = await createTestUser();
+    const organizationId = organizationIdOf(token);
+    const { user: other } = await createTestUser();
+    // Only someone who is not the last owner may leave (ADR-0155).
+    await models.Membership.create({
+      userId: other.id,
+      organizationId,
+      role: "owner",
+      status: "active",
+      joinedAt: new Date(),
+    });
+
+    const left = await api
+      .post("/api/v1/auth/leave-org")
+      .set("Authorization", authHeader(token))
+      .set("Cookie", cookie)
+      .send({ organizationId });
+
+    expectDeclaredHeaders(left, "post", "/auth/leave-org", 200);
+    expect(refreshCookie(left)).toBeDefined();
   });
 
   it("POST /auth/logout clears it", async () => {

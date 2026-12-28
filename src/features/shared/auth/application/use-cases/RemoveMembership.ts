@@ -8,7 +8,7 @@ import { MembershipRepository } from "../../domain/repositories/MembershipReposi
 import type { OrganizationInviteRepository } from "../../domain/repositories/OrganizationInviteRepository.js";
 import type { OrganizationRepository } from "../../domain/repositories/OrganizationRepository.js";
 import type { UserRepository } from "../../domain/repositories/UserRepository.js";
-import { createOwnOrganization } from "../create-own-organization.js";
+import { endMembership } from "../end-membership.js";
 
 export type RemoveMembershipInput = {
   membershipId: string;
@@ -56,42 +56,24 @@ export class RemoveMembership {
         throw new NotFoundError("Membership not found");
       }
 
-      // It also keeps an owner: the caller is one, and stays.
+      // It also keeps an owner: the caller is one, and stays. Leaving is a route of its
+      // own, which moves their session (ADR-0155).
       if (membership.userId === input.actorUserId) {
         throw new ValidationError(
           "Cannot remove yourself from the organization",
         );
       }
 
-      // The invites this person sent, and the one that waits for their own address, end
-      // with the membership (ADR-0144). Before it is deleted: an accept takes the invite
-      // first too, so the two cannot deadlock.
-      await this.inviteRepo.deletePendingSentBy(
-        membership.userId,
-        membership.organizationId,
+      await endMembership(
+        membership,
+        {
+          membershipRepo: this.membershipRepo,
+          inviteRepo: this.inviteRepo,
+          userRepo: this.userRepo,
+          orgRepo: this.orgRepo,
+        },
         tx,
       );
-      // Their row is held, so two organizations that remove them at once go one after the
-      // other, and the second sees that nothing is left (ADR-0154).
-      const user = await this.userRepo.findByIdForUpdate(membership.userId, tx);
-      if (user) {
-        await this.inviteRepo.deletePendingByEmailAndOrg(
-          user.email,
-          membership.organizationId,
-          tx,
-        );
-      }
-
-      await this.membershipRepo.delete(membership.id, tx);
-
-      // Nobody can sign in without an organization, and no route makes one.
-      if (user && !(await this.membershipRepo.findDefaultByUser(user.id, tx))) {
-        await createOwnOrganization(
-          user,
-          { orgRepo: this.orgRepo, membershipRepo: this.membershipRepo },
-          tx,
-        );
-      }
     });
   }
 }

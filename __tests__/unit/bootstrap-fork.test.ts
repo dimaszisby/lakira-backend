@@ -939,13 +939,13 @@ describeTemplate("bootstrap-fork.sh (SaaS-readiness C1)", () => {
       });
 
       it("names the refresh cookie the server sets, in both places", () => {
-        // In the refresh, logout, switch-org and two session routes' descriptions
-        // and in each of the two cookie header components; and as the cookie
-        // parameter of those five routes (logout declares it since ADR-0096,
+        // In the refresh, logout, switch-org, leave-org and two session routes'
+        // descriptions and in each of the two cookie header components; and as the
+        // cookie parameter of those six routes (logout declares it since ADR-0096,
         // switch-org since ADR-0120, the session list and end-others since
-        // ADR-0131).
-        expect(raw.split(`\`${derived.short}_refresh\``)).toHaveLength(8);
-        expect(raw.split(`"name": "${derived.short}_refresh"`)).toHaveLength(6);
+        // ADR-0131, leave-org since ADR-0155).
+        expect(raw.split(`\`${derived.short}_refresh\``)).toHaveLength(9);
+        expect(raw.split(`"name": "${derived.short}_refresh"`)).toHaveLength(7);
       });
 
       it("keeps nothing of the upstream's name", () => {

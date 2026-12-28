@@ -108,7 +108,7 @@ const organizationsOf = async (token: string) =>
       .get("/api/v1/organizations")
       .set("Authorization", authHeader(token))
   ).body.data.organizations as {
-    id: string;
+    organizationId: string;
     name: string;
     slug: string;
     role: string;
@@ -211,7 +211,8 @@ describe("handing an organization over", () => {
       name: first.payload.username,
       role: "owner",
     });
-    expect(fresh.id).not.toBe(first.home);
+    expect(fresh.organizationId).toEqual(expect.any(String));
+    expect(fresh.organizationId).not.toBe(first.home);
   });
 
   it("tells every other owner of a new one", async () => {
