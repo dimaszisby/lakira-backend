@@ -180,8 +180,8 @@ Disabled by default; the app substitutes a no-op queue so nothing else has to ch
 | `RABBITMQ_RETRY_BASE_DELAY_MS`        | number  | `2000`                                  |
 
 With `RABBITMQ_URL` set, the connection uses it as given and ignores `RABBITMQ_USER` and
-`RABBITMQ_PASSWORD`. A URL that names no user and password logs in as `guest`. In production with
-`RABBITMQ_ENABLED=true`, startup refuses a `guest` user or password in whichever of the two the
+`RABBITMQ_PASSWORD`. A URL that names no user and password logs in as `guest`. In staging and production
+with `RABBITMQ_ENABLED=true`, startup refuses a `guest` user or password in whichever of the two the
 connection will use (ADR-0036). Without an `amqps://` URL the connection is in clear text, and
 production says so at every start, as for Redis.
 

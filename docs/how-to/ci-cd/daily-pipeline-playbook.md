@@ -197,8 +197,8 @@ refused (nearly) every request, so nothing checked what it answers when it works
 3. Only where that costs too much, name the route in a block of `schemathesis.toml` with
    `warnings = false`, and write down why. The owner decides that in the pull request.
 
-`No prepared person left` means that the run used them all: seed the database again, or raise
-`PEOPLE_COUNT` in the seed script.
+`No prepared … left` means that the run used up the seeded people, or the rows to delete: seed the
+database again, or raise that count in the seed script (`PEOPLE_COUNT` for the people).
 
 ### When a request would not count
 

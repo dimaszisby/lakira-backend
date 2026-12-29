@@ -157,10 +157,20 @@ docs/explanation/product-requirements.md
 ```
 
 Their tests under `__tests__/` go with them. The example is also wired into these, so edit them in the
-same change: `src/app.ts`, `src/worker.ts`, `src/composition/`, `src/infrastructure/db/`,
-`src/lib/openapi/`, `src/shared/application/messaging/job-routes.ts`, and the associations in
-`src/features/shared/auth/infrastructure/persistence/models/user.sequelize.ts`. `npm run typecheck`
-names any import you missed.
+same change:
+
+- **The app:** `src/app.ts`, `src/worker.ts`, `src/composition/`, `src/infrastructure/db/`, `src/lib/openapi/`,
+  `src/shared/application/messaging/job-routes.ts`, and the associations in
+  `src/features/shared/auth/infrastructure/persistence/models/user.sequelize.ts`.
+- **Its rules and types:** `src/constants/zod/`, `src/shared/constants/metric-constraints.ts`, `src/types/`, and the
+  `@/features/...` aliases in `tsconfig.json`.
+- **The scripts:** `scripts/seed-contract-tests.ts`, `scripts/security/seed-audit.ts` and
+  `scripts/measure-redis-pattern-delete.ts`.
+- **The contract tests:** `tests/contract/hooks/seeded_ids.py`, and `DEFAULT_TAGS` in
+  `tests/contract/schemathesis/scripts/run-local.js`.
+
+`npm run typecheck` names any import you missed. It does not read the last group, or notice a constant that
+nothing uses any more.
 
 **Do not delete any migration.** Later ones alter the metric tables, and some of those change the base's
 tables as well. Drop the example's tables with a migration of your own, copied from the one the template

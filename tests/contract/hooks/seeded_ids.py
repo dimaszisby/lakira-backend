@@ -15,7 +15,7 @@ import sys
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, NoReturn, Optional
 from urllib.parse import urlparse
 
 import math
@@ -111,7 +111,6 @@ CREATED_METRIC_IDS: list[str] = []
 CREATED_CATEGORY_IDS: list[str] = []
 CREATED_LOG_IDS: list[str] = []
 CREATED_SETTINGS_IDS: list[str] = []
-LAST_CREATED_METRIC_ID: Optional[str] = None
 USED_SETTINGS_METRIC_IDS: set[str] = set()
 MAX_LOG_VALUE = 1_000_000
 LOGGED_AT_COUNTER = 0
@@ -186,7 +185,15 @@ def _sanitize_headers(headers: Optional[Dict[str, Any]]) -> Dict[str, str]:
 def _pop_deletable(pool: list[str], label: str) -> str:
     if pool:
         return pool.pop(0)
-    raise SkipTest(f"No seeded {label} IDs available for delete operations.")
+    _out_of_seeded(f"{label} left to delete")
+
+
+def _out_of_seeded(what: str) -> NoReturn:
+    # An error, not a skip: a skipped route goes untested and the run still passes.
+    raise RuntimeError(
+        f"No prepared {what}: seed the database again, or raise its count in "
+        "scripts/seed-contract-tests.ts."
+    )
 
 
 @schemathesis.auth(refresh_interval=None)
@@ -234,11 +241,7 @@ def _use_a_person(case) -> None:
     if route not in PERSON_BODY:
         return
     if not PEOPLE:
-        # An error, not a skip: a skipped route goes untested and the run still passes.
-        raise RuntimeError(
-            f"No prepared person left for {route}: seed the database again, or raise "
-            "PEOPLE_COUNT in scripts/seed-contract-tests.ts."
-        )
+        _out_of_seeded(f"person left for {route}")
     person = PEOPLE.pop(0)
 
     if route != "/memberships/{id}/make-owner":
@@ -586,14 +589,11 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
         if method == "DELETE":
             if CREATED_METRIC_IDS:
                 override_id = CREATED_METRIC_IDS.pop(0)
-            elif LAST_CREATED_METRIC_ID:
-                override_id = LAST_CREATED_METRIC_ID
-            elif DELETABLE_METRIC_IDS:
-                override_id = _pop_deletable(DELETABLE_METRIC_IDS, "metric")
             else:
-                raise SkipTest("No deletable metric ID available for delete.")
-        elif method in ("PUT", "PATCH") and LAST_CREATED_METRIC_ID:
-            override_id = LAST_CREATED_METRIC_ID
+                override_id = _pop_deletable(DELETABLE_METRIC_IDS, "metric")
+        elif method in ("PUT", "PATCH"):
+            # One not deleted yet: a 404 is in the spec, so it would pass untested.
+            override_id = next(reversed(CREATED_METRIC_IDS), PRIMARY_METRIC_ID)
         case.path_parameters = _update(case.path_parameters, {"id": override_id})
         if method in ("PUT", "PATCH"):
             body = case.body if isinstance(case.body, dict) else {}
@@ -737,9 +737,7 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
     if method == "POST" and _is_path(case, "/metric-settings"):
         metric_id = _next_settings_metric_id()
         if not metric_id:
-            raise SkipTest(
-                "No seeded metric IDs available for metric settings creation."
-            )
+            _out_of_seeded("metric left without settings")
         USED_SETTINGS_METRIC_IDS.add(metric_id)
         # Data: a metric that has no settings yet, since a second create is a 409.
         body = dict(case.body) if isinstance(case.body, dict) else {}
@@ -894,8 +892,6 @@ def capture_created_metric(context, case, response) -> None:
         return
     metric_id = payload.get("data", {}).get("id")
     if isinstance(metric_id, str) and metric_id:
-        global LAST_CREATED_METRIC_ID
-        LAST_CREATED_METRIC_ID = metric_id
         CREATED_METRIC_IDS.append(metric_id)
 
 

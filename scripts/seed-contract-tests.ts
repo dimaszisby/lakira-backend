@@ -59,12 +59,11 @@ const SEED_IDS = {
   settingsFreeMetric6: "eeeeeeee-eeee-4eee-8eee-000000000024",
 } as const;
 
-const DELETE_ONLY_METRIC_IDS = [
-  "bbbbbbbb-bbbb-4bbb-8bbb-000000000025",
-  "bbbbbbbb-bbbb-4bbb-8bbb-000000000026",
-  "bbbbbbbb-bbbb-4bbb-8bbb-000000000027",
-  "bbbbbbbb-bbbb-4bbb-8bbb-000000000028",
-];
+const DELETE_ONLY_METRIC_IDS = Array.from(
+  { length: 120 },
+  (_, index) =>
+    `bbbbbbbb-bbbb-4bbb-8bbb-${String(1000 + index).padStart(12, "0")}`,
+);
 
 const EXTRA_DELETABLE_CATEGORY_IDS = Array.from(
   { length: 120 },
@@ -99,20 +98,20 @@ const EXTRA_SETTINGS_FREE_METRIC_IDS = Array.from(
 // Non-owner members of the primary org, for the membership routes (fuzz-organization-routes
 // kit). Index 0 is the fixed PATCH target; the rest are consumed one per DELETE.
 const MEMBER_USER_IDS = Array.from(
-  { length: 41 },
+  { length: 121 },
   (_, index) =>
     `f1f1f1f1-f1f1-4f1f-8f1f-${String(1 + index).padStart(12, "0")}`,
 );
 
 const MEMBER_MEMBERSHIP_IDS = Array.from(
-  { length: 41 },
+  { length: 121 },
   (_, index) =>
     `f2f2f2f2-f2f2-4f2f-8f2f-${String(1 + index).padStart(12, "0")}`,
 );
 
 // Waiting invites of the primary org, consumed one per DELETE /invites/{id} (#514).
 const INVITE_IDS = Array.from(
-  { length: 40 },
+  { length: 120 },
   (_, index) =>
     `f3f3f3f3-f3f3-4f3f-8f3f-${String(1 + index).padStart(12, "0")}`,
 );

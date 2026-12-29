@@ -12,6 +12,7 @@ const contractPort = Number(process.env.CONTRACT_LOCAL_PORT ?? 4000);
 const contractBaseUrl =
   process.env.CONTRACT_LOCAL_BASE_URL ??
   `http://localhost:${contractPort}/api/v1`;
+const STOP_TIMEOUT_MS = 15_000;
 const npmCmd = process.platform === "win32" ? "npm.cmd" : "npm";
 const npxCmd = process.platform === "win32" ? "npx.cmd" : "npx";
 
@@ -61,15 +62,23 @@ function startBackend() {
     `[contract-local] Starting backend server on port ${contractPort} (logs → ${backendLogPath})`,
   );
   const logStream = fs.createWriteStream(backendLogPath, { flags: "w" });
-  const server = spawn(npmCmd, ["run", "start:test"], {
-    cwd: repoRoot,
-    env: {
-      ...process.env,
-      DISABLE_RATE_LIMITING: "true",
-      PORT: String(contractPort),
+  // What `npm run start:test` runs, without npm: npm starts it through `sh`, and Debian's `sh`
+  // passes no stop signal on, so this script never ended there (#549, L29).
+  const server = spawn(
+    process.execPath,
+    ["--import", "./dist/instrument.js", "dist/server.js"],
+    {
+      cwd: repoRoot,
+      env: {
+        ...process.env,
+        ALLOW_TEST_HTTP_SERVER: "true",
+        NODE_ENV: "test",
+        DISABLE_RATE_LIMITING: "true",
+        PORT: String(contractPort),
+      },
+      stdio: ["ignore", "pipe", "pipe"],
     },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
+  );
 
   const forward = (chunk, writer) => {
     writer.write(chunk);
@@ -86,10 +95,14 @@ async function stopBackend(server) {
   if (!server) return;
   if (server.exitCode !== null || server.signalCode) return;
   console.log("[contract-local] Stopping backend server…");
-  await new Promise((resolve) => {
-    server.once("close", resolve);
-    server.kill();
-  });
+  const closed = new Promise((resolve) => server.once("close", resolve));
+  server.kill();
+  const timer = setTimeout(() => {
+    console.error("[contract-local] The server did not stop; killing it.");
+    server.kill("SIGKILL");
+  }, STOP_TIMEOUT_MS);
+  await closed;
+  clearTimeout(timer);
 }
 
 async function main() {
