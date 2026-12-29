@@ -4,6 +4,7 @@ import { sequelize } from "@/infrastructure/db/models.js";
 import { models } from "@/infrastructure/db/models.js";
 import { runInBackground } from "@/utils/background-tasks.js";
 import { env } from "@/config/envManager.js";
+import { databaseTimeZone } from "@/utils/time-zone.js";
 import {
   buildDashboardLifecycleSQL,
   buildDashboardSQL,
@@ -136,7 +137,7 @@ export class VisualizationReadRepositorySequelize implements VisualizationReadRe
         metricId,
         start: startISO,
         end: endISO,
-        tz,
+        tz: databaseTimeZone(tz),
       },
     })) as VizRow[];
 
@@ -226,14 +227,14 @@ export class VisualizationReadRepositorySequelize implements VisualizationReadRe
           metricIds: metricIdArrayLiteral,
           start: params.startISO,
           end: params.endISO,
-          tz: params.tz,
+          tz: databaseTimeZone(params.tz),
         },
       }),
       sequelize.query<LifecycleRow>(lifecycleSQL, {
         type: QueryTypes.SELECT,
         replacements: {
           metricIds: metricIdArrayLiteral,
-          tz: params.tz,
+          tz: databaseTimeZone(params.tz),
         },
       }),
     ])) as [DashboardSeriesRow[], LifecycleRow[]];
@@ -433,7 +434,7 @@ export class VisualizationReadRepositorySequelize implements VisualizationReadRe
         metricId,
         start: range.startISO,
         end: range.endISO,
-        tz,
+        tz: databaseTimeZone(tz),
       },
     })) as VizRow[];
 

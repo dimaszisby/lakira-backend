@@ -183,12 +183,12 @@ The script removed `docs/internal/`, which held the upstream SaaS-readiness audi
 this template. To read it, re-run step 2 with `--keep-internal` on a fresh copy, or read it in the upstream
 repository; its live status is `docs/internal/audits/saas-readiness/FINAL-AUDIT-SUMMARY.md`. As of the run of
 2026-12-28 the verdict is **GOLD**: no P0 or P1 is open, and all six caveats hold closed. Read its open P2
-findings before you ship. The production deploy gate cannot be passed by a pull-request merge. Some older time zone
-names, such as `Asia/Calcutta`, answer 500 on the analytics routes. Removing the example domain (step 4) leaves tests of
-`architecture.test.ts` and `feature-aliases.test.ts` to update. Errors, traces and metrics are built in and
-off: [Turn on observability](../how-to/operations/turn-on-observability.md) is the checklist. The script
-generates `JWT_SECRET`, the database password and the broker login, not a Redis password (step 3). Other open
-findings are P3 hardening.
+findings before you ship. The production deploy gate cannot be passed by a pull-request merge. Removing the
+example domain (step 4) leaves tests of `architecture.test.ts` and `feature-aliases.test.ts` to update. Errors,
+traces and metrics are built in and off:
+[Turn on observability](../how-to/operations/turn-on-observability.md) is the checklist. The script generates
+`JWT_SECRET`, the database password and the broker login, not a Redis password (step 3). Other open findings are
+P3 hardening.
 
 The two findings that used to sit here are **closed**:
 

@@ -48,7 +48,7 @@ secrets to end in one of the suffix words, or add a term to that module.
 | `CORS_ORIGIN`            | comma-separated origins; each kept as its origin, a path refused | optional — comma-separated allowlist (ADR-0088)                                            |
 | `TRUST_PROXY`            | whole number, 0 or more; blank refused                           | `1` — proxy hops in front of the app                                                       |
 | `REQUEST_BODY_LIMIT`     | a size in `kb` or `mb`, or a number of bytes, up to `10mb`       | `1mb`                                                                                      |
-| `DEFAULT_TZ`             | IANA time zone name or `UTC`; an offset is refused               | `Asia/Jakarta`                                                                             |
+| `DEFAULT_TZ`             | IANA time zone name, older ones too, or `UTC`; offsets refused   | `Asia/Jakarta`                                                                             |
 
 > `NODE_ENV` is read in any case: `Production` runs as `production`, and every default that
 > depends on it, such as `DB_SSL_REJECT_UNAUTHORIZED`, follows the lowercase name.
