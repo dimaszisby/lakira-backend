@@ -1,3 +1,21 @@
+---
+paths:
+  - "src/**"
+  - "__tests__/**"
+  - "scripts/**"
+  - ".github/**"
+  - "Dockerfile*"
+  - "docker-compose*"
+  - ".env*"
+  - "env.*"
+  - "package.json"
+  - "package-lock.json"
+  - "SECURITY.md"
+  - "docs/reference/security/**"
+  - "docs/how-to/security/**"
+  - "docs/internal/audits/security/**"
+---
+
 # Security
 
 ## Global Middleware Stack

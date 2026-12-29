@@ -4,26 +4,19 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Lakira Backend is an Express.js REST API built with TypeScript using Domain-Driven Design (DDD) with feature slices. It uses Sequelize ORM with PostgreSQL, JWT authentication, Zod validation, and Redis caching.
-
-**Node version**: 24.x (see `.nvmrc`)
-**Module system**: ESM (`"type": "module"`)
+Lakira Backend is an Express.js REST API built with TypeScript using Domain-Driven Design (DDD) with feature slices.
 
 ## Rules & Conventions
 
-Detailed rules are in `.claude/rules/`:
+Detailed rules are in `.claude/rules/`. `workflow.md`, `code-style.md` and `commands.md` load in every
+session; the others load when a file they cover is opened.
 
-- `architecture.md` — Feature-Slice DDD patterns, dependency rules, entity conventions
-- `code-style.md` — Formatting, naming, ESM imports, logging
-- `testing.md` — Jest setup, test structure, coverage thresholds
-- `security.md` — Middleware stack, auth flow, rate limiting, sensitive data
-- `api-design.md` — HTTP conventions, Zod schemas, DTO patterns
-- `database.md` — Sequelize models, migrations, query patterns
-- `validation.md` — Input validation rules
-- `environment.md` — Env var handling
-- `commands.md` — All development, test, build, and migration commands
-- `workflow.md` — Plan mode, task management, core principles
-- `documentation.md` — Doc kit rules: when to create docs, folder placement, kit sizing, todos convention
+These hold everywhere, whether or not `security.md` is loaded:
+
+- Never log, commit or publish a password, a token, a key or personal data. Name a person by user id.
+- Never commit a `.env*` file other than `*.example`.
+- Read `.claude/rules/security.md` before planning or reviewing work on sign-in, sessions, limits, input, logs
+  or secrets: it loads by itself only once a matching file is opened.
 
 ## Architecture
 

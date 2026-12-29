@@ -1,13 +1,14 @@
 # SaaS Readiness — Final Audit Summary (Gone-Gold Closeout)
 
-**Current verdict (dated run of 2026-12-23): GOLD.** ADR-001 passes, with category 1 back at 83%: J2 (P2,
-session handling) is confirmed closed. Every condition set for GOLD is closed (C1 to C6, S1, S2 and X62),
-and no P0 or P1 is open. Open P2 findings, named and not hidden: G24 (#460, new: a fork that removes the
-example domain breaks its migrations), Y64 (#316), #238, N7 (#241), #242 and #266, with #236 and #237
-ungraded. Category 1 has no margin: one new P2 that defeats a sign-in or session control lowers the
-verdict again. See the paragraph dated 2026-12-23 (re-audit) below and
-[`audit-2026-12-23.md`](./audit-2026-12-23.md). The paragraphs that follow are the history of the
-verdict, oldest first after the update below.
+**Current verdict (dated run of 2026-12-28): GOLD.** ADR-001 passes, with category 1 at 83%. Every condition set
+for GOLD is closed (C1 to C6, S1, S2 and X62), and no P0 or P1 is open. The fixes the last run was owed, G24
+(#460), the part of N6 that delayed emails (#242) and G2 (#464), are confirmed closed, with twelve findings of the
+security audit of 2026-12-26. Open P2 findings, named and not hidden: Y64 (#316), and two seen now and older than
+the window, L20 (#549: some time zone names answer 500) and L45 (#550: a fork that removes the example domain ends
+with a red unit suite). #236 and #237 are ungraded. Category 1 has no margin: one new P2 that defeats a
+sign-in or session control lowers the verdict. See the paragraph dated 2026-12-28 (re-audit) below and
+[`audit-2026-12-28.md`](./audit-2026-12-28.md). The paragraphs that follow are the history of the verdict, oldest
+first after the updates below.
 
 **2026-12-27 update (no new audit run):** a fix for G2 is merged (#464, ADR-0154): an organization may have several owners, so it
 can be handed over. No run has confirmed it.
@@ -220,6 +221,18 @@ later ones, so an empty database stops. Two P3 regressions came in with the wind
 G24; the owner's decisions on Y64 (#316) and #417; another dated run when a fix needs confirming, or before
 the base is recommended at a later commit.
 
+**2026-12-28 re-audit: GOLD. The window's fixes are confirmed closed.**
+[`audit-2026-12-28.md`](./audit-2026-12-28.md) grades a window of 52 commits and 693 files (#465 to #547) with five
+graders on Opus, the two security ones at xhigh effort where the last run's one was at high, from a session that
+wrote none of it (issue #548), under a rule the owner approved before any evidence. **G24 (P2), the fixed part of N6
+and G2 are confirmed closed**, graded and reproduced against the same script on `217c5c8`. **Twelve of the fourteen
+findings of the security audit of 2026-12-26 are confirmed closed, two of them by reading alone**; -007 and -012 are
+settings that wait on the owner (#508). J1, J2 and K3 hold. C1 to C6, S1, S2 and X62 hold closed, C1 by a fork run
+through every printed step. N7 (#241) is a P3 now: traces, metrics, a dashboard and alerts exist, and a waiting
+queue is in none of them. The new findings are two P2s, L20 (#549) and L45 (#550), both older than the window, and
+P3s in #549, #550, #552 and #551; three private P3s are in advisories. Next step: L20 and L45; the owner's decision on
+Y64 (#316); another dated run when a fix needs confirming, or before the base is recommended at a later commit.
+
 The table at the top records the closures as they stood on 2026-09-24, when all six
 were believed closed.
 
@@ -229,10 +242,11 @@ audits) but surfaced two **NEW P0** (cache-layer cross-tenant scoping) and one *
 (`DISABLE_RATE_LIMITING` has no production guard) findings that all three prior audits missed.
 The repo is **not safely shippable** as a SaaS base until N1+N2+F1 land (cumulative ≤2h);
 the original C1–C6 caveats remain open-unchanged.
-**As of:** 2026-12-23 · **Branch:** `docs/456-saas-reaudit-2026-12-23` @ `217c5c8`
-**Authoritative audit:** [`audit-2026-12-23.md`](./audit-2026-12-23.md) (a grade for every
+**As of:** 2026-12-28 · **Branch:** `docs/548-saas-reaudit-2026-12-28` @ `ecc1c73b`
+**Authoritative audit:** [`audit-2026-12-28.md`](./audit-2026-12-28.md) (a grade for every
 condition, fork dry-run, live reproductions and full 65-item re-grade, on Node 24).
-Prior authoritative audits: [`audit-2026-12-22.md`](./audit-2026-12-22.md),
+Prior authoritative audits: [`audit-2026-12-23.md`](./audit-2026-12-23.md),
+[`audit-2026-12-22.md`](./audit-2026-12-22.md),
 [`audit-2026-12-19.md`](./audit-2026-12-19.md),
 [`audit-2026-12-16.md`](./audit-2026-12-16.md),
 [`audit-2026-12-04.md`](./audit-2026-12-04.md),
@@ -754,26 +768,27 @@ defects to fix blindly:
 
 ## 6. Audit lineage
 
-| Date           | File                                                                   | Verdict                                                                                     | Scorecard                                                                                                                                                                            |
-| -------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 2026-05-01     | [`audit-2026-05-01.md`](./audit-2026-05-01.md)                         | NOT fork-ready                                                                              | 26 pass / 21 partial / 18 fail — 7 P0, 17 P1, 11 P2                                                                                                                                  |
-| 2026-05-20     | [`audit-2026-05-20.md`](./audit-2026-05-20.md)                         | Shippable; not strictly fork-ready (self-audit)                                             | 52 pass / 9 partial / 4 fail — 0 P0, 4 P1, 9 P2                                                                                                                                      |
-| 2026-05-24     | [`audit-2026-05-24-independent.md`](./audit-2026-05-24-independent.md) | **GOLD WITH CAVEATS** (independent)                                                         | ADR-001 gate **PASS**; 6 caveats + 8 judgment items                                                                                                                                  |
-| 2026-06-05     | [`audit-2026-06-05.md`](./audit-2026-06-05.md)                         | **GOLD WITH CAVEATS — DOWNGRADED PENDING N1+N2+F1**                                         | All six gates re-run green; 2 new P0, 1 new HIGH, 6 P1, 6 P2, 4 P3 found                                                                                                             |
-| 2026-09-29     | [`audit-2026-09-29.md`](./audit-2026-09-29.md)                         | **GOLD WITH CAVEATS** (reconfirmed; clean GOLD blocked by C1)                               | ADR-001 gate **PASS** on Node 24; 47 pass / 14 partial / 4 fail; C1 reopened P1, C3 + C4 reopened P2; 0 P0, 6 new P2, 7 P3                                                           |
-| 2026-10-03     | [`audit-2026-10-03.md`](./audit-2026-10-03.md)                         | **GOLD WITH CAVEATS** (reconfirmed; clean GOLD blocked by C4, S1, S2)                       | ADR-001 gate **PASS** on Node 24; 49 pass / 12 partial / 4 fail; C1 + C3 closed, C4 open P2; 0 P0, 2 new P1, 8 new P2                                                                |
-| 2026-10-05     | [`audit-2026-10-05.md`](./audit-2026-10-05.md)                         | **GOLD WITH CAVEATS** (reconfirmed; clean GOLD blocked by C6)                               | ADR-001 gate **PASS** on Node 24; 50 pass / 11 partial / 4 fail; C4, S1, S2 closed; C6 reopened P2; 0 P0, 0 P1, 2 new P2                                                             |
-| 2026-10-05 (b) | [`audit-2026-10-05-b.md`](./audit-2026-10-05-b.md)                     | **GOLD WITH CAVEATS** (reconfirmed; clean GOLD blocked by C6 and C2)                        | ADR-001 gate **PASS** on Node 24; 50 pass / 11 partial / 4 fail; T1, T2 closed; C6 open P3, C2 graded open P2; 0 P0, 0 P1, 1 new P2                                                  |
-| 2026-10-10     | [`audit-2026-10-10.md`](./audit-2026-10-10.md)                         | **GOLD WITH CAVEATS** (reconfirmed; clean GOLD blocked by C6, C5, C4, C3)                   | ADR-001 gate **PASS** on Node 24; 50 pass / 11 partial / 4 fail; U1, U2 and C2 closed; C6 and C5 open P2, C4 and C3 open P3; 0 P0, 0 P1, 3 P2 findings                               |
-| 2026-10-12     | [`audit-2026-10-12.md`](./audit-2026-10-12.md)                         | **GOLD WITH CAVEATS** (reconfirmed; clean GOLD blocked by C5)                               | ADR-001 gate **PASS** on Node 24; 50 pass / 11 partial / 4 fail; C6, C4, C3 and S9 closed; C5 open P2; 0 P0, 0 P1, 3 P2 findings (W1 to W3)                                          |
-| 2026-10-20     | [`audit-2026-10-20.md`](./audit-2026-10-20.md)                         | **GOLD WITH CAVEATS** (reconfirmed; every caveat closed; clean GOLD blocked by X62 and X60) | ADR-001 gate **PASS** on Node 24; 53 pass / 8 partial / 4 fail; C5 closed, C1 to C4 and C6 confirmed; 0 P0, 2 P1 (X60, X62), 6 P2 findings                                           |
-| 2026-11-14     | [`audit-2026-11-14.md`](./audit-2026-11-14.md)                         | **NOT FORK-READY** (ADR-001 criterion 3 fails on category 1; clean GOLD blocked by X62)     | ADR-001 gate **FAIL** (category 1 at 67%); 49 pass / 12 partial / 4 fail; X60 and the six P2 closed; X62 open at P3; 0 P0, 0 P1, 8 new P2 findings                                   |
-| 2026-11-29     | [`audit-2026-11-29.md`](./audit-2026-11-29.md)                         | **GOLD WITH CAVEATS** (clean GOLD blocked by X62)                                           | ADR-001 gate **PASS** (category 1 at 83%); 49 pass / 12 partial / 4 fail; Y6, Y7 closed; X62 open at P3; 0 P0, 0 P1, 2 new P2 findings                                               |
-| 2026-12-04     | [`audit-2026-12-04.md`](./audit-2026-12-04.md)                         | **GOLD WITH CAVEATS** (clean GOLD blocked by X62's worker half)                             | ADR-001 gate **PASS** (category 4 at 81%); 49 pass / 12 partial / 4 fail; Z40, Z22 closed; X62 open at P3; 0 P0, 0 P1, 3 new or raised P2 findings                                   |
-| 2026-12-16     | [`audit-2026-12-16.md`](./audit-2026-12-16.md)                         | **GOLD WITH CAVEATS** (clean GOLD blocked by X62's worker slots)                            | ADR-001 gate **PASS** (category 4 at 94%); 51 pass / 10 partial / 4 fail; Q1, Z1, S1 closed; X62 open at P3; 0 P0, 0 P1, 2 new P2 findings                                           |
-| 2026-12-19     | [`audit-2026-12-19.md`](./audit-2026-12-19.md)                         | **GOLD**                                                                                    | ADR-001 gate **PASS** (category 4 at 94%); 51 pass / 10 partial / 4 fail; X62, K3, K61 closed; 0 P0, 0 P1, 4 new P2 findings                                                         |
-| 2026-12-22     | [`audit-2026-12-22.md`](./audit-2026-12-22.md)                         | **NOT FORK-READY** (ADR-001 criterion 3 fails on category 1)                                | ADR-001 gate **FAIL** (category 1 at 75%, on J2 under the grader's stated standard); 48 pass / 14 partial / 3 missing; J60 to J64, #430, #375 and Q40's entity half confirmed closed |
-| 2026-12-23     | [`audit-2026-12-23.md`](./audit-2026-12-23.md)                         | **GOLD**                                                                                    | ADR-001 gate **PASS** (category 1 at 83%). J2 and J1 confirmed closed, with #376's items; C1 to C6, S1, S2 and X62 hold. First run on ADR-013's grades. One new P2: G24 (#460)       |
+| Date           | File                                                                   | Verdict                                                                                     | Scorecard                                                                                                                                                                                              |
+| -------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2026-05-01     | [`audit-2026-05-01.md`](./audit-2026-05-01.md)                         | NOT fork-ready                                                                              | 26 pass / 21 partial / 18 fail — 7 P0, 17 P1, 11 P2                                                                                                                                                    |
+| 2026-05-20     | [`audit-2026-05-20.md`](./audit-2026-05-20.md)                         | Shippable; not strictly fork-ready (self-audit)                                             | 52 pass / 9 partial / 4 fail — 0 P0, 4 P1, 9 P2                                                                                                                                                        |
+| 2026-05-24     | [`audit-2026-05-24-independent.md`](./audit-2026-05-24-independent.md) | **GOLD WITH CAVEATS** (independent)                                                         | ADR-001 gate **PASS**; 6 caveats + 8 judgment items                                                                                                                                                    |
+| 2026-06-05     | [`audit-2026-06-05.md`](./audit-2026-06-05.md)                         | **GOLD WITH CAVEATS — DOWNGRADED PENDING N1+N2+F1**                                         | All six gates re-run green; 2 new P0, 1 new HIGH, 6 P1, 6 P2, 4 P3 found                                                                                                                               |
+| 2026-09-29     | [`audit-2026-09-29.md`](./audit-2026-09-29.md)                         | **GOLD WITH CAVEATS** (reconfirmed; clean GOLD blocked by C1)                               | ADR-001 gate **PASS** on Node 24; 47 pass / 14 partial / 4 fail; C1 reopened P1, C3 + C4 reopened P2; 0 P0, 6 new P2, 7 P3                                                                             |
+| 2026-10-03     | [`audit-2026-10-03.md`](./audit-2026-10-03.md)                         | **GOLD WITH CAVEATS** (reconfirmed; clean GOLD blocked by C4, S1, S2)                       | ADR-001 gate **PASS** on Node 24; 49 pass / 12 partial / 4 fail; C1 + C3 closed, C4 open P2; 0 P0, 2 new P1, 8 new P2                                                                                  |
+| 2026-10-05     | [`audit-2026-10-05.md`](./audit-2026-10-05.md)                         | **GOLD WITH CAVEATS** (reconfirmed; clean GOLD blocked by C6)                               | ADR-001 gate **PASS** on Node 24; 50 pass / 11 partial / 4 fail; C4, S1, S2 closed; C6 reopened P2; 0 P0, 0 P1, 2 new P2                                                                               |
+| 2026-10-05 (b) | [`audit-2026-10-05-b.md`](./audit-2026-10-05-b.md)                     | **GOLD WITH CAVEATS** (reconfirmed; clean GOLD blocked by C6 and C2)                        | ADR-001 gate **PASS** on Node 24; 50 pass / 11 partial / 4 fail; T1, T2 closed; C6 open P3, C2 graded open P2; 0 P0, 0 P1, 1 new P2                                                                    |
+| 2026-10-10     | [`audit-2026-10-10.md`](./audit-2026-10-10.md)                         | **GOLD WITH CAVEATS** (reconfirmed; clean GOLD blocked by C6, C5, C4, C3)                   | ADR-001 gate **PASS** on Node 24; 50 pass / 11 partial / 4 fail; U1, U2 and C2 closed; C6 and C5 open P2, C4 and C3 open P3; 0 P0, 0 P1, 3 P2 findings                                                 |
+| 2026-10-12     | [`audit-2026-10-12.md`](./audit-2026-10-12.md)                         | **GOLD WITH CAVEATS** (reconfirmed; clean GOLD blocked by C5)                               | ADR-001 gate **PASS** on Node 24; 50 pass / 11 partial / 4 fail; C6, C4, C3 and S9 closed; C5 open P2; 0 P0, 0 P1, 3 P2 findings (W1 to W3)                                                            |
+| 2026-10-20     | [`audit-2026-10-20.md`](./audit-2026-10-20.md)                         | **GOLD WITH CAVEATS** (reconfirmed; every caveat closed; clean GOLD blocked by X62 and X60) | ADR-001 gate **PASS** on Node 24; 53 pass / 8 partial / 4 fail; C5 closed, C1 to C4 and C6 confirmed; 0 P0, 2 P1 (X60, X62), 6 P2 findings                                                             |
+| 2026-11-14     | [`audit-2026-11-14.md`](./audit-2026-11-14.md)                         | **NOT FORK-READY** (ADR-001 criterion 3 fails on category 1; clean GOLD blocked by X62)     | ADR-001 gate **FAIL** (category 1 at 67%); 49 pass / 12 partial / 4 fail; X60 and the six P2 closed; X62 open at P3; 0 P0, 0 P1, 8 new P2 findings                                                     |
+| 2026-11-29     | [`audit-2026-11-29.md`](./audit-2026-11-29.md)                         | **GOLD WITH CAVEATS** (clean GOLD blocked by X62)                                           | ADR-001 gate **PASS** (category 1 at 83%); 49 pass / 12 partial / 4 fail; Y6, Y7 closed; X62 open at P3; 0 P0, 0 P1, 2 new P2 findings                                                                 |
+| 2026-12-04     | [`audit-2026-12-04.md`](./audit-2026-12-04.md)                         | **GOLD WITH CAVEATS** (clean GOLD blocked by X62's worker half)                             | ADR-001 gate **PASS** (category 4 at 81%); 49 pass / 12 partial / 4 fail; Z40, Z22 closed; X62 open at P3; 0 P0, 0 P1, 3 new or raised P2 findings                                                     |
+| 2026-12-16     | [`audit-2026-12-16.md`](./audit-2026-12-16.md)                         | **GOLD WITH CAVEATS** (clean GOLD blocked by X62's worker slots)                            | ADR-001 gate **PASS** (category 4 at 94%); 51 pass / 10 partial / 4 fail; Q1, Z1, S1 closed; X62 open at P3; 0 P0, 0 P1, 2 new P2 findings                                                             |
+| 2026-12-19     | [`audit-2026-12-19.md`](./audit-2026-12-19.md)                         | **GOLD**                                                                                    | ADR-001 gate **PASS** (category 4 at 94%); 51 pass / 10 partial / 4 fail; X62, K3, K61 closed; 0 P0, 0 P1, 4 new P2 findings                                                                           |
+| 2026-12-22     | [`audit-2026-12-22.md`](./audit-2026-12-22.md)                         | **NOT FORK-READY** (ADR-001 criterion 3 fails on category 1)                                | ADR-001 gate **FAIL** (category 1 at 75%, on J2 under the grader's stated standard); 48 pass / 14 partial / 3 missing; J60 to J64, #430, #375 and Q40's entity half confirmed closed                   |
+| 2026-12-23     | [`audit-2026-12-23.md`](./audit-2026-12-23.md)                         | **GOLD**                                                                                    | ADR-001 gate **PASS** (category 1 at 83%). J2 and J1 confirmed closed, with #376's items; C1 to C6, S1, S2 and X62 hold. First run on ADR-013's grades. One new P2: G24 (#460)                         |
+| 2026-12-28     | [`audit-2026-12-28.md`](./audit-2026-12-28.md)                         | **GOLD**                                                                                    | ADR-001 gate **PASS** (category 1 at 83%); 59 pass / 2 partial / 4 missing; G24, N6's fixed part, G2 and twelve SEC-20261226 findings confirmed closed; 0 P0, 0 P1, 2 P2 seen now (L20 #549, L45 #550) |
 
 **Key disagreements the independent run raised with the 05-20 self-audit** (full evidence in
 the dated file): security findings 1→8 medium; `svix` present transitively via `resend`;
@@ -974,13 +989,19 @@ the list still reads as the history it is.
     #376's items are confirmed closed and the verdict is **GOLD**. **Next:** G24 (#460), the one new P2;
     Y64 (#316) and #417 wait on the owner. The new P3 findings are #461 to #464. Another dated run is owed
     when a fix needs confirming or before the base is recommended at a later commit. "What's next" is the
-    issue query, not this list.
+    issue query, not this list. Done, see item 21.
+21. **Dated run of 2026-12-28** — [`audit-2026-12-28.md`](./audit-2026-12-28.md), issue #548. G24, N6's fixed
+    part, G2 and twelve findings of the security audit are confirmed closed and the verdict is **GOLD**. **Next:** L20
+    (#549) and L45 (#550), the two P2s it saw; Y64 (#316) waits on the owner. The P3 findings are in #549, #550, #552 and
+    #551. Another dated run is owed when a fix needs confirming or before the base is recommended at a later commit.
+    "What's next" is the issue query, not this list.
 
 ---
 
 ## 9. Related documents
 
-- [`audit-2026-12-23.md`](./audit-2026-12-23.md) — **current authoritative audit** (four graders on Opus at high effort, from a session that wrote none of the window, fork dry-run, live reproductions, full re-grade on Node 24)
+- [`audit-2026-12-28.md`](./audit-2026-12-28.md) — **current authoritative audit** (five graders on Opus, the two security ones at xhigh effort, from a session that wrote none of the window, fork dry-run, live reproductions, full re-grade on Node 24)
+- [`audit-2026-12-23.md`](./audit-2026-12-23.md) — prior authoritative audit
 - [`audit-2026-12-22.md`](./audit-2026-12-22.md) — prior authoritative audit
 - [`audit-2026-12-19.md`](./audit-2026-12-19.md) — prior authoritative audit
 - [`audit-2026-12-16.md`](./audit-2026-12-16.md) — prior authoritative audit
