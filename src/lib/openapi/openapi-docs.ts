@@ -209,9 +209,6 @@ registry.registerPath({
     403: {
       $ref: "#/components/responses/ForbiddenError",
     },
-    409: {
-      $ref: "#/components/responses/ConflictError",
-    },
     500: {
       $ref: "#/components/responses/InternalServerError",
     },
@@ -235,9 +232,6 @@ registry.registerPath({
     },
     401: {
       $ref: "#/components/responses/UnauthorizedError",
-    },
-    409: {
-      $ref: "#/components/responses/ConflictError",
     },
     500: {
       $ref: "#/components/responses/InternalServerError",
@@ -1508,9 +1502,6 @@ registry.registerPath({
     404: {
       $ref: "#/components/responses/NotFoundError",
     },
-    409: {
-      $ref: "#/components/responses/ConflictError",
-    },
     500: {
       $ref: "#/components/responses/InternalServerError",
     },
@@ -1700,9 +1691,6 @@ registry.registerPath({
     404: {
       $ref: "#/components/responses/NotFoundError",
     },
-    409: {
-      $ref: "#/components/responses/ConflictError",
-    },
     500: {
       $ref: "#/components/responses/InternalServerError",
     },
@@ -1890,9 +1878,6 @@ registry.registerPath({
     404: {
       $ref: "#/components/responses/NotFoundError",
     },
-    409: {
-      $ref: "#/components/responses/ConflictError",
-    },
     500: {
       $ref: "#/components/responses/InternalServerError",
     },
@@ -1926,9 +1911,6 @@ registry.registerPath({
     },
     404: {
       $ref: "#/components/responses/NotFoundError",
-    },
-    409: {
-      $ref: "#/components/responses/ConflictError",
     },
     500: {
       $ref: "#/components/responses/InternalServerError",
@@ -2242,9 +2224,6 @@ registry.registerPath({
     },
     404: {
       $ref: "#/components/responses/NotFoundError",
-    },
-    409: {
-      $ref: "#/components/responses/ConflictError",
     },
     500: {
       $ref: "#/components/responses/InternalServerError",

@@ -118,3 +118,7 @@ Any environment variable whose `true` value would weaken a production security c
 > [ADR-0099](./adr-0099-an-email-change-waits-for-the-new-address.md) refused the last one only, so a deployment that forgot
 > another started, and mailed links that opened nothing. Production now refuses all four. Staging warns about each instead:
 > refusing would stop one that has not set them.
+
+> **2026-12-29:** a correction of the text, not of a rule (#549, L21). The table's rows still say "when
+> `NODE_ENV=production`" for `DB_LOGGING` and the RabbitMQ login. Since the 2026-10-21 note above, startup refuses both
+> in staging as well.

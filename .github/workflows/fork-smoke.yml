@@ -81,7 +81,7 @@ jobs:
           fi
           # A template name shares the template's containers and volumes on its
           # machine (fork-residue D-01). Every profile, so the worker is read too.
-          shared="$(docker compose --profile '*' config --format json | jq -r '[(.services[].container_name // empty), (.networks // {} | .[].name // empty), (.volumes // {} | .[].name // empty)] | map(select(IN("postgres_db", "redis_cache", "rabbitmq_queue", "mailpit", "node_app", "node_worker", "backend_network", "db_data_volume", "redis_data_volume", "rabbitmq_data_volume"))) | join(" ")')"
+          shared="$(docker compose --profile '*' config --format json | jq -r '[(.services[].container_name // empty), (.networks // {} | .[].name // empty), (.volumes // {} | .[].name // empty)] | map(select(IN("postgres_db", "redis_cache", "rabbitmq_queue", "mailpit", "grafana_local", "node_app", "node_worker", "backend_network", "db_data_volume", "redis_data_volume", "rabbitmq_data_volume"))) | join(" ")')"
           if [ -n "$shared" ]; then
             echo "::error::Compose keeps the template's names: $shared"
             fail=1

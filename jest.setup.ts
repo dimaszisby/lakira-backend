@@ -29,7 +29,11 @@ if (!env.NODE_ENV) {
 }
 
 logger.info(`🛠 Jest running in environment: ${env.NODE_ENV}`);
-logger.info(`🔗 Connected to test DB: ${env.TEST_DATABASE_URL}`);
+// The name only: the URL holds the login, and this goes into the CI log (#549, L28).
+const { TEST_DATABASE_URL } = env;
+logger.info(
+  `Test database: ${TEST_DATABASE_URL ? new URL(TEST_DATABASE_URL).pathname.slice(1) : env.DB_NAME}`,
+);
 logger.info(`DB_HOST: ${env.DB_HOST}`);
 logger.info(`DB_PORT: ${env.DB_PORT}`);
 

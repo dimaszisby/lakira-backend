@@ -77,7 +77,8 @@ it; the `test:contract:*` scripts assume a server is already up.
 | `npm run test:contract:schemathesis:local` | Schemathesis only, against a running server, on `quick` unless `SCHEMATHESIS_LOCAL_PROFILE` names another; CI runs its `:gate` form                                                                                    |
 | `npm run seed:contract-tests`              | Write deterministic fixtures to `tmp/contract-seed.json`                                                                                                                                                               |
 
-Schemathesis needs Python ≥ 3.11:
+Schemathesis needs Python ≥ 3.11. On 3.11 use 3.11.8 or newer: an older one, such as Debian 12's 3.11.2, has a bug that
+can fail a run with several workers (`full`, `exploratory`) at random:
 
 ```bash
 python3.12 -m venv .venv-schemathesis

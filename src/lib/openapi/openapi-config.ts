@@ -96,7 +96,7 @@ export const openApiDocument = {
           "A browser sends it to the auth routes, where `POST /auth/refresh` and `POST /auth/logout` read it; script cannot read it.",
         required: true,
         schema: { type: "string" },
-        example: `${APP_SHORT_NAME}_refresh=${REFRESH_TOKEN_EXAMPLE}; Max-Age=604800; Path=/api/v1/auth; HttpOnly; SameSite=Strict`,
+        example: `${APP_SHORT_NAME}_refresh=${REFRESH_TOKEN_EXAMPLE}; Max-Age=1209600; Path=/api/v1/auth; HttpOnly; SameSite=Strict`,
       },
       ClearedRefreshCookie: {
         description:

@@ -1,6 +1,8 @@
 import { describe, it, expect } from "@jest/globals";
 import { getOpenApiDocumentation } from "@/lib/openapi/openapi-docs.js";
 import { envelopeStatus } from "@/shared/utils/error-envelope.js";
+import { loadEnvOrExit } from "@/config/envManager.js";
+import { withTestEnv } from "../../helpers/env-test-utils.js";
 
 // Kit openapi-contract-polish (B-47, audit S14): the probes, the error
 // envelope's status, and the 413 and 415 every body can trigger.
@@ -235,6 +237,30 @@ describe("OpenAPI: GET /metrics/{id} says what a null relation means (#374 Z21)"
         text: expect.stringContaining("`include`"),
       });
     }
+  });
+});
+
+// #549 (L22, L23). The integration tests fail on an answer the spec leaves out, and on
+// nothing it lists too many of.
+describe("OpenAPI: what an operation cannot answer", () => {
+  it("lists no 409 on a read or on the login", () => {
+    const listed = operations()
+      .filter(({ name }) => /^GET |^POST \/auth\/login$/.test(name))
+      .filter(({ operation }) => "409" in operation.responses)
+      .map(({ name }) => name);
+    expect(listed).toEqual([]);
+  });
+
+  it("shows a refresh cookie that lives as long as the default", async () => {
+    const env = await withTestEnv(() => loadEnvOrExit(), {
+      overrides: { REFRESH_TOKEN_TTL_DAYS: undefined },
+    });
+    const { headers } = getOpenApiDocumentation().components as unknown as {
+      headers: { RefreshCookie: { example: string } };
+    };
+    expect(headers.RefreshCookie.example).toContain(
+      `Max-Age=${env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60};`,
+    );
   });
 });
 

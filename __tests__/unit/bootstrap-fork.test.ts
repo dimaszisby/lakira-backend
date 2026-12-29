@@ -1036,6 +1036,18 @@ describeTemplate("bootstrap-fork.sh: fork residue (R12)", () => {
     );
   });
 
+  // The job had a list of its own, which missed a container added since (#549, L25).
+  it("has every Compose name in the list the Fork Smoke job looks for", () => {
+    const workflow = fs.readFileSync(
+      path.join(ROOT, ".github/workflows/fork-smoke.yml"),
+      "utf-8",
+    );
+    const list = /select\(IN\(([^)]+)\)\)/.exec(workflow)?.[1] ?? "";
+    expect(list.split(", ").map((name) => name.replace(/"/g, ""))).toEqual(
+      TEMPLATE_NAMES,
+    );
+  });
+
   it("changes nothing in docker-compose.yml on a second run", () => {
     const dir = track(bootstrap("my-app"));
     const first = read(dir, "docker-compose.yml");
