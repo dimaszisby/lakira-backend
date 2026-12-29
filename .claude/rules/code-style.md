@@ -1,13 +1,5 @@
 # Code Style
 
-## Formatting (Prettier defaults via ESLint)
-
-- Semicolons: always required
-- Quotes: double quotes (`"`, with `avoidEscape: true`)
-- Indentation: 2 spaces
-- Trailing commas: everywhere (Prettier 3 default, `all`; there is no Prettier config overriding it)
-- Print width: 80 characters (Prettier default)
-
 ## ESM Imports
 
 - Always use `.js` extension in import paths, even for TypeScript files (ESM convention)
@@ -23,9 +15,6 @@
 
 ## Naming Conventions
 
-- **Variables/functions**: camelCase (`getUserById`, `isActive`)
-- **Classes/types/interfaces**: PascalCase (`AuthUser`, `ResponseDTO`)
-- **Constants**: UPPER_SNAKE_CASE (`UUID_PATTERN`, `METRIC_NAME_RULE`)
 - **Files**: kebab-case for features/modules, PascalCase for entity classes (`AuthUser.ts`)
 - **Feature directories**: kebab-case (`metric-settings`, `metric-log`)
 - **Booleans**: `is*` or `has*` prefix (`isPublicProfile`, `goalEnabled` for domain flags)
