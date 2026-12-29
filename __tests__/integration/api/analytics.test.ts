@@ -54,7 +54,26 @@ describe("Analytics API", () => {
     ["-04:00", 400],
     ["Asia/Jakarta", 200],
     ["UTC", 200],
+    // Older names, which browsers still report and the database lacks (#549 L20).
+    ["Asia/Calcutta", 200],
+    ["Asia/Saigon", 200],
+    ["Europe/Kiev", 200],
+    ["US/Eastern", 200],
+    ["asia/calcutta", 200],
+    // A name that only Node's library knows.
+    ["SystemV/EST5EDT", 400],
   ])("answers tz=%s with %i on both routes", async (tz, status) => {
+    // On the dashboard, or that route answers before it uses the zone.
+    const detail = await api
+      .get(`/api/v1/metrics/${metricId}`)
+      .set("Authorization", authHeader(token))
+      .query({ include: "full" });
+    const shown = await api
+      .patch(`/api/v1/metric-settings/${detail.body.data.settings.id}/display`)
+      .set("Authorization", authHeader(token))
+      .send({ displayOptions: { showOnDashboard: true } });
+    expect(shown.status).toBe(200);
+
     for (const path of [
       "/api/v1/analytics/dashboard",
       `/api/v1/analytics/metrics/${metricId}`,
@@ -64,6 +83,8 @@ describe("Analytics API", () => {
         .set("Authorization", authHeader(token))
         .query({ last: "7d", tz });
       expect(res.status).toBe(status);
+      // The name comes back as it was sent, not as the database was asked.
+      if (status === 200) expect(res.body.data.meta.tz).toBe(tz);
     }
   });
 
