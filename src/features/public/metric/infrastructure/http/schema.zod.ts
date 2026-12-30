@@ -80,22 +80,6 @@ export const metricBodyPartial = metricBodyUpdate
   })
   .openapi({ minProperties: 1, additionalProperties: false });
 
-export const listMetricsQuery = z.object({
-  page: zQueryInteger({ min: 1 }).default(1),
-  limit: zQueryInteger({ min: 1, max: 100 }).default(20),
-  sortBy: z
-    .enum([
-      "createdAt",
-      "updatedAt",
-      "name",
-      "logCount",
-      "defaultUnit",
-      "isPublic",
-    ])
-    .default("createdAt"),
-  sortOrder: z.enum(["ASC", "DESC"]).default("DESC"),
-});
-
 const listMetricQueryRaw = z
   .object({
     limit: zQueryInteger({ min: 1, max: 100 }).default(20),
@@ -158,7 +142,6 @@ export const getMetricSchema = z.object({
 });
 export const deleteMetricSchema = z.object({ params: metricParams });
 export const getMetricTrendSchema = { params: metricTrendParams };
-export const getAllMetricsSchema = z.object({ query: listMetricsQuery });
 export const getAllMetricsViaCursorSchema = z.object({
   query: listMetricQueryViaCursor,
 });
@@ -170,10 +153,3 @@ export const generateDummyMetricsBody = z.object({
 export const generateDummyMetricsSchema = z.object({
   body: generateDummyMetricsBody,
 });
-
-/** ===== Types ===== */
-export type CreateMetricInput = z.infer<typeof metricBody>;
-export type UpdateMetricInput = z.infer<typeof metricBodyPartial>;
-export type GetMetricParams = z.infer<typeof metricParams>;
-export type GetMetricDetailQuery = z.infer<typeof metricDetailQuery>;
-export type ListMetricsQuery = z.infer<typeof listMetricsQuery>;

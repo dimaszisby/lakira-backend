@@ -22,7 +22,7 @@ export interface MetricAttributesBase {
   defaultUnit: string;
 
   /**
-   * @property {boolean} isPublic - Flag indicating if this metric definition (not the user's data) can be publicly discovered or used as a template by others. Defaults to true.
+   * @property {boolean} isPublic - Kept for a later way to share metrics. It gives nobody else access today (ADR-0160).
    */
   isPublic: boolean;
 

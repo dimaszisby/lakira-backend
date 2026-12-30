@@ -5,8 +5,7 @@ open for any change in this codebase.
 
 Assumes you finished [Getting started](./getting-started.md) and have the API running.
 
-We will use `src/features/public/metric-category/` — the smallest slice that still has every
-layer, at 34 files.
+We will use `src/features/public/metric-category/` — a small slice that has every layer.
 
 ## The shape
 
@@ -20,7 +19,7 @@ metric-category/
 ├── application/                orchestration
 │   ├── use-cases/              CreateCategory, UpdateCategory, DeleteCategory
 │   ├── queries/                ListCategories, GetCategory
-│   └── ports/                  CachePort, MetricCacheInvalidationPort
+│   └── ports/                  CachePort, MetricCacheInvalidationPort, CategoryMetricsPort
 ├── infrastructure/             the outside world
 │   ├── http/                   router · schema.zod · controller · dto
 │   ├── persistence/            Sequelize model + repository implementation

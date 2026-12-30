@@ -109,12 +109,8 @@ describes its own in its repository.
   - On pull requests targeting `main` or `dev`. Not `staging`: the promotion pull request takes its
     required checks from the `dev` push run on the same commit (ADR-0113).
 
-- **Required checks for PR merge:**
-  - GitHub Actions backend CI workflow:
-    - Static checks (lint, typecheck)
-    - Unit tests
-    - Integration tests
-    - Contract tests (local/staging, once implemented)
+- **Required checks for PR merge:** `Lint & Typecheck`, `Unit & Integration Tests` and `contract_local`, on all
+  three branches. [`branch-protection.md`](../branch-protection.md) has the rest of the rules.
 
 ### 5.2 Frontend (Next.js)
 

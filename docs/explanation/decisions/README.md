@@ -198,6 +198,7 @@ promoted from kit `D-NN` entries again (ADR-0043 from `registration-session`, AD
 | [ADR-0157](./adr-0157-an-edit-locks-the-row-it-changes.md)                               | An edit locks the row it changes, so two sent together are both kept                                                      | Accepted                                            | 2026-12-30 | issue #550                                        |
 | [ADR-0158](./adr-0158-a-deleted-category-leaves-its-metrics.md)                          | Deleting a category empties it on its metrics                                                                             | Accepted                                            | 2026-12-30 | issue #550                                        |
 | [ADR-0159](./adr-0159-the-achieved-mark-belongs-to-one-goal.md)                          | The achieved mark belongs to one goal: its type, value and dates                                                          | Accepted                                            | 2026-12-30 | issue #550                                        |
+| [ADR-0160](./adr-0160-the-original-of-a-metric-is-its-owners-own.md)                     | The original of a metric is one of its owner's own, in the same organization                                              | Accepted                                            | 2026-12-30 | issue #550                                        |
 
 ## Adding one
 

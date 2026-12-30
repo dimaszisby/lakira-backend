@@ -314,8 +314,8 @@ To see the alert work while staging is healthy, start the check with `-f drill=t
 
 ## 6. Production Environment (not yet provisioned)
 
-CI has a `deploy_production` job (runs on `main`, needs `contract_local`, behind the `production`
-GitHub environment's approval gate), but no production service exists yet. ADR-0042 will put it on
+CI has a `deploy_production` job (runs on `main`, needs `checks`, `tests`, `contract_local` and
+`image_smoke`, behind the `production` GitHub environment's approval gate), but no production service exists yet. ADR-0042 will put it on
 the VPS rather than Render.
 
 - **Backend URL:** `TBD` (production service URL not available yet)

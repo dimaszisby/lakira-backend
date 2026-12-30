@@ -214,6 +214,28 @@ describe("Metric API", () => {
     expect(res.body.data.items[0].name).toBe("Front Squat");
   });
 
+  // #550 L47: each of these is a wildcard, or the escape, in the pattern the search becomes.
+  it.each(["%", "_", "\\"])(
+    "finds a name by the character %j, and no name without it",
+    async (character) => {
+      const name = `Half ${character} done`;
+      await createMetric(token, { name });
+      await createMetric(token, { name: "Half and done" });
+
+      for (const query of [{ q: character }, { "filter[name]": character }]) {
+        const res = await api
+          .get("/api/v1/metrics")
+          .set("Authorization", authHeader(token))
+          .query(query);
+
+        expect(res.status).toBe(200);
+        expect(
+          res.body.data.items.map((item: { name: string }) => item.name),
+        ).toEqual([name]);
+      }
+    },
+  );
+
   it("returns trends for a metric", async () => {
     const { metric } = await createMetric(token, { categoryId });
     await createMetricLog(token, metric.id, { logValue: 55 });

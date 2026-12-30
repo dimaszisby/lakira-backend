@@ -54,6 +54,28 @@ describe("Metric Category API", () => {
     expect(res.body.data).toHaveProperty("totalCount", 1);
   });
 
+  // #550 L47: each of these is a wildcard, or the escape, in the pattern the search becomes.
+  it.each(["%", "_", "\\"])(
+    "finds a name by the character %j, and no name without it",
+    async (character) => {
+      const name = `Half ${character} done`;
+      await createCategory(token, { name });
+      await createCategory(token, { name: "Half and done" });
+
+      for (const query of [{ q: character }, { "filter[name]": character }]) {
+        const res = await api
+          .get("/api/v1/metric-categories")
+          .set("Authorization", authHeader(token))
+          .query(query);
+
+        expect(res.status).toBe(200);
+        expect(
+          res.body.data.items.map((item: { name: string }) => item.name),
+        ).toEqual([name]);
+      }
+    },
+  );
+
   it("retrieves a category by id", async () => {
     const { category } = await createCategory(token);
     const res = await api

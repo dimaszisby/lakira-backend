@@ -79,7 +79,7 @@ features/{name}/
   doubled slash, or one starting `src/`, is rejected; it hid which feature it reached. `@/` is the
   only prefix: `@utils/` and `@config/` are refused, since the build never rewrote them (ADR-0092).
   `tsconfig.json` maps a short `@/features/<name>` for each feature under it, which the build
-  rewrites from its own table; lint judges both spellings
+  reads from there too (`scripts/feature-aliases.mjs`); lint judges both spellings
 - **Static imports only under `src/`.** The rules above read `import … from` and `export … from`,
   so the forms they cannot read are refused outright: a dynamic `import()`, an `import("…")` type
   (write `import type { X } from "…"`), anything from node's `module` package
@@ -146,8 +146,7 @@ The application runs as two processes, `src/server.ts` and `src/worker.ts`. When
 an adapter that another feature provides, it is wired once in `src/composition/`
 (`buildWiredMetricLogFeature`), and both entry points call that function. The same holds for a
 feature only the server uses: a `feature.ts` imports no other feature. What composition must supply
-is the factory's first parameter, `deps` (`{ metricAccess }`; metric's is `{ settings }`,
-metric-category's `{ metricCache }`), ahead
+is the factory's first parameter, whose type its `feature.ts` exports as `XFeatureDeps`, ahead
 of the optional overrides (`metric-access-wiring` D-01, D-03); `architecture.test.ts` fails on a
 `feature.ts` that imports another feature.
 

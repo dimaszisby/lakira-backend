@@ -10,8 +10,6 @@ extendZodWithOpenApi(z);
 
 export const inviteRoleEnum = z.enum(["admin", "member"]);
 
-export const membershipRoleEnum = z.enum(["owner", "admin", "member"]);
-
 export const createInviteBody = z.object({
   email: zEmail,
   role: inviteRoleEnum.openapi({ example: "member" }),

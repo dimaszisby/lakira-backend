@@ -288,7 +288,11 @@ export const zMetricOriginalId = zGuid(
   ZodMessages.metric.invalidOriginalMetricId,
 )
   .regex(UUID_REGEX, { message: ZodMessages.metric.invalidOriginalMetricId })
-  .openapi({ format: "uuid" })
+  .openapi({
+    format: "uuid",
+    description:
+      "The metric this one was made from. It must be one of your own, in this organization: any other is answered 404. An update may send the stored one back unchanged.",
+  })
   .nullable()
   .optional();
 export const zMetricDescription = z

@@ -42,7 +42,7 @@ export interface MetricResponseDTO {
   readonly categoryId: string | null;
 
   /**
-   * @property {string | null} originalMetricId - If this metric was created from a public template, this is the ID of the original template metric. Null otherwise.
+   * @property {string | null} originalMetricId - The user's own metric that this one was made from, or null (ADR-0160).
    * @readonly
    */
   readonly originalMetricId: string | null;
@@ -66,7 +66,7 @@ export interface MetricResponseDTO {
   readonly defaultUnit: string;
 
   /**
-   * @property {boolean} isPublic - Flag indicating if this metric definition can be publicly discovered or used as a template.
+   * @property {boolean} isPublic - Kept for a later way to share metrics. It gives nobody else access today (ADR-0160).
    * @readonly
    */
   readonly isPublic: boolean;
@@ -141,7 +141,7 @@ export interface MetricPreviewResponseDTO {
   readonly description: string | null;
 
   /**
-   * @property {isPublic} - Flag indicating if this metric definition can be publicly discovered or used as a template.
+   * @property {isPublic} - Kept for a later way to share metrics. It gives nobody else access today (ADR-0160).
    * @readonly
    */
   readonly isPublic: boolean;
@@ -166,7 +166,6 @@ export interface MetricPreviewResponseDTO {
   readonly logCount: number;
 }
 
-// TODO: This should be a deprecated interface, as it is not used in the current API.
 /**
  * @interface UserMetricDetailResponseDTO
  * @description Represents a detailed view of a metric, including associated category, settings, and logs.
@@ -191,7 +190,7 @@ export interface UserMetricDetailResponseDTO {
   readonly categoryId: string | null;
 
   /**
-   * @property {string | null} originalMetricId - If this metric was created from a public template, this is the ID of the original template metric. Null otherwise.
+   * @property {string | null} originalMetricId - The user's own metric that this one was made from, or null (ADR-0160).
    * @readonly
    */
   readonly originalMetricId: string | null;
@@ -215,7 +214,7 @@ export interface UserMetricDetailResponseDTO {
   readonly defaultUnit: string;
 
   /**
-   * @property {boolean} isPublic - Flag indicating if this metric definition can be publicly discovered or used as a template.
+   * @property {boolean} isPublic - Kept for a later way to share metrics. It gives nobody else access today (ADR-0160).
    * @readonly
    */
   readonly isPublic: boolean;

@@ -276,8 +276,8 @@ and unexpired, never `UPDATE … WHERE id` alone.
   only when the file genuinely belongs in the repo.
 
 - Env vars and log metadata whose **key** matches
-  `/password|secret|authorization|cookie|bearer|(token|key|certificate|url|dsn)$/i` are masked as
-  `***REDACTED***`. The first five terms match anywhere in the key (so `passwordHash` and
+  `/password|secret|authorization|cookie|bearer|otlp_headers|(token|key|certificate|url|dsn)$/i` are masked as
+  `***REDACTED***`. The first six terms match anywhere in the key (so `passwordHash` and
   `set-cookie` are caught); the rest are suffix-anchored. Single source:
   `src/config/sensitive-keys.ts`
 - The logger masks metadata before it formats the message, so a `%j` or `%o` token prints the

@@ -30,45 +30,4 @@ export const GetTrendParamsSchema = z.object({
     },
   }),
 });
-
-export const GetTrendQuerySchema = z.object({
-  startDate: z
-    .string()
-    .datetime()
-    .optional()
-    .openapi({
-      param: {
-        name: "startDate",
-        in: "query",
-        required: false,
-        description: "Start date for trend data (ISO 8601 format)",
-        example: "2023-01-01T00:00:00Z",
-      },
-    }),
-  endDate: z
-    .string()
-    .datetime()
-    .optional()
-    .openapi({
-      param: {
-        name: "endDate",
-        in: "query",
-        required: false,
-        description: "End date for trend data (ISO 8601 format)",
-        example: "2023-01-31T23:59:59Z",
-      },
-    }),
-  interval: z
-    .enum(["daily", "weekly", "monthly"])
-    .optional()
-    .openapi({
-      param: {
-        name: "interval",
-        in: "query",
-        required: false,
-        description: "Aggregation interval for trend data",
-        example: "daily",
-      },
-    }),
-});
 // example-domain:end

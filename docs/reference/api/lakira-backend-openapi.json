@@ -1360,7 +1360,8 @@
           "originalMetricId": {
             "type": ["string", "null"],
             "format": "uuid",
-            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",
+            "description": "The metric this one was made from. It must be one of your own, in this organization: any other is answered 404. An update may send the stored one back unchanged."
           },
           "name": {
             "type": "string",
@@ -1397,7 +1398,8 @@
           "originalMetricId": {
             "type": ["string", "null"],
             "format": "uuid",
-            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",
+            "description": "The metric this one was made from. It must be one of your own, in this organization: any other is answered 404. An update may send the stored one back unchanged."
           },
           "name": {
             "type": "string",

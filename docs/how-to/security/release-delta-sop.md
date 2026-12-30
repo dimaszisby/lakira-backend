@@ -81,14 +81,10 @@ npm run security:audit:init -- --date YYYY-MM-DD
 - Security artifacts are available from CI upload (`backend-security-delta`) or attached references.
 - Any open exception includes approver, rationale, and expiry.
 
-## Branch Protection Baseline (GitHub Settings)
+## What GitHub Enforces
 
-For protected release branches, enforce:
-
-1. Required status checks: `checks`, `security_delta`, `tests`.
-2. Require pull request review before merging.
-3. Require review from Code Owners.
-4. Dismiss stale approvals when new commits are pushed.
+A pull request and three checks, and no review: [`branch-protection.md`](../../reference/branch-protection.md). `security_delta` is
+not one of the three, but `Unit & Integration Tests` fails when it does.
 
 ## Quick Runbook
 

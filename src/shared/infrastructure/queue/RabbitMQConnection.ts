@@ -78,6 +78,3 @@ export const disconnectRabbitMQ = async (): Promise<void> => {
     logger.error("[RABBITMQ] Error closing connection:", error);
   }
 };
-
-export const getRabbitMQConnection = (): AmqpConnectionManager | null =>
-  connection;

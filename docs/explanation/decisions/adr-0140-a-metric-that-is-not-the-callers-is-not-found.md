@@ -6,6 +6,9 @@
 - **Origin:** the owner chose, on 2026-12-25, 404 on every route over 403 on every route, and approved the rest in the plan
   for #437
 
+> **Status note (2026-12-30).** "`isPublic` shares nothing" was not true of one lookup: a metric marked public could be named as the
+> original of anybody's. [ADR-0160](./adr-0160-the-original-of-a-metric-is-its-owners-own.md) closes it (#550 L50).
+
 ---
 
 ## Context
