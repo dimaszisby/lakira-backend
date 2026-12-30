@@ -142,7 +142,7 @@ describe("OpenAPI: the shared pipeline's answers (D-03, #374 Z20)", () => {
     "documents %s on every operation behind the body parser",
     (status) => {
       const all = behindParsers();
-      expect(all.length).toBeGreaterThan(40);
+      expect(all.length).toBeGreaterThan(20);
       const missing = all
         .filter(({ operation }) => !operation.responses[status])
         .map(({ name }) => name);
@@ -183,7 +183,7 @@ describe("OpenAPI: the shared pipeline's answers (D-03, #374 Z20)", () => {
           ({ operation }) => Boolean(operation.responses["304"]) === listed,
         )
         .map(({ name }) => name);
-    expect(names(true).length).toBeGreaterThan(15);
+    expect(names(true).length).toBeGreaterThan(5);
     expect(names(true).filter((name) => !name.startsWith("GET "))).toEqual([]);
     expect(names(false).filter((name) => name.startsWith("GET "))).toEqual([]);
   });
@@ -214,6 +214,7 @@ describe("OpenAPI: the shared pipeline's answers (D-03, #374 Z20)", () => {
   });
 });
 
+// example-domain:start
 describe("OpenAPI: GET /metrics/{id} says what a null relation means (#374 Z21)", () => {
   type Detail = {
     allOf: [unknown, { properties: Record<string, { anyOf: unknown[] }> }];
@@ -239,6 +240,7 @@ describe("OpenAPI: GET /metrics/{id} says what a null relation means (#374 Z21)"
     }
   });
 });
+// example-domain:end
 
 // #549 (L22, L23). The integration tests fail on an answer the spec leaves out, and on
 // nothing it lists too many of.
@@ -264,6 +266,7 @@ describe("OpenAPI: what an operation cannot answer", () => {
   });
 });
 
+// example-domain:start
 describe("OpenAPI: the tz parameter names no fixed default (#374 Z24)", () => {
   it.each(["GET /analytics/dashboard", "GET /analytics/metrics/{metricId}"])(
     "%s leaves the default to DEFAULT_TZ",
@@ -277,3 +280,4 @@ describe("OpenAPI: the tz parameter names no fixed default (#374 Z24)", () => {
     },
   );
 });
+// example-domain:end

@@ -19,7 +19,7 @@ import { JobSlots } from "@/shared/infrastructure/queue/JobSlots.js";
  * broker never sees leaves the consumer taking deliveries through the drain.
  * Read from the broker, not from the consumer's own log line.
  */
-const QUEUE = QUEUES.METRIC_LOG_GENERATE_DUMMY;
+const QUEUE = QUEUES.AUTH_SEND_ACCOUNT_NOTICE;
 const CONNECT_TIMEOUT_MS = 5_000;
 const POLL_INTERVAL_MS = 50;
 

@@ -148,44 +148,37 @@ The parts worth keeping regardless of what you are building:
 | `tests/contract/`           | Schemathesis harness                                                                                                 |
 | `.github/workflows/`        | The full pipeline                                                                                                    |
 
-The parts to replace with your own domain:
-
-```
-src/features/public/metric*/     the example domain
-src/features/public/analytics/   its charts and trends
-docs/explanation/product-requirements.md
-```
-
-Their tests under `__tests__/` go with them. The example is also wired into these, so edit them in the
-same change:
-
-- **The app:** `src/app.ts`, `src/worker.ts`, `src/composition/`, `src/infrastructure/db/`, `src/lib/openapi/`,
-  `src/shared/application/messaging/job-routes.ts`, and the associations in
-  `src/features/shared/auth/infrastructure/persistence/models/user.sequelize.ts`.
-- **Its rules and types:** `src/constants/zod/`, `src/shared/constants/metric-constraints.ts`, `src/types/`, and the
-  `@/features/...` aliases in `tsconfig.json`.
-- **The scripts:** `scripts/seed-contract-tests.ts`, `scripts/security/seed-audit.ts` and
-  `scripts/measure-redis-pattern-delete.ts`.
-- **The contract tests:** `tests/contract/hooks/seeded_ids.py`, and `DEFAULT_TAGS` in
-  `tests/contract/schemathesis/scripts/run-local.js`.
-
-`npm run typecheck` names any import you missed. It does not read the last group, or notice a constant that
-nothing uses any more.
-
-**Do not delete any migration.** Later ones alter the metric tables, and some of those change the base's
-tables as well. Drop the example's tables with a migration of your own, copied from the one the template
-keeps for this:
+The rest is the example: metrics, their logs, settings and categories, and the charts under `analytics`. One command
+removes it. It wants a clean start, so commit first, and git can undo it:
 
 ```bash
-cp scripts/templates/drop-example-domain.cjs "src/migrations/$(date +%Y%m%d%H%M%S)-drop-example-domain.cjs"
+npm ci
+git status        # check what the bootstrap changed, then commit it
+node scripts/remove-example-domain.mjs
 ```
 
-It runs after all the others, on an empty database or on one you already use. **It deletes every metric,
-category, setting and log, and cannot be undone.** It stops, and changes nothing, if a table of yours still
-points at one of them. Once you have copied it, delete `scripts/templates/drop-example-domain.cjs` and its
-test, `__tests__/integration/migrations/drop-example-domain.test.ts`. If you later pull a migration from
-upstream that alters a metric table, leave that one out
+It deletes the example's folders and tests, takes its lines out of the files the base shares with it, regenerates the API
+description, and adds a migration that drops the four example tables. It refuses, and changes nothing, in a project that still has
+the template's name or has uncommitted changes. Look at the result with `git diff`, commit it, then run the gates
+([`commands.md`](../reference/commands.md)): they all pass on what is left, and `fork-smoke.yml` checks that on every pull request
+([ADR-0156](../explanation/decisions/adr-0156-one-command-removes-the-example-from-a-fork.md)).
+
+**The migration deletes every metric, category, setting and log, and cannot be undone.** It runs with your next
+`npm run migrate:development`, after all the others, on an empty database or on one you already use. It stops, and changes nothing, if
+a table of yours still points at one of the four. **Do not delete any other migration,** the ones named after metrics included: later
+ones alter those tables, and some change the base's as well. If you later pull a migration from upstream that alters a metric table,
+leave that one out
 ([ADR-0128](../explanation/decisions/adr-0128-a-fork-drops-the-example-domain-with-a-migration.md)).
+
+What it leaves for you:
+
+- **Write** `README.md` and `docs/explanation/product-requirements.md`, which still describe the example.
+- **Build** your own domain. [Your first feature slice](your-first-feature-slice.md) walks through one of the example's, so
+  follow it before you remove the example, or in the upstream repository.
+- **Remove if you like:** `analyticsRateLimiter` with `RATE_LIMIT_ANALYTICS_MAX`, and the settings `ENABLE_DUMMY_ENDPOINTS`,
+  `DEFAULT_TZ` and `VIZ_*`. They do nothing without the example.
+
+Other documents, and a few comments and sample texts in tests, keep using metrics as their example.
 
 ## 5. Read the open findings before you ship
 
@@ -193,8 +186,7 @@ The script removed `docs/internal/`, which held the upstream SaaS-readiness audi
 this template. To read it, re-run step 2 with `--keep-internal` on a fresh copy, or read it in the upstream
 repository; its live status is `docs/internal/audits/saas-readiness/FINAL-AUDIT-SUMMARY.md`. As of the run of
 2026-12-28 the verdict is **GOLD**: no P0 or P1 is open, and all six caveats hold closed. Read its open P2
-findings before you ship. The production deploy gate cannot be passed by a pull-request merge. Removing the
-example domain (step 4) leaves tests of `architecture.test.ts` and `feature-aliases.test.ts` to update. Errors,
+findings before you ship. The production deploy gate cannot be passed by a pull-request merge. Errors,
 traces and metrics are built in and off:
 [Turn on observability](../how-to/operations/turn-on-observability.md) is the checklist. The script generates
 `JWT_SECRET`, the database password and the broker login, not a Redis password (step 3). Other open findings are

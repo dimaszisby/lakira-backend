@@ -176,7 +176,7 @@ describe("feature boundaries in ESLint (ADR-0044)", () => {
     );
 
     // D-05: the exemptions name their files and their paths.
-    it("lets only the three files that need it import another feature's models", () => {
+    it("lets only the files that need it import another feature's models", () => {
       const FOREIGN_MODEL =
         "@/features/metric/infrastructure/persistence/models/metric.sequelize.js";
       expectCases(
@@ -192,6 +192,7 @@ describe("feature boundaries in ESLint (ADR-0044)", () => {
         "src/features/public/metric-settings/infrastructure/persistence/mappers/MetricReadMapper.ts",
         [{ spec: FOREIGN_MODEL, rejected: true }],
       );
+      // example-domain:start
       expectCases(
         "src/features/public/metric/infrastructure/persistence/mappers/MetricReadMapper.ts",
         [
@@ -201,6 +202,7 @@ describe("feature boundaries in ESLint (ADR-0044)", () => {
           },
         ],
       );
+      // example-domain:end
     }, 60_000);
 
     it("lets the ORM registry name a model file, and nothing beneath or around it", () => {

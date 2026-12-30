@@ -27,7 +27,8 @@ import { HELD_RETRY_MS, takeHeldRetries } from "../helpers/retries.js";
  * which does not call them bulk, shows the email waiting for a slot while they do.
  */
 const EMAIL_QUEUE = QUEUES.AUTH_SEND_PASSWORD_RESET_EMAIL;
-const BULK_QUEUE = QUEUES.METRIC_LOG_GENERATE_DUMMY;
+// Any other work queue: a consumer says whether its jobs are bulk, not its queue.
+const BULK_QUEUE = QUEUES.AUTH_SEND_ACCOUNT_NOTICE;
 const SLOTS = 4;
 const BULK_JOBS = SLOTS + 2;
 const TIMEOUT_MS = 10_000;

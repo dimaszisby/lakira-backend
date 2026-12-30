@@ -6,7 +6,9 @@ import { models } from "@/infrastructure/db/models.js";
 import {
   api,
   authHeader,
+  // example-domain:start
   createMetric,
+  // example-domain:end
   createTestUser,
   sessionCookieOf,
 } from "../helpers/test-utils.js";
@@ -170,7 +172,7 @@ describe("leaving an organization", () => {
       expect(await currentOf(sessionOf(refreshed))).toBe(guest.home);
       // What they held for the organization they left is worth nothing at once.
       const before = await api
-        .get("/api/v1/metrics")
+        .get("/api/v1/auth/profile")
         .set("Authorization", authHeader(there.token));
       expect(before.status).toBe(401);
     },
@@ -202,7 +204,9 @@ describe("leaving an organization", () => {
   it("gives a person who leaves their only one a new, empty one of their own", async () => {
     const first = await person();
     const next = await person();
+    // example-domain:start
     await createMetric(first.token);
+    // example-domain:end
     const theirs = await join(next, first.home);
     const own = await models.Membership.findOne({
       where: { userId: first.id },
@@ -230,6 +234,7 @@ describe("leaving an organization", () => {
     expect(fresh!.organizationId).not.toBe(first.home);
     expect((await refresh(session)).status).toBe(200);
     expect(await models.Membership.findByPk(own.id)).toBeNull();
+    // example-domain:start
     // What they recorded stays with the organization they left.
     const metrics = await models.Metric.findAll({
       where: { userId: first.id },
@@ -237,6 +242,7 @@ describe("leaving an organization", () => {
     expect(metrics.map(({ organizationId }) => organizationId)).toEqual([
       first.home,
     ]);
+    // example-domain:end
     expect((await post("/api/v1/auth/login", {}, first)).status).toBe(200);
   });
 

@@ -30,7 +30,18 @@ const hookFilePath = path.join(
 
 const DEFAULT_TAGS =
   process.env.SCHEMATHESIS_LOCAL_ENDPOINT_TAGS ??
-  "Auth,Analytics,Metrics,Metric Logs,Metric Settings,Metric Categories,Trends,Organizations";
+  [
+    "Auth",
+    // example-domain:start
+    "Analytics",
+    "Metrics",
+    "Metric Logs",
+    "Metric Settings",
+    "Metric Categories",
+    "Trends",
+    // example-domain:end
+    "Organizations",
+  ].join(",");
 // Operations inside an included tag that no run should send. Each is excluded by name, and
 // carries its reason (fuzz-organization-routes D-01). None today.
 const EXCLUDED_OPERATIONS = [];

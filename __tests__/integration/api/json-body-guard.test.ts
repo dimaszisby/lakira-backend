@@ -16,6 +16,7 @@ const guardedEndpoints: GuardedEndpoint[] = [
     requiresAuth: true,
     expectedStatus: 200,
   },
+  // example-domain:start
   { method: "post", url: "/api/v1/metric-categories", requiresAuth: true },
   {
     method: "put",
@@ -53,6 +54,7 @@ const guardedEndpoints: GuardedEndpoint[] = [
     url: "/api/v1/metric-settings/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee/display",
     requiresAuth: true,
   },
+  // example-domain:end
 ];
 
 describe("JSON body guard", () => {

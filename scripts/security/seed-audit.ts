@@ -146,6 +146,7 @@ const seedRows = async (password: string) => {
         // In every row this member owns, and in no other: a response that holds it
         // shows their data.
         const marker = `mark-${randomBytes(6).toString("hex")}`;
+        // example-domain:start
         const owned = { organizationId, createdAt: now, updatedAt: now };
         const category = await models.MetricCategory.create({
           ...owned,
@@ -191,6 +192,7 @@ const seedRows = async (password: string) => {
           type: "manual",
           loggedAt: now,
         });
+        // example-domain:end
         const invite = await addInvite(marker, organizationId, user.id);
         if (org === "a") {
           spareInvites[role] = await addInvite(
@@ -209,10 +211,12 @@ const seedRows = async (password: string) => {
             organization: organizationId,
             membership,
             invite,
+            // example-domain:start
             category: category.id,
             metric: metric.id,
             settings: settings.id,
             log: log.id,
+            // example-domain:end
           },
         });
       }

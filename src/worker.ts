@@ -10,7 +10,9 @@ import { JobSlots } from "./shared/infrastructure/queue/JobSlots.js";
 import { QUEUES } from "./shared/infrastructure/queue/topology.js";
 import { loadModels } from "./infrastructure/db/models.js";
 import sequelize from "./config/db.js";
+// example-domain:start
 import { buildWiredMetricLogFeature } from "./composition/metric-log.js";
+// example-domain:end
 import { buildWiredAuthFeature } from "./composition/auth.js";
 import { createShutdown, flushLogsAndReports } from "./utils/shutdown.js";
 import { disconnectRedis } from "./utils/redis-client.js";
@@ -64,7 +66,9 @@ const startWorker = async (): Promise<void> => {
   // --- Consumers ---
 
   // Handlers come from the feature, wired as the HTTP server wires it (ADR-0056).
+  // example-domain:start
   const { dummyLogsHandler } = buildWiredMetricLogFeature();
+  // example-domain:end
   const {
     sendVerificationEmailHandler,
     sendPasswordResetEmailHandler,
@@ -86,6 +90,7 @@ const startWorker = async (): Promise<void> => {
   );
 
   workers.push(
+    // example-domain:start
     // Test data: up to 1,000 rows a job, and a user can queue many.
     new RabbitMQConsumer({
       queue: QUEUES.METRIC_LOG_GENERATE_DUMMY,
@@ -93,6 +98,7 @@ const startWorker = async (): Promise<void> => {
       slots,
       bulk: true,
     }),
+    // example-domain:end
     // The verification email (ADR-0067).
     new RabbitMQConsumer({
       queue: QUEUES.AUTH_SEND_VERIFICATION_EMAIL,

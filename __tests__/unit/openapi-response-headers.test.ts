@@ -4,9 +4,9 @@ import path from "path";
 /**
  * Register row B-13 (kit error-envelope-residuals, D-09). The spec is a contract
  * another repository generates types from, and it declared no response header at
- * all: five auth routes set or clear the refresh cookie, and both analytics routes
- * send a validator and answer 304. This reads the committed spec, which
- * `docs:openapi:check` keeps equal to what the generator writes.
+ * all, not even on the auth routes that set or clear the refresh cookie. This reads
+ * the committed spec, which `docs:openapi:check` keeps equal to what the generator
+ * writes.
  */
 type Header = { $ref?: string; required?: boolean; description?: string };
 type Response = {
@@ -73,6 +73,7 @@ describe("response headers in the OpenAPI spec", () => {
     expect(cookie?.description).toContain("`Path=/api/v1/auth`");
   });
 
+  // example-domain:start
   describe.each(["/analytics/dashboard", "/analytics/metrics/{metricId}"])(
     "GET %s",
     (route) => {
@@ -108,15 +109,16 @@ describe("response headers in the OpenAPI spec", () => {
       });
     },
   );
+  // example-domain:end
 
-  // #436 J25. The two analytics reads say it in their own words.
+  // #436 J25.
   it("gives the 304 every other GET shares an ETag", () => {
     expect(
       Object.keys(spec.components.responses?.NotModified?.headers ?? {}),
     ).toEqual(["ETag"]);
   });
 
-  it("declares a response header on those eight operations and no other, 429s and shared 304s aside", () => {
+  it("declares a response header on those operations and no other, 429s and shared 304s aside", () => {
     const withHeaders = Object.entries(spec.paths).flatMap(([route, item]) =>
       Object.entries(item)
         .filter(([, operation]) =>
@@ -128,8 +130,10 @@ describe("response headers in the OpenAPI spec", () => {
     );
 
     expect(withHeaders.sort()).toEqual([
+      // example-domain:start
       "GET /analytics/dashboard",
       "GET /analytics/metrics/{metricId}",
+      // example-domain:end
       "POST /auth/change-password",
       "POST /auth/leave-org",
       "POST /auth/login",

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
 import { ZodMessages } from "@/constants/zod/zod-messages.js"; // centralized error messages
+// example-domain:start
 import {
   METRIC_CATEGORY_COLOR_RULE,
   METRIC_CATEGORY_ICON_RULE,
@@ -11,6 +12,7 @@ import {
   METRIC_NAME_RULE,
   METRIC_UNIT_RULE,
 } from "@/shared/constants/metric-constraints.js";
+// example-domain:end
 import { USERNAME_RULE } from "@/shared/constants/username-rule.js";
 import { parseQueryNumber } from "@/shared/utils/query-number.js";
 import { isStorableDate } from "@/shared/utils/storable-date.js";
@@ -19,6 +21,7 @@ import {
   NEW_PASSWORD_RULE,
   passwordBytes,
 } from "@/shared/constants/credential-rules.js";
+// example-domain:start
 import {
   CONTROL_CHARS,
   getUnicodeLength,
@@ -28,6 +31,7 @@ import {
   TRIM_SPACES,
   TRIM_WHITESPACE,
 } from "@/shared/utils/text-validation.js";
+// example-domain:end
 
 extendZodWithOpenApi(z);
 
@@ -92,7 +96,7 @@ export const zISODateTime = z
     description: REQUEST_DATE_RANGE,
   });
 
-/** As `zISODateTime`, in UTC with a `Z` only: a bound of the analytics range. */
+/** As `zISODateTime`, in UTC with a `Z` only: a bound of a range that is charted. */
 export const zUTCDateTime = (invalid: string) =>
   z
     .string()
@@ -164,6 +168,7 @@ export const zPasswordConfirmation = z
   .min(NEW_PASSWORD_RULE.min, { message: ZodMessages.user.passwordConfirmMin });
 export const zPublicProfile = z.boolean().optional();
 
+// example-domain:start
 /**
  * * Metric
  */
@@ -438,6 +443,7 @@ export const zLogType = z.enum(["manual", "automatic"], {
       : undefined,
 });
 
+// example-domain:end
 /**
  * A query-string boolean: `true` or `false`, in any case, around any spaces. Anything else
  * is refused, never read as true. `z.coerce.boolean()` is `Boolean(value)`, so `"false"`

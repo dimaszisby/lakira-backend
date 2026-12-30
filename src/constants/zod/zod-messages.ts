@@ -46,6 +46,7 @@ export const ZodMessages = {
     verificationTokenRequired: "Verification token is required",
     invitationTokenRequired: "Invitation token is required",
   },
+  // example-domain:start
   metricCategory: {
     invalidId: "Invalid Metric Category ID",
     nameRequired: "Name is required",
@@ -118,6 +119,7 @@ export const ZodMessages = {
     invalidTimeZone: "Invalid IANA time zone",
     invalidMetricId: "Invalid metric ID format",
   },
+  // example-domain:end
   passwordReset: {
     tokenRequired: "Reset token is required",
   },

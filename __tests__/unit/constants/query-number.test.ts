@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { zQueryNumber } from "@/constants/zod/zod-rules.js";
 import { ZodMessages } from "@/constants/zod/zod-messages.js";
+// example-domain:start
 import { listMetricQueryViaCursor } from "@/features/metric-log/infrastructure/http/schema.zod.js";
+// example-domain:end
 import { parseQueryNumber } from "@/shared/utils/query-number.js";
 import { zod3Messages } from "@/shared/utils/zod3-messages.js";
 
@@ -101,6 +103,7 @@ describe("zQueryNumber", () => {
   });
 });
 
+// example-domain:start
 describe("GET /metric-logs filter[logValue]", () => {
   const filterOf = (input: Record<string, unknown>) => {
     const result = listMetricQueryViaCursor.safeParse(input);
@@ -118,3 +121,4 @@ describe("GET /metric-logs filter[logValue]", () => {
     expect(filterOf(spell("-1"))).toBe("refused");
   });
 });
+// example-domain:end

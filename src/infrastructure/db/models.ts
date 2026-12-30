@@ -5,6 +5,7 @@ import {
   associateAuthModels,
   User,
 } from "@/features/auth/infrastructure/persistence/models/user.sequelize.js";
+// example-domain:start
 import {
   registerMetricCategoryModels,
   associateMetricCategoryModels,
@@ -21,23 +22,28 @@ import {
   registerMetricLogModels,
   associateMetricLogModels,
 } from "@/features/metric-log/infrastructure/persistence/models/metric-log.sequelize.js";
+// example-domain:end
 import { registerProcessedMessageModels } from "@/shared/infrastructure/queue/persistence/processed-message.sequelize.js";
 
 const registerFns = [
   registerAuthModels,
+  // example-domain:start
   registerMetricCategoryModels,
   registerMetricModels,
   registerMetricSettingsModels,
   registerMetricLogModels,
+  // example-domain:end
   registerProcessedMessageModels,
 ] as const;
 
 const associateFns = [
   associateAuthModels,
+  // example-domain:start
   associateMetricCategoryModels,
   associateMetricModels,
   associateMetricSettingsModels,
   associateMetricLogModels,
+  // example-domain:end
 ] as const;
 
 let cachedModels: DbModels | null = null;

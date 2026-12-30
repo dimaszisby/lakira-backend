@@ -25,7 +25,7 @@ import { HELD_RETRY_MS, takeHeldRetries } from "../helpers/retries.js";
 /**
  * #310 (K60 of the dated run of 2026-12-16; ADR-0119), against a broker and the
  * database. The audit gave a worker two slots, held two reset sends for 9 s,
- * and queued a dummy-log job, which sends nothing: it started 9.1 s later, held
+ * and queued a job that sends nothing: it started 9.1 s later, held
  * back by sends that hold no connection. A job now frees its slot once its
  * transaction settles, so that job runs while both sends are still held.
  *
@@ -34,7 +34,7 @@ import { HELD_RETRY_MS, takeHeldRetries } from "../helpers/retries.js";
  * other job waiting for a slot while they do.
  */
 const RESET_QUEUE = QUEUES.AUTH_SEND_PASSWORD_RESET_EMAIL;
-const OTHER_QUEUE = QUEUES.METRIC_LOG_GENERATE_DUMMY;
+const OTHER_QUEUE = QUEUES.AUTH_SEND_ACCOUNT_NOTICE;
 const SLOTS = 2;
 const TIMEOUT_MS = 10_000;
 

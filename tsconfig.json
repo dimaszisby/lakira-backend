@@ -8,8 +8,7 @@
     "baseUrl": ".",
     "paths": {
       "@/*": ["src/*"],
-      "@/features/auth": ["src/features/shared/auth/index"],
-      "@/features/auth/*": ["src/features/shared/auth/*"],
+      // example-domain:start
       "@/features/metric": ["src/features/public/metric/index"],
       "@/features/metric/*": ["src/features/public/metric/*"],
       "@/features/metric-category": [
@@ -23,7 +22,10 @@
       "@/features/metric-log": ["src/features/public/metric-log/index"],
       "@/features/metric-log/*": ["src/features/public/metric-log/*"],
       "@/features/analytics": ["src/features/public/analytics/index"],
-      "@/features/analytics/*": ["src/features/public/analytics/*"]
+      "@/features/analytics/*": ["src/features/public/analytics/*"],
+      // example-domain:end
+      "@/features/auth": ["src/features/shared/auth/index"],
+      "@/features/auth/*": ["src/features/shared/auth/*"]
     },
     "typeRoots": ["./node_modules/@types", "./src/types"],
     "types": ["node", "jest"],

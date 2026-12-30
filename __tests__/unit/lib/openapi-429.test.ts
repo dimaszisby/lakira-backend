@@ -40,7 +40,7 @@ const operations = () => {
 describe("OpenAPI: the 429 every operation can answer", () => {
   it("is documented on every operation but the probes", () => {
     const all = operations().filter(({ name }) => !UNTHROTTLED.includes(name));
-    expect(all.length).toBeGreaterThan(40);
+    expect(all.length).toBeGreaterThan(20);
     const missing = all
       .filter(({ operation }) => !operation.responses["429"])
       .map(({ name }) => name);

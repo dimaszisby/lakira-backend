@@ -23,7 +23,7 @@ import { LOOPBACK } from "../../helpers/request.js";
 /**
  * #241: the real API and the real worker, each in a process of its own, against the suite's
  * database, Redis and broker, sending to a collector of the test's. A person registers, signs in
- * and opens a metric, and the worker sends the verification email.
+ * and asks for an organization's members, and the worker sends the verification email.
  */
 const describeRedis = env.ENABLE_REDIS_INTEGRATION ? describe : describe.skip;
 
@@ -133,8 +133,8 @@ describeRedis("traces and metrics of the real app (#241)", () => {
       password: PASSWORD,
     });
     accessToken = login.data?.token ?? "";
-    await call("GET", "/metrics?limit=5");
-    await call("GET", `/metrics/${randomUUID()}`);
+    await call("GET", "/organizations?limit=5");
+    await call("GET", `/organizations/${randomUUID()}/members`);
 
     // The job is over once its step arrives. Stopping sends what is left.
     await collector.until(ownJob);
@@ -152,21 +152,27 @@ describeRedis("traces and metrics of the real app (#241)", () => {
     expect(answers).toEqual([
       ["POST /auth/register", 201],
       ["POST /auth/login", 200],
-      ["GET /metrics?limit=5", 200],
-      ["GET /metrics/:id", 404],
+      ["GET /organizations?limit=5", 200],
+      ["GET /organizations/:id/members", 403],
     ]);
   });
 
   it("shows a request's route, and its database, Redis and queue steps", () => {
-    const { attributes, service } = named("GET /api/v1/metrics/:id");
+    const { attributes, service } = named(
+      "GET /api/v1/organizations/:id/members",
+    );
     expect(attributes).toEqual({
       "http.request.method": "GET",
-      "http.route": "/api/v1/metrics/:id",
-      "http.response.status_code": 404,
+      "http.route": "/api/v1/organizations/:id/members",
+      "http.response.status_code": 403,
     });
     expect(service["service.name"]).toMatch(/-api$/);
-    expect(stepsOf("GET /api/v1/metrics/:id")).toEqual(
-      expect.arrayContaining(["postgresql SELECT", "redis GET"]),
+    expect(stepsOf("GET /api/v1/organizations/:id/members")).toEqual(
+      expect.arrayContaining(["postgresql SELECT"]),
+    );
+    // The login lockout counts in Redis.
+    expect(stepsOf("POST /api/v1/auth/login")).toEqual(
+      expect.arrayContaining([expect.stringMatching(/^redis [A-Z]+$/)]),
     );
     expect(stepsOf("POST /api/v1/auth/register")).toEqual(
       expect.arrayContaining([

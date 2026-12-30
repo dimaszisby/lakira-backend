@@ -46,10 +46,12 @@ export type IdKind =
   | "organization"
   | "membership"
   | "invite"
+  // example-domain:start
   | "category"
   | "metric"
   | "settings"
   | "log"
+  // example-domain:end
   | "session";
 
 /** A place in a request that names something someone owns. */
@@ -62,7 +64,7 @@ export type Slot = {
 export type Operation = {
   method: string;
   path: string;
-  /** `GET /metrics/{id}` */
+  /** `GET /organizations/{id}/members` */
   label: string;
   signedIn: boolean;
   statuses: string[];
@@ -77,17 +79,21 @@ const KIND_BY_COLLECTION: Record<string, IdKind> = {
   "/organizations/": "organization",
   "/memberships/": "membership",
   "/invites/": "invite",
+  // example-domain:start
   "/metric-categories/": "category",
   "/metric-settings/": "settings",
   "/metric-logs/": "log",
   "/metrics/": "metric",
+  // example-domain:end
   "/auth/sessions/": "session",
 };
 const KIND_BY_NAME: Record<string, IdKind> = {
   organizationId: "organization",
+  // example-domain:start
   categoryId: "category",
   metricId: "metric",
   originalMetricId: "metric",
+  // example-domain:end
 };
 
 const spec = JSON.parse(fs.readFileSync(OPENAPI_SPEC_FILE, "utf8")) as Spec;
