@@ -8,6 +8,10 @@
 - **Origin:** the plan of #319 PR 2, which fixed the rule before the run: split the client if a
   limiter's p99 rises by more than 5 ms during a write at 100k keys
 
+> **Status note (2026-12-31).** Measured again for #561, and the 5 ms rule below was passed in some
+> runs. The owner kept the one client, because a second one was measured too and saves almost
+> nothing. See [Measured again](#measured-again-2026-12-30). The decision is unchanged.
+
 > **Status note (2026-12-18).** The limiters no longer use `rate-limit-redis`'s `RedisStore`:
 > [ADR-0121](./adr-0121-a-rate-limiter-counts-in-memory-while-redis-is-not-ready.md) (#420) gives
 > them `RedisOrMemoryStore`, which counts with one `EVAL` per hit, on the same shared client. The
@@ -45,6 +49,26 @@ connection with the limiters, slows the limiters enough to give them a client of
 
 Every run is under the 5 ms rule. ADR-0087's run of 2026-11-06 found a 2.6 ms rise.
 
+## Measured again (2026-12-30)
+
+The same script at 100k keys, for #561, with today's code, with the limiter on a connection of its
+own, and with the code of the first measurement (f3794fb). The computer was slower during the first
+half of the runs, so the halves are kept apart. Each cell is the rise of the limiter's p99 during a write.
+
+| Limiter's connection           | Slower half           | Faster half           |
+| ------------------------------ | --------------------- | --------------------- |
+| Shared, today's code           | 5.5 to 6.1 ms, 7 runs | 2.9 to 3.5 ms, 6 runs |
+| Its own, today's code          | 5.3 to 5.7 ms, 4 runs | 3.0 to 3.5 ms, 3 runs |
+| Shared, the code of 2026-12-12 | not measured          | 2.8 to 4.2 ms, 3 runs |
+
+- **The rule was passed in the slower half only.** The code did not get slower: in the faster half,
+  today's code and the code of 2026-12-12 give about the same rise.
+- **A second connection would not help.** Between the medians it saves 0.1 ms in the slower half and
+  nothing in the faster one. The limiter waits inside Redis, as "Options considered" expected.
+- **The write is still the slow part:** its invalidation waited 420 to 624 ms.
+- The script has no option for a second connection. Those runs used a copy of it in which the
+  limiter's store got a client of its own.
+
 ## Decision
 
 The limiters keep sharing the one client. Nothing is split.
@@ -64,7 +88,9 @@ The limiters keep sharing the one client. Nothing is split.
   100k keys, over its own 100 ms rule. That is #266's: tracked key sets replace the walk once
   `DBSIZE` passes 10k. It stays deferred, since nobody runs a keyspace that size.
 - **Revisit this when either of these happens:**
-  - the script shows a limiter's p99 rising by more than 5 ms;
+  - the script shows a limiter's p99 rising by more than 5 ms, and a run with the limiter on a
+    connection of its own shows that it would remove that rise (the second half was added on
+    2026-12-31: the rise alone changes with the computer's speed and does not say whether a split helps);
   - #266 is fixed. With no walk left, the question goes away rather than needing an answer.
 
 ## Enforcement
