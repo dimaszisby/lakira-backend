@@ -45,7 +45,11 @@ export const warnWhenConnectionsAreInClearText = (
     { name: "REDIS_HOST", value: env.REDIS_HOST },
   );
   const telemetry = env.OTEL_EXPORTER_OTLP_ENDPOINT;
-  if (telemetry?.startsWith("http://") && !isLoopbackUrl(telemetry)) {
+  if (
+    telemetry &&
+    new URL(telemetry).protocol !== "https:" &&
+    !isLoopbackUrl(telemetry)
+  ) {
     warn(
       "[CONFIG] OTEL_EXPORTER_OTLP_ENDPOINT sends traces and metrics in clear text, its credential included. That is right on a private network only; anywhere else, use an https:// address.",
     );

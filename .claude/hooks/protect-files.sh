@@ -8,9 +8,20 @@
 # Not covered: a file changed by a shell command, and a link that is itself the file. The
 # rule for the shell is in .claude/rules/workflow.md § Protected files.
 #
-# Test: __tests__/unit/protect-files-hook.test.ts
+# Tests: __tests__/unit/protect-files-hook.test.ts and claude-hooks-input.test.ts
 
-FILE_PATH=$(jq -r '.tool_input.file_path // empty')
+# A guard that cannot read the call refuses it: exit 2, since any other failure lets the
+# edit through (#552).
+if ! command -v jq >/dev/null 2>&1; then
+  echo "Protected: this check needs jq, which is not installed. Install jq, then try again." >&2
+  exit 2
+fi
+CALL=$(jq -r '"path:" + (.tool_input | objects | .file_path // "")' 2>/dev/null)
+if [[ "$CALL" != path:* ]]; then
+  echo "Protected: the edit could not be read, so it could not be checked." >&2
+  exit 2
+fi
+FILE_PATH="${CALL#path:}"
 
 if [ -z "$FILE_PATH" ]; then
   exit 0
@@ -67,6 +78,10 @@ else
   fi
 fi
 
+# macOS and Windows open the same file by `.claude/Settings.json`, so capitals do not count
+# in a name below.
+shopt -s nocasematch
+
 # --- Block: environment files, in any repository ---
 # The templates hold no secrets, and the pre-commit hook lets them through too.
 case "$(basename "$REST")" in
@@ -117,8 +132,16 @@ case "$REL_PATH" in
   .github/workflows/*.yml | .github/workflows/*.yaml)
     ask "$REL_PATH is a CI/CD workflow. Allow this change?"
     ;;
+  .github/actions/*)
+    ask "$REL_PATH is an action that CI jobs run. Allow this change?"
+    ;;
   docker-compose*.yml | docker-compose*.yaml)
     ask "$REL_PATH is infrastructure config. Allow this change?"
+    ;;
+
+  # --- Ask: this script and the ones beside it ---
+  .claude/hooks/*)
+    ask "$REL_PATH checks what Claude may do. Allow this change?"
     ;;
 esac
 

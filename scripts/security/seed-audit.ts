@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import logger from "../logger.js";
+import { auditApiEnv, databaseUrl } from "./audit-api-env.js";
 import {
   auditDatabaseName,
   requireAuditDatabase,
@@ -255,55 +256,6 @@ const seedRows = async (password: string) => {
   }
 };
 
-/** The API's settings. Limits the matrix would trip are raised; the lockout is the real one. */
-const apiEnv = (seed: AuditSeed): Record<string, string> => {
-  const { host, port, user, password, database } = seed.connection;
-  const plenty = "100000";
-  return {
-    NODE_ENV: "development",
-    PORT: String(seed.port),
-    DB_HOST: host,
-    DB_PORT: String(port),
-    DB_USER: user,
-    DB_PASSWORD: password,
-    DB_NAME: database,
-    DEVELOPMENT_DATABASE_URL: databaseUrl(seed.connection),
-    JWT_SECRET: randomBytes(48).toString("base64url"),
-    REDIS_HOST: requireLocalHost("REDIS_HOST", process.env.REDIS_HOST),
-    REDIS_PORT: setting("REDIS_PORT", "6379"),
-    REDIS_PASSWORD: process.env.REDIS_PASSWORD ?? "",
-    RABBITMQ_ENABLED: "false",
-    ENABLE_DUMMY_ENDPOINTS: "true",
-    // Nothing leaves this machine, whatever a .env file here says.
-    EMAIL_PROVIDER: "console",
-    SENTRY_DSN: "",
-    TRUST_PROXY: "1",
-    RATE_LIMIT_GLOBAL_MAX: plenty,
-    RATE_LIMIT_USER_MAX: plenty,
-    RATE_LIMIT_ANALYTICS_MAX: plenty,
-    RATE_LIMIT_SWITCH_ORG_MAX: plenty,
-    RATE_LIMIT_INVITE_USER_MAX: plenty,
-    RATE_LIMIT_PASSWORD_RESET_IP_MAX: plenty,
-    RATE_LIMIT_PASSWORD_RESET_EMAIL_MAX: plenty,
-  };
-};
-
-const databaseUrl = ({
-  host,
-  port,
-  user,
-  password,
-  database,
-}: AuditSeed["connection"]): string => {
-  const url = new URL("postgres://localhost");
-  url.hostname = host;
-  url.port = String(port);
-  url.username = encodeURIComponent(user);
-  url.password = encodeURIComponent(password);
-  url.pathname = database;
-  return url.href;
-};
-
 const main = async () => {
   if (!["development", "test", undefined].includes(process.env.NODE_ENV)) {
     throw new Error(
@@ -317,7 +269,11 @@ const main = async () => {
     password: setting("DB_PASSWORD"),
     database: auditDatabaseName(new Date()),
   };
-  requireLocalHost("REDIS_HOST", process.env.REDIS_HOST);
+  const redis = {
+    host: requireLocalHost("REDIS_HOST", process.env.REDIS_HOST),
+    port: setting("REDIS_PORT", "6379"),
+    password: process.env.REDIS_PASSWORD ?? "",
+  };
 
   await createDatabase(connection);
   // What the migrations and the models below connect to.
@@ -340,7 +296,7 @@ const main = async () => {
   fs.writeFileSync(SEED_FILE, JSON.stringify(seed, null, 2), { mode: 0o600 });
   fs.writeFileSync(
     API_ENV_FILE,
-    Object.entries(apiEnv(seed))
+    Object.entries(auditApiEnv(seed, redis))
       .map(([name, value]) => `${name}=${JSON.stringify(value)}`)
       .join("\n"),
     { mode: 0o600 },
