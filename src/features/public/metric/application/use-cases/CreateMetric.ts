@@ -33,8 +33,9 @@ export class CreateMetric {
     }
 
     if (input.originalMetricId) {
-      const exists = await this.repo.originalMetricExists(
+      const exists = await this.repo.ownsMetric(
         input.userId,
+        input.organizationId,
         input.originalMetricId,
       );
       if (!exists) throw new NotFoundError("Original metric not found");

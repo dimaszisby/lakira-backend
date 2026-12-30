@@ -43,10 +43,12 @@ Atomic field validators use `z` prefix:
   number, so it is `z.number()` (ADR-0118, ADR-0138)
 - `zQueryNumber({ min })` — a query parameter whose number need not be whole, written as JSON writes
   one (`1e-7` included). Test a filter with `!== undefined`, never for truth: `0` is a value (ADR-0136)
+- A search text reaches `LIKE` only through `containsText`
+  (`src/shared/infrastructure/persistence/contains-text.ts`), which escapes `%`, `_` and `\`
 
 Composite request schemas use descriptive names (no `z` prefix):
 
-- `createUserBody`, `updateMetricSchema`, `listMetricsQuery`
+- `createUserBody`, `updateMetricSchema`, `metricDetailQuery`
 
 ## Error Messages (`src/constants/zod/zod-messages.ts`)
 
@@ -81,7 +83,7 @@ The project is on zod 4 and answers in zod 3's words (ADR-0083):
   itself, and keeps only the type error of a field that failed its type
 - **A default a transform follows is `.prefault(...)`**: zod 4's `.default` returns its value
   without parsing it. A `.default` inside `.optional()` still applies in zod 4, so an update
-  schema takes the undefaulted object (`zDisplayOptionsObject`), never a defaulted one made optional
+  schema takes the undefaulted object (`zDisplayOptionsUpdate`), never a defaulted one made optional
 - A union that includes `z.undefined()` is not an optional key in zod 4; add `.optional()`
 
 ## OpenAPI Integration

@@ -59,9 +59,15 @@ export class UpdateMetric {
     );
     if (!categoryIsThere) throw new NotFoundError("Category not found");
 
-    if (data.originalMetricId != null) {
-      const exists = await this.repo.originalMetricExists(
+    // An unchanged one is not looked up: a form sends every field back, and the original may
+    // have been deleted since (ADR-0160).
+    if (
+      data.originalMetricId != null &&
+      data.originalMetricId !== metric.originalMetricId
+    ) {
+      const exists = await this.repo.ownsMetric(
         userId,
+        organizationId,
         data.originalMetricId,
         tx,
       );

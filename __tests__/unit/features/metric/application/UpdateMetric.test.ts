@@ -33,7 +33,7 @@ const build = () => {
       if (!answers.metric) throw new NotFoundError("Metric not found");
       return metric;
     }),
-    originalMetricExists: step("original", () => true),
+    ownsMetric: step("original", () => true),
     existsByName: step("name", () => false),
     save: step("save", () => metric),
   };

@@ -55,17 +55,14 @@ export class MetricRepositorySequelize implements MetricRepository {
     return category !== null;
   }
 
-  // Cross-org: intentionally unscoped — allows referencing public metrics from any org for cloning.
-  async originalMetricExists(
+  async ownsMetric(
     userId: string,
+    organizationId: string,
     metricId: string,
     tx?: PersistenceTransaction,
   ): Promise<boolean> {
     const count = await models.Metric.count({
-      where: {
-        id: metricId,
-        [Op.or]: [{ isPublic: true }, { userId }],
-      },
+      where: { id: metricId, userId, organizationId },
       transaction: tx as Transaction | undefined,
     });
     return count > 0;

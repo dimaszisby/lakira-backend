@@ -14,6 +14,12 @@
     counted before it is judged.
 - **Origin:** the owner approved the plan for both advisories on 2026-12-27.
 
+> **Status note (2026-12-30).** Two statements are too narrow (#550).
+>
+> - Decision 2: the newest email holds a working link unless that link was used, or voided by a password or address change.
+> - Decision 4: five routes ask for the current password. The fifth makes a member an owner
+>   ([ADR-0154](./adr-0154-an-organization-may-have-several-owners.md)). It shares the count and the limit of the others.
+
 ---
 
 ## Context

@@ -12,8 +12,8 @@ Create a complete feature module at `src/features/<audience>/$0/` following this
 ## Steps
 
 1. **Read reference features** to match the exact patterns used in this codebase:
-   - `src/features/shared/auth/` — simple feature (entity, use cases, queries, providers)
-   - `src/features/public/metric-log/` — complex feature (cache, access checks, query repos)
+   - `src/features/public/metric-category/` — simple feature (entity, value objects, use cases, queries, cache)
+   - `src/features/public/metric-log/` — complex feature (access checks, a queue handler, query repos)
    - Read the `.claude/rules/architecture.md` for architectural constraints
 
 2. **Create the domain layer** (`<slice>/domain/`):
@@ -35,7 +35,19 @@ Create a complete feature module at `src/features/<audience>/$0/` following this
    - `persistence/mappers/{Name}Mapper.ts` — `toDomain(row)`; the repository writes a row's fields itself, and the model's `underscored: true` maps them to `snake_case` columns
 
 5. **Create the wiring files**:
-   - `feature.ts` — `export const buildXFeature = () => { ... }` instantiating repos, providers, use cases
+   - `feature.ts` — instantiates repos, providers and use cases. `overrides` is how a test replaces one, and `architecture.test.ts` requires its default:
+
+     ```ts
+     export type XFeatureOverrides = { repo?: XRepository };
+
+     export const buildXFeature = (overrides: XFeatureOverrides = {}) => {
+       const repo = overrides.repo ?? new XRepositorySequelize();
+       return { createX: new CreateX(repo) };
+     };
+     ```
+
+     When the feature needs another feature's adapter, `src/composition/` supplies it in a first parameter, before `overrides`: `{ metricAccess }: XFeatureDeps`. See `src/features/public/metric-category/feature.ts`
+
    - `feature.ts` also exports `type XFeature = ReturnType<typeof buildXFeature>`
    - `index.ts` — export `createXRouter` and re-export `public.ts` (no router instance, no `buildXFeature`, which `src/composition/` takes from `feature.ts`); imported only by `src/app.ts`, which calls `createXRouter(features.x)` when mounting it
    - the controller exports `createXController(feature: XFeature)`, returning its handlers; `createXRouter(feature)` builds it. No module-level feature slot, no `override*ForTest` hook (ADR-0072)

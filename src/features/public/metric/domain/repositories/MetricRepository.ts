@@ -32,9 +32,10 @@ export interface MetricRepository {
     categoryId: string,
     tx: PersistenceTransaction,
   ): Promise<boolean>;
-  // Cross-org: intentionally unscoped — allows referencing public metrics from any org for cloning.
-  originalMetricExists(
+  /** Whether the metric is the user's own, which another's public one is not (ADR-0160). */
+  ownsMetric(
     userId: string,
+    organizationId: string,
     metricId: string,
     tx?: PersistenceTransaction,
   ): Promise<boolean>;

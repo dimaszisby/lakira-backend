@@ -69,11 +69,9 @@ npm run test:unit:security-framework
 npm run security:delta:gate
 ```
 
-Release branch protection baseline (GitHub settings):
-
-1. Require status checks: `checks`, `security_delta`, `tests`.
-2. Require Code Owners review.
-3. Require pull request review before merge.
+GitHub requires a pull request and three checks before a merge, and no review:
+[`branch-protection.md`](../../reference/branch-protection.md). `security_delta` is not one of the three, but
+`Unit & Integration Tests` fails when it does.
 
 ## 2. Local Pre-Commit / Pre-PR Checklist
 
