@@ -235,7 +235,8 @@ investigate. Which flow depends on the bug (ADR-0126):
 | Security hole                | Tell the owner and track it in a private advisory (`SECURITY.md`), never in an issue: this repository is public. The branch, the commits and the PR name the advisory and don't explain how to exploit it. The plan needs approval                                     |
 
 An open issue named "Staging is not working" means that staging is down: the daily check opened it, and closes it again
-(ADR-0135). The recovery steps are in `docs/reference/environments.md` § 5.2.
+(ADR-0135). "The daily staging check could not run" says only that nobody is watching staging. The recovery steps for both are
+in `docs/reference/environments.md` § 5.2.
 
 ## Tracking Progress
 
