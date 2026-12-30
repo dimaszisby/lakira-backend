@@ -17,6 +17,8 @@ export const METRIC_ATTRIBUTES = [
   "db.system.name",
   "db.operation.name",
   "db.client.connection.state",
+  // The app's own queue names, from `job-routes.ts`.
+  "messaging.destination.name",
   "nodejs.eventloop.state",
   "v8js.gc.type",
   "v8js.heap.space.name",

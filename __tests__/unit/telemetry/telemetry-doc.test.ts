@@ -64,7 +64,7 @@ describe("observability/ (#241)", () => {
       "metrics",
       "traces",
     ]);
-    expect(panels).toHaveLength(12);
+    expect(panels).toHaveLength(15);
     for (const { title, targets } of panels) {
       for (const target of targets) {
         expect(`${title}: ${target.expr ?? target.query}`).toContain(

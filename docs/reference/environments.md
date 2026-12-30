@@ -360,3 +360,5 @@ worker from it, so it is ready to run (`image_smoke`, [`pipeline-overview.md`](c
   `node --import ./dist/instrument.js dist/worker.js`, and a deploy step beside the API's ([ADR-0040](../explanation/decisions/adr-0040-worker-process-deployment-topology.md),
   [ADR-0042](../explanation/decisions/adr-0042-vps-compose-deployment-topology.md)). The queue is turned on after the worker
   is consuming. Issue #493 tracks it.
+- **Load the alerts before the queue is turned on.** `NoWorkerForJobs` is the one that says a worker is missing
+  ([turn on observability § 6](../how-to/operations/turn-on-observability.md#6-the-alerts)).

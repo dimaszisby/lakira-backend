@@ -1420,6 +1420,20 @@ describe("Architecture enforcement", () => {
       expect(read("server.ts")).toMatch(/steps: buildServerShutdownSteps\(/);
     });
 
+    // #561: jobs that pile up show in a metric. The API reads the queues, since a worker that is
+    // down could not, and only with telemetry running.
+    it("the API reports the queues and closes their monitor, and the worker reports its slots", () => {
+      const server = read("server.ts");
+      expect(server).toMatch(
+        /if \(env\.RABBITMQ_ENABLED\) \{[^}]*if \(isTelemetryRunning\(\)\) \{[^}]*new QueueDepthMonitor\(\);\s*observeJobQueues\(\(\) => monitor\.readings\);\s*queueMonitor = monitor;/,
+      );
+      expect(server).toMatch(
+        /buildServerShutdownSteps\(\(\) => \(\{[^}]*\bqueueMonitor,/,
+      );
+      expect(read("worker.ts")).toMatch(/^ {2}observeJobSlots\(slots\);$/m);
+      expect(read("worker.ts")).not.toContain("QueueDepthMonitor");
+    });
+
     const IMPORT_SPECIFIER = /(?:from\s+|import\s*\(\s*|import\s+)"([^"]+)"/g;
     const featureInternalImports = (content: string): string[] =>
       [...content.matchAll(IMPORT_SPECIFIER)]

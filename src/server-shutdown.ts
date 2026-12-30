@@ -13,6 +13,8 @@ export type ServerResources = {
   server: http.Server | null;
   closeDatabase: () => Promise<void>;
   disconnectRedis: () => Promise<void>;
+  /** Null with the queue or telemetry off (#561). */
+  queueMonitor: { close: () => Promise<void> } | null;
   /** Null with the queue off. */
   disconnectRabbitMQ: (() => Promise<void>) | null;
 };
@@ -28,8 +30,13 @@ export type ServerResources = {
 export const buildServerShutdownSteps =
   (resources: () => ServerResources) =>
   async (kind: StopKind): Promise<void> => {
-    const { server, closeDatabase, disconnectRedis, disconnectRabbitMQ } =
-      resources();
+    const {
+      server,
+      closeDatabase,
+      disconnectRedis,
+      queueMonitor,
+      disconnectRabbitMQ,
+    } = resources();
 
     if (server) {
       logger.info("[SERVER] Closing HTTP server...");
@@ -51,6 +58,9 @@ export const buildServerShutdownSteps =
 
     logger.info("[SERVER] Closing Redis connection...");
     await disconnectRedis();
+
+    // Before the connection, whose loss would clear its last reading.
+    await queueMonitor?.close();
 
     if (disconnectRabbitMQ) {
       logger.info("[SERVER] Closing RabbitMQ connection...");
