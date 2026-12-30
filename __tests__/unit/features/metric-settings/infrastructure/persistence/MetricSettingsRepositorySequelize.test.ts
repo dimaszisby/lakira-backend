@@ -201,7 +201,7 @@ describe("MetricSettingsRepositorySequelize", () => {
       metricSettingsModel.update.mockResolvedValue([0]);
       const entity = buildMetricSettings();
 
-      await expect(repo.save(TEST_ORG_ID, entity)).rejects.toBeInstanceOf(
+      await expect(repo.save(TEST_ORG_ID, entity, "tx")).rejects.toBeInstanceOf(
         NotFoundError,
       );
     });
@@ -218,12 +218,13 @@ describe("MetricSettingsRepositorySequelize", () => {
       metricSettingsModel.update.mockResolvedValue([1]);
       metricSettingsModel.findOne.mockResolvedValue(row);
 
-      const result = await repo.save(TEST_ORG_ID, entity);
+      const result = await repo.save(TEST_ORG_ID, entity, "tx");
 
       expect(metricSettingsModel.update).toHaveBeenCalledWith(
         expect.objectContaining({ isActive: entity.snapshot().isActive }),
         expect.objectContaining({
           where: { id: "settings-10", organizationId: TEST_ORG_ID },
+          transaction: "tx",
         }),
       );
       expect(result.id).toBe("settings-10");

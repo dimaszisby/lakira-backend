@@ -47,7 +47,7 @@ export const buildMetricFeature = (
 
   return {
     createMetric: new CreateMetric(repo, settings, caches, tx),
-    updateMetric: new UpdateMetric(repo, caches),
+    updateMetric: new UpdateMetric(repo, caches, tx),
     deleteMetric: new DeleteMetric(repo, caches),
     getMetricDetail: new GetMetricDetail(readRepo),
     listMetrics: new ListMetrics(readRepo),

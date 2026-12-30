@@ -33,7 +33,7 @@ const makeMetric = () =>
 const build = () => {
   const repo = {
     existsByName: jest.fn(),
-    categoryExists: jest.fn(),
+    lockCategory: jest.fn(),
     create: jest.fn(),
   } as unknown as RepoMock;
   const settings = {
@@ -59,7 +59,7 @@ describe("CreateMetric use case", () => {
     const fakeTx = Symbol("tx");
 
     repo.existsByName.mockResolvedValue(false);
-    repo.categoryExists.mockResolvedValue(true);
+    repo.lockCategory.mockResolvedValue(true);
     repo.create.mockResolvedValue(metric);
     settings.createDefault.mockResolvedValue();
     caches.created.mockResolvedValue();
@@ -78,10 +78,11 @@ describe("CreateMetric use case", () => {
 
     expect(result).toBe(metric);
     expect(repo.existsByName).toHaveBeenCalledWith("user-1", "org-1", "Steps");
-    expect(repo.categoryExists).toHaveBeenCalledWith(
+    expect(repo.lockCategory).toHaveBeenCalledWith(
       "user-1",
       "org-1",
       "cat-1",
+      fakeTx,
     );
     expect(repo.create).toHaveBeenCalledWith(
       {
@@ -128,7 +129,7 @@ describe("CreateMetric use case", () => {
   it("validates category ownership when provided", async () => {
     const { sut, repo, tx } = build();
     repo.existsByName.mockResolvedValue(false);
-    repo.categoryExists.mockResolvedValue(false);
+    repo.lockCategory.mockResolvedValue(false);
     tx.runInTransaction.mockImplementation(async (fn) => fn(Symbol("tx")));
 
     await expect(

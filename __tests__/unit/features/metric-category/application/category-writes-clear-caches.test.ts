@@ -52,11 +52,31 @@ const build = () => {
     delete: clear("entry"),
   };
   const metricCache = { invalidateAllMetrics: clear("metrics") };
-  return { repo, cache, metricCache, order, finish: () => finish() };
+  const categoryMetrics = {
+    leaveCategory: jest.fn(async (..._args: unknown[]) => {
+      order.push("metrics left");
+    }),
+  };
+  const transactions = {
+    runInTransaction: async <T>(work: (tx: unknown) => Promise<T>) => {
+      const result = await work("tx");
+      order.push("commit");
+      return result;
+    },
+  };
+  return {
+    repo,
+    cache,
+    metricCache,
+    categoryMetrics,
+    transactions,
+    order,
+    finish: () => finish(),
+  };
 };
 type Deps = ReturnType<typeof build>;
 
-const WRITES: [string, (deps: Deps) => Promise<unknown>][] = [
+const WRITES: [string, (deps: Deps) => Promise<unknown>, string[]][] = [
   [
     "an update",
     ({ repo, cache, metricCache }) =>
@@ -66,19 +86,24 @@ const WRITES: [string, (deps: Deps) => Promise<unknown>][] = [
         categoryId: ID,
         color: "#000000",
       }),
+    ["write"],
   ],
   [
     "a delete",
-    ({ repo, cache, metricCache }) =>
-      new DeleteCategory(repo as never, cache as never, metricCache).execute({
-        userId: USER,
-        organizationId: ORG,
-        categoryId: ID,
-      }),
+    ({ repo, cache, metricCache, categoryMetrics, transactions }) =>
+      new DeleteCategory(
+        repo as never,
+        cache as never,
+        metricCache,
+        categoryMetrics,
+        transactions,
+      ).execute({ userId: USER, organizationId: ORG, categoryId: ID }),
+    // The category first, whose lock keeps new metrics out, and both before the clears (ADR-0158).
+    ["write", "metrics left", "commit"],
   ],
 ];
 
-describe.each(WRITES)("%s of a category", (_label, write) => {
+describe.each(WRITES)("%s of a category", (_label, write, writes) => {
   it("clears its own caches and the metrics', together, after the write", async () => {
     const deps = build();
 
@@ -86,8 +111,12 @@ describe.each(WRITES)("%s of a category", (_label, write) => {
     // Every clear has started while none has finished, so a Redis that hangs costs
     // one deadline, not three (ADR-0123).
     await new Promise((resolve) => setImmediate(resolve));
-    expect(deps.order[0]).toBe("write");
-    expect(deps.order.slice(1).sort()).toEqual(["entry", "lists", "metrics"]);
+    expect(deps.order.slice(0, writes.length)).toEqual(writes);
+    expect(deps.order.slice(writes.length).sort()).toEqual([
+      "entry",
+      "lists",
+      "metrics",
+    ]);
 
     deps.finish();
     await done;

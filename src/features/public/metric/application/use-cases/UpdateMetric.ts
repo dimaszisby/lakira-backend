@@ -5,6 +5,8 @@ import {
 } from "@/shared/domain/errors/DomainError.js";
 import { MetricRepository } from "../../domain/repositories/MetricRepository.js";
 import type { ClearMetricCaches } from "../clear-metric-caches.js";
+import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
+import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 
 import type { Metric } from "../../domain/entities/Metric.js";
 
@@ -22,28 +24,46 @@ export class UpdateMetric {
   constructor(
     private repo: MetricRepository,
     private caches: ClearMetricCaches,
+    private transactions: TransactionPort,
   ) {}
 
   async execute({ userId, organizationId, metricId, data }: Input) {
-    const metric = await this.repo.findOwnedById(
-      userId,
-      organizationId,
-      metricId,
+    const { before, saved } = await this.transactions.runInTransaction((tx) =>
+      this.update({ userId, organizationId, metricId, data }, tx),
     );
 
-    if (data.categoryId != null) {
-      const exists = await this.repo.categoryExists(
+    await this.caches.updated({ userId, organizationId }, before, saved);
+
+    return saved;
+  }
+
+  /** Everything here goes through `tx`: a read through the pool could wait for this very edit. */
+  private async update(
+    { userId, organizationId, metricId, data }: Input,
+    tx: PersistenceTransaction,
+  ) {
+    // Before the metric's row: a category's delete locks the two in this order (ADR-0158).
+    const categoryIsThere =
+      data.categoryId == null ||
+      (await this.repo.lockCategory(
         userId,
         organizationId,
         data.categoryId,
-      );
-      if (!exists) throw new NotFoundError("Category not found");
-    }
+        tx,
+      ));
+    const metric = await this.repo.findOwnedByIdForUpdate(
+      userId,
+      organizationId,
+      metricId,
+      tx,
+    );
+    if (!categoryIsThere) throw new NotFoundError("Category not found");
 
     if (data.originalMetricId != null) {
       const exists = await this.repo.originalMetricExists(
         userId,
         data.originalMetricId,
+        tx,
       );
       if (!exists) throw new NotFoundError("Original metric not found");
     }
@@ -56,6 +76,7 @@ export class UpdateMetric {
         organizationId,
         data.name,
         metric.id,
+        tx,
       );
       if (exists) throw new ConflictError("Metric already exists");
     }
@@ -81,14 +102,9 @@ export class UpdateMetric {
     const { id, categoryId, defaultUnit } = metric;
     metric.update(update);
 
-    const saved = await this.repo.save(organizationId, metric);
-
-    await this.caches.updated(
-      { userId, organizationId },
-      { id, categoryId, defaultUnit },
-      saved,
-    );
-
-    return saved;
+    return {
+      before: { id, categoryId, defaultUnit },
+      saved: await this.repo.save(organizationId, metric, tx),
+    };
   }
 }

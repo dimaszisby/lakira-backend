@@ -106,6 +106,7 @@ PRIMARY_METRIC = _pick_metric(("revenue", "productivity"))
 PRIMARY_METRIC_ID = (PRIMARY_METRIC or {}).get("id")
 PRIMARY_SETTINGS_ID = (PRIMARY_METRIC or {}).get("settingsId")
 PRIMARY_LOG_ID = (PRIMARY_METRIC or {}).get("latestLogId")
+GOAL_SETTINGS_ID = (_pick_metric(("productivity",)) or {}).get("settingsId")
 PRIMARY_CATEGORY = _pick_category(("revenue", "productivity"))
 PRIMARY_CATEGORY_ID = (PRIMARY_CATEGORY or {}).get("id")
 DELETABLE_CATEGORY_IDS = _rotate_ids_for_worker(list(DELETABLE.get("categoryIds") or []))
@@ -706,11 +707,11 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
                 )
         case.path_parameters = _update(case.path_parameters, {"id": settings_id})
 
-    if (
-        PRIMARY_SETTINGS_ID is not None
-        and _is_path(case, "/metric-settings/{id}/achieve")
-    ):
-        case.path_parameters = _update(case.path_parameters, {"id": PRIMARY_SETTINGS_ID})
+    # Only a goal that is on can be marked, which the spec can state only in prose (ADR-0107,
+    # ADR-0159). An update may turn the primary settings' goal off, so this row is marked and
+    # nothing else touches it. `metric-settings.test.ts` covers the refusal.
+    if _is_path(case, "/metric-settings/{id}/achieve"):
+        case.path_parameters = _update(case.path_parameters, {"id": GOAL_SETTINGS_ID})
 
     if (
         PRIMARY_SETTINGS_ID is not None

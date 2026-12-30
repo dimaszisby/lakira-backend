@@ -1,6 +1,7 @@
 import type { MessageQueuePort } from "@/shared/application/ports/MessageQueuePort.js";
 // example-domain:start
 import {
+  CategoryMetricsSequelize,
   MetricAccessSequelize,
   MetricCacheRedis,
 } from "@/features/metric/public.js";
@@ -85,8 +86,12 @@ export const buildWiredFeatures = ({
         charts: new AnalyticsVisualizationInvalidationAdapter(),
       },
     }),
-    // A category write clears the metric caches: a metric shows its category (#424).
-    metricCategory: buildMetricCategoryFeature({ metricCache }),
+    // A category write clears the metric caches: a metric shows its category (#424). Its delete
+    // leaves its metrics without one (ADR-0158).
+    metricCategory: buildMetricCategoryFeature({
+      metricCache,
+      categoryMetrics: new CategoryMetricsSequelize(),
+    }),
     metricLog: buildWiredMetricLogFeature({ messageQueue, metricAccess }),
     // A settings write clears the metric caches too: the list carries the goal type (#314).
     metricSettings: buildMetricSettingsFeature({

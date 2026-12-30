@@ -332,6 +332,7 @@ type DashboardMetricSeed = {
 };
 
 type SeedDashboardWithMetricsOptions = {
+  user?: CreatedUser;
   userOverrides?: UserOverrides;
   metrics?: DashboardMetricSeed[];
 };
@@ -339,7 +340,7 @@ type SeedDashboardWithMetricsOptions = {
 export async function seedDashboardWithMetrics(
   options: SeedDashboardWithMetricsOptions = {},
 ) {
-  const user = await createUserRow(options.userOverrides);
+  const user = options.user ?? (await createUserRow(options.userOverrides));
   const metricsToSeed = options.metrics ?? [
     {
       metricOverrides: { name: "DashboardMetricA" },

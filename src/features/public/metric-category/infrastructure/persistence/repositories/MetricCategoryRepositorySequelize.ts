@@ -138,9 +138,15 @@ export class MetricCategoryRepositorySequelize implements MetricCategoryReposito
     return toDomain(fresh);
   }
 
-  async delete(userId: string, organizationId: string, id: string) {
+  async delete(
+    userId: string,
+    organizationId: string,
+    id: string,
+    tx: PersistenceTransaction,
+  ) {
     await models.MetricCategory.destroy({
       where: { id, userId, organizationId },
+      transaction: tx as Transaction,
     });
   }
 

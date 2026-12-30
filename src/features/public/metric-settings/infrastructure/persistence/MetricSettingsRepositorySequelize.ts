@@ -13,6 +13,7 @@ import {
   SortParam,
 } from "../../domain/repositories/MetricSettingsRepository.js";
 import {
+  FindOptions,
   Op,
   OrderItem,
   Transaction,
@@ -81,11 +82,38 @@ export class MetricSettingsRepositorySequelize implements MetricSettingsReposito
     organizationId: string,
     settingsId: string,
   ): Promise<MetricSettings | null> {
+    return this.findOwned(userId, organizationId, settingsId);
+  }
+
+  async findByIdForUpdate(
+    userId: string,
+    organizationId: string,
+    settingsId: string,
+    tx: PersistenceTransaction,
+  ): Promise<MetricSettings | null> {
+    const transaction = tx as Transaction;
+    return this.findOwned(userId, organizationId, settingsId, {
+      transaction,
+      // The settings' row alone, not its metric's.
+      lock: {
+        level: Transaction.LOCK.NO_KEY_UPDATE,
+        of: models.MetricSettings,
+      },
+    });
+  }
+
+  private async findOwned(
+    userId: string,
+    organizationId: string,
+    settingsId: string,
+    options: Pick<FindOptions, "transaction" | "lock"> = {},
+  ): Promise<MetricSettings | null> {
     // Authorization is enforced by the INNER JOIN: the Metric WHERE clause
     // { userId, organizationId } ensures only settings whose parent metric is
     // owned by this user in this org are returned. A non-matching join yields
     // null, which the caller treats as not found / unauthorized.
     const row = await models.MetricSettings.findOne({
+      ...options,
       where: { id: settingsId, organizationId },
       include: [
         {
@@ -103,7 +131,9 @@ export class MetricSettingsRepositorySequelize implements MetricSettingsReposito
   async save(
     organizationId: string,
     settings: MetricSettings,
+    tx: PersistenceTransaction,
   ): Promise<MetricSettings> {
+    const transaction = tx as Transaction;
     const snapshot = settings.snapshot();
     const [affectedCount] = await models.MetricSettings.update(
       {
@@ -119,13 +149,14 @@ export class MetricSettingsRepositorySequelize implements MetricSettingsReposito
         isAchieved: snapshot.isAchieved,
         displayOptions: snapshot.displayOptions,
       },
-      { where: { id: snapshot.id, organizationId } },
+      { where: { id: snapshot.id, organizationId }, transaction },
     );
     if (affectedCount === 0)
       throw new NotFoundError("Metric Settings not found");
 
     const updated = await models.MetricSettings.findOne({
       where: { id: snapshot.id, organizationId },
+      transaction,
     });
     if (!updated) throw new NotFoundError("Metric Settings not found");
     return toMetricSettingsEntity(updated);

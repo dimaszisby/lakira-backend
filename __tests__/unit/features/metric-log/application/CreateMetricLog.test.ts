@@ -22,6 +22,7 @@ const setup = () => {
     existsAtTimestamp: jest.fn(),
     create: jest.fn(),
     findById: jest.fn(),
+    findByIdForUpdate: jest.fn<MetricLogRepository["findByIdForUpdate"]>(),
     save: jest.fn(),
     delete: jest.fn(),
   };

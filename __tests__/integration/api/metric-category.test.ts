@@ -4,6 +4,7 @@ import {
   authHeader,
   buildCategoryPayload,
   createCategory,
+  createMetric,
   createTestUser,
   uniqueName,
 } from "../helpers/test-utils.js";
@@ -83,6 +84,35 @@ describe("Metric Category API", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.message).toBe("Category deleted successfully");
+  });
+
+  // #550 L42, ADR-0158. The metric kept the id, and a form that sent it back got a 404.
+  it("leaves the metrics of a deleted category without one", async () => {
+    const as = (req: ReturnType<typeof api.get>) =>
+      req.set("Authorization", authHeader(token));
+    const { category } = await createCategory(token);
+    const { category: other } = await createCategory(token);
+    const { metric } = await createMetric(token, { categoryId: category.id });
+    const { metric: elsewhere } = await createMetric(token, {
+      categoryId: other.id,
+    });
+
+    await as(api.delete(`/api/v1/metric-categories/${category.id}`)).expect(
+      200,
+    );
+
+    const read = await as(api.get(`/api/v1/metrics/${metric.id}`)).expect(200);
+    expect(read.body.data.categoryId).toBeNull();
+    // Emptied by the delete, not edited by the user: it stays where a list by date had it.
+    expect(read.body.data.updatedAt).toBe(metric.updatedAt);
+    await as(api.put(`/api/v1/metrics/${metric.id}`))
+      .send({ name: "Renamed", categoryId: read.body.data.categoryId })
+      .expect(200);
+
+    const untouched = await as(
+      api.get(`/api/v1/metrics/${elsewhere.id}`),
+    ).expect(200);
+    expect(untouched.body.data.categoryId).toBe(other.id);
   });
 
   it("prevents duplicate category names per user", async () => {

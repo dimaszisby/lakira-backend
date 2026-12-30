@@ -19,6 +19,7 @@ const setup = () => {
     createMany: jest.fn<MetricSettingsRepository["createMany"]>(),
     findByMetricId: jest.fn(),
     findById: jest.fn(),
+    findByIdForUpdate: jest.fn<MetricSettingsRepository["findByIdForUpdate"]>(),
     save: jest.fn(),
     delete: jest.fn(),
     listByCursor: jest.fn(),

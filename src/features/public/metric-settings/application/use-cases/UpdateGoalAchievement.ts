@@ -4,6 +4,7 @@ import {
 } from "@/shared/domain/errors/DomainError.js";
 import { MetricSettingsRepository } from "../../domain/repositories/MetricSettingsRepository.js";
 import { CacheInvalidationPort } from "../ports/CacheInvalidationPort.js";
+import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 import { MetricSettings } from "../../domain/entities/MetricSettings.js";
 
 type Input = {
@@ -16,6 +17,7 @@ export class UpdateGoalAchievement {
   constructor(
     private repo: MetricSettingsRepository,
     private cache: CacheInvalidationPort,
+    private transactions: TransactionPort,
   ) {}
 
   async execute({
@@ -24,20 +26,23 @@ export class UpdateGoalAchievement {
     settingsId,
   }: Input): Promise<MetricSettings> {
     if (!userId) throw new UnauthorizedError("User not authenticated");
-    const settings = await this.repo.findById(
-      userId,
-      organizationId,
-      settingsId,
-    );
-    if (!settings) throw new NotFoundError("Metric Settings not found");
+    const saved = await this.transactions.runInTransaction(async (tx) => {
+      const settings = await this.repo.findByIdForUpdate(
+        userId,
+        organizationId,
+        settingsId,
+        tx,
+      );
+      if (!settings) throw new NotFoundError("Metric Settings not found");
 
-    settings.markAchieved();
-    const saved = await this.repo.save(organizationId, settings);
+      settings.markAchieved();
+      return this.repo.save(organizationId, settings, tx);
+    });
     await this.cache.invalidate(
       userId,
       organizationId,
-      settings.metricId,
-      settings.id,
+      saved.metricId,
+      saved.id,
     );
     return saved;
   }

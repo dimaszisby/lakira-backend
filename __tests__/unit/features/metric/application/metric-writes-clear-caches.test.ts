@@ -51,7 +51,8 @@ const build = ({ enabled = true } = {}) => {
   const caches = new ClearMetricCaches(cache, related);
   const repo = {
     findOwnedById: jest.fn(async () => metric),
-    categoryExists: jest.fn(async () => true),
+    findOwnedByIdForUpdate: jest.fn(async () => metric),
+    lockCategory: jest.fn(async () => true),
     save: jest.fn(async (_org: string, saved: Metric) => {
       order.push("write");
       return saved;
@@ -60,33 +61,51 @@ const build = ({ enabled = true } = {}) => {
       order.push("write");
     }),
   };
-  return { caches, related, cache, repo, order, finish: () => finish() };
+  const transactions = {
+    runInTransaction: async <T>(work: (tx: unknown) => Promise<T>) => {
+      const result = await work("tx");
+      order.push("commit");
+      return result;
+    },
+  };
+  return {
+    caches,
+    related,
+    cache,
+    repo,
+    transactions,
+    order,
+    finish: () => finish(),
+  };
 };
 type Deps = ReturnType<typeof build>;
 
-const WRITES: [string, (deps: Deps) => Promise<unknown>, string[]][] = [
+const WRITES: [string, (deps: Deps) => Promise<unknown>, string[], string[]][] =
   [
-    "an update that moves it and changes its unit",
-    ({ repo, caches }) =>
-      new UpdateMetric(repo as never, caches).execute({
-        ...owner,
-        metricId: "metric-1",
-        data: { categoryId: "category-2", defaultUnit: "km" },
-      }),
-    ["categories", "charts", "every metric"],
-  ],
-  [
-    "a delete",
-    ({ repo, caches }) =>
-      new DeleteMetric(repo as never, caches).execute({
-        ...owner,
-        metricId: "metric-1",
-      }),
-    ["categories", "every metric", "logs", "settings"],
-  ],
-];
+    [
+      "an update that moves it and changes its unit",
+      ({ repo, caches, transactions }) =>
+        new UpdateMetric(repo as never, caches, transactions).execute({
+          ...owner,
+          metricId: "metric-1",
+          data: { categoryId: "category-2", defaultUnit: "km" },
+        }),
+      ["write", "commit"],
+      ["categories", "charts", "every metric"],
+    ],
+    [
+      "a delete",
+      ({ repo, caches }) =>
+        new DeleteMetric(repo as never, caches).execute({
+          ...owner,
+          metricId: "metric-1",
+        }),
+      ["write"],
+      ["categories", "every metric", "logs", "settings"],
+    ],
+  ];
 
-describe.each(WRITES)("%s of a metric", (_label, write, expected) => {
+describe.each(WRITES)("%s of a metric", (_label, write, writes, expected) => {
   it("clears after the write, every cache at once", async () => {
     const deps = build();
 
@@ -94,8 +113,8 @@ describe.each(WRITES)("%s of a metric", (_label, write, expected) => {
     // Every clear has started while none has finished, so a Redis that hangs costs one
     // deadline and not one for each (ADR-0123).
     await new Promise((resolve) => setImmediate(resolve));
-    expect(deps.order[0]).toBe("write");
-    expect(deps.order.slice(1).sort()).toEqual(expected);
+    expect(deps.order.slice(0, writes.length)).toEqual(writes);
+    expect(deps.order.slice(writes.length).sort()).toEqual(expected);
 
     deps.finish();
     await done;
@@ -116,7 +135,7 @@ describe.each(WRITES)("%s of a metric", (_label, write, expected) => {
 
     await write(deps);
 
-    expect(deps.order).toEqual(["write"]);
+    expect(deps.order).toEqual(writes);
   });
 });
 

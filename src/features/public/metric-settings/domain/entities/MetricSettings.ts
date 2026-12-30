@@ -2,7 +2,7 @@ import { ZodMessages } from "@/constants/zod/zod-messages.js";
 import { METRIC_DISPLAY_TEXT_RULE } from "@/shared/constants/metric-constraints.js";
 import { ValidationError } from "@/shared/domain/errors/DomainError.js";
 import { getUnicodeLength } from "@/shared/utils/text-validation.js";
-import { deadlineIsAfterStart } from "../time-frame.js";
+import { calendarDay, deadlineIsAfterStart } from "../time-frame.js";
 
 export type DisplayOptionsProps = {
   showOnDashboard: boolean;
@@ -194,6 +194,22 @@ const settleGroups = (stored: Groups, sent: Partial<Groups>): Groups => {
   };
 };
 
+/**
+ * A goal is its type, its value and its dates: 100 km in February is another goal than 100 km in
+ * January (ADR-0159). A date is compared by its day, which is all the column holds.
+ */
+const isSameGoal = (a: Goal & TimeFrame, b: Goal & TimeFrame): boolean => {
+  const day = (date: Date | null) => date && calendarDay(date);
+  return (
+    a.goalEnabled === b.goalEnabled &&
+    a.goalType === b.goalType &&
+    a.goalValue === b.goalValue &&
+    a.timeFrameEnabled === b.timeFrameEnabled &&
+    day(a.startDate) === day(b.startDate) &&
+    day(a.deadlineDate) === day(b.deadlineDate)
+  );
+};
+
 /** A chart type and a colour are any text, but short (ADR-0143). */
 const refuseLongDisplayText = (display: DisplayOptionsProps) => {
   for (const field of ["chartType", "color"] as const) {
@@ -256,9 +272,15 @@ export class MetricSettings {
     const display = { showOnDashboard, priority, chartType, color };
     refuseLongDisplayText(display);
 
+    const groups = settleGroups(this.props, update);
     this.props = {
       ...this.props,
-      ...settleGroups(this.props, update),
+      ...groups,
+      // The mark goes with the goal it was set on, and there is none while goals are off.
+      isAchieved:
+        this.props.isAchieved &&
+        groups.goalEnabled &&
+        isSameGoal(this.props, groups),
       isActive,
       displayOptions: display,
     };
@@ -266,6 +288,11 @@ export class MetricSettings {
   }
 
   markAchieved() {
+    if (!this.props.goalEnabled) {
+      throw new ValidationError(
+        "A goal can be marked achieved only while goalEnabled is true. Send goalEnabled: true with goalType and goalValue first.",
+      );
+    }
     this.props.isAchieved = true;
     this.touch();
   }

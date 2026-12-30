@@ -83,6 +83,13 @@ Mapper:          XMapper.toDomain(row)
 - Repository methods: `create()`, `findById()`, `save()`, `findByX()`, `existsX()`, and only those
   something calls: `architecture.test.ts` fails on an entity or repository method nothing does (#446)
 
+## Edits
+
+An edit that reads a row and writes it back reads it through a `…ForUpdate` method and saves it in the same
+transaction (ADR-0157): `save` takes the `tx`. Without the lock, the second of two edits sent together undoes
+the first. Inside, every call passes the `tx`, and the caches are cleared after the commit. An edit that locks
+a category and a metric locks the category first, as a category's delete does (ADR-0158).
+
 ## Query ordering
 
 ADR-0052. Two rules, both about getting the same rows back in the same order every time.

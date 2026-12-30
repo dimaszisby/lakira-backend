@@ -151,18 +151,18 @@ Indexed on `(user_id, used_at)`, and `uq_email_change_tokens_pending_user` is a 
 
 ### `metrics`
 
-| Column               | Type         | Null | Default              | Notes                                       |
-| -------------------- | ------------ | ---- | -------------------- | ------------------------------------------- |
-| `id`                 | uuid         | no   | `uuid_generate_v4()` | PK                                          |
-| `user_id`            | uuid         | no   |                      | → `users` **CASCADE**                       |
-| `organization_id`    | uuid         | no   |                      | → `organizations` **RESTRICT**              |
-| `category_id`        | uuid         | yes  |                      | → `metric_categories` SET NULL              |
-| `original_metric_id` | uuid         | yes  |                      | → `metrics` SET NULL (public-metric copies) |
-| `name`               | varchar(255) | no   |                      |                                             |
-| `description`        | text         | yes  |                      |                                             |
-| `default_unit`       | varchar(255) | no   |                      |                                             |
-| `is_public`          | boolean      | no   | `true`               |                                             |
-| `deleted_at`         | timestamptz  | yes  |                      | soft delete                                 |
+| Column               | Type         | Null | Default              | Notes                                                                              |
+| -------------------- | ------------ | ---- | -------------------- | ---------------------------------------------------------------------------------- |
+| `id`                 | uuid         | no   | `uuid_generate_v4()` | PK                                                                                 |
+| `user_id`            | uuid         | no   |                      | → `users` **CASCADE**                                                              |
+| `organization_id`    | uuid         | no   |                      | → `organizations` **RESTRICT**                                                     |
+| `category_id`        | uuid         | yes  |                      | → `metric_categories` SET NULL; a category's soft delete empties it too (ADR-0158) |
+| `original_metric_id` | uuid         | yes  |                      | → `metrics` SET NULL (public-metric copies)                                        |
+| `name`               | varchar(255) | no   |                      |                                                                                    |
+| `description`        | text         | yes  |                      |                                                                                    |
+| `default_unit`       | varchar(255) | no   |                      |                                                                                    |
+| `is_public`          | boolean      | no   | `true`               |                                                                                    |
+| `deleted_at`         | timestamptz  | yes  |                      | soft delete                                                                        |
 
 Unique on `(organization_id, user_id, lower(name)) WHERE deleted_at IS NULL`
 (`uq_metrics_org_user_name`) — names are case-insensitively unique per user within an
@@ -209,7 +209,8 @@ and display configuration:
 | `display_options`              | jsonb                            | no   | `{"color":"#E897A3","priority":1,"chartType":"line","showOnDashboard":true}` |
 
 `display_options` holds a `chartType` and a `color` of at most 64 characters each
-(`chk_metric_settings_display_text_length`, ADR-0143).
+(`chk_metric_settings_display_text_length`, ADR-0143). `is_achieved` is true only while goals are on, and
+goes back to false when the goal's type, value or dates change (ADR-0159).
 
 ---
 
