@@ -99,6 +99,10 @@ describe("MyUseCase", () => {
   `Parse Error: Expected HTTP/` or `socket hang up` (#243). The helper listens on `127.0.0.1`.
   A server a test starts by hand does the same: `listen(0, LOOPBACK)`. A unit test fails on
   either rule broken
+- A test that starts the app in a process of its own (`startEntry`) gives it a `PORT` from
+  `freePort()` in `__tests__/helpers/free-port.ts`. The app listens on every address, and a port
+  free on loopback can be held on another (#553). Its `afterAll` calls `stopEntries()`, so a failed
+  `beforeAll` leaves no process behind
 - Every request sent through that helper is held to the spec: a test that gets a status its operation
   does not list in `src/lib/openapi/openapi-docs.ts` fails and names both, whatever it asserts
   (`answers-in-the-spec.ts`, ADR-0118). Add the answer to the spec, not an exception to the check

@@ -7,7 +7,8 @@ import { APP_NAME } from "@/config/app-name.js";
 import { env } from "@/config/envManager.js";
 import { METRIC_ATTRIBUTES } from "@/telemetry/metric-views.js";
 import { SPAN_ATTRIBUTES } from "@/telemetry/scrubbing-exporter.js";
-import { startEntry } from "../../helpers/entry-process.js";
+import { startEntry, stopEntries } from "../../helpers/entry-process.js";
+import { freePort } from "../../helpers/free-port.js";
 import {
   startOtlpCollector,
   type OtlpCollector,
@@ -143,9 +144,10 @@ describeRedis("traces and metrics of the real app (#241)", () => {
   }, 90_000);
 
   afterAll(async () => {
+    await stopEntries();
     await collector.close();
     fs.rmSync(cwd, { recursive: true, force: true });
-  });
+  }, 30_000);
 
   it("answers as it does without telemetry", () => {
     expect(accessToken).not.toBe("");
@@ -249,12 +251,3 @@ describeRedis("traces and metrics of the real app (#241)", () => {
     }
   });
 });
-
-const freePort = async (): Promise<number> => {
-  const { createServer } = await import("node:net");
-  const server = createServer();
-  await new Promise<void>((resolve) => server.listen(0, LOOPBACK, resolve));
-  const { port } = server.address() as { port: number };
-  await new Promise((resolve) => server.close(resolve));
-  return port;
-};
