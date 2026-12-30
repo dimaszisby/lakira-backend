@@ -40,9 +40,18 @@ export interface MetricSettingsRepository {
     organizationId: string,
     settingsId: string,
   ): Promise<MetricSettings | null>;
+  /** As `findById`, and no other edit of the row starts until `tx` ends (ADR-0157). */
+  findByIdForUpdate(
+    userId: string,
+    organizationId: string,
+    settingsId: string,
+    tx: PersistenceTransaction,
+  ): Promise<MetricSettings | null>;
+  /** Writes every field, so the settings were read by `findByIdForUpdate` in the same `tx`. */
   save(
     organizationId: string,
     settings: MetricSettings,
+    tx: PersistenceTransaction,
   ): Promise<MetricSettings>;
   delete(organizationId: string, settings: MetricSettings): Promise<void>;
   listByCursor(

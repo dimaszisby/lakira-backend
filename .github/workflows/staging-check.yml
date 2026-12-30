@@ -1,4 +1,5 @@
-# Signs in to staging once a day, and opens one issue while that fails (#478, ADR-0135).
+# Signs in to staging once a day, and opens one issue while that fails (#478, ADR-0135), or
+# another when the check could not run at all (#551).
 # Staging is otherwise tested only by a deploy: its free database expired in December 2026
 # and nothing said so for two weeks. What a failure means and how to recover:
 # docs/reference/environments.md, "When staging stops working".
@@ -35,6 +36,10 @@ jobs:
     if: github.repository == 'dimaszisby/lakira-backend'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      # Not the job's own result: a failed checkout or install says nothing about staging
+      # (#551).
+      smoke: ${{ steps.smoke.outcome }}
 
     steps:
       # The suite that matches what is deployed is staging's own, not dev's.
@@ -47,8 +52,11 @@ jobs:
         uses: ./.github/actions/install-deps
 
       # The same suite, account and secrets as smoke_staging in backend-ci.yml. Expecting
-      # the branch's newest commit also catches a promotion that was never deployed.
+      # the branch's newest commit also catches a promotion that was never deployed. It has
+      # a limit of its own, under the job's, so a staging that hangs is a failed test.
       - name: Run smoke tests (staging)
+        id: smoke
+        timeout-minutes: 10
         env:
           SMOKE_BASE_URL: ${{ secrets.STAGING_BASE_URL }}
           SMOKE_EMAIL: ${{ secrets.STAGING_SMOKE_EMAIL }}
@@ -84,7 +92,8 @@ jobs:
       - name: Open or close the issue
         env:
           GH_TOKEN: ${{ github.token }}
-          RESULT: ${{ needs.smoke.result }}
+          # Empty when the job ended before it reached the smoke.
+          RESULT: ${{ needs.smoke.outputs.smoke || 'skipped' }}
           DRILL: ${{ inputs.drill }}
         run: |
           if [ "$DRILL" = "true" ]; then set -- --drill; fi

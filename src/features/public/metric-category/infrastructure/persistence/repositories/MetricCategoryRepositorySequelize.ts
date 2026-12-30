@@ -8,6 +8,7 @@ import {
   Transaction,
 } from "sequelize";
 import { models } from "@/infrastructure/db/models.js";
+import { containsText } from "@/shared/infrastructure/persistence/contains-text.js";
 import { NotFoundError } from "@/shared/domain/errors/DomainError.js";
 import {
   METRIC_CATEGORY_COLOR_RULE,
@@ -138,9 +139,15 @@ export class MetricCategoryRepositorySequelize implements MetricCategoryReposito
     return toDomain(fresh);
   }
 
-  async delete(userId: string, organizationId: string, id: string) {
+  async delete(
+    userId: string,
+    organizationId: string,
+    id: string,
+    tx: PersistenceTransaction,
+  ) {
     await models.MetricCategory.destroy({
       where: { id, userId, organizationId },
+      transaction: tx as Transaction,
     });
   }
 
@@ -218,14 +225,13 @@ function buildWhere(
   q?: string,
   filter?: { name?: string },
 ): WhereOptions {
-  const like = (v: string) => ({ [Op.iLike]: `%${v}%` });
   const and: Array<Record<string, unknown>> = [
     { userId },
     { organizationId },
     { deletedAt: null },
   ];
-  if (q) and.push({ name: like(q) });
-  if (filter?.name) and.push({ name: like(filter.name) });
+  if (q) and.push({ name: containsText(q) });
+  if (filter?.name) and.push({ name: containsText(filter.name) });
   return { [Op.and]: and };
 }
 function buildCursorPredicate(

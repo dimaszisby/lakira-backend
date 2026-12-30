@@ -1,6 +1,6 @@
 import { randomUUID } from "crypto";
 import { MetricRepositorySequelize } from "@/features/metric/infrastructure/persistence/repositories/MetricRepositorySequelize.js";
-import { models } from "@/infrastructure/db/models.js";
+import { models, sequelize } from "@/infrastructure/db/models.js";
 import {
   buildMetricDomain,
   createMetricCategoryRow,
@@ -63,7 +63,9 @@ describe("MetricRepositorySequelize (integration)", () => {
     metric.rename("Bench Press (updated)");
     metric.describe("desc");
 
-    const saved = await repo.save(TEST_ORG_ID, metric);
+    const saved = await sequelize.transaction((tx) =>
+      repo.save(TEST_ORG_ID, metric, tx),
+    );
 
     expect(saved.name).toBe("Bench Press (updated)");
     const row = await models.Metric.findOne({ where: { id: metricRow.id } });
@@ -73,9 +75,9 @@ describe("MetricRepositorySequelize (integration)", () => {
 
   it("throws when saving unknown metric", async () => {
     const metric = buildMetricDomain();
-    await expect(repo.save(TEST_ORG_ID, metric)).rejects.toThrow(
-      "Metric not found",
-    );
+    await expect(
+      sequelize.transaction((tx) => repo.save(TEST_ORG_ID, metric, tx)),
+    ).rejects.toThrow("Metric not found");
   });
 
   it("checks metric existence by name per user boundary", async () => {

@@ -1564,6 +1564,7 @@ registry.registerPath({
   path: "/metric-categories/{id}",
   tags: ["Metric Categories"],
   summary: "Delete a metric category by ID",
+  description: "The metrics in the category stay, with a null `categoryId`.",
   security: [{ BearerAuth: [] }],
   request: {
     params: GetByIdParamSchema,
@@ -2316,14 +2317,18 @@ registry.registerPath({
   method: "patch",
   path: "/metric-settings/{id}/achieve",
   tags: ["Metric Settings"],
-  summary: "Toggle goal achievement for metric settings",
+  summary: "Mark the goal of metric settings as achieved",
+  description:
+    "Sets `isAchieved`. Refused with 400 while `goalEnabled` is false, since there is no goal to " +
+    "have reached. The mark belongs to that goal: an update that changes its type, value or time " +
+    "frame, or turns goals off, sets `isAchieved` back to false.",
   security: [{ BearerAuth: [] }],
   request: {
     params: GetByIdParamSchema,
   },
   responses: {
     200: {
-      description: "Goal achievement updated successfully",
+      description: "Goal marked as achieved",
       content: {
         "application/json": {
           schema: successEnvelope(MetricSettingsSchema),

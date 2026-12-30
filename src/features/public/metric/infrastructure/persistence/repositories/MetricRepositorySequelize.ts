@@ -1,7 +1,7 @@
 import { NotFoundError } from "@/shared/domain/errors/DomainError.js";
 import { models } from "@/infrastructure/db/models.js";
 import { reloadRow } from "@/shared/infrastructure/persistence/reload-row.js";
-import { Op, Sequelize, Transaction } from "sequelize";
+import { type FindOptions, Op, Sequelize, Transaction } from "sequelize";
 import {
   CreateMetricDTO,
   MetricRepository,
@@ -21,6 +21,7 @@ export class MetricRepositorySequelize implements MetricRepository {
     organizationId: string,
     name: string,
     exceptId?: string,
+    tx?: PersistenceTransaction,
   ): Promise<boolean> {
     const count = await models.Metric.count({
       where: {
@@ -32,31 +33,37 @@ export class MetricRepositorySequelize implements MetricRepository {
           Sequelize.fn("lower", name.trim()),
         ),
       },
+      transaction: tx as Transaction | undefined,
     });
     return count > 0;
   }
 
-  async categoryExists(
+  async lockCategory(
     userId: string,
     organizationId: string,
     categoryId: string,
+    tx: PersistenceTransaction,
   ): Promise<boolean> {
-    const count = await models.MetricCategory.count({
+    const category = await models.MetricCategory.findOne({
       where: { userId, organizationId, id: categoryId },
+      attributes: ["id"],
+      transaction: tx as Transaction,
+      // Holds off the delete, an update of the row, which the key share of a foreign key does
+      // not; two metrics may still go into the category at once.
+      lock: Transaction.LOCK.SHARE,
     });
-    return count > 0;
+    return category !== null;
   }
 
-  // Cross-org: intentionally unscoped — allows referencing public metrics from any org for cloning.
-  async originalMetricExists(
+  async ownsMetric(
     userId: string,
+    organizationId: string,
     metricId: string,
+    tx?: PersistenceTransaction,
   ): Promise<boolean> {
     const count = await models.Metric.count({
-      where: {
-        id: metricId,
-        [Op.or]: [{ isPublic: true }, { userId }],
-      },
+      where: { id: metricId, userId, organizationId },
+      transaction: tx as Transaction | undefined,
     });
     return count > 0;
   }
@@ -104,7 +111,31 @@ export class MetricRepositorySequelize implements MetricRepository {
     organizationId: string,
     metricId: string,
   ): Promise<Metric> {
+    return this.findOwned(userId, organizationId, metricId);
+  }
+
+  async findOwnedByIdForUpdate(
+    userId: string,
+    organizationId: string,
+    metricId: string,
+    tx: PersistenceTransaction,
+  ): Promise<Metric> {
+    return this.findOwned(userId, organizationId, metricId, {
+      transaction: tx as Transaction,
+      // Enough to hold off every write of the row; a new log, which takes a key share of its
+      // metric, need not wait for it.
+      lock: Transaction.LOCK.NO_KEY_UPDATE,
+    });
+  }
+
+  private async findOwned(
+    userId: string,
+    organizationId: string,
+    metricId: string,
+    options: Pick<FindOptions, "transaction" | "lock"> = {},
+  ): Promise<Metric> {
     const metric = await models.Metric.findOne({
+      ...options,
       where: { id: metricId, userId, organizationId },
     });
     if (!metric) {
@@ -128,22 +159,31 @@ export class MetricRepositorySequelize implements MetricRepository {
     return toDomain(row);
   }
 
-  async save(organizationId: string, metric: Metric): Promise<Metric> {
+  async save(
+    organizationId: string,
+    metric: Metric,
+    tx: PersistenceTransaction,
+  ): Promise<Metric> {
+    const transaction = tx as Transaction;
     const instance = await models.Metric.findOne({
       where: { id: metric.id, userId: metric.userId, organizationId },
+      transaction,
     });
     if (!instance) throw new NotFoundError("Metric not found");
 
     const snapshot = metric.snapshot();
-    await instance.update({
-      name: snapshot.name,
-      description: snapshot.description,
-      defaultUnit: snapshot.defaultUnit,
-      categoryId: snapshot.categoryId,
-      originalMetricId: snapshot.originalMetricId ?? null,
-      isPublic: snapshot.isPublic,
-    });
-    await reloadRow(instance, "Metric not found");
+    await instance.update(
+      {
+        name: snapshot.name,
+        description: snapshot.description,
+        defaultUnit: snapshot.defaultUnit,
+        categoryId: snapshot.categoryId,
+        originalMetricId: snapshot.originalMetricId ?? null,
+        isPublic: snapshot.isPublic,
+      },
+      { transaction },
+    );
+    await reloadRow(instance, "Metric not found", transaction);
 
     return toDomain({
       id: instance.id,

@@ -7,6 +7,17 @@
 - **Origin:** the staging outage noticed on 2026-12-24. The owner chose the issue over a failed run alone that day, and
   approved the rest with the plan
 
+> **Status note (2026-12-30, #551).** Decision 2 is about the test of staging, not the whole job. A checkout or an install
+> that failed used to open "Staging is not working" too, although staging had not been asked anything. The report now reads
+> how the smoke step ended:
+>
+> - **It failed,** or ran for more than 10 minutes: "Staging is not working", as before, a real failure during a drill
+>   included.
+> - **It never ran:** "The daily staging check could not run", labelled `tier:4` and `sev:P2`. It still opens an issue, since
+>   nobody is watching staging meanwhile, and a red run alone goes unnoticed. It leaves an open outage open.
+>
+> The next check that passes closes both.
+
 ---
 
 ## Context

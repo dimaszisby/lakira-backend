@@ -73,23 +73,6 @@ export const metricLogUpdateBody = metricLogBody.partial().extend({
   }),
 });
 
-export const listMetricLogsQuery = z.object({
-  metricId: zUUID.optional(),
-  startDate: zISODateTime.optional(),
-  endDate: zISODateTime.optional(),
-  sortBy: z.string().optional(),
-  order: z.enum(["asc", "desc"]).optional(),
-  page: zQueryInteger({ min: 1 }).default(1),
-  limit: zQueryInteger({ min: 1, max: 100 }).default(10),
-});
-
-export const listMetricsQuery = z.object({
-  page: zQueryInteger({ min: 1 }).default(1),
-  limit: zQueryInteger({ min: 1, max: 100 }).default(20),
-  sortBy: z.enum(["createdAt", "updatedAt", "logValue"]).default("createdAt"),
-  sortOrder: z.enum(["ASC", "DESC"]).default("DESC"),
-});
-
 const listMetricCursorBase = z
   .object({
     limit: zQueryInteger({ min: 1, max: 100 }).default(20),
@@ -143,7 +126,6 @@ export const getMetricLogByIdSchema = z.object({
   }),
 });
 
-export const getAllMetricLogsSchema = z.object({ query: listMetricLogsQuery });
 export const listMetricLogsViaCursorSchema = z.object({
   query: listMetricQueryViaCursor,
 });

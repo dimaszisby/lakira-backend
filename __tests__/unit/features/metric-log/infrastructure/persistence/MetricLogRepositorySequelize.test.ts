@@ -80,7 +80,7 @@ describe("MetricLogRepositorySequelize", () => {
       updatedAt: new Date(),
     });
 
-    const saved = await repo.save(TEST_ORG_ID, domain);
+    const saved = await repo.save(TEST_ORG_ID, domain, "tx");
     expect(saved.metricId).toBe("metric-1");
   });
 });

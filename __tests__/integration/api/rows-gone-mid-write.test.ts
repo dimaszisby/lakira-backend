@@ -5,7 +5,6 @@ import { UserRepositorySequelize } from "@/features/auth/infrastructure/persiste
 import { MembershipRepositorySequelize } from "@/features/auth/infrastructure/persistence/MembershipRepositorySequelize.js";
 // example-domain:start
 import { MetricCategoryRepositorySequelize } from "@/features/metric-category/infrastructure/persistence/repositories/MetricCategoryRepositorySequelize.js";
-import { MetricRepositorySequelize } from "@/features/metric/infrastructure/persistence/repositories/MetricRepositorySequelize.js";
 // example-domain:end
 import { models } from "@/infrastructure/db/models.js";
 // example-domain:start
@@ -20,7 +19,6 @@ import {
   // example-domain:start
   TEST_ORG_ID,
   createMetricCategoryRow,
-  createMetricRow,
   // example-domain:end
   createUserRow,
 } from "../helpers/db-fixtures.js";
@@ -142,18 +140,8 @@ describe("a row deleted while it is being written (#424 K44)", () => {
       ).rejects.toMatchObject(notFound("Metric Category not found"));
     });
 
-    // The one that already did, and that the others now share their code with.
-    it("a metric", async () => {
-      const { id: userId } = await createUserRow();
-      const row = await createMetricRow({ userId });
-      const metrics = new MetricRepositorySequelize();
-      const metric = await metrics.findOwnedById(userId, TEST_ORG_ID, row.id);
-      deleteRightAfterUpdate(models.Metric);
-
-      await expect(metrics.save(TEST_ORG_ID, metric)).rejects.toMatchObject(
-        notFound("Metric not found"),
-      );
-    });
+    // A metric, its settings and its logs can't go here: an edit holds the row's lock from its
+    // first read (ADR-0157). "EditsSentTogether" covers what happens to the other request.
     // example-domain:end
   });
 

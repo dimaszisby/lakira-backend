@@ -4,6 +4,7 @@ import {
 } from "@/shared/domain/errors/DomainError.js";
 import { MetricSettingsRepository } from "../../domain/repositories/MetricSettingsRepository.js";
 import { CacheInvalidationPort } from "../ports/CacheInvalidationPort.js";
+import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 import { MetricSettings } from "../../domain/entities/MetricSettings.js";
 
 /** A patch: a missing or null field keeps the setting's current value. */
@@ -25,6 +26,7 @@ export class UpdateDisplayOptions {
   constructor(
     private repo: MetricSettingsRepository,
     private cache: CacheInvalidationPort,
+    private transactions: TransactionPort,
   ) {}
 
   async execute({
@@ -34,28 +36,31 @@ export class UpdateDisplayOptions {
     displayOptions,
   }: Input): Promise<MetricSettings> {
     if (!userId) throw new UnauthorizedError("User not authenticated");
-    const settings = await this.repo.findById(
-      userId,
-      organizationId,
-      settingsId,
-    );
-    if (!settings) throw new NotFoundError("Metric Settings not found");
-    const current = settings.snapshot().displayOptions;
+    const saved = await this.transactions.runInTransaction(async (tx) => {
+      const settings = await this.repo.findByIdForUpdate(
+        userId,
+        organizationId,
+        settingsId,
+        tx,
+      );
+      if (!settings) throw new NotFoundError("Metric Settings not found");
+      const current = settings.snapshot().displayOptions;
 
-    settings.updateDisplayOptions({
-      showOnDashboard:
-        displayOptions.showOnDashboard ?? current.showOnDashboard,
-      priority: displayOptions.priority ?? current.priority,
-      chartType: displayOptions.chartType ?? current.chartType,
-      color: displayOptions.color ?? current.color,
+      settings.updateDisplayOptions({
+        showOnDashboard:
+          displayOptions.showOnDashboard ?? current.showOnDashboard,
+        priority: displayOptions.priority ?? current.priority,
+        chartType: displayOptions.chartType ?? current.chartType,
+        color: displayOptions.color ?? current.color,
+      });
+
+      return this.repo.save(organizationId, settings, tx);
     });
-
-    const saved = await this.repo.save(organizationId, settings);
     await this.cache.invalidate(
       userId,
       organizationId,
-      settings.metricId,
-      settings.id,
+      saved.metricId,
+      saved.id,
     );
     return saved;
   }

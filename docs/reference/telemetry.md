@@ -11,8 +11,21 @@ With it unset, nothing is sent and no OpenTelemetry SDK is loaded.
 ## Settings
 
 The three that `src/config/zodEnv.ts` checks are in [`configuration.md`](./configuration.md#traces-and-metrics). The
-exporters also read OpenTelemetry's own variables for compression (`OTEL_EXPORTER_OTLP_COMPRESSION`) and for a private
-certificate authority (`OTEL_EXPORTER_OTLP_CERTIFICATE`). No variable changes what is sent, or where.
+exporters also read some of OpenTelemetry's own variables:
+
+| Variable                                                                    | What it sets                              |
+| --------------------------------------------------------------------------- | ----------------------------------------- |
+| `OTEL_EXPORTER_OTLP_COMPRESSION`                                            | `gzip` or `none`                          |
+| `OTEL_EXPORTER_OTLP_CERTIFICATE`                                            | A private certificate authority, a file   |
+| `OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE` and `OTEL_EXPORTER_OTLP_CLIENT_KEY` | A certificate of the app's own, two files |
+
+Each also has a form for one signal, with `TRACES_` or `METRICS_` after `OTLP_`, which wins. A
+header in `OTEL_EXPORTER_OTLP_TRACES_HEADERS` or `OTEL_EXPORTER_OTLP_METRICS_HEADERS` is added to that signal's requests.
+
+With `HTTP_PROXY` or `HTTPS_PROXY` set, the exporters go through that proxy, except to what `NO_PROXY` names.
+
+No variable of the library's changes what is sent, or to which address: `src/telemetry/start.ts` sets the address and the
+timeout itself.
 
 ## Who is sending
 
@@ -30,22 +43,22 @@ In Prometheus, `service.name` is the label `job`, and `service.instance.id` is `
 One trace per request, and one per queued job. Its steps are the request itself, each database query, each Redis command,
 each message published and each call to another service.
 
-| Attribute                        | Example               | On                                                  |
-| -------------------------------- | --------------------- | --------------------------------------------------- |
-| `http.request.method`            | `GET`                 | Requests in and out                                 |
-| `http.route`                     | `/api/v1/metrics/:id` | Requests in. Absent when no route matched           |
-| `http.response.status_code`      | `200`                 | Requests in and out                                 |
-| `error.type`                     | `500`, `ECONNREFUSED` | Anything that failed                                |
-| `server.address`                 | `db.internal`         | What the app calls. Never on a request in           |
-| `server.port`                    | `5432`                | What the app calls. Never on a request in           |
-| `db.system.name`                 | `postgresql`, `redis` | Database and Redis steps                            |
-| `db.namespace`                   | `my_app_production`   | Database steps                                      |
-| `db.operation.name`              | `SELECT`, `GET`       | Database and Redis steps                            |
-| `messaging.system`               | `rabbitmq`            | Messages                                            |
-| `messaging.destination`          | `my-app.jobs`         | Messages                                            |
-| `messaging.operation`            | `process`             | Messages received                                   |
-| `messaging.rabbitmq.routing_key` | `my-app.jobs`         | Messages                                            |
-| `messaging.message_id`           | A UUID                | Messages. The same in the API's trace and the job's |
+| Attribute                        | Example                        | On                                                  |
+| -------------------------------- | ------------------------------ | --------------------------------------------------- |
+| `http.request.method`            | `GET`                          | Requests in and out                                 |
+| `http.route`                     | `/api/v1/metrics/:id`          | Requests in. Absent when no route matched           |
+| `http.response.status_code`      | `200`                          | Requests in and out                                 |
+| `error.type`                     | `500`, `ECONNREFUSED`          | Anything that failed                                |
+| `server.address`                 | `db.internal`                  | What the app calls. Never on a request in           |
+| `server.port`                    | `5432`                         | What the app calls. Never on a request in           |
+| `db.system.name`                 | `postgresql`, `redis`          | Database and Redis steps                            |
+| `db.namespace`                   | `my_app_production`            | Database steps                                      |
+| `db.operation.name`              | `SELECT`, `GET`                | Database and Redis steps                            |
+| `messaging.system`               | `rabbitmq`                     | Messages                                            |
+| `messaging.destination`          | `my-app.jobs`                  | Messages                                            |
+| `messaging.operation`            | `process`                      | Messages received                                   |
+| `messaging.rabbitmq.routing_key` | `auth.send-verification-email` | Messages                                            |
+| `messaging.message_id`           | A UUID                         | Messages. The same in the API's trace and the job's |
 
 A failed step also has an event named `exception`, holding `exception.type` alone.
 

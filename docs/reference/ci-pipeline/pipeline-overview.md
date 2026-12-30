@@ -143,8 +143,8 @@ Later, you may add:
     and the contract check on what is left (ADR-0156). Neither job is a required check.
   - `.github/workflows/staging-check.yml` — `Staging Check`, once a day at 20:17 UTC and by hand. Runs the smoke suite
     against live staging and expects the `staging` branch's newest commit. A second job, which has no staging secret,
-    opens an issue while the check fails and closes it when it passes (ADR-0135). What a failure means and how to
-    recover: [`environments.md` § 5.2](../environments.md#52-when-staging-stops-working).
+    opens an issue while staging fails and closes it when it passes (ADR-0135), and another when the check could not test
+    staging (#551). What each means and how to recover: [`environments.md` § 5.2](../environments.md#52-when-staging-stops-working).
 
 - **Supporting scripts (recommended):**
   - `tests/contract/schemathesis/scripts/run-local.js`

@@ -72,8 +72,13 @@ export class CachedMetricCategoryRepository implements MetricCategoryRepository 
     return this.inner.update(userId, organizationId, id, patch);
   }
 
-  delete(userId: string, organizationId: string, id: string) {
-    return this.inner.delete(userId, organizationId, id);
+  delete(
+    userId: string,
+    organizationId: string,
+    id: string,
+    tx: PersistenceTransaction,
+  ) {
+    return this.inner.delete(userId, organizationId, id, tx);
   }
 
   async list(q: ListQuery): Promise<ListResult<MetricCategory>> {

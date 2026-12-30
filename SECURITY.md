@@ -60,7 +60,7 @@ Security-relevant items already known and tracked — please do not re-report th
   for an address each time. `REDIS_REQUIRED=false` keeps the counts for the whole outage (ADR-0141).
 - `hashEmail`, which names an address in logs and limiter keys, is unsalted.
 - Most reads have no per-route rate limit; only the app-wide limit applies. The two analytics reads
-  and the lists of sessions, organizations and members have one.
+  and the lists of sessions, organizations, members and invites have one.
 - Registration, and an email change from a signed-in account, answer differently for an address
   already in use.
 - Access tokens carry no `iss` or `aud` claim.

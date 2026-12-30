@@ -1,9 +1,21 @@
 #!/bin/bash
 # Blocks dangerous shell commands.
 # Exit 0 = allow, Exit 2 = block (reason via stderr)
+#
+# Test: __tests__/unit/claude-hooks-input.test.ts
 
-INPUT=$(cat)
-COMMAND=$(echo "$INPUT" | jq -r '.tool_input.command // empty')
+# A guard that cannot read the call refuses it: exit 2, since any other failure lets the
+# command through (#552).
+if ! command -v jq >/dev/null 2>&1; then
+  echo "Blocked: this check needs jq, which is not installed. Install jq, then try again." >&2
+  exit 2
+fi
+CALL=$(jq -r '"command:" + (.tool_input | objects | .command // "")' 2>/dev/null)
+if [[ "$CALL" != command:* ]]; then
+  echo "Blocked: the command could not be read, so it could not be checked." >&2
+  exit 2
+fi
+COMMAND="${CALL#command:}"
 
 if [ -z "$COMMAND" ]; then
   exit 0
@@ -16,7 +28,7 @@ if echo "$COMMAND" | grep -qE '(^|\s|&&|\|)npm\s+publish(\s|$)'; then
 fi
 
 # --- Block: git push --force (any variant) ---
-if echo "$COMMAND" | grep -qE 'git\s+push\s+.*(\s-f\b|\s--force\b|\s--force-with-lease\b)'; then
+if echo "$COMMAND" | grep -qE 'git\s+push\b.*(\s-f\b|\s--force\b|\s--force-with-lease\b)'; then
   echo "Blocked: force-push is not allowed. Use regular 'git push' instead." >&2
   exit 2
 fi

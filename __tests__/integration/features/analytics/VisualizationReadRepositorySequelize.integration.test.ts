@@ -209,6 +209,59 @@ describe("VisualizationReadRepositorySequelize (integration)", () => {
     expect(second).toBe(first);
     expect(cache.dashboardHitsFromCache).toBe(1);
   });
+
+  // #550 L40. The total counts every metric of the dashboard, and the cache key named only the
+  // ones on the page, so the total was up to two minutes old after a change to another one.
+  it("counts a metric that is off the page as soon as it changes", async () => {
+    const onDashboard = (priority: number) => ({
+      settingsOverrides: {
+        displayOptions: {
+          showOnDashboard: true,
+          priority,
+          chartType: "line",
+          color: "#111111",
+        },
+      },
+      logs: [{ logValue: 1, loggedAt: new Date("2025-04-10T00:00:00Z") }],
+    });
+    const {
+      user,
+      metrics: [shown, , hidden],
+    } = await seedDashboardWithMetrics({
+      metrics: [onDashboard(1), onDashboard(2), onDashboard(3)],
+    });
+    const page = async () => {
+      const { items, meta } = await repo.fetchDashboardVisualization({
+        userId: user.id,
+        organizationId: TEST_ORG_ID,
+        startISO: "2025-04-09T00:00:00Z",
+        endISO: "2025-04-13T00:00:00Z",
+        bucket: "1d" as const,
+        bucketSpec,
+        tz: "UTC",
+        fill: "none" as const,
+        limit: 1,
+      });
+      expect(items.map((item) => item.metricId)).toEqual([shown.metric.id]);
+      return meta.totalMetrics;
+    };
+    expect(await page()).toBe(3);
+
+    await hidden.settings.update({ isActive: false });
+    expect(await page()).toBe(2);
+    await hidden.settings.update({ isActive: true });
+    expect(await page()).toBe(3);
+    await hidden.metric.destroy();
+    expect(await page()).toBe(2);
+    await seedDashboardWithMetrics({ user, metrics: [onDashboard(4)] });
+    expect(await page()).toBe(3);
+
+    // The same total is still answered from the cache.
+    const before = cache.dashboardHitsFromCache;
+    await page();
+    expect(cache.dashboardHitsFromCache).toBe(before + 1);
+  });
+
   // Kit deterministic-query-ordering, D-01. Two dashboard metrics tied on
   // priority and settings created_at, with room for one: the one returned must
   // be decided by settings id, not by whichever row Postgres read first. The

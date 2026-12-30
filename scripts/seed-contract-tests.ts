@@ -755,9 +755,10 @@ async function seedData(transaction: Transaction) {
       id: SEED_IDS.productivityMetricSettings,
       metricId: productivityMetric.id,
       organizationId: SEED_IDS.primaryOrg,
-      goalEnabled: false,
-      goalType: null,
-      goalValue: null,
+      // On, for the request that marks a goal achieved (ADR-0159).
+      goalEnabled: true,
+      goalType: "incremental",
+      goalValue: 100,
       timeFrameEnabled: false,
       startDate: null,
       deadlineDate: null,

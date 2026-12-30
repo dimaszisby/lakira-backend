@@ -1,5 +1,5 @@
 import { NotFoundError } from "@/shared/domain/errors/DomainError.js";
-import { Op, Transaction } from "sequelize";
+import { type FindOptions, Op, Transaction } from "sequelize";
 import { models } from "@/infrastructure/db/models.js";
 import type { PersistenceTransaction } from "@/shared/domain/PersistenceTransaction.js";
 import {
@@ -28,6 +28,7 @@ export class MetricLogRepositorySequelize implements MetricLogRepository {
     metricId: string,
     loggedAt: Date,
     excludeLogId?: string,
+    tx?: PersistenceTransaction,
   ): Promise<boolean> {
     const where: {
       organizationId: string;
@@ -41,6 +42,7 @@ export class MetricLogRepositorySequelize implements MetricLogRepository {
 
     const count = await models.MetricLog.count({
       where,
+      transaction: tx as Transaction | undefined,
     });
     return count > 0;
   }
@@ -70,7 +72,30 @@ export class MetricLogRepositorySequelize implements MetricLogRepository {
     organizationId: string,
     logId: string,
   ): Promise<MetricLog | null> {
+    return this.findOwned(userId, organizationId, logId);
+  }
+
+  async findByIdForUpdate(
+    userId: string,
+    organizationId: string,
+    logId: string,
+    tx: PersistenceTransaction,
+  ): Promise<MetricLog | null> {
+    return this.findOwned(userId, organizationId, logId, {
+      transaction: tx as Transaction,
+      // The log's row alone, not its metric's.
+      lock: { level: Transaction.LOCK.NO_KEY_UPDATE, of: models.MetricLog },
+    });
+  }
+
+  private async findOwned(
+    userId: string,
+    organizationId: string,
+    logId: string,
+    options: Pick<FindOptions, "transaction" | "lock"> = {},
+  ): Promise<MetricLog | null> {
     const log = await models.MetricLog.findOne({
+      ...options,
       where: { id: logId, organizationId },
       include: [
         {
@@ -87,10 +112,18 @@ export class MetricLogRepositorySequelize implements MetricLogRepository {
     return toDomain(toRow(log));
   }
 
-  async save(organizationId: string, log: MetricLog): Promise<MetricLog> {
+  async save(
+    organizationId: string,
+    log: MetricLog,
+    tx: PersistenceTransaction,
+  ): Promise<MetricLog> {
     const [affectedCount, rows] = await models.MetricLog.update(
       { logValue: log.logValue, type: log.type, loggedAt: log.loggedAt },
-      { where: { id: log.id, organizationId }, returning: true },
+      {
+        where: { id: log.id, organizationId },
+        returning: true,
+        transaction: tx as Transaction,
+      },
     );
     if (affectedCount === 0) throw new NotFoundError("Log not found");
     return toDomain(toRow(rows[0]));

@@ -7,6 +7,8 @@ import { DeleteMetricSettings } from "./application/use-cases/DeleteMetricSettin
 import { UpdateGoalAchievement } from "./application/use-cases/UpdateGoalAchievement.js";
 import { UpdateDisplayOptions } from "./application/use-cases/UpdateDisplayOptions.js";
 import { ListMetricSettingsViaCursor } from "./application/queries/ListMetricSettingsViaCursor.js";
+import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
+import { SequelizeTransactionPort } from "@/shared/infrastructure/persistence/SequelizeTransactionPort.js";
 import type { MetricAccessPort } from "./application/ports/MetricAccessPort.js";
 import type { CacheInvalidationPort } from "./application/ports/CacheInvalidationPort.js";
 import type { MetricCacheInvalidationPort } from "./application/ports/MetricCacheInvalidationPort.js";
@@ -20,6 +22,7 @@ export type MetricSettingsFeatureDeps = {
 
 export type MetricSettingsFeatureOverrides = {
   cacheInvalidation?: CacheInvalidationPort;
+  tx?: TransactionPort;
 };
 
 export const buildMetricSettingsFeature = (
@@ -30,15 +33,16 @@ export const buildMetricSettingsFeature = (
   const cache =
     overrides.cacheInvalidation ??
     new MetricSettingsCacheInvalidator(metricCache);
+  const tx = overrides.tx ?? new SequelizeTransactionPort();
 
   return {
     createSettings: new CreateMetricSettings(repo, cache, metricAccess),
     getSettings: new GetMetricSettings(repo),
     listSettings: new ListMetricSettingsViaCursor(repo),
-    updateSettings: new UpdateMetricSettings(repo, cache),
+    updateSettings: new UpdateMetricSettings(repo, cache, tx),
     deleteSettings: new DeleteMetricSettings(repo, cache),
-    updateGoalAchievement: new UpdateGoalAchievement(repo, cache),
-    updateDisplayOptions: new UpdateDisplayOptions(repo, cache),
+    updateGoalAchievement: new UpdateGoalAchievement(repo, cache, tx),
+    updateDisplayOptions: new UpdateDisplayOptions(repo, cache, tx),
   };
 };
 

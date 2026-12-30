@@ -16,8 +16,8 @@ cp .env.test.example .env.test
 
 `scripts/bootstrap-fork.sh` creates it for you; a plain clone does not.
 
-The unit suite also needs `jq` on the machine. Without it every test of `protect-files-hook.test.ts` fails, since
-that hook reads its input with `jq`.
+The unit suite also needs `jq` on the machine. Without it the tests of `protect-files-hook.test.ts` and
+`claude-hooks-input.test.ts` fail, since those hooks read their input with `jq`.
 
 ## Running them
 

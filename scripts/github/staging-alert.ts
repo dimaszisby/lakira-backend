@@ -1,12 +1,14 @@
 /**
- * staging-alert.ts — turn the daily staging check's result into one GitHub issue.
+ * staging-alert.ts — turn the outcome of the daily test of staging into a GitHub issue.
  *
  * Usage (`.github/workflows/staging-check.yml` runs it after the check):
  *   npx tsx scripts/github/staging-alert.ts --result failure            # dry run: print the plan
  *   npx tsx scripts/github/staging-alert.ts --result failure --apply    # open or close the issue
  *   ... --drill                                                         # the failure was on purpose
  *
- * A failed check opens an issue unless one is open; a passing check closes it (#478,
+ * `--result` is what GitHub says of the smoke step: `failure` is a staging that is not
+ * working, `skipped` and `cancelled` a check that ended before it could tell. Each has an
+ * issue of its own, opened unless it is open; a passing check closes them (#478, #551,
  * ADR-0135). Needs the GitHub CLI with `issues: write`, and the `GITHUB_*` variables
  * GitHub Actions sets. It is given no staging credential.
  */
@@ -15,13 +17,25 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 
 export const ALERT_TITLE = "Staging is not working";
-export const DRILL_TITLE = `${ALERT_TITLE} (drill)`;
+export const DRILL_TITLE = `${ALERT_TITLE} (drill)` as const;
+export const NOT_RUN_TITLE = "The daily staging check could not run";
+
+type AlertTitle =
+  | typeof ALERT_TITLE
+  | typeof DRILL_TITLE
+  | typeof NOT_RUN_TITLE;
 
 /**
- * Ranked to come first in "what's next" (`.claude/rules/workflow.md`): tier 2 is a P1 or
- * P2 owed to the frontend, which is built and tested against staging.
+ * An outage is ranked to come first in "what's next" (`.claude/rules/workflow.md`): tier 2
+ * is a P1 or P2 owed to the frontend, which is built and tested against staging. A check
+ * that could not run is a P2: nobody is watching staging, which may well be fine.
  */
-export const ALERT_LABELS = ["type:bug", "tier:2", "sev:P1", "state:ready"];
+const OUTAGE_LABELS = ["type:bug", "tier:2", "sev:P1", "state:ready"];
+export const LABELS: Record<AlertTitle, string[]> = {
+  [ALERT_TITLE]: OUTAGE_LABELS,
+  [DRILL_TITLE]: OUTAGE_LABELS,
+  [NOT_RUN_TITLE]: ["type:bug", "tier:4", "sev:P2", "state:ready"],
+};
 
 /** Who opens the issue when a workflow does. */
 const BOT = "github-actions[bot]";
@@ -33,44 +47,76 @@ export type OpenIssue = {
   isPullRequest: boolean;
 };
 
-export type AlertPlan = { open: string | null; close: number[] };
+/** What the check found out about staging: `not run` is nothing at all. */
+export type Outcome = "passed" | "failed" | "not run";
+
+/** GitHub's words for how a step ended. */
+const OUTCOMES: Record<string, Outcome> = {
+  success: "passed",
+  failure: "failed",
+  skipped: "not run",
+  cancelled: "not run",
+};
+
+export type AlertPlan = { open: AlertTitle | null; close: OpenIssue[] };
 
 /**
  * What to do, given the open issues. Only the workflow's own count: the repository is
  * public, so an issue anyone else opens under the same title must not silence the alert.
- * An open drill does not either, so a drill has a title of its own.
+ * An open drill does not either, so a drill has a title of its own, and a staging that
+ * fails during a drill is a real failure.
  */
 export const planStagingAlert = (
-  { passed, drill }: { passed: boolean; drill: boolean },
+  { outcome, drill }: { outcome: Outcome; drill: boolean },
   openIssues: OpenIssue[],
 ): AlertPlan => {
-  const own = openIssues.filter(
-    (issue) =>
-      issue.author === BOT &&
-      !issue.isPullRequest &&
-      [ALERT_TITLE, DRILL_TITLE].includes(issue.title),
-  );
-  if (passed) return { open: null, close: own.map((issue) => issue.number) };
+  const own = (...titles: AlertTitle[]) =>
+    openIssues.filter(
+      (issue) =>
+        issue.author === BOT &&
+        !issue.isPullRequest &&
+        (titles as string[]).includes(issue.title),
+    );
+  const unlessOpen = (title: AlertTitle) => (own(title).length ? null : title);
 
-  const title = drill ? DRILL_TITLE : ALERT_TITLE;
-  const isOpen = own.some((issue) => issue.title === title);
-  return { open: isOpen ? null : title, close: [] };
+  // It says nothing about staging, so an open outage stays open.
+  if (outcome === "not run") {
+    return { open: unlessOpen(NOT_RUN_TITLE), close: [] };
+  }
+  if (outcome === "passed" && !drill) {
+    return { open: null, close: own(ALERT_TITLE, DRILL_TITLE, NOT_RUN_TITLE) };
+  }
+  return {
+    open: unlessOpen(outcome === "failed" ? ALERT_TITLE : DRILL_TITLE),
+    close: own(NOT_RUN_TITLE),
+  };
+};
+
+const INTRO: Record<AlertTitle, (runUrl: string) => string[]> = {
+  [ALERT_TITLE]: (runUrl) => [`The daily staging check failed: ${runUrl}`],
+  [DRILL_TITLE]: (runUrl) => [
+    "**This is a drill.** The check was made to fail on purpose.",
+    "",
+    `The daily staging check failed: ${runUrl}`,
+  ],
+  [NOT_RUN_TITLE]: (runUrl) => [
+    `The daily staging check ended before it had tested staging: ${runUrl}`,
+    "",
+    "Staging may be fine. Nobody is watching it until a check runs again.",
+  ],
 };
 
 export const alertBody = ({
-  drill,
+  title,
   repoUrl,
   runUrl,
 }: {
-  drill: boolean;
+  title: AlertTitle;
   repoUrl: string;
   runUrl: string;
 }): string =>
   [
-    ...(drill
-      ? ["**This is a drill.** The check was made to fail on purpose.", ""]
-      : []),
-    `The daily staging check failed: ${runUrl}`,
+    ...INTRO[title](runUrl),
     "",
     "The run's log names the step that failed. " +
       `[When staging stops working](${repoUrl}/blob/HEAD/docs/reference/environments.md#52-when-staging-stops-working) ` +
@@ -107,7 +153,11 @@ const main = (argv: string[]) => {
   const resultIndex = argv.indexOf("--result");
   const result = resultIndex === -1 ? "" : argv[resultIndex + 1];
   if (!result || result.startsWith("--")) {
-    throw new Error("--result needs the check's result, such as success");
+    throw new Error("--result needs the smoke step's outcome, such as success");
+  }
+  const outcome = OUTCOMES[result];
+  if (!outcome) {
+    throw new Error(`--result is none of GitHub's outcomes: ${result}`);
   }
 
   const repo = required("GITHUB_REPOSITORY");
@@ -130,13 +180,9 @@ const main = (argv: string[]) => {
     isPullRequest: issue.pull_request !== undefined,
   }));
 
-  // Anything but success is a check that did not pass, a timed-out one included.
-  const plan = planStagingAlert(
-    { passed: result === "success", drill },
-    openIssues,
-  );
+  const plan = planStagingAlert({ outcome, drill }, openIssues);
   if (plan.open) print(`open   ${plan.open}`);
-  for (const number of plan.close) print(`close  #${number}`);
+  for (const { number } of plan.close) print(`close  #${number}`);
   if (!plan.open && plan.close.length === 0) print("Nothing to do.");
 
   if (!apply) {
@@ -153,12 +199,12 @@ const main = (argv: string[]) => {
       "--title",
       plan.open,
       "--label",
-      ALERT_LABELS.join(","),
+      LABELS[plan.open].join(","),
       "--body",
-      alertBody({ drill, repoUrl, runUrl }),
+      alertBody({ title: plan.open, repoUrl, runUrl }),
     ]);
   }
-  for (const number of plan.close) {
+  for (const { number, title } of plan.close) {
     gh([
       "issue",
       "close",
@@ -166,7 +212,9 @@ const main = (argv: string[]) => {
       "--repo",
       repo,
       "--comment",
-      `Staging works again: the check passed in ${runUrl}`,
+      title === NOT_RUN_TITLE
+        ? `The check ran again: ${runUrl}`
+        : `Staging works again: the check passed in ${runUrl}`,
     ]);
   }
 };

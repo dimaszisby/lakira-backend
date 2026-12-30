@@ -61,6 +61,7 @@ export const EXAMPLE_PATHS = [
   "__tests__/integration/features/metric-category",
   "__tests__/integration/features/metric-log",
   "__tests__/integration/features/metric-settings",
+  "__tests__/integration/migrations/clear-deleted-categories-from-metrics.test.ts",
   "__tests__/integration/migrations/drop-example-domain.test.ts",
   "__tests__/integration/migrations/metric-settings-display-text-length.test.ts",
   "__tests__/unit/composition/metric-log.test.ts",

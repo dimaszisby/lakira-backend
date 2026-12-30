@@ -13,6 +13,7 @@ type RepoMock = jest.Mocked<MetricSettingsRepository>;
 type CacheMock = jest.Mocked<CacheInvalidationPort>;
 
 const TEST_ORG_ID = "org-test-id";
+const TX = "tx";
 
 const setup = () => {
   const repo: RepoMock = {
@@ -20,6 +21,7 @@ const setup = () => {
     createMany: jest.fn<MetricSettingsRepository["createMany"]>(),
     findByMetricId: jest.fn(),
     findById: jest.fn(),
+    findByIdForUpdate: jest.fn<MetricSettingsRepository["findByIdForUpdate"]>(),
     save: jest.fn(),
     delete: jest.fn(),
     listByCursor: jest.fn(),
@@ -29,8 +31,19 @@ const setup = () => {
     invalidate: jest.fn(),
   };
 
-  const sut = new UpdateMetricSettings(repo, cache);
-  return { sut, repo, cache };
+  const steps: string[] = [];
+  const transactions = {
+    runInTransaction: async <T>(work: (tx: unknown) => Promise<T>) => {
+      const result = await work(TX);
+      steps.push("commit");
+      return result;
+    },
+  };
+  cache.invalidate.mockImplementation(async () => {
+    steps.push("clear");
+  });
+  const sut = new UpdateMetricSettings(repo, cache, transactions);
+  return { sut, repo, cache, steps };
 };
 
 describe("UpdateMetricSettings", () => {
@@ -48,7 +61,7 @@ describe("UpdateMetricSettings", () => {
 
   it("throws when settings cannot be found", async () => {
     const { sut, repo } = setup();
-    repo.findById.mockResolvedValue(null);
+    repo.findByIdForUpdate.mockResolvedValue(null);
 
     await expect(
       sut.execute({
@@ -69,7 +82,7 @@ describe("UpdateMetricSettings", () => {
       id: "settings-7",
       metricId: "aaaaaaaa-0000-4000-8000-00000000000a",
     });
-    repo.findById.mockResolvedValue(entity);
+    repo.findByIdForUpdate.mockResolvedValue(entity);
     repo.save.mockResolvedValue(entity);
     const update = (metricId: string) =>
       sut.execute({
@@ -98,9 +111,8 @@ describe("UpdateMetricSettings", () => {
   it("takes no isActive", async () => {
     const { sut, repo, cache } = setup();
     const entity = buildMetricSettings({ id: "settings-6", isActive: true });
-    repo.findById.mockResolvedValue(entity);
+    repo.findByIdForUpdate.mockResolvedValue(entity);
     repo.save.mockResolvedValue(entity);
-    cache.invalidate.mockResolvedValue();
 
     await sut.execute({
       userId: "user-1",
@@ -116,16 +128,15 @@ describe("UpdateMetricSettings", () => {
   });
 
   it("updates settings, persists, and invalidates cache", async () => {
-    const { sut, repo, cache } = setup();
+    const { sut, repo, cache, steps } = setup();
     const entity = buildMetricSettings({
       id: "settings-5",
       metricId: "metric-9",
     });
     const updateSpy = jest.spyOn(entity, "updateDetails");
 
-    repo.findById.mockResolvedValue(entity);
+    repo.findByIdForUpdate.mockResolvedValue(entity);
     repo.save.mockResolvedValue(entity);
-    cache.invalidate.mockResolvedValue();
 
     const startDateValue = new Date("2024-03-01T00:00:00.000Z");
     const deadlineValue = new Date("2024-04-01T00:00:00.000Z");
@@ -165,7 +176,15 @@ describe("UpdateMetricSettings", () => {
       displayOptions: payload.displayOptions,
     });
 
-    expect(repo.save).toHaveBeenCalledWith(TEST_ORG_ID, entity);
+    // Read and written under one lock, and the cache cleared once it is let go (ADR-0157).
+    expect(repo.findByIdForUpdate).toHaveBeenCalledWith(
+      "user-1",
+      TEST_ORG_ID,
+      "settings-5",
+      TX,
+    );
+    expect(repo.save).toHaveBeenCalledWith(TEST_ORG_ID, entity, TX);
+    expect(steps).toEqual(["commit", "clear"]);
     expect(cache.invalidate).toHaveBeenCalledWith(
       "user-1",
       TEST_ORG_ID,

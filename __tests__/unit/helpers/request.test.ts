@@ -132,6 +132,12 @@ describe("test servers listen on loopback (#243)", () => {
 describe("the loopback rule holds across the test tree", () => {
   const HELPER = "__tests__/helpers/request.ts";
   const THIS_FILE = "__tests__/unit/helpers/request.test.ts";
+  // The one listen on every address and on a chosen port: it asks whether the app could have the
+  // port, and serves nothing there (#553). Its test holds such a port.
+  const FREE_PORT = [
+    "__tests__/helpers/free-port.ts",
+    "__tests__/unit/helpers/free-port.test.ts",
+  ];
 
   const sources = [
     ...fs
@@ -160,11 +166,13 @@ describe("the loopback rule holds across the test tree", () => {
   });
 
   it("names a loopback host in every listen", () => {
-    const offenders = sources.flatMap(({ file, text }) =>
-      [...withoutComments(text).matchAll(/\.listen\(([^)]*)\)/g)]
-        .filter(([, args]) => !/LOOPBACK|"127\.0\.0\.1"/.test(args))
-        .map(([call]) => `${file}: ${call}`),
-    );
+    const offenders = sources
+      .filter(({ file }) => !FREE_PORT.includes(file))
+      .flatMap(({ file, text }) =>
+        [...withoutComments(text).matchAll(/\.listen\(([^)]*)\)/g)]
+          .filter(([, args]) => !/LOOPBACK|"127\.0\.0\.1"/.test(args))
+          .map(([call]) => `${file}: ${call}`),
+      );
 
     expect(offenders).toEqual([]);
   });
@@ -172,11 +180,13 @@ describe("the loopback rule holds across the test tree", () => {
   // #376 Z61: jest.setup.ts held port 4001 for a server no test called, and a run that
   // found the port taken ended in the app's crash handler.
   it("lets the system pick the port in every listen", () => {
-    const offenders = sources.flatMap(({ file, text }) =>
-      [...withoutComments(text).matchAll(/\.listen\(\s*([^,)]*)/g)]
-        .filter(([, port]) => port.trim() !== "0")
-        .map(([call]) => `${file}: ${call}`),
-    );
+    const offenders = sources
+      .filter(({ file }) => !FREE_PORT.includes(file))
+      .flatMap(({ file, text }) =>
+        [...withoutComments(text).matchAll(/\.listen\(\s*([^,)]*)/g)]
+          .filter(([, port]) => port.trim() !== "0")
+          .map(([call]) => `${file}: ${call}`),
+      );
 
     expect(offenders).toEqual([]);
   });

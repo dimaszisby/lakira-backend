@@ -3,18 +3,20 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
-import type { OpenIssue } from "../../scripts/github/staging-alert.js";
+import type { OpenIssue, Outcome } from "../../scripts/github/staging-alert.js";
 import {
-  ALERT_LABELS,
   ALERT_TITLE,
   DRILL_TITLE,
+  LABELS,
+  NOT_RUN_TITLE,
   alertBody,
   planStagingAlert,
 } from "../../scripts/github/staging-alert.js";
 
 /**
  * What the daily staging check does with its result (#478, ADR-0135): one open issue
- * while staging fails, none while it passes. The plan is tested as a function, and the
+ * while staging fails, none while it passes, and one of its own when the check could not
+ * test staging at all (#551). The plan is tested as a function, and the
  * script itself against a stand-in `gh`, so nothing here reaches GitHub.
  */
 const ROOT = path.resolve(__dirname, "../..");
@@ -28,49 +30,84 @@ const issue = (over: Partial<OpenIssue> = {}): OpenIssue => ({
 });
 
 const drillIssue = issue({ number: 13, title: DRILL_TITLE });
+const notRunIssue = issue({ number: 14, title: NOT_RUN_TITLE });
+
+const plan = (outcome: Outcome, open: OpenIssue[] = [], drill = false) => {
+  const { open: title, close } = planStagingAlert({ outcome, drill }, open);
+  return { open: title, close: close.map(({ number }) => number) };
+};
 
 describe("planStagingAlert", () => {
-  it("opens an issue when the check fails and none is open", () => {
-    expect(planStagingAlert({ passed: false, drill: false }, [])).toEqual({
-      open: ALERT_TITLE,
-      close: [],
-    });
+  it("opens an issue when staging fails the test and none is open", () => {
+    expect(plan("failed")).toEqual({ open: ALERT_TITLE, close: [] });
   });
 
   it("opens no second issue while one is open", () => {
-    expect(
-      planStagingAlert({ passed: false, drill: false }, [issue()]),
-    ).toEqual({ open: null, close: [] });
+    expect(plan("failed", [issue()])).toEqual({ open: null, close: [] });
   });
 
   it("closes the open issue when the check passes", () => {
-    expect(planStagingAlert({ passed: true, drill: false }, [issue()])).toEqual(
-      { open: null, close: [12] },
-    );
+    expect(plan("passed", [issue()])).toEqual({ open: null, close: [12] });
   });
 
   it("does nothing when the check passes and none is open", () => {
-    expect(planStagingAlert({ passed: true, drill: false }, [])).toEqual({
+    expect(plan("passed")).toEqual({ open: null, close: [] });
+  });
+
+  it("opens a drill under its own title, and a passing check closes every one", () => {
+    expect(plan("passed", [], true)).toEqual({ open: DRILL_TITLE, close: [] });
+    expect(plan("passed", [drillIssue], true)).toEqual({
       open: null,
       close: [],
     });
+    expect(plan("passed", [issue(), drillIssue, notRunIssue])).toEqual({
+      open: null,
+      close: [12, 13, 14],
+    });
   });
 
-  it("opens a drill under its own title, and a passing check closes both", () => {
-    expect(planStagingAlert({ passed: false, drill: true }, [])).toEqual({
-      open: DRILL_TITLE,
+  // An open drill must not hide the real thing, and neither must a drill's own run.
+  it("opens the real issue when staging fails, drill or not", () => {
+    expect(plan("failed", [drillIssue])).toEqual({
+      open: ALERT_TITLE,
       close: [],
     });
-    expect(
-      planStagingAlert({ passed: true, drill: false }, [issue(), drillIssue]),
-    ).toEqual({ open: null, close: [12, 13] });
+    expect(plan("failed", [], true)).toEqual({ open: ALERT_TITLE, close: [] });
   });
 
-  // An open drill must not hide the real thing.
-  it("opens the real issue while only a drill is open", () => {
-    expect(
-      planStagingAlert({ passed: false, drill: false }, [drillIssue]),
-    ).toEqual({ open: ALERT_TITLE, close: [] });
+  // #551 L60: a failed install opened "Staging is not working".
+  describe("when the check could not test staging", () => {
+    it.each([false, true])(
+      "says so, and not that it is down (drill: %s)",
+      (drill) => {
+        expect(plan("not run", [], drill)).toEqual({
+          open: NOT_RUN_TITLE,
+          close: [],
+        });
+        expect(plan("not run", [notRunIssue], drill)).toEqual({
+          open: null,
+          close: [],
+        });
+      },
+    );
+
+    it("leaves an open outage open: it learned nothing about it", () => {
+      expect(plan("not run", [issue()])).toEqual({
+        open: NOT_RUN_TITLE,
+        close: [],
+      });
+    });
+
+    it("is closed by a check that ran, whatever that found", () => {
+      expect(plan("failed", [notRunIssue])).toEqual({
+        open: ALERT_TITLE,
+        close: [14],
+      });
+      expect(plan("passed", [notRunIssue], true)).toEqual({
+        open: DRILL_TITLE,
+        close: [14],
+      });
+    });
   });
 
   // The repository is public: anyone can open an issue with the alert's title. It must
@@ -80,20 +117,24 @@ describe("planStagingAlert", () => {
     ["a pull request", issue({ isPullRequest: true })],
     ["another title", issue({ title: `${ALERT_TITLE} for me` })],
   ])("ignores %s", (_name, other) => {
-    expect(planStagingAlert({ passed: false, drill: false }, [other])).toEqual({
-      open: ALERT_TITLE,
-      close: [],
-    });
-    expect(planStagingAlert({ passed: true, drill: false }, [other])).toEqual({
-      open: null,
+    expect(plan("failed", [other])).toEqual({ open: ALERT_TITLE, close: [] });
+    expect(plan("passed", [other])).toEqual({ open: null, close: [] });
+  });
+
+  it("ignores someone else's issue about a check that could not run", () => {
+    const other = { ...notRunIssue, author: "a-stranger" };
+    expect(plan("not run", [other])).toEqual({
+      open: NOT_RUN_TITLE,
       close: [],
     });
   });
 });
 
-describe("the alert issue", () => {
+const TITLES = [ALERT_TITLE, DRILL_TITLE, NOT_RUN_TITLE] as const;
+
+describe.each(TITLES)("the issue %j", (title) => {
   const body = alertBody({
-    drill: false,
+    title,
     repoUrl: "https://github.com/acme/api",
     runUrl: "https://github.com/acme/api/actions/runs/7",
   });
@@ -105,8 +146,8 @@ describe("the alert issue", () => {
       ) as { name: string }[]
     ).map((label) => label.name);
 
-    expect(names).toEqual(expect.arrayContaining([...ALERT_LABELS]));
-    expect(ALERT_LABELS).toContain("state:ready");
+    expect(names).toEqual(expect.arrayContaining([...LABELS[title]]));
+    expect(LABELS[title]).toContain("state:ready");
   });
 
   it("links the run", () => {
@@ -133,12 +174,30 @@ describe("the alert issue", () => {
       );
     expect(anchors).toContain(anchor);
   });
+});
+
+describe("what tells the issues apart", () => {
+  const bodyOf = (title: (typeof TITLES)[number]) =>
+    alertBody({ title, repoUrl: "https://x", runUrl: "https://x/7" });
 
   it("says when it is a drill", () => {
-    expect(body).not.toMatch(/drill/i);
-    expect(
-      alertBody({ drill: true, repoUrl: "https://x", runUrl: "https://x/7" }),
-    ).toMatch(/^\*\*This is a drill\.\*\*/);
+    expect(bodyOf(DRILL_TITLE)).toMatch(/^\*\*This is a drill\.\*\*/);
+    expect(bodyOf(ALERT_TITLE)).not.toMatch(/drill/i);
+    expect(bodyOf(NOT_RUN_TITLE)).not.toMatch(/drill/i);
+  });
+
+  it("says that a check that could not run found nothing out about staging", () => {
+    expect(bodyOf(NOT_RUN_TITLE)).toContain("before it had tested staging");
+    expect(bodyOf(ALERT_TITLE)).not.toContain("before it had tested staging");
+  });
+
+  it("ranks an outage above a check that could not run", () => {
+    expect(LABELS[ALERT_TITLE]).toEqual(
+      expect.arrayContaining(["tier:2", "sev:P1"]),
+    );
+    expect(LABELS[NOT_RUN_TITLE]).toEqual(
+      expect.arrayContaining(["tier:4", "sev:P2"]),
+    );
   });
 });
 
@@ -217,7 +276,7 @@ if (args[0] === "api") process.stdout.write(fs.readFileSync(${JSON.stringify(pat
       ALERT_TITLE,
     ]);
     expect(calls[1][calls[1].indexOf("--label") + 1]).toBe(
-      ALERT_LABELS.join(","),
+      LABELS[ALERT_TITLE].join(","),
     );
     expect(calls[1][calls[1].indexOf("--body") + 1]).toContain(
       "https://github.com/acme/api/actions/runs/7",
@@ -254,14 +313,49 @@ if (args[0] === "api") process.stdout.write(fs.readFileSync(${JSON.stringify(pat
     expect(stdout).toContain("Dry run");
   });
 
-  // A job that timed out or never reported is a check that did not pass.
-  it.each(["cancelled", "skipped"])("treats %s as a failure", (result) => {
-    const { calls } = run([], "--result", result, "--apply");
-    expect(calls[1].slice(0, 2)).toEqual(["issue", "create"]);
+  // What GitHub answers for a step that an earlier failure kept from running, and for one
+  // that was stopped.
+  it.each(["skipped", "cancelled"])(
+    "reads %s as a check that could not run",
+    (result) => {
+      const { status, calls } = run(
+        [fromGitHub],
+        "--result",
+        result,
+        "--apply",
+      );
+
+      expect(status).toBe(0);
+      expect(calls).toHaveLength(2);
+      expect(calls[1].slice(0, 2)).toEqual(["issue", "create"]);
+      expect(calls[1][calls[1].indexOf("--title") + 1]).toBe(NOT_RUN_TITLE);
+      expect(calls[1][calls[1].indexOf("--label") + 1]).toBe(
+        LABELS[NOT_RUN_TITLE].join(","),
+      );
+    },
+  );
+
+  it("does not say that staging works again when only the check does", () => {
+    const { calls } = run(
+      [{ ...fromGitHub, number: 14, title: NOT_RUN_TITLE }],
+      "--result",
+      "failure",
+      "--apply",
+    );
+
+    expect(calls[1][calls[1].indexOf("--title") + 1]).toBe(ALERT_TITLE);
+    expect(calls[2].slice(0, 3)).toEqual(["issue", "close", "14"]);
+    const comment = calls[2][calls[2].indexOf("--comment") + 1];
+    expect(comment).toContain("The check ran again");
+    expect(comment).not.toContain("Staging works");
   });
 
   it("refuses to guess a result it was not given", () => {
-    for (const args of [["--apply"], ["--result", "", "--apply"]]) {
+    for (const args of [
+      ["--apply"],
+      ["--result", "", "--apply"],
+      ["--result", "sucess", "--apply"],
+    ]) {
       const { status, calls, stderr } = run([], ...args);
       expect(status).not.toBe(0);
       expect(calls).toEqual([]);

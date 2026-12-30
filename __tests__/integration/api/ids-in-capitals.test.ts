@@ -90,7 +90,10 @@ describe("an id sent in capitals (#509)", () => {
     };
     const app = appWith({
       metricCategory: buildMetricCategoryFeature(
-        { metricCache: { invalidateAllMetrics: async () => undefined } },
+        {
+          metricCache: { invalidateAllMetrics: async () => undefined },
+          categoryMetrics: { leaveCategory: async () => undefined },
+        },
         { cache },
       ),
     });

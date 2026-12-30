@@ -114,11 +114,12 @@ repository; this section is that permission, for this repository only.
 
 `.claude/hooks/protect-files.sh` runs before each Edit and Write, and treats the same files the same way
 in every worktree of this repository (#516). Another repository, a fresh clone included, has only its
-environment files protected.
+environment files protected. This hook and `validate-bash.sh`, which checks shell commands, refuse every call they cannot read, so
+both need `jq` (#552).
 
 | Files                                                                                                                                   | What happens                        |
 | --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| Workflows and Compose files                                                                                                             | The owner is asked before each edit |
+| Workflows, the actions in `.github/actions/`, Compose files, and the hooks in `.claude/hooks/`                                          | The owner is asked before each edit |
 | Environment files except `*.example`, committed migrations, `.claude/settings*.json`, the lockfile, the API spec and other build output | Blocked                             |
 
 The hook sees no change made by a shell command, so this rule covers it: **never change one of these files
@@ -235,7 +236,8 @@ investigate. Which flow depends on the bug (ADR-0126):
 | Security hole                | Tell the owner and track it in a private advisory (`SECURITY.md`), never in an issue: this repository is public. The branch, the commits and the PR name the advisory and don't explain how to exploit it. The plan needs approval                                     |
 
 An open issue named "Staging is not working" means that staging is down: the daily check opened it, and closes it again
-(ADR-0135). The recovery steps are in `docs/reference/environments.md` § 5.2.
+(ADR-0135). "The daily staging check could not run" says only that nobody is watching staging. The recovery steps for both are
+in `docs/reference/environments.md` § 5.2.
 
 ## Tracking Progress
 

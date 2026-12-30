@@ -199,10 +199,11 @@ describe("MetricCategoryRepositorySequelize", () => {
   it("delete removes record scoped to user", async () => {
     metricCategoryModel.destroy.mockResolvedValue(undefined);
 
-    await repo.delete("user-1", TEST_ORG_ID, "cat-1");
+    await repo.delete("user-1", TEST_ORG_ID, "cat-1", "tx");
 
     expect(metricCategoryModel.destroy).toHaveBeenCalledWith({
       where: { id: "cat-1", userId: "user-1", organizationId: TEST_ORG_ID },
+      transaction: "tx",
     });
   });
 

@@ -34,6 +34,7 @@ const makeSettings = (overrides: Partial<MetricSettingsProps> = {}) =>
 const START = new Date("2024-05-01T00:00:00Z");
 const DEADLINE = new Date("2024-06-01T00:00:00Z");
 const LATER = new Date("2024-07-01T00:00:00Z");
+const MID_MAY = new Date("2024-05-15T00:00:00Z");
 
 const ALL_ON = {
   goalEnabled: true,
@@ -416,7 +417,84 @@ describe("MetricSettings entity", () => {
     },
   );
 
-  it("updates display options and marks achievement", () => {
+  // ADR-0159: a mark belongs to one goal, which is its type, its value and its dates.
+  describe("the mark of an achieved goal", () => {
+    const achieved = () => makeSettings({ ...ALL_ON, isAchieved: true });
+
+    it("is set while goals are on", () => {
+      const settings = makeSettings({ ...ALL_ON });
+      settings.markAchieved();
+      expect(settings.isAchieved).toBe(true);
+    });
+
+    it("is refused while goals are off", () => {
+      const settings = makeSettings();
+      expect(() => settings.markAchieved()).toThrow(ValidationError);
+      expect(() => settings.markAchieved()).toThrow("goalEnabled: true");
+      expect(settings.isAchieved).toBe(false);
+    });
+
+    it.each<[string, UpdateMetricSettingsProps]>([
+      ["another type", { goalType: "incremental" }],
+      ["another value", { goalValue: 200 }],
+      ["another start", { startDate: MID_MAY, deadlineDate: DEADLINE }],
+      ["another deadline", { startDate: START, deadlineDate: LATER }],
+      ["the time frame turned off", { timeFrameEnabled: false }],
+      ["goals turned off", { goalEnabled: false }],
+    ])("goes away with %s", (_label, update) => {
+      const settings = achieved();
+      settings.updateDetails(update);
+      expect(settings.isAchieved).toBe(false);
+    });
+
+    it("goes away with a time frame turned on", () => {
+      const settings = makeSettings({
+        ...ALL_ON,
+        timeFrameEnabled: false,
+        startDate: null,
+        deadlineDate: null,
+        isAchieved: true,
+      });
+      settings.updateDetails({ startDate: START, deadlineDate: DEADLINE });
+      expect(settings.isAchieved).toBe(false);
+    });
+
+    it.each<[string, UpdateMetricSettingsProps]>([
+      ["the same goal sent again", { ...ALL_ON }],
+      // The column holds a day, so another time of the same day is the same date.
+      [
+        "another time of the same days",
+        {
+          startDate: new Date("2024-05-01T09:30:00Z"),
+          deadlineDate: new Date("2024-06-01T23:59:00Z"),
+        },
+      ],
+      ["another alert", { alertThresholds: 10 }],
+      ["the alert turned off", { alertEnabled: false }],
+      ["another display", { displayOptions: { priority: 9 } }],
+      ["nothing", {}],
+    ])("stays with %s", (_label, update) => {
+      const settings = achieved();
+      settings.updateDetails(update);
+      expect(settings.isAchieved).toBe(true);
+    });
+
+    it("stays when an update is refused", () => {
+      const settings = achieved();
+      expect(() => settings.updateDetails({ goalValue: null })).toThrow(
+        ValidationError,
+      );
+      expect(settings.isAchieved).toBe(true);
+    });
+
+    it("goes from a row that held it with goals off, at its next save", () => {
+      const settings = makeSettings({ isAchieved: true });
+      settings.updateDetails({ alertEnabled: false });
+      expect(settings.isAchieved).toBe(false);
+    });
+  });
+
+  it("updates display options", () => {
     const settings = makeSettings();
     settings.updateDisplayOptions({
       showOnDashboard: false,
@@ -424,15 +502,12 @@ describe("MetricSettings entity", () => {
       chartType: "bar",
       color: "#000",
     });
-    settings.markAchieved();
 
-    const snapshot = settings.snapshot();
-    expect(snapshot.displayOptions).toEqual({
+    expect(settings.snapshot().displayOptions).toEqual({
       showOnDashboard: false,
       priority: 5,
       chartType: "bar",
       color: "#000",
     });
-    expect(snapshot.isAchieved).toBe(true);
   });
 });

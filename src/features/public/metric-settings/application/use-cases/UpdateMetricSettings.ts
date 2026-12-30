@@ -9,6 +9,7 @@ import {
 } from "../../domain/entities/MetricSettings.js";
 import { MetricSettingsRepository } from "../../domain/repositories/MetricSettingsRepository.js";
 import { CacheInvalidationPort } from "../ports/CacheInvalidationPort.js";
+import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 
 /**
  * What a settings update may carry. The entity's own update props, except that the
@@ -37,6 +38,7 @@ export class UpdateMetricSettings {
   constructor(
     private repo: MetricSettingsRepository,
     private cache: CacheInvalidationPort,
+    private transactions: TransactionPort,
   ) {}
 
   async execute({
@@ -46,55 +48,60 @@ export class UpdateMetricSettings {
     changes,
   }: Input): Promise<MetricSettings> {
     if (!userId) throw new UnauthorizedError("User not authenticated");
-    const settings = await this.repo.findById(
-      userId,
-      organizationId,
-      settingsId,
-    );
-    if (!settings) throw new NotFoundError("Metric Settings not found");
-    // A UUID means the same in either case, and the stored one is lower case.
-    if (
-      changes.metricId !== undefined &&
-      changes.metricId.toLowerCase() !== settings.metricId.toLowerCase()
-    ) {
-      throw new ValidationError(
-        "metricId must be the metric these settings belong to.",
+    const saved = await this.transactions.runInTransaction(async (tx) => {
+      const settings = await this.repo.findByIdForUpdate(
+        userId,
+        organizationId,
+        settingsId,
+        tx,
       );
-    }
+      if (!settings) throw new NotFoundError("Metric Settings not found");
+      // A UUID means the same in either case, and the stored one is lower case.
+      if (
+        changes.metricId !== undefined &&
+        changes.metricId.toLowerCase() !== settings.metricId.toLowerCase()
+      ) {
+        throw new ValidationError(
+          "metricId must be the metric these settings belong to.",
+        );
+      }
 
-    const update: UpdateMetricSettingsProps = {};
-    if (changes.goalEnabled !== undefined)
-      update.goalEnabled = changes.goalEnabled;
-    if (changes.goalType !== undefined) update.goalType = changes.goalType;
-    if (changes.goalValue !== undefined) update.goalValue = changes.goalValue;
-    if (changes.timeFrameEnabled !== undefined) {
-      update.timeFrameEnabled = changes.timeFrameEnabled;
-    }
-    if (changes.startDate !== undefined) {
-      update.startDate = changes.startDate ? new Date(changes.startDate) : null;
-    }
-    if (changes.deadlineDate !== undefined) {
-      update.deadlineDate = changes.deadlineDate
-        ? new Date(changes.deadlineDate)
-        : null;
-    }
-    if (changes.alertEnabled !== undefined)
-      update.alertEnabled = changes.alertEnabled;
-    if (changes.alertThresholds !== undefined) {
-      update.alertThresholds = changes.alertThresholds;
-    }
-    if (changes.displayOptions !== undefined) {
-      update.displayOptions = changes.displayOptions;
-    }
+      const update: UpdateMetricSettingsProps = {};
+      if (changes.goalEnabled !== undefined)
+        update.goalEnabled = changes.goalEnabled;
+      if (changes.goalType !== undefined) update.goalType = changes.goalType;
+      if (changes.goalValue !== undefined) update.goalValue = changes.goalValue;
+      if (changes.timeFrameEnabled !== undefined) {
+        update.timeFrameEnabled = changes.timeFrameEnabled;
+      }
+      if (changes.startDate !== undefined) {
+        update.startDate = changes.startDate
+          ? new Date(changes.startDate)
+          : null;
+      }
+      if (changes.deadlineDate !== undefined) {
+        update.deadlineDate = changes.deadlineDate
+          ? new Date(changes.deadlineDate)
+          : null;
+      }
+      if (changes.alertEnabled !== undefined)
+        update.alertEnabled = changes.alertEnabled;
+      if (changes.alertThresholds !== undefined) {
+        update.alertThresholds = changes.alertThresholds;
+      }
+      if (changes.displayOptions !== undefined) {
+        update.displayOptions = changes.displayOptions;
+      }
 
-    settings.updateDetails(update);
+      settings.updateDetails(update);
 
-    const saved = await this.repo.save(organizationId, settings);
+      return this.repo.save(organizationId, settings, tx);
+    });
     await this.cache.invalidate(
       userId,
       organizationId,
-      settings.metricId,
-      settings.id,
+      saved.metricId,
+      saved.id,
     );
     return saved;
   }

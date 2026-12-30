@@ -9,6 +9,9 @@
   to refuse). Moves the files of [ADR-0112](./adr-0112-list-cursors-are-checked-at-the-edge.md)
 - **Origin:** the plan for #424, approved by the owner on 2026-12-25
 
+> **Status note (2026-12-30).** The last consequence no longer holds: neither of the two mappers imports a response type from
+> `http/` any more (#550).
+
 ---
 
 ## Context

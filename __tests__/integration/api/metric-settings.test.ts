@@ -184,14 +184,71 @@ describe("Metric Settings API", () => {
     expect(res.body.status).toBe("fail");
   });
 
-  it("toggles goal achievement", async () => {
-    const res = await api
-      .patch(`/api/v1/metric-settings/${baseSettingsId}/achieve`)
-      .set("Authorization", authHeader(token))
-      .query({ metricId });
+  // #550 L43, ADR-0159.
+  describe("the mark of an achieved goal", () => {
+    const GOAL = {
+      goalEnabled: true,
+      goalType: "cumulative",
+      goalValue: 100,
+      timeFrameEnabled: true,
+      startDate: "2026-01-01",
+      deadlineDate: "2026-01-31",
+    };
+    const url = () => `/api/v1/metric-settings/${baseSettingsId}`;
+    const put = (body: object) =>
+      api.put(url()).set("Authorization", authHeader(token)).send(body);
+    const achieve = () =>
+      api.patch(`${url()}/achieve`).set("Authorization", authHeader(token));
+    const isAchieved = async () =>
+      (await api.get(url()).set("Authorization", authHeader(token))).body.data
+        .isAchieved;
 
-    expect(res.status).toBe(200);
-    expect(res.body.data.isAchieved).toBe(true);
+    it("is set on a goal that is on, and set again without harm", async () => {
+      await put(GOAL).expect(200);
+
+      expect((await achieve().expect(200)).body.data.isAchieved).toBe(true);
+      expect((await achieve().expect(200)).body.data.isAchieved).toBe(true);
+    });
+
+    it("is refused while goals are off, and stores nothing", async () => {
+      const res = await achieve();
+
+      expect(res.status).toBe(400);
+      expect(res.body.message).toContain("goalEnabled: true");
+      expect(await isAchieved()).toBe(false);
+    });
+
+    it("stays when the same goal is saved again", async () => {
+      await put(GOAL).expect(200);
+      await achieve().expect(200);
+
+      const res = await put({
+        ...GOAL,
+        alertEnabled: true,
+        alertThresholds: 50,
+        displayOptions: { priority: 4 },
+      }).expect(200);
+
+      expect(res.body.data.isAchieved).toBe(true);
+      expect(await isAchieved()).toBe(true);
+    });
+
+    it.each([
+      ["a new value", { goalValue: 200 }],
+      [
+        "the next month",
+        { startDate: "2026-02-01", deadlineDate: "2026-02-28" },
+      ],
+      ["goals turned off", { goalEnabled: false }],
+    ])("goes away with %s", async (_label, body) => {
+      await put(GOAL).expect(200);
+      await achieve().expect(200);
+
+      const res = await put(body).expect(200);
+
+      expect(res.body.data.isAchieved).toBe(false);
+      expect(await isAchieved()).toBe(false);
+    });
   });
 
   it("updates display options", async () => {

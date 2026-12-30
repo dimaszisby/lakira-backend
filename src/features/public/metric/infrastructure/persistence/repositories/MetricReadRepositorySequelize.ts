@@ -1,4 +1,5 @@
 import { models } from "@/infrastructure/db/models.js";
+import { containsText } from "@/shared/infrastructure/persistence/contains-text.js";
 import {
   MetricLibraryDomain,
   MetricDomainExtended,
@@ -261,15 +262,14 @@ function buildWhere(
   q?: string,
   filter?: { name?: string; categoryId?: string },
 ): WhereOptions {
-  const like = (v: string) => ({ [Op.iLike]: `%${v}%` });
   const and: Array<Record<string, unknown>> = [
     { userId },
     { organizationId },
     { deletedAt: null },
   ];
 
-  if (q) and.push({ name: like(q) });
-  if (filter?.name) and.push({ name: like(filter.name) });
+  if (q) and.push({ name: containsText(q) });
+  if (filter?.name) and.push({ name: containsText(filter.name) });
   if (filter?.categoryId) and.push({ categoryId: filter.categoryId }); // WIP
 
   return { [Op.and]: and };

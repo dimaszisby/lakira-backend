@@ -133,6 +133,11 @@ describe("the hook that protects files", () => {
       ".github/workflows/new.yaml",
       "docker-compose.yml",
       "docker-compose.test.yaml",
+      // #552 L84: the step every CI job installs with, and the guards themselves.
+      ".github/actions/install-deps/action.yml",
+      ".github/actions/new/run.sh",
+      ".claude/hooks/protect-files.sh",
+      ".claude/hooks/validate-bash.sh",
     ])("asks before %s, naming it", (file) => {
       for (const tool of ["Edit", "Write"] as const) {
         const answer = ask(tool, path.join(root(), file));
@@ -155,6 +160,17 @@ describe("the hook that protects files", () => {
         expect(ask(tool, path.join(root(), file)).decision).toBe("allowed");
       }
     });
+  });
+
+  // macOS and Windows open the same file by either spelling (#552).
+  it.each([
+    [".Claude/Settings.json", "blocked"],
+    [".claude/hooks/Protect-Files.sh", "asked"],
+    ["Package-Lock.json", "blocked"],
+    [".ENV.local", "blocked"],
+    [".GitHub/Workflows/ci.YML", "asked"],
+  ])("reads %s as the file it is in other capitals", (file, decision) => {
+    expect(ask("Edit", path.join(worktree, file)).decision).toBe(decision);
   });
 
   it("follows a path to where it leads", () => {
