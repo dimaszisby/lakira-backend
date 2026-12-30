@@ -9,7 +9,10 @@ These guidelines define **how to design, write, and maintain** GitHub Actions wo
 - Secure in their handling of secrets,
 - Easy to debug and extend.
 
-> Special Note for Codex: When generating or editing `.github/workflows/backend-ci.yml`, follow these guidelines unless explicitly overridden elsewhere.
+The workflow files are the source of truth, and [`pipeline-overview.md`](./pipeline-overview.md) lists the jobs. This
+page holds the rules they follow, and short examples: where one differs from the workflow, the workflow is right. The
+page once copied the whole workflow. The copy went out of date, and advised to cancel a running migration and to deploy
+before every check had passed (#551).
 
 ---
 
@@ -20,8 +23,9 @@ These guidelines define **how to design, write, and maintain** GitHub Actions wo
    - Avoid manual, undocumented release steps for anything critical.
 
 2. **Fail Fast, Then Go Deep**
-   - Run lint and typecheck first.
-   - Only run unit/integration/contract tests after basic checks pass.
+   - Run what does not depend on another job side by side: the tests wait for the security gate, not for lint
+     (ADR-0081).
+   - A deploy waits for every check.
 
 3. **Deterministic & Idempotent**
    - Tests must not depend on wall-clock time or random data unless explicitly controlled.
@@ -33,7 +37,7 @@ These guidelines define **how to design, write, and maintain** GitHub Actions wo
 
 5. **Observability**
    - Upload key reports (Jest, Schemathesis) as artifacts.
-   - When running coverage jobs, rename/persist per-suite folders (e.g., `coverage/jest-unit`, `coverage/jest-integration`) before uploading so they are not overwritten.
+   - Give each job's artifact a name of its own (`backend-coverage-unit`, `backend-coverage-integration`).
    - Configure timeouts and clear failure points.
 
 ---
@@ -74,77 +78,31 @@ its own (audit 2026-11-14 Y65).
 
 ### 3.2 Jobs & Dependencies
 
-Standard jobs:
+[`pipeline-overview.md` § 3.2](./pipeline-overview.md#32-stages-jobs) lists every job and what it waits for. The rules:
 
-- `checks` – lint, format, typecheck, OpenAPI check
-- `security_delta` – security framework tests, dependency delta, gate evaluation
-- `tests` – unit + integration tests
-- `contract_local` – Schemathesis against a locally started backend, on the `gate` profile (#370)
-- `deploy_staging` – deploy to Render staging (`staging` branch only)
-- `smoke_staging` – smoke suite against live staging (`staging` branch only)
-- `deploy_production` – deploy to production (`main` branch only, approval-gated)
-- `smoke_production` – smoke suite against production after its deploy (`main` branch only)
-
-Use `needs` to enforce ordering:
-
-```yaml
-jobs:
-  checks:
-    # first, in parallel with security_delta
-
-  security_delta:
-    # no needs
-
-  tests:
-    needs: [checks, security_delta]
-
-  contract_local:
-    needs: tests
-
-  deploy_staging:
-    needs: contract_local
-    if: github.ref == 'refs/heads/staging'
-
-  smoke_staging:
-    needs: deploy_staging
-    if: github.ref == 'refs/heads/staging'
-
-  deploy_production:
-    needs: contract_local
-    if: github.ref == 'refs/heads/main'
-```
+- **A deploy names every check in its own `needs`:** lint, the tests, the contract run and the image smoke. None of them
+  waits for another, so one that is left out does not hold the deploy back (#392 Q61). `ci-workflow-shape.test.ts` holds
+  the list.
+- **A deploy job's `if` names its branch and nothing else.** `always()` or `!cancelled()` would deploy past a failed
+  check.
+- **A required check that waits for other jobs runs `if: always()`** and fails unless they passed. Without it a failed job
+  leaves it skipped, which GitHub counts as passed (ADR-0081).
+- **A smoke follows its deploy,** and expects the commit that was deployed.
 
 ### 3.3 Concurrency
 
-Ensure only one pipeline per branch runs at a time:
+One run per branch at a time. What a newer push does depends on the branch:
 
-```yaml
-concurrency:
-  group: backend-ci-${{ github.ref }}
-  cancel-in-progress: true
-```
+- **`staging` and `main`: it waits.** A cancelled run could stop a migration or a deploy half-way.
+- **Any other branch: it cancels the older run,** whose result nobody needs.
 
-This cancels older runs for the same ref when new commits are pushed.
+So `cancel-in-progress` in `backend-ci.yml` is an expression. **Never set it to plain `true`.** The same test holds it (audit
+2026-11-14 Y65).
 
 ### 3.4 Timeouts
 
-Set reasonable job timeouts:
-
-```yaml
-jobs:
-  checks:
-    timeout-minutes: 10
-  tests:
-    timeout-minutes: 20
-  contract_local:
-    timeout-minutes: 30
-  deploy_staging:
-    timeout-minutes: 15
-  smoke_staging:
-    timeout-minutes: 10
-```
-
-Avoid unbounded runtimes; keep timeouts visible and justifiable.
+Set `timeout-minutes` on a job, well above its usual time. GitHub's default is six hours. Where a later step or job needs to
+know that one step hung, give that step a shorter limit than its job: `staging-check.yml` does.
 
 ---
 
@@ -198,7 +156,8 @@ On a cache miss the action runs `npm ci`, never `npm install`:
 
 ## 5. Services: Postgres & Redis
 
-Workflows that require data stores (e.g. `tests`, `contract_local`) should define service containers:
+Jobs that need data stores (`integration`, `contract_local`) define service containers. `integration` also has RabbitMQ, for
+the queue tests:
 
 > Special Note for Codex: Reuse these exact service names, versions, and health checks when emitting workflow YAML so CI stays aligned with the environment matrix.
 
@@ -346,201 +305,11 @@ When a job fails:
 
 ---
 
-## 8. Example Skeleton: `backend-ci.yml`
+## 8. Maintenance
 
-> **Illustrative only.** This skeleton shows the shape; `.github/workflows/backend-ci.yml` is the
-> source of truth and has more steps (seeding, Schemathesis, the RabbitMQ service, artefact
-> uploads). Copy from the real file, not from here. The values that must match exactly — the
-> workflow name, triggers, job names and `needs`, and service images — were re-checked on
-> 2026-09-24.
+When changing a job, what it waits for, a secret or an artifact:
 
-The main backend CI workflow roughly aligns with this skeleton:
-
-```yaml
-name: Lakira Backend CI # promote-dev-to-staging.yml triggers on this exact name
-
-on:
-  push:
-    branches:
-      - main
-      - dev
-      - staging
-  pull_request:
-    branches:
-      - main
-      - dev
-      - staging
-  workflow_dispatch:
-
-concurrency:
-  group: backend-ci-${{ github.ref }}
-  cancel-in-progress: true
-
-jobs:
-  checks:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@<commit> # <version>
-      - uses: actions/setup-node@<commit> # <version>
-        with:
-          node-version-file: .nvmrc
-          check-latest: true
-          cache: npm
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run format:check
-      - run: npm run typecheck
-      - run: npm run docs:openapi:check
-
-  tests:
-    needs: [checks, security_delta]
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: lakira_ci
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd="pg_isready -U postgres"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=5
-      redis:
-        image: redis:7-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd="redis-cli ping"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=5
-    env:
-      DATABASE_URL: postgres://postgres:postgres@localhost:5432/lakira_ci
-      DB_HOST: localhost
-      DB_PORT: 5432
-      DB_USER: postgres
-      DB_PASSWORD: postgres
-      DB_NAME: lakira_ci
-      REDIS_URL: redis://localhost:6379
-      NODE_ENV: test
-      JWT_SECRET: ci-test-value-that-protects-nothing
-    steps:
-      - uses: actions/checkout@<commit> # <version>
-      - uses: actions/setup-node@<commit> # <version>
-        with:
-          node-version-file: .nvmrc
-          check-latest: true
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-      - run: npm run db:migrate:test
-      - run: npm run test:unit
-      - run: npm run test:integration
-
-  contract_local:
-    needs: tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: lakira_ci
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd="pg_isready -U postgres"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=5
-      redis:
-        image: redis:7-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd="redis-cli ping"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=5
-    env:
-      DATABASE_URL: postgres://postgres:postgres@localhost:5432/lakira_ci
-      DB_HOST: localhost
-      DB_PORT: 5432
-      DB_USER: postgres
-      DB_PASSWORD: postgres
-      DB_NAME: lakira_ci
-      REDIS_URL: redis://localhost:6379
-      NODE_ENV: test
-      JWT_SECRET: ci-test-value-that-protects-nothing
-    steps:
-      - uses: actions/checkout@<commit> # <version>
-      - uses: actions/setup-node@<commit> # <version>
-        with:
-          node-version-file: .nvmrc
-          check-latest: true
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-      - run: npm run docs:openapi:generate
-      - run: npm run db:migrate:test
-      - name: Start backend
-        run: |
-          nohup npm run start:test > /tmp/backend.log 2>&1 &
-          echo $! > /tmp/backend.pid
-      - name: Wait for backend
-        run: |
-          wait_with_logs() {
-            "$@" || {
-              echo "---- backend.log (tail) ----"
-              tail -n 200 /tmp/backend.log || true
-              echo "--------------------------------"
-              exit 1
-            }
-          }
-          wait_with_logs npx wait-on tcp:4000 --timeout 180000
-          wait_with_logs npx wait-on http://localhost:4000/api/v1/health --timeout 180000
-      - name: Seed contract fixtures
-        run: npm run seed:contract-tests
-      - name: Dump backend logs on failure
-        if: always()
-        run: |
-          if [ "${{ job.status }}" != "success" ]; then
-            echo "---- backend.log (tail) ----"
-            tail -n 200 /tmp/backend.log || true
-            echo "--------------------------------"
-          fi
-      - name: Stop backend
-        if: always()
-        run: |
-          if [ -f /tmp/backend.pid ]; then
-            kill "$(cat /tmp/backend.pid)" || true
-            rm -f /tmp/backend.pid
-          fi
-      - name: Upload Schemathesis reports (local)
-        uses: actions/upload-artifact@<commit> # <version>
-        with:
-          name: schemathesis-contract-local
-          path: tests/contract/schemathesis/reports/local
-          retention-days: 14
-```
-
----
-
-## 9. Maintenance
-
-When changing job structure, timeouts, secrets, or artifact paths:
-
-- Update this file,
 - Update `docs/reference/ci-pipeline/pipeline-overview.md`, which lists the jobs, what each waits for and why,
 - Update `docs/reference/branch-protection.md` when a required check is added, renamed or removed,
-- Keep `.github/workflows/backend-ci.yml` in sync.
-
-This keeps the backend CI documentation and implementation aligned and ready for portfolio review.
+- Update this page only when a rule changes, and do not copy the job order, the concurrency block or the timeouts
+  back into it.

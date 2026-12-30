@@ -206,9 +206,36 @@ describe("the daily staging check (#478)", () => {
   it("reports whatever the smoke ended with", () => {
     expect(report()).toMatch(/^ {4}needs: smoke$/m);
     expect(report()).toContain("!cancelled() &&");
-    expect(report()).toContain("RESULT: ${{ needs.smoke.result }}");
     expect(report()).toContain("staging-alert.ts");
     expect(report()).toContain("--apply");
+  });
+
+  // #551 L60: the job's own result is a failure too when the checkout or the install
+  // fails, which says nothing about staging.
+  it("reports the outcome of the smoke step, not of the whole job", () => {
+    const step = steps(smoke()).find((part) => part.includes("test:smoke"));
+    expect(step).toMatch(/^ {8}id: smoke$/m);
+    expect(smoke()).toMatch(
+      /^ {4}outputs:\n(?: {6}#.*\n)* {6}smoke: \$\{\{ steps\.smoke\.outcome \}\}$/m,
+    );
+    // Empty when the job ended before it had steps; the script refuses an empty one.
+    expect(report()).toContain(
+      "RESULT: ${{ needs.smoke.outputs.smoke || 'skipped' }}",
+    );
+    expect(report()).not.toContain("needs.smoke.result");
+  });
+
+  // Staging that hangs is a failed test only if the step ends before its job does.
+  it("ends a smoke that hangs before the job's own limit", () => {
+    const step = steps(smoke()).find((part) => part.includes("test:smoke"));
+    const minutes = (text = "", indent: number) =>
+      Number(
+        new RegExp(`^ {${indent}}timeout-minutes: (\\d+)$`, "m").exec(
+          text,
+        )?.[1],
+      );
+    // Leaves the checkout and an install without a cache the rest.
+    expect(minutes(smoke(), 4) - minutes(step, 8)).toBeGreaterThanOrEqual(5);
   });
 
   it("can fail on purpose, only when asked by hand", () => {

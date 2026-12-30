@@ -265,6 +265,13 @@ is open ([ADR-0135](../explanation/decisions/adr-0135-staging-is-checked-every-d
 | `deployed release matches expected commit`                                  | The last promotion was not deployed                    | Step 4   |
 | `session: log in`, got 401                                                  | The smoke account is missing, or its password differs  | Step 5   |
 | `session: log in`, got 429                                                  | Too many attempts; wait 15 minutes                     | Step 6   |
+| The smoke step timed out after 10 minutes                                   | Staging takes requests and hardly answers              | Step 1   |
+| A `SMOKE_` setting `is required` or `are required`                          | A GitHub secret is missing; staging may be fine        | Step 5   |
+
+**"The daily staging check could not run" is another issue** (#551). The check failed before it asked staging anything, so
+it says nothing about staging, which may be fine: nobody is watching it until a check runs. It is usually a hiccup of
+GitHub or npm. Read the failed step in the run, then run the check again (step 6). If it fails again, the cause is in the
+checkout or the install, on the `staging` branch. It leaves an open "Staging is not working" open.
 
 **The usual cause is the free Postgres.** Render ends a free one 30 days after it is created, and deletes it 14 days
 later. It was replaced on 2026-08-23, 2026-11-07 and 2026-12-24, so this one ends around **2027-01-23**. Update that date
@@ -301,7 +308,7 @@ when you replace it. A paid instance does not expire.
 5. **Create the smoke account again.** A new database has none, so the smoke fails at its log-in until you do. Follow
    ["a smoke account, once per environment"](../how-to/ci-cd/run-the-pre-production-smoke-sequence.md#before-you-start-a-smoke-account-once-per-environment),
    with the address and password that `STAGING_SMOKE_EMAIL` and `STAGING_SMOKE_PASSWORD` hold. If they are lost, choose
-   new ones and set both secrets.
+   new ones and set both secrets. `STAGING_BASE_URL` is the third secret the check needs.
 6. **Run the check.** It closes the issue when it passes:
 
    ```bash
