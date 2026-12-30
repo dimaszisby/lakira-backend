@@ -5,6 +5,7 @@ import {
   operations,
   requestFor,
   withPassword,
+  type IdKind,
   type Operation,
   type Slot,
 } from "./operations.js";
@@ -42,11 +43,24 @@ const METHODS = ["GET", "PATCH", "PUT", "POST", "DELETE"];
 const lastFirst = (operation: Operation): number =>
   isLeaving(operation) ? METHODS.length : METHODS.indexOf(operation.method);
 
-// A metric's deletion takes its logs and settings with it, and a category's comes last.
-const DELETE_ORDER = ["log", "settings", "metric", "category"];
+/** What is deleted first, where one deletion takes other rows with it. */
+const DELETE_ORDER: IdKind[] = [
+  // example-domain:start
+  // A metric's deletion takes its logs and settings with it, and a category's comes last.
+  "log",
+  "settings",
+  "metric",
+  "category",
+  // example-domain:end
+];
 
 /** Reads with no id in their answer: a sum, and a check of the caller's role. */
-const SHOWS_NOBODY = new Set(["GET /metric-logs/stats", "GET /admin/_ping"]);
+const SHOWS_NOBODY = new Set([
+  // example-domain:start
+  "GET /metric-logs/stats",
+  // example-domain:end
+  "GET /admin/_ping",
+]);
 
 export const tenants = async (client: AuditClient): Promise<ProbeResult> => {
   const members = await client.signInAll();

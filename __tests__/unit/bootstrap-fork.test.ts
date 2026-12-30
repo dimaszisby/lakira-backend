@@ -1197,7 +1197,9 @@ describeTemplate(
       ["docs/reference/ci-pipeline/pipeline-overview.md", DELETED],
       ["docs/reference/ci-pipeline/workflow-guidelines.md", DELETED],
       ["docs/explanation/documentation-standards.md", ["tests-overhaul"]],
+      // example-domain:start
       ["__tests__/unit/features/analytics/README.md", ["docs/internal"]],
+      // example-domain:end
       ["docs/how-to/ci-cd/daily-pipeline-playbook.md", ["initiatives/"]],
       ["docs/reference/security/dependency-policy.md", ["audit-2025-11-21"]],
     ];

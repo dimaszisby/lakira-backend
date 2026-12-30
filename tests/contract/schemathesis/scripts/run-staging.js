@@ -20,7 +20,17 @@ const specPath = OPENAPI_SPEC_FILE;
 
 const DEFAULT_TAGS =
   process.env.SCHEMATHESIS_STAGING_ENDPOINT_TAGS ??
-  "Auth,Analytics,Metrics,Metric Logs,Metric Settings,Metric Categories,Trends";
+  [
+    "Auth",
+    // example-domain:start
+    "Analytics",
+    "Metrics",
+    "Metric Logs",
+    "Metric Settings",
+    "Metric Categories",
+    "Trends",
+    // example-domain:end
+  ].join(",");
 
 function buildTags(tagString) {
   return tagString

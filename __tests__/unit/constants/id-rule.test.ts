@@ -1,7 +1,9 @@
 import {
   zGuid,
+  // example-domain:start
   zMetricCategoryId,
   zMetricOriginalId,
+  // example-domain:end
   zUUID,
 } from "@/constants/zod/zod-rules.js";
 import { zod3Messages } from "@/shared/utils/zod3-messages.js";
@@ -16,8 +18,10 @@ const CAPITALS = LOWER.toUpperCase();
 describe("the id rules (#509)", () => {
   it.each([
     ["zUUID", zUUID],
+    // example-domain:start
     ["zMetricCategoryId", zMetricCategoryId],
     ["zMetricOriginalId", zMetricOriginalId],
+    // example-domain:end
     ["zGuid", zGuid("Invalid Thing ID")],
   ])("%s reads an id in lower case", (_name, rule) => {
     expect(rule.parse(CAPITALS)).toBe(LOWER);

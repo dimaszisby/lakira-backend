@@ -338,14 +338,16 @@ describe("what a workflow run may read and run (#507)", () => {
     );
   });
 
-  it("installs the contract job's Python packages by hash", () => {
+  it("installs the contract check's Python packages by hash, in each job that runs it", () => {
     const requirements = path.join(ROOT, "tests/contract/schemathesis");
     const installs = workflowFiles().flatMap(
       (file) => read(file).match(/\bpip3? install\b.*/g) ?? [],
     );
-    expect(installs).toEqual([
-      "pip install --require-hashes -r tests/contract/schemathesis/requirements.txt",
-    ]);
+    expect(new Set(installs)).toEqual(
+      new Set([
+        "pip install --require-hashes -r tests/contract/schemathesis/requirements.txt",
+      ]),
+    );
 
     // The generated list holds what its source asks for.
     const [source, locked] = ["requirements.in", "requirements.txt"].map(

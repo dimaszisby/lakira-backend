@@ -25,7 +25,9 @@ const declared = (ch: ReturnType<typeof fakeChannel>) =>
   );
 
 const WORK_QUEUES = [
+  // example-domain:start
   [QUEUES.METRIC_LOG_GENERATE_DUMMY, ROUTING_KEYS.METRIC_LOG_GENERATE_DUMMY],
+  // example-domain:end
   [
     QUEUES.AUTH_SEND_VERIFICATION_EMAIL,
     ROUTING_KEYS.AUTH_SEND_VERIFICATION_EMAIL,

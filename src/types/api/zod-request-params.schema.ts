@@ -18,6 +18,7 @@ export const GetByIdParamSchema = z.object({
     },
   }),
 });
+// example-domain:start
 
 export const GetTrendParamsSchema = z.object({
   metricId: UuidSchema.openapi({
@@ -70,3 +71,4 @@ export const GetTrendQuerySchema = z.object({
       },
     }),
 });
+// example-domain:end

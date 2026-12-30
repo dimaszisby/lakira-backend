@@ -17,7 +17,9 @@ export const EXCHANGES = {
  * cannot both run it (queue-failure-paths D-03, ADR-0080).
  */
 export const QUEUES = {
+  // example-domain:start
   METRIC_LOG_GENERATE_DUMMY: `${APP_SHORT_NAME}.metric-log.generate-dummy`,
+  // example-domain:end
   AUTH_SEND_VERIFICATION_EMAIL: `${APP_SHORT_NAME}.auth.send-verification-email`,
   AUTH_SEND_PASSWORD_RESET_EMAIL: `${APP_SHORT_NAME}.auth.send-password-reset-email`,
   AUTH_SEND_INVITE_EMAIL: `${APP_SHORT_NAME}.auth.send-invite-email`,
@@ -27,7 +29,9 @@ export const QUEUES = {
 } as const;
 
 export const ROUTING_KEYS = {
+  // example-domain:start
   METRIC_LOG_GENERATE_DUMMY: "metric-log.generate-dummy",
+  // example-domain:end
   AUTH_SEND_VERIFICATION_EMAIL: "auth.send-verification-email",
   AUTH_SEND_PASSWORD_RESET_EMAIL: "auth.send-password-reset-email",
   AUTH_SEND_INVITE_EMAIL: "auth.send-invite-email",

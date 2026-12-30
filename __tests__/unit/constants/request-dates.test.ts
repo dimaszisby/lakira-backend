@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { zDateOptional, zISODateTime } from "@/constants/zod/zod-rules.js";
 import { ZodMessages } from "@/constants/zod/zod-messages.js";
+// example-domain:start
 import {
   getDashboardVizSchema,
   getVisualizationSchema,
@@ -9,8 +10,11 @@ import {
   settingsBody,
   settingsBodyPartial,
 } from "@/features/public/metric-settings/infrastructure/http/schema.zod.js";
+// example-domain:end
 import { isStorableDate } from "@/shared/utils/storable-date.js";
+// example-domain:start
 import { formatZodIssues } from "@/shared/utils/zod-error-formatter.js";
+// example-domain:end
 import { zod3Messages } from "@/shared/utils/zod3-messages.js";
 
 /**
@@ -112,6 +116,7 @@ describe("zDateOptional", () => {
   });
 });
 
+// example-domain:start
 const METRIC_ID = "11111111-1111-4111-8111-111111111111";
 
 // The bodies compare the two dates once both are read: on a refused date that comparison threw.
@@ -178,3 +183,4 @@ describe("the analytics range", () => {
     ]);
   });
 });
+// example-domain:end

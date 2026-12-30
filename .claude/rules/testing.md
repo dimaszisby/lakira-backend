@@ -28,6 +28,13 @@ The number of workers comes from `scripts/jest-workers.mjs`: three quarters of t
 each GB of memory when that is less (#426, ADR-0094). Leave `--maxWorkers` out of the npm scripts: it
 wins over the config, and a percentage counts CPUs alone. Pass it by hand to choose for one run.
 
+## A Base Test Doesn't Use the Example
+
+A fork deletes metrics, their logs, settings, categories and analytics with one command (ADR-0156). A test of anything else takes its
+route, queue or row from the base: `/organizations`, an email queue, `createTestUser()`. A test of the example goes in the example's own
+files, or between `// example-domain:start` and `// example-domain:end`. `__tests__/unit/remove-example-domain.test.ts` fails on a base file
+that imports the example, and the second job of `fork-smoke.yml` on one that calls it.
+
 ## Coverage Thresholds
 
 `npm run test:unit:coverage` and `npm run test:integration:coverage` exit non-zero when coverage

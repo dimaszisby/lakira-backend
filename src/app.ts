@@ -14,11 +14,13 @@ import {
   createMembershipRouter,
   requireOrgRole,
 } from "./features/shared/auth/index.js";
+// example-domain:start
 import { createMetricRouter } from "./features/public/metric/index.js";
 import { createMetricLogRouter } from "./features/public/metric-log/index.js";
 import { createMetricSettingsRouter } from "./features/public/metric-settings/index.js";
 import { createMetricCategoryRouter } from "./features/public/metric-category/index.js";
 import { createVisualizationRouter } from "./features/public/analytics/index.js";
+// example-domain:end
 
 // Other Setup
 import { globalRateLimiter } from "@/shared/middleware/rate-limiter.js";
@@ -109,6 +111,7 @@ export const createApp = (features: AppFeatures): Application => {
   app.use("/api/v1/organizations", createOrganizationRouter(features.auth));
   app.use("/api/v1/invites", createInviteRouter(features.auth));
   app.use("/api/v1/memberships", createMembershipRouter(features.auth));
+  // example-domain:start
   app.use(
     "/api/v1/metrics",
     createMetricRouter({
@@ -127,6 +130,7 @@ export const createApp = (features: AppFeatures): Application => {
   app.use("/api/v1/metric-logs", createMetricLogRouter(features.metricLog));
   // DDD based routes
   app.use("/api/v1/analytics", createVisualizationRouter(features.analytics));
+  // example-domain:end
 
   // * Admin routes — guarded by authMiddleware + org role check
   const adminRouter = express.Router();

@@ -1,11 +1,15 @@
+// example-domain:start
 import { jest } from "@jest/globals";
+// example-domain:end
 import express from "express";
 import { models } from "@/infrastructure/db/models.js";
 import {
   api,
   authHeader,
+  // example-domain:start
   createMetric,
   createMetricLog,
+  // example-domain:end
   createTestUser,
 } from "../helpers/test-utils.js";
 import request from "../../helpers/request.js";
@@ -18,7 +22,9 @@ import {
  * #436 J21 and J25: answers the spec left out, each asked for. `jest.setup.ts` holds
  * every request here to the spec, as it does in every integration test.
  */
+// example-domain:start
 const UNKNOWN_ID = "00000000-0000-4000-8000-000000000099";
+// example-domain:end
 
 describe("a login by a user with no active organization", () => {
   it("answers 403", async () => {
@@ -36,6 +42,7 @@ describe("a login by a user with no active organization", () => {
   });
 });
 
+// example-domain:start
 // The clock is held, so each generator makes what is already there. The categories'
 // case is in `metric-category.test.ts`.
 describe("dummy data that is already there", () => {
@@ -78,9 +85,10 @@ describe("dummy data that is already there", () => {
     ).toBe(1);
   });
 });
+// example-domain:end
 
 describe("a GET sent the ETag of its last answer", () => {
-  it.each(["/metrics", "/auth/profile", "/admin/_ping"])(
+  it.each(["/organizations", "/auth/profile", "/admin/_ping"])(
     "answers 304 on %s, with the ETag and no body",
     async (route) => {
       const { token } = await createTestUser();
@@ -126,11 +134,12 @@ describe("the check itself", () => {
     missingFromSpec({ method, url: `/api/v1${url}`, status });
 
   it("names an operation and a status its spec leaves out", () => {
-    expect(answer("GET", "/metrics?limit=1", 418)).toBe(
-      "GET /metrics answered 418",
+    expect(answer("GET", "/organizations?limit=1", 418)).toBe(
+      "GET /organizations answered 418",
     );
   });
 
+  // example-domain:start
   it("reads the route the router would, not a parameter that also fits", () => {
     expect(answer("GET", "/metric-logs/stats", 418)).toBe(
       "GET /metric-logs/stats answered 418",
@@ -139,9 +148,10 @@ describe("the check itself", () => {
       "GET /metric-logs/{id} answered 418",
     );
   });
+  // example-domain:end
 
   it("passes a listed status, an unknown path and a method no operation has", () => {
-    expect(answer("GET", "/metrics", 200)).toBeUndefined();
+    expect(answer("GET", "/organizations", 200)).toBeUndefined();
     expect(answer("GET", "/nothing-here", 404)).toBeUndefined();
     expect(answer("DELETE", "/auth/login", 405)).toBeUndefined();
   });

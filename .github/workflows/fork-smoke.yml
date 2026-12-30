@@ -9,6 +9,9 @@
 # SaaS-readiness caveat C1 was closed once, then broke unnoticed, because nothing
 # ran a fork and the break hides on any machine already running the upstream stack
 # (audit-2026-09-29 § 5).
+#
+# The second job does what most forks do next: it removes the example domain with its one
+# command, and proves that what is left passes every gate (#562, ADR-0156).
 name: Fork Smoke
 
 on:
@@ -149,3 +152,110 @@ jobs:
       - name: Service logs
         if: failure()
         run: docker compose logs db rabbitmq
+
+  # A fork keeps this workflow. Its example is gone by then, so the commands find nothing
+  # to remove, and the job proves the fork's own code.
+  without-the-example:
+    name: Fork without the example domain
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          check-latest: true
+          cache: npm
+
+      - name: Bootstrap as a fork
+        run: bash scripts/bootstrap-fork.sh --name my-app
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Committed first, as the command asks. A fork that is bootstrapped already has
+      # nothing to commit, hence --allow-empty. The second run proves it can be repeated.
+      - name: Remove the example domain
+        run: |
+          git config user.name "fork smoke"
+          git config user.email "fork-smoke@example.com"
+          git add --all
+          git commit --quiet --no-verify --allow-empty -m "bootstrap the fork"
+          node scripts/remove-example-domain.mjs
+          git add --all
+          git commit --quiet --no-verify --allow-empty -m "remove the example domain"
+          node scripts/remove-example-domain.mjs | grep "nothing left to remove"
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Format
+        run: npm run format:check
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: OpenAPI spec consistency
+        run: npm run docs:openapi:check
+
+      - name: Build
+        run: npm run build
+
+      - name: Start services from the fork's Compose file
+        run: docker compose up -d --wait db redis rabbitmq
+
+      - name: Migrate the test database
+        run: npm run db:migrate:test
+
+      # `users` is asked for too, or a wrong or empty database would pass.
+      - name: No table of the example is left
+        run: |
+          DB="$(grep -m1 '^DB_NAME=' .env.test | cut -d= -f2)"
+          found="$(docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$0" -At' "$DB" <<'SQL'
+          SELECT tablename FROM pg_tables
+          WHERE tablename IN ('users', 'metrics', 'metric_logs', 'metric_settings', 'metric_categories');
+          SQL
+          )"
+          if [ "$found" != "users" ]; then
+            echo "::error::Expected the users table alone, found: $found"
+            exit 1
+          fi
+
+      - name: Unit tests, with their coverage limits
+        run: npm run test:unit:coverage
+
+      - name: Integration tests, with their coverage limits
+        run: npm run test:integration:coverage
+
+      # As `contract_local` in backend-ci.yml runs it, against the fork's own server.
+      - name: Setup Python for Schemathesis
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Install Schemathesis CLI
+        run: python -m pip install --require-hashes -r tests/contract/schemathesis/requirements.txt
+
+      - name: Contract check
+        env:
+          PORT: 4000
+          DISABLE_RATE_LIMITING: "true"
+          SCHEMATHESIS_LOCAL_BASE_URL: http://localhost:4000/api/v1
+          SCHEMATHESIS_CLI: schemathesis
+        run: |
+          npm run seed:contract-tests
+          npm run start:test > /tmp/backend.log 2>&1 &
+          npx wait-on http://localhost:4000/api/v1/health --timeout 60000
+          SCHEMATHESIS_LOCAL_TOKEN="$(node -p "require('./tmp/contract-seed.json').primaryUser.token")"
+          export SCHEMATHESIS_LOCAL_TOKEN
+          npm run test:contract:schemathesis:local:gate
+
+      - name: Logs
+        if: failure()
+        run: |
+          docker compose logs db rabbitmq
+          tail -n 200 /tmp/backend.log || true

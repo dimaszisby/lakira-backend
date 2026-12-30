@@ -66,6 +66,7 @@ describe("feature boundaries in ESLint (ADR-0044)", () => {
     ]);
   }, 60_000);
 
+  // example-domain:start
   it("lets a model file import another feature's models, and nothing else of it", () => {
     expectCases(MODEL_FILE, [
       {
@@ -91,6 +92,7 @@ describe("feature boundaries in ESLint (ADR-0044)", () => {
       },
     ]);
   }, 60_000);
+  // example-domain:end
 
   // ADR-0058. Until 2026-10-04 the application layer could import anything but the
   // models barrel, and nothing outside src/features was checked at all

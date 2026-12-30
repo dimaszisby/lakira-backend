@@ -13,6 +13,7 @@ import sequelize from "@/config/db.js";
  */
 const ROOT = path.resolve(__dirname, "../../..");
 const TEMPLATE = "scripts/templates/drop-example-domain.cjs";
+const COMMAND = "scripts/remove-example-domain.mjs";
 const EXAMPLE_TABLES = [
   "metric_categories",
   "metric_logs",
@@ -109,13 +110,16 @@ describe("the migration that drops the example domain (#460, ADR-0128)", () => {
     );
   });
 
-  it("is what the fork tutorial says to copy, in place of deleting migrations", () => {
+  it("is added by the command the fork tutorial names, in place of deleting migrations", () => {
     const tutorial = fs.readFileSync(
       path.join(ROOT, "docs/tutorials/fork-and-rebrand.md"),
       "utf-8",
     );
 
-    expect(tutorial).toContain(`cp ${TEMPLATE} `);
+    expect(tutorial).toContain(`node ${COMMAND}\n`);
+    expect(fs.readFileSync(path.join(ROOT, COMMAND), "utf-8")).toContain(
+      `"${TEMPLATE}"`,
+    );
     expect(tutorial).not.toContain("src/migrations/2025");
   });
 });

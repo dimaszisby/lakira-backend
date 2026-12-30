@@ -2,8 +2,10 @@ import { randomUUID } from "crypto";
 import type { Transaction } from "sequelize";
 import sequelize from "@/config/db.js";
 import { models } from "@/infrastructure/db/models.js";
+// example-domain:start
 import type { MetricDisplayOptions } from "@/types/db/metric-settings.types.js";
 import { Metric } from "@/features/metric/domain/entities/Metric.js";
+// example-domain:end
 import { BcryptPasswordHasher } from "@/features/auth/infrastructure/providers/BcryptPasswordHasher.js";
 
 const uniqueSuffix = () =>
@@ -64,6 +66,7 @@ export async function createUserRow(overrides: UserOverrides = {}) {
   return user;
 }
 
+// example-domain:start
 export type MetricCategoryOverrides = Partial<{
   id: string;
   name: string;
@@ -113,6 +116,7 @@ export const buildMetricDomain = (overrides: MetricDomainOverrides = {}) =>
     description: overrides.description ?? "desc",
     deletedAt: overrides.deletedAt ?? null,
   });
+// example-domain:end
 
 export async function runInTransaction<T>(
   fn: (tx: Transaction) => Promise<T>,
@@ -131,10 +135,12 @@ export async function runInTransaction<T>(
 export async function truncateAllTables() {
   const qi = sequelize.getQueryInterface();
   const tables = [
+    // example-domain:start
     "metric_logs",
     "metric_settings",
     "metrics",
     "metric_categories",
+    // example-domain:end
     "memberships",
     "organizations",
     "users",
@@ -144,6 +150,7 @@ export async function truncateAllTables() {
   }
 }
 
+// example-domain:start
 export type MetricRowOverrides = Partial<{
   id: string;
   userId: string;
@@ -381,3 +388,4 @@ export async function seedDashboardWithMetrics(
 
   return { user, metrics };
 }
+// example-domain:end

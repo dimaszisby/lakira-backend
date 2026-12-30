@@ -143,6 +143,7 @@ export class User
   }
 
   static associate(models: DbModels) {
+    // example-domain:start
     User.hasMany(models.Metric, {
       as: "metrics",
       foreignKey: { name: "userId", field: "user_id", allowNull: false },
@@ -155,6 +156,7 @@ export class User
       onDelete: "CASCADE",
     });
 
+    // example-domain:end
     User.hasMany(models.PasswordResetToken, {
       as: "passwordResetTokens",
       foreignKey: { name: "userId", field: "user_id", allowNull: false },

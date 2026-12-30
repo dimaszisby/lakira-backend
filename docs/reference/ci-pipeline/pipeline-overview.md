@@ -137,7 +137,10 @@ Later, you may add:
     fork's own Compose file, then runs the image smoke, lint, `format:check`, typecheck,
     `docs:openapi:check`, `migrate:development`, `db:migrate:test` and `npm test`.
     It uses Compose rather than service containers on purpose: the credentials must flow from
-    bootstrap through `.env` to `.env.test` (ADR-0051).
+    bootstrap through `.env` to `.env.test` (ADR-0051). A second job, `Fork without the example domain`,
+    bootstraps the same fork, runs `node scripts/remove-example-domain.mjs`, and then lint, `format:check`,
+    typecheck, `docs:openapi:check`, the build, `db:migrate:test`, both test suites with their coverage limits
+    and the contract check on what is left (ADR-0156). Neither job is a required check.
   - `.github/workflows/staging-check.yml` — `Staging Check`, once a day at 20:17 UTC and by hand. Runs the smoke suite
     against live staging and expects the `staging` branch's newest commit. A second job, which has no staging secret,
     opens an issue while the check fails and closes it when it passes (ADR-0135). What a failure means and how to

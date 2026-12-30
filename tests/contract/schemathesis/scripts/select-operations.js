@@ -17,7 +17,7 @@ const METHODS = new Set([
   "TRACE",
 ]);
 
-/** The spec's operations as Schemathesis names them: `GET /metrics/{id}`. */
+/** The spec's operations as Schemathesis names them: `GET /organizations/{id}/members`. */
 const operationNames = (spec) =>
   new Set(
     Object.entries(spec.paths).flatMap(([route, item]) =>
@@ -45,7 +45,7 @@ export const selectionArgs = ({ spec, tags, excluded = [], endpoints }) => {
   const unknown = named.filter((name) => !known.has(name));
   if (!named.length || unknown.length) {
     throw new Error(
-      `SCHEMATHESIS_*_ENDPOINTS takes operations of the spec, such as "GET /metrics,PUT /metric-settings/{id}". Not in it: ${
+      `SCHEMATHESIS_*_ENDPOINTS takes operations of the spec, such as "GET /organizations,DELETE /invites/{id}". Not in it: ${
         unknown.join(", ") || "none was named"
       }.`,
     );

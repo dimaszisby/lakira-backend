@@ -20,7 +20,7 @@ import { HELD_RETRY_MS, takeHeldRetries } from "../helpers/retries.js";
  * worker's slots is free: with one slot, twelve slow jobs run one at a time,
  * and every one is acked with none sent to a retry queue.
  */
-const QUEUE = QUEUES.METRIC_LOG_GENERATE_DUMMY;
+const QUEUE = QUEUES.AUTH_SEND_ACCOUNT_NOTICE;
 const JOBS = 12;
 const JOB_MS = 150;
 const TIMEOUT_MS = 15_000;

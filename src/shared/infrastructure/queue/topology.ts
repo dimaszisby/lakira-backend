@@ -76,11 +76,13 @@ export const assertTopology = async (channel: Channel): Promise<void> => {
   logger.info(`[QUEUE] Asserting topology with prefix: ${APP_SHORT_NAME}`);
   await channel.assertExchange(EXCHANGES.JOBS, "topic", { durable: true });
 
+  // example-domain:start
   await assertWorkQueue(
     channel,
     QUEUES.METRIC_LOG_GENERATE_DUMMY,
     ROUTING_KEYS.METRIC_LOG_GENERATE_DUMMY,
   );
+  // example-domain:end
   await assertWorkQueue(
     channel,
     QUEUES.AUTH_SEND_VERIFICATION_EMAIL,

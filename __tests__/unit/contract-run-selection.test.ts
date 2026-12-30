@@ -9,8 +9,8 @@ import path from "node:path";
  */
 const spec = {
   paths: {
-    "/metrics": { get: {}, post: {}, parameters: [] },
-    "/metrics/{id}": { get: {} },
+    "/things": { get: {}, post: {}, parameters: [] },
+    "/things/{id}": { get: {} },
     "/invites/accept": { post: {} },
   },
 };
@@ -21,7 +21,7 @@ const SCRIPTS = "tests/contract/schemathesis/scripts";
 const select = (endpoints?: string) => {
   const input = {
     spec,
-    tags: ["Auth", "Metric Logs"],
+    tags: ["Auth", "Things"],
     excluded: ["POST /invites/accept"],
     endpoints,
   };
@@ -47,7 +47,7 @@ describe("which operations a contract run covers", () => {
         "--include-tag",
         "Auth",
         "--include-tag",
-        "Metric Logs",
+        "Things",
         "--exclude-name",
         "POST /invites/accept",
       ]);
@@ -55,11 +55,11 @@ describe("which operations a contract run covers", () => {
   );
 
   it("is the named operations and nothing else", () => {
-    expect(select("GET /metrics, get /metrics/{id},")).toEqual([
+    expect(select("GET /things, get /things/{id},")).toEqual([
       "--include-name",
-      "GET /metrics",
+      "GET /things",
       "--include-name",
-      "GET /metrics/{id}",
+      "GET /things/{id}",
     ]);
   });
 
@@ -71,10 +71,10 @@ describe("which operations a contract run covers", () => {
   });
 
   it.each([
-    ["GET /metric", "GET /metric"],
-    ["GET /metrics,DELETE /metrics", "DELETE /metrics"],
-    ["/metrics", "/metrics"],
-    ["parameters /metrics", "PARAMETERS /metrics"],
+    ["GET /thing", "GET /thing"],
+    ["GET /things,DELETE /things", "DELETE /things"],
+    ["/things", "/things"],
+    ["parameters /things", "PARAMETERS /things"],
     [",", "none was named"],
   ])("stops on %j, which the spec does not have", (endpoints, named) => {
     expect(() => select(endpoints)).toThrow(`Not in it: ${named}.`);

@@ -60,9 +60,11 @@ const FILES: Record<string, BoundaryRule[]> = {
   [`${LOG}/infrastructure/http/controller.ts`]: FEATURE,
   [`${LOG}/infrastructure/persistence/repositories/MetricLogRepositorySequelize.ts`]:
     [...FEATURE, "persistenceHttpError", "persistenceHttpAdapter"],
+  // example-domain:start
   // One of the frozen files that import another feature's models.
   "src/features/public/metric/infrastructure/persistence/models/metric.sequelize.ts":
     [...FEATURE, "persistenceHttpError", "persistenceHttpAdapter"],
+  // example-domain:end
   [`${LOG}/domain/entities/MetricLog.ts`]: [...FEATURE, ...DOMAIN],
   "src/features/public/metric-category/contract.ts": [...FEATURE, ...DOMAIN],
   [`${LOG}/application/use-cases/CreateMetricLog.ts`]: [

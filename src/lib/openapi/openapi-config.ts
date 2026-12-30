@@ -46,6 +46,7 @@ export const openApiDocument = {
       name: "Auth",
       description: "User authentication and authorization operations",
     },
+    // example-domain:start
     {
       name: "Metric Categories",
       description: "Operations related to metric categories",
@@ -70,6 +71,7 @@ export const openApiDocument = {
       name: "Analytics",
       description: "Visualization and dashboard analytics endpoints",
     },
+    // example-domain:end
     {
       name: "Health",
       description:
@@ -109,8 +111,11 @@ export const openApiDocument = {
       ETag: {
         description:
           "A validator for the response body: a quoted digest that changes whenever the body does. " +
-          "Send it back in `If-None-Match` to get a 304 when nothing changed. Every GET sends one with its 200: " +
-          "a strong one on the analytics routes, a weak one, starting with `W/`, on the others.",
+          "Send it back in `If-None-Match` to get a 304 when nothing changed. Every GET sends one with its 200" +
+          // example-domain:start
+          ": a strong one on the analytics routes, a weak one, starting with `W/`, on the others" +
+          // example-domain:end
+          ".",
         required: true,
         schema: { type: "string" },
         example: '"mJ3k0sVw2xQ9uYtR1aBcDeFgHiJ"',
@@ -122,6 +127,7 @@ export const openApiDocument = {
         schema: { type: "integer", minimum: 0 },
         example: 900,
       },
+      // example-domain:start
       VisualizationCacheControl: {
         description:
           "Always `private, no-cache`: a client may store the response and must revalidate it with `If-None-Match` before each reuse.",
@@ -129,6 +135,7 @@ export const openApiDocument = {
         schema: { type: "string" },
         example: "private, no-cache",
       },
+      // example-domain:end
     },
     securitySchemes: {
       BearerAuth: {

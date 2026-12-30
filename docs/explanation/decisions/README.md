@@ -194,6 +194,7 @@ promoted from kit `D-NN` entries again (ADR-0043 from `registration-session`, AD
 | [ADR-0153](./adr-0153-bulk-jobs-leave-slots-for-the-emails.md)                           | Bulk jobs leave some of the worker's slots for the emails                                                                 | Accepted                                            | 2026-12-27 | issue #242                                        |
 | [ADR-0154](./adr-0154-an-organization-may-have-several-owners.md)                        | An organization may have several owners, and is handed over by adding one and stepping down                               | Accepted                                            | 2026-12-27 | issue #464                                        |
 | [ADR-0155](./adr-0155-anyone-but-the-last-owner-may-leave.md)                            | Anyone but the last owner may leave an organization, and their session goes on elsewhere                                  | Accepted                                            | 2026-12-28 | issue #540                                        |
+| [ADR-0156](./adr-0156-one-command-removes-the-example-from-a-fork.md)                    | One command removes the example from a fork                                                                               | Accepted                                            | 2026-12-30 | issue #562                                        |
 
 ## Adding one
 

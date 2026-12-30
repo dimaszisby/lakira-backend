@@ -7,6 +7,10 @@
   - follows [ADR-0051](./adr-0051-fork-proven-in-ci.md) (a fresh fork is proven by running one), for the step after the printed ones.
 - **Origin:** the owner approved it on 2026-12-24, in the plan for #460.
 
+> **Status note (2026-12-30).** The decision stands. The copy is no longer made by hand:
+> [ADR-0156](./adr-0156-one-command-removes-the-example-from-a-fork.md)'s command adds this migration, with the rest of the
+> example's removal.
+
 ---
 
 ## Context

@@ -3,8 +3,8 @@
 /**
  * Drops the example domain's tables, for a fork that replaces it (#460, ADR-0128).
  *
- * This is a template: it runs only once a fork copies it into src/migrations/,
- * as docs/tutorials/fork-and-rebrand.md § 4 says. The migrations that create and
+ * This is a template: it runs only once scripts/remove-example-domain.mjs has copied it
+ * into a fork's src/migrations/ (docs/tutorials/fork-and-rebrand.md § 4). The migrations that create and
  * alter these tables stay, because some of them change the base's tables too.
  *
  * It deletes every metric, category, setting and log in the database.

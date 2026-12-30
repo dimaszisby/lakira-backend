@@ -3,8 +3,10 @@ import path from "node:path";
 import {
   api,
   authHeader,
+  // example-domain:start
   createMetric,
   createMetricLog,
+  // example-domain:end
   createTestUser,
 } from "../helpers/test-utils.js";
 import { encodeInviteCursor } from "@/features/auth/infrastructure/http/invite-cursor.js";
@@ -40,10 +42,9 @@ const spec = JSON.parse(
 const UNKNOWN_ID = "00000000-0000-4000-8000-000000000099";
 
 describe("a query parameter sent twice (#423 K23)", () => {
+  // example-domain:start
   const START = "2025-01-01T00:00:00Z";
   const END = "2025-01-08T00:00:00Z";
-
-  /** A value the route takes, by the parameter's name or, failing that, its type. */
   const BY_NAME: Record<string, string> = {
     after: "", // blank is the first page
     bucket: "1d", // the first of its enum is too fine for the default range
@@ -54,10 +55,11 @@ describe("a query parameter sent twice (#423 K23)", () => {
     end: END,
     endDate: END,
   };
-  const sample = (name: string, schema: Schema, metricId: string): string => {
-    if (schema.$ref?.endsWith("/Uuid")) return metricId;
+  // example-domain:end
+
+  /** A value the route takes, by the parameter's type. */
+  const sample = (name: string, schema: Schema): string => {
     const value =
-      BY_NAME[name] ??
       schema.enum?.[0] ??
       { integer: "1", number: "1", boolean: "true", string: "x" }[
         schema.type ?? ""
@@ -66,6 +68,7 @@ describe("a query parameter sent twice (#423 K23)", () => {
     if (typeof value !== "string") throw new Error(`No sample for ${name}`);
     return value;
   };
+  // example-domain:start
   /** What a route needs beside the parameter under test. */
   const beside = (route: string, name: string, metricId: string) => {
     const needed: Record<string, string> = route.startsWith("/metric-logs/")
@@ -76,6 +79,7 @@ describe("a query parameter sent twice (#423 K23)", () => {
     delete needed[name];
     return Object.entries(needed);
   };
+  // example-domain:end
   /** An object parameter is one parameter per property: `filter[name]`. */
   const flat = ({ name, schema }: Parameter): [string, Schema][] =>
     schema.properties
@@ -94,26 +98,29 @@ describe("a query parameter sent twice (#423 K23)", () => {
 
   it("is read from every operation with a query", () => {
     expect(operations.map(({ route }) => route)).toEqual(
-      expect.arrayContaining(["/metrics", "/organizations/{id}/members"]),
+      expect.arrayContaining([
+        // example-domain:start
+        "/metrics",
+        // example-domain:end
+        "/organizations/{id}/members",
+      ]),
     );
     expect(operations.every(({ method }) => method === "get")).toBe(true);
   });
 
   it.each(operations)("is refused on $route", async ({ route, query }) => {
     const { token, user } = await createTestUser();
-    const { metric } = await createMetric(token);
-    const { log } = await createMetricLog(token, metric.id);
     const membership = await models.Membership.findOne({
       where: { userId: user.id },
       rejectOnEmpty: true,
     });
+    // The path id of a route.
     const ids: Record<string, string> = {
-      "/metrics/{id}": metric.id,
-      "/metric-logs/{id}": log.id,
       "/organizations/{id}/members": membership.organizationId,
       "/organizations/{id}/invites": membership.organizationId,
     };
-    // The organization lists refuse a blank `after`, which the others read as none.
+    // A value the parameter's type alone does not give, by its name.
+    const values: Record<string, string> = {};
     const cursors: Record<string, string> = {
       "/organizations": encodeMembershipCursor(membership),
       "/organizations/{id}/members": encodeMembershipCursor(membership),
@@ -122,9 +129,20 @@ describe("a query parameter sent twice (#423 K23)", () => {
         id: membership.id,
       }),
     };
-    const url = `/api/v1${route
-      .replace("{metricId}", metric.id)
-      .replace("{id}", ids[route] ?? UNKNOWN_ID)}`;
+    // example-domain:start
+    const { metric } = await createMetric(token);
+    const { log } = await createMetricLog(token, metric.id);
+    Object.assign(ids, {
+      "/metrics/{id}": metric.id,
+      "/metric-logs/{id}": log.id,
+      "/analytics/metrics/{metricId}": metric.id,
+    });
+    Object.assign(values, BY_NAME, {
+      metricId: metric.id,
+      categoryId: metric.id,
+    });
+    // example-domain:end
+    const url = `/api/v1${route.replace(/\{\w+\}/, ids[route] ?? UNKNOWN_ID)}`;
     const send = async (pairs: [string, string][]) => {
       const res = await api
         .get(`${url}?${new URLSearchParams(pairs)}`)
@@ -137,8 +155,11 @@ describe("a query parameter sent twice (#423 K23)", () => {
       const value =
         name === "after" && cursors[route]
           ? cursors[route]
-          : sample(key, schema, metric.id);
-      const rest = beside(route, name, metric.id);
+          : (values[key] ?? sample(key, schema));
+      const rest: [string, string][] = [];
+      // example-domain:start
+      rest.push(...beside(route, name, metric.id));
+      // example-domain:end
 
       // Once is fine, so the 400s below are about the repeat and not the value.
       expect({ name, ...(await send([...rest, [name, value]])) }).toEqual({
@@ -164,19 +185,20 @@ describe("a query parameter sent twice (#423 K23)", () => {
     const { token } = await createTestUser();
 
     const res = await api
-      .get("/api/v1/metrics?limit=1&limit=2")
+      .get("/api/v1/organizations?limit=1&limit=2")
       .set("Authorization", authHeader(token));
 
     expect(res.status).toBe(400);
     expect(res.body.errors).toEqual([
       expect.objectContaining({
-        field: "query.limit",
+        field: "limit",
         message: "Must be a whole number written in digits",
       }),
     ]);
   });
 });
 
+// example-domain:start
 describe("include on GET /metrics/{id} (#423 K24)", () => {
   const get = async (include: string) => {
     const { token } = await createTestUser();
@@ -207,7 +229,9 @@ describe("include on GET /metrics/{id} (#423 K24)", () => {
     },
   );
 });
+// example-domain:end
 
+// example-domain:start
 describe("the count of a dummy-data request (#423 K22)", () => {
   const ROUTES = [
     { route: "/metrics/dummy", created: 201 },
@@ -337,3 +361,4 @@ describe("metricId on PUT /metric-logs/{id} (#436 J23)", () => {
     expect(row.toJSON()).toEqual(before);
   });
 });
+// example-domain:end
