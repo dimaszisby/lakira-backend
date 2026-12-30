@@ -3,6 +3,17 @@ import path from "node:path";
 
 const ROOT = path.resolve(__dirname, "../..");
 
+const running = new Set<{ stop: () => Promise<unknown> }>();
+
+/**
+ * Stops each process that this test file started and that still runs. For `afterAll`, which runs
+ * when `beforeAll` failed too: a worker left behind keeps its place at the queue, and the next
+ * test file fails on it (#553). Give it 30 seconds: the app may take 25 to stop (ADR-0076).
+ */
+export const stopEntries = async (): Promise<void> => {
+  await Promise.all([...running].map((entry) => entry.stop()));
+};
+
 /**
  * An entry file of the repository in a process of its own, from its source, with the preload
  * every start command has (ADR-0149). Only what `env` names reaches it.
@@ -40,7 +51,7 @@ export const startEntry = (
   const exited = new Promise<number | null>((resolve) =>
     child.on("close", resolve),
   );
-  return {
+  const started = {
     output: () => output,
     exited,
     /** Asks it to stop, and gives its exit code and how long it took. */
@@ -65,4 +76,7 @@ export const startEntry = (
       }
     },
   };
+  running.add(started);
+  void exited.then(() => running.delete(started));
+  return started;
 };
