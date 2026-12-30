@@ -20,7 +20,7 @@ const operationsOf = (
   paths: Record<string, Record<string, { responses?: object }>>,
 ): Operation[] =>
   Object.entries(paths)
-    // `/metric-logs/stats` before `/metric-logs/{id}`, as the routers have them.
+    // `/things/stats` before `/things/{id}`, as the routers have them.
     .sort(([a], [b]) => a.split("{").length - b.split("{").length)
     .flatMap(([route, methods]) =>
       Object.entries(methods).map(([method, { responses = {} }]) => ({

@@ -73,7 +73,7 @@ right (L31, P3). GitHub has not shown it in 121 runs.
 1. **L20 · API (P2)** — a time zone that validation accepts can answer 500 on the analytics routes, because the
    database image lacks the older names, such as `Asia/Calcutta` (#549).
 2. **L45 · Forkability (P2)** — a fork that removes the example domain as the tutorial says ends with 11 failing
-   unit tests (#550).
+   unit tests (#550). Fixed since by one command that removes it (#562, ADR-0156); the next audit confirms it.
 3. **Y64 · Deployment (P2)** — the production gate cannot be passed by a pull-request merge
    (#316, waits on the owner).
 

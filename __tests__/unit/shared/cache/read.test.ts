@@ -1,13 +1,17 @@
 import { describe, beforeEach, it, expect, jest } from "@jest/globals";
 import logger from "@/utils/logger.js";
 import { cacheEntryName } from "@/utils/cache-entry-name.js";
+import { readCachedJson } from "@/shared/cache/read.js";
+// example-domain:start
 import { MetricCategoryCacheRedis } from "@/features/metric-category/infrastructure/cache/MetricCategoryCacheRedis.js";
 import { VisualizationCacheRedis } from "@/features/analytics/infrastructure/cache/VisualizationCacheRedis.js";
+// example-domain:end
 
 // Kit log-redaction-coverage, D-09. A stored value that does not parse used
 // to throw out of the reader, and JSON.parse's message quotes the start of
 // the value, a cached response, into the error handler's log line. Each
 // reader now treats it as a miss and names the entry.
+// example-domain:start
 jest.mock("@/utils/redis-client.js", () => ({
   // The code asks the module, not the client: this reads the fake client here.
   isRedisReady: (): boolean =>
@@ -24,6 +28,7 @@ const { redisClient } = jest.requireMock("@/utils/redis-client.js") as {
     get: jest.MockedFunction<(key: string) => Promise<string | null>>;
   };
 };
+// example-domain:end
 
 const CORRUPT = '{"owner":"victim@example.com"';
 
@@ -32,7 +37,9 @@ describe("cache readers: a stored value that does not parse", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    // example-domain:start
     redisClient.get.mockResolvedValue(CORRUPT);
+    // example-domain:end
     warnSpy = jest.spyOn(logger, "warn").mockImplementation(() => logger);
   });
 
@@ -44,6 +51,15 @@ describe("cache readers: a stored value that does not parse", () => {
     expect(JSON.stringify(warnSpy.mock.calls)).not.toContain("victim");
   };
 
+  it("is a miss, named and never quoted, in the one reader they share", () => {
+    const key = "cursor:things:v1:user-1:org:org-1:q:x";
+
+    expect(readCachedJson(CORRUPT, key)).toEqual({ ok: false });
+
+    expectNamedOnly(key);
+  });
+
+  // example-domain:start
   it("is a miss for the category cache", async () => {
     const key = "cursor:metric-categories:v1:user-1:org:org-1:q:x";
 
@@ -87,4 +103,5 @@ describe("cache readers: a stored value that does not parse", () => {
     expect(result).toBeNull();
     expectNamedOnly(redisClient.get.mock.calls[0][0]);
   });
+  // example-domain:end
 });

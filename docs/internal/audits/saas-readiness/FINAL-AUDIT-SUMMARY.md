@@ -10,6 +10,9 @@ sign-in or session control lowers the verdict. See the paragraph dated 2026-12-2
 [`audit-2026-12-28.md`](./audit-2026-12-28.md). The paragraphs that follow are the history of the verdict, oldest
 first after the updates below.
 
+**2026-12-29 update (no new audit run):** a fix for L20 is merged (#549): the analytics routes take an older time zone
+name, such as `Asia/Calcutta`, and ask the database for its current one. No run has confirmed it.
+
 **2026-12-27 update (no new audit run):** a fix for G2 is merged (#464, ADR-0154): an organization may have several owners, so it
 can be handed over. No run has confirmed it.
 

@@ -77,7 +77,8 @@ The workflow (`name: Lakira Backend CI`) has these jobs:
 4. **integration** (`Integration Tests`, needs `security_delta`) – migrations, then
    `test:integration:coverage` with Postgres, Redis and RabbitMQ services; uploads
    `backend-coverage-integration`. `ENABLE_REDIS_INTEGRATION=true` connects the suite to the
-   Redis service, so the `describeRedis` suites run rather than skip (#276)
+   Redis service, so the `describeRedis` suites run rather than skip (#276). `test:e2e` follows, on
+   the same database: one sign-up, sign-in and sign-out (#549)
 5. **tests** (`Unit & Integration Tests`, needs `unit` and `integration`) – the check the rulesets
    require. It runs `if: always()` and fails unless both suites passed: without `if: always()` a
    failed suite would leave it skipped, which GitHub counts as passed (ADR-0081)
@@ -122,7 +123,7 @@ once, with coverage; the plain runs that repeated them are gone.
 
 Later, you may add:
 
-- **e2e_backend** – Backend E2E/API flows.
+- **e2e_backend** – A job of its own, once `test:e2e` has more than the sign-in flow.
 - **performance** – Load tests against staging.
 
 ---
@@ -136,7 +137,10 @@ Later, you may add:
     fork's own Compose file, then runs the image smoke, lint, `format:check`, typecheck,
     `docs:openapi:check`, `migrate:development`, `db:migrate:test` and `npm test`.
     It uses Compose rather than service containers on purpose: the credentials must flow from
-    bootstrap through `.env` to `.env.test` (ADR-0051).
+    bootstrap through `.env` to `.env.test` (ADR-0051). A second job, `Fork without the example domain`,
+    bootstraps the same fork, runs `node scripts/remove-example-domain.mjs`, and then lint, `format:check`,
+    typecheck, `docs:openapi:check`, the build, `db:migrate:test`, both test suites with their coverage limits
+    and the contract check on what is left (ADR-0156). Neither job is a required check.
   - `.github/workflows/staging-check.yml` — `Staging Check`, once a day at 20:17 UTC and by hand. Runs the smoke suite
     against live staging and expects the `staging` branch's newest commit. A second job, which has no staging secret,
     opens an issue while the check fails and closes it when it passes (ADR-0135). What a failure means and how to

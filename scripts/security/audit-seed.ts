@@ -11,10 +11,12 @@ export type OwnedIds = {
   membership: string;
   /** One they sent into their organization, which waits. */
   invite: string;
+  // example-domain:start
   category: string;
   metric: string;
   settings: string;
   log: string;
+  // example-domain:end
 };
 
 export type SeedMember = {

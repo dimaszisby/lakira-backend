@@ -295,7 +295,7 @@ describe("Architecture enforcement", () => {
       const entities = files().filter((file) =>
         /\/domain\/entities\//.test(rel(file)),
       );
-      expect(entities.length).toBeGreaterThan(10);
+      expect(entities.length).toBeGreaterThan(5);
       const offenders = entities.flatMap((file) => {
         const content = fs.readFileSync(file, "utf-8");
         return [
@@ -417,16 +417,19 @@ describe("Architecture enforcement", () => {
       expect(checks).toEqual(["constants/zod/zod-rules.ts"]);
     });
 
-    // H42: one place turns a stored row into the domain. The category cache does it too, from
-    // the JSON it stored.
+    // H42: one place turns a stored row into the domain.
     it("rebuilds an entity from stored data in a mapper only", () => {
       const isMapper = (file: string) =>
         /\/infrastructure\/(?:persistence\/)?mappers\//.test(file);
-      const CACHE =
-        "features/public/metric-category/infrastructure/cache/CachedMetricCategoryRepository.ts";
+      const ALSO_ALLOWED: string[] = [
+        // example-domain:start
+        // From the JSON it stored.
+        "features/public/metric-category/infrastructure/cache/CachedMetricCategoryRepository.ts",
+        // example-domain:end
+      ];
 
       const offenders = parsed.flatMap(({ file, source }) =>
-        isMapper(file) || file === CACHE
+        isMapper(file) || ALSO_ALLOWED.includes(file)
           ? []
           : nodesOf(source)
               .filter(
@@ -667,13 +670,23 @@ describe("Architecture enforcement", () => {
   // ADR-0044 / decisions.md D-02, D-03: Sequelize models import each other across
   // features to declare foreign-key associations. Cross-module FKs are the deepest form
   // of coupling, and the real fix — ID-only references — is a separate initiative.
-  // (The import-cycle reason once given here no longer applies: ADR-0045.) Frozen at an
-  // exact count so the boundary only ever moves deliberately. ESLint exempts these files;
-  // this is the ratchet.
+  // (The import-cycle reason once given here no longer applies: ADR-0045.) Frozen by
+  // name so the boundary only ever moves deliberately. ESLint exempts these files; this is
+  // the ratchet.
   describe("cross-feature model associations are frozen", () => {
-    const FROZEN_MODEL_ASSOCIATION_IMPORTS = 7;
+    const FROZEN_MODEL_ASSOCIATION_IMPORTS: string[] = [
+      // example-domain:start
+      "public/analytics/infrastructure/persistence/TrendRepositorySequelize.ts -> metric-log",
+      "public/metric/infrastructure/persistence/mappers/MetricReadMapper.ts -> metric-category",
+      "public/metric/infrastructure/persistence/mappers/MetricReadMapper.ts -> metric-log",
+      "public/metric/infrastructure/persistence/mappers/MetricReadMapper.ts -> metric-settings",
+      "public/metric/infrastructure/persistence/models/metric.sequelize.ts -> metric-category",
+      "public/metric/infrastructure/persistence/models/metric.sequelize.ts -> metric-log",
+      "public/metric/infrastructure/persistence/models/metric.sequelize.ts -> metric-settings",
+      // example-domain:end
+    ];
     // Both spellings: the short alias (@/features/metric/...) and the full path
-    // (@/features/public/metric/...). Matching only the first let the count undercount.
+    // (@/features/public/metric/...). Matching only the first missed some.
     // Any feature name and either quote, as the lint's FEATURE reads them (X52).
     const MODEL_IMPORT = new RegExp(
       String.raw`from\s+["']@\/features\/(?:${AUDIENCE}\/)?[^/"']+\/infrastructure\/persistence\/models\/`,
@@ -683,7 +696,7 @@ describe("Architecture enforcement", () => {
       String.raw`@\/features\/(?:${AUDIENCE}\/)?([^/"']+)\/`,
     );
 
-    it("counts a model import in either spelling", () => {
+    it("finds a model import in either spelling", () => {
       const sample = [
         'import { M } from "@/features/metric/infrastructure/persistence/models/metric.sequelize.js";',
         'import { M } from "@/features/public/metric/infrastructure/persistence/models/metric.sequelize.js";',
@@ -697,7 +710,7 @@ describe("Architecture enforcement", () => {
       expect(targets).toEqual(["metric", "metric", "metric", "metric2"]);
     });
 
-    it(`holds at exactly ${FROZEN_MODEL_ASSOCIATION_IMPORTS} cross-feature model imports`, () => {
+    it(`holds at the ${FROZEN_MODEL_ASSOCIATION_IMPORTS.length} recorded cross-feature model imports`, () => {
       const found: string[] = [];
       for (const featureDir of featureDirs) {
         for (const file of getAllSourceFiles(featureDir)) {
@@ -715,17 +728,20 @@ describe("Architecture enforcement", () => {
       }
 
       // Thrown rather than asserted so the guidance actually reaches whoever broke it —
-      // Jest's expect() takes no message argument, and a bare "expected 7, got 8"
-      // tells them nothing about what to do.
-      if (found.length !== FROZEN_MODEL_ASSOCIATION_IMPORTS) {
+      // Jest's expect() takes no message argument.
+      found.sort();
+      if (
+        JSON.stringify(found) !==
+        JSON.stringify(FROZEN_MODEL_ASSOCIATION_IMPORTS)
+      ) {
         throw new Error(
-          `Cross-feature model associations moved from ${FROZEN_MODEL_ASSOCIATION_IMPORTS} to ${found.length}.\n` +
-            "This count is frozen on purpose — see ADR-0044.\n" +
-            "If the change is deliberate, update the constant in this file and add a status note there saying why.\n" +
-            `Found:\n  ${found.sort().join("\n  ")}`,
+          "Cross-feature model associations moved.\n" +
+            "This list is frozen on purpose — see ADR-0044.\n" +
+            "If the change is deliberate, update the list in this file and add a status note there saying why.\n" +
+            `Found:\n  ${found.join("\n  ")}`,
         );
       }
-      expect(found.length).toBe(FROZEN_MODEL_ASSOCIATION_IMPORTS);
+      expect(found).toEqual(FROZEN_MODEL_ASSOCIATION_IMPORTS);
     });
   });
 
@@ -752,7 +768,8 @@ describe("Architecture enforcement", () => {
       "truncate",
     ]);
 
-    const FROZEN_REGISTRY_READS = [
+    const FROZEN_REGISTRY_READS: string[] = [
+      // example-domain:start
       "analytics/infrastructure/persistence/TrendRepositorySequelize.ts -> MetricLog",
       "analytics/infrastructure/persistence/VisualizationReadRepositorySequelize.ts -> Metric",
       "metric-log/infrastructure/persistence/repositories/MetricLogQueryRepositorySequelize.ts -> Metric",
@@ -763,6 +780,7 @@ describe("Architecture enforcement", () => {
       "metric/infrastructure/persistence/repositories/MetricReadRepositorySequelize.ts -> MetricLog",
       "metric/infrastructure/persistence/repositories/MetricReadRepositorySequelize.ts -> MetricSettings",
       "metric/infrastructure/persistence/repositories/MetricRepositorySequelize.ts -> MetricCategory",
+      // example-domain:end
     ];
 
     const isModelFile = (file: string) =>
@@ -826,8 +844,10 @@ describe("Architecture enforcement", () => {
     });
 
     it("knows which feature owns each model", () => {
+      // example-domain:start
       expect(ownerOf.get("Metric")).toBe("metric");
       expect(ownerOf.get("MetricSettings")).toBe("metric-settings");
+      // example-domain:end
       expect(ownerOf.get("User")).toBe("auth");
     });
 
@@ -867,7 +887,8 @@ describe("Architecture enforcement", () => {
   // parsed file, so a comment is not read. As above, a write fails, and a read is frozen by
   // the file that makes it.
   describe("cross-feature raw SQL", () => {
-    const FROZEN_SQL_READS = [
+    const FROZEN_SQL_READS: string[] = [
+      // example-domain:start
       "analytics/infrastructure/persistence/VisualizationReadRepositorySequelize.ts -> metric_categories",
       "analytics/infrastructure/persistence/VisualizationReadRepositorySequelize.ts -> metric_settings",
       "analytics/infrastructure/persistence/VisualizationReadRepositorySequelize.ts -> metrics",
@@ -875,6 +896,7 @@ describe("Architecture enforcement", () => {
       "analytics/infrastructure/sql/visualization.sql.ts -> metric_logs",
       "metric-category/infrastructure/persistence/metric-count.ts -> metrics",
       "metric/infrastructure/persistence/repositories/MetricReadRepositorySequelize.ts -> metric_logs",
+      // example-domain:end
     ];
 
     // Which feature owns each table, read from its models.
@@ -1235,7 +1257,7 @@ describe("Architecture enforcement", () => {
     ];
 
     it("finds domain files to check", () => {
-      expect(domainFiles.length).toBeGreaterThan(20);
+      expect(domainFiles.length).toBeGreaterThan(10);
     });
 
     it("constructs no plain Error", () => {
@@ -1258,7 +1280,7 @@ describe("Architecture enforcement", () => {
       .filter((file) => !file.includes(`${path.sep}models${path.sep}`));
 
     it("finds persistence files to check", () => {
-      expect(persistenceFiles.length).toBeGreaterThan(15);
+      expect(persistenceFiles.length).toBeGreaterThan(5);
     });
 
     it("throws no other", () => {
@@ -1276,7 +1298,9 @@ describe("Architecture enforcement", () => {
       );
 
       expect(thrown.sort()).toEqual([
+        // example-domain:start
         "MetricReadMapper.ts: Metric is missing the required userId. This indicates a data integrity issue.",
+        // example-domain:end
         "UserRepositorySequelize.ts: A password is saved only inside a transaction.",
       ]);
       // One whose message is not a literal would be missing above.
@@ -1406,6 +1430,7 @@ describe("Architecture enforcement", () => {
           ),
         );
 
+    // example-domain:start
     const NOOP = "NoopVisualizationInvalidation";
     const NOOP_ALLOWED = [
       "shared/application/ports/VisualizationInvalidationPort.ts",
@@ -1418,6 +1443,7 @@ describe("Architecture enforcement", () => {
             content.includes(NOOP) && !NOOP_ALLOWED.includes(rel),
         )
         .map(([rel]) => rel);
+    // example-domain:end
 
     it("flags an import into a feature's internals, in either spelling", () => {
       expect(
@@ -1476,7 +1502,9 @@ describe("Architecture enforcement", () => {
       "shared/application/ports/MessageIdempotencyPort.ts",
       "shared/infrastructure/queue/SequelizeMessageIdempotency.ts",
       "shared/application/messaging/run-once-then-send.ts",
+      // example-domain:start
       "features/public/metric-log/application/use-cases/GenerateDummyMetricLogsHandler.ts",
+      // example-domain:end
     ];
     const filesMatching = (pattern: RegExp) =>
       getAllSourceFiles(SRC)
@@ -1543,6 +1571,7 @@ describe("Architecture enforcement", () => {
       expect(featureInternalImports(read("worker.ts"))).toEqual([]);
     });
 
+    // example-domain:start
     it("flags the no-op invalidator outside its two allowed files", () => {
       expect(
         noopReferences({
@@ -1572,6 +1601,7 @@ describe("Architecture enforcement", () => {
         expect(content).not.toMatch(/\bbuildMetricLogFeature\(/);
       },
     );
+    // example-domain:end
 
     // The server queues the verification email and the worker sends it
     // (ADR-0067); one wiring keeps the two sides of the queue the same.
@@ -1584,6 +1614,7 @@ describe("Architecture enforcement", () => {
       },
     );
 
+    // example-domain:start
     it.each(["server.ts", "worker.ts"])(
       "%s neither imports the metric-log factory nor builds its cache",
       (entry) => {
@@ -1597,6 +1628,7 @@ describe("Architecture enforcement", () => {
         expect(content).not.toContain("MetricLogCacheRedis");
       },
     );
+    // example-domain:end
 
     // index.ts exports the router, which loads express and every rate limiter. The
     // worker imports src/composition/, so that must stay out of its import chain.

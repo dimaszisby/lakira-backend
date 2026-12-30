@@ -1,16 +1,22 @@
+// example-domain:start
 import { appWith } from "../helpers/app-with.js";
+// example-domain:end
 import {
   api,
   authHeader,
+  // example-domain:start
   createCategory,
   createMetric,
   createMetricLog,
+  // example-domain:end
   createTestUser,
   sessionCookieOf,
 } from "../helpers/test-utils.js";
+// example-domain:start
 import { buildMetricCategoryFeature } from "@/features/metric-category/feature.js";
 import { categoryEntryKey } from "@/features/metric-category/application/cache.constants.js";
 import type { CachePort } from "@/features/metric-category/application/ports/CachePort.js";
+// example-domain:end
 
 /**
  * #509 (ADR-0146). An id in capitals names the same row in Postgres, but it is another text:
@@ -22,6 +28,7 @@ const claimsOf = (token: string) =>
   };
 
 describe("an id sent in capitals (#509)", () => {
+  // example-domain:start
   it("finds a log by its own metric", async () => {
     const { token } = await createTestUser();
     const { metric } = await createMetric(token);
@@ -39,6 +46,7 @@ describe("an id sent in capitals (#509)", () => {
     expect(capitals.status).toBe(200);
     expect(capitals.body).toEqual(usual.body);
   });
+  // example-domain:end
 
   it("lists the members of the caller's own organization", async () => {
     const { token } = await createTestUser();
@@ -68,6 +76,7 @@ describe("an id sent in capitals (#509)", () => {
     expect(claimsOf(res.body.data.token).organizationId).toBe(organizationId);
   });
 
+  // example-domain:start
   it("clears the category's cache entry when a write names it in capitals", async () => {
     const deleted: string[] = [];
     const cache: CachePort = {
@@ -102,4 +111,5 @@ describe("an id sent in capitals (#509)", () => {
       ),
     );
   });
+  // example-domain:end
 });

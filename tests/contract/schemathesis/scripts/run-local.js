@@ -30,7 +30,18 @@ const hookFilePath = path.join(
 
 const DEFAULT_TAGS =
   process.env.SCHEMATHESIS_LOCAL_ENDPOINT_TAGS ??
-  "Auth,Analytics,Metrics,Metric Logs,Metric Settings,Metric Categories,Trends,Organizations";
+  [
+    "Auth",
+    // example-domain:start
+    "Analytics",
+    "Metrics",
+    "Metric Logs",
+    "Metric Settings",
+    "Metric Categories",
+    "Trends",
+    // example-domain:end
+    "Organizations",
+  ].join(",");
 // Operations inside an included tag that no run should send. Each is excluded by name, and
 // carries its reason (fuzz-organization-routes D-01). None today.
 const EXCLUDED_OPERATIONS = [];
@@ -53,7 +64,9 @@ const LOCAL_PROFILE_PRESETS = {
     checks:
       "not_a_server_error,status_code_conformance,content_type_conformance,response_headers_conformance,response_schema_conformance,positive_data_acceptance",
     phases: "examples,coverage,fuzzing",
-    workers: "2",
+    // One: before 3.11.8, Python raises a SystemError now and then when two threads parse code
+    // at once, as Hypothesis does. The run then fails, and says "No issues found" (#549, L31).
+    workers: "1",
     maxExamples: "15",
     maxFailures: "15",
     suppressHealthChecks: "too_slow,filter_too_much",

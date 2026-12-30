@@ -275,9 +275,10 @@ const checks = [
   },
   {
     name: "protected routes reject unauthenticated requests",
-    detail: "GET /metrics without a token — the auth middleware is mounted",
+    detail:
+      "GET /auth/profile without a token — the auth middleware is mounted",
     run: async () => {
-      const { status } = await request("/metrics");
+      const { status } = await request("/auth/profile");
       if (status !== 401) {
         throw new Error(
           `expected 401, got ${status} — auth middleware may not be mounted`,
@@ -332,9 +333,9 @@ const refreshCookieReaches = (headers, requestPath) => {
  * @typedef {object} SessionState
  * @property {string} token the current access token
  * @property {string} cookie the current refresh cookie, `name=value`
- * @property {string} metricId the metric the session created
- * @property {boolean} metricDeleted
  * @property {boolean} loggedOut
+ * @property {string} [metricId] the metric the session created
+ * @property {boolean} [metricDeleted]
  */
 
 /**
@@ -424,6 +425,7 @@ const sessionSteps = [
       return "profile matches the account";
     },
   },
+  // example-domain:start
   {
     name: "session: create a metric",
     detail: "POST /metrics — the database write path",
@@ -465,6 +467,7 @@ const sessionSteps = [
       return "deleted, then 404";
     },
   },
+  // example-domain:end
   {
     name: "session: log out",
     detail: "POST /auth/logout with the refresh cookie",
@@ -500,12 +503,13 @@ const sessionSteps = [
 ];
 
 /**
- * Whatever a failed session left behind: an undeleted metric, an open refresh family.
+ * Whatever a failed session left behind: an open refresh family, and a row it created.
  * Best effort; a failure here is logged and does not change the result.
  *
  * @param {SessionState} state
  */
 const cleanUpSession = async (state) => {
+  // example-domain:start
   if (state.metricId && !state.metricDeleted && state.token) {
     try {
       const { status } = await request(`/metrics/${state.metricId}`, {
@@ -522,6 +526,7 @@ const cleanUpSession = async (state) => {
       );
     }
   }
+  // example-domain:end
   if (state.cookie && !state.loggedOut) {
     try {
       await request("/auth/logout", {
@@ -568,8 +573,6 @@ const runSession = async (failures) => {
   const state = {
     token: "",
     cookie: "",
-    metricId: "",
-    metricDeleted: false,
     loggedOut: false,
   };
   let ran = 0;

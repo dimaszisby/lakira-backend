@@ -26,6 +26,7 @@ const SEED_IDS = {
   secondaryOrg: "00000000-0000-4000-8000-000000000020",
   primaryMembership: "00000000-0000-4000-8000-000000000011",
   secondaryMembership: "00000000-0000-4000-8000-000000000021",
+  // example-domain:start
   revenueCategory: "33333333-cccc-4ccc-8ccc-000000000003",
   productivityCategory: "44444444-dddd-4ddd-8ddd-000000000004",
   revenueMetric: "55555555-eeee-4eee-8eee-000000000005",
@@ -57,14 +58,15 @@ const SEED_IDS = {
   settingsFreeMetric4: "eeeeeeee-eeee-4eee-8eee-000000000022",
   settingsFreeMetric5: "eeeeeeee-eeee-4eee-8eee-000000000023",
   settingsFreeMetric6: "eeeeeeee-eeee-4eee-8eee-000000000024",
+  // example-domain:end
 } as const;
 
-const DELETE_ONLY_METRIC_IDS = [
-  "bbbbbbbb-bbbb-4bbb-8bbb-000000000025",
-  "bbbbbbbb-bbbb-4bbb-8bbb-000000000026",
-  "bbbbbbbb-bbbb-4bbb-8bbb-000000000027",
-  "bbbbbbbb-bbbb-4bbb-8bbb-000000000028",
-];
+// example-domain:start
+const DELETE_ONLY_METRIC_IDS = Array.from(
+  { length: 120 },
+  (_, index) =>
+    `bbbbbbbb-bbbb-4bbb-8bbb-${String(1000 + index).padStart(12, "0")}`,
+);
 
 const EXTRA_DELETABLE_CATEGORY_IDS = Array.from(
   { length: 120 },
@@ -95,24 +97,25 @@ const EXTRA_SETTINGS_FREE_METRIC_IDS = Array.from(
   (_, index) =>
     `eeeeeeee-eeee-4eee-8eee-${String(25 + index).padStart(12, "0")}`,
 );
+// example-domain:end
 
 // Non-owner members of the primary org, for the membership routes (fuzz-organization-routes
 // kit). Index 0 is the fixed PATCH target; the rest are consumed one per DELETE.
 const MEMBER_USER_IDS = Array.from(
-  { length: 41 },
+  { length: 121 },
   (_, index) =>
     `f1f1f1f1-f1f1-4f1f-8f1f-${String(1 + index).padStart(12, "0")}`,
 );
 
 const MEMBER_MEMBERSHIP_IDS = Array.from(
-  { length: 41 },
+  { length: 121 },
   (_, index) =>
     `f2f2f2f2-f2f2-4f2f-8f2f-${String(1 + index).padStart(12, "0")}`,
 );
 
 // Waiting invites of the primary org, consumed one per DELETE /invites/{id} (#514).
 const INVITE_IDS = Array.from(
-  { length: 40 },
+  { length: 120 },
   (_, index) =>
     `f3f3f3f3-f3f3-4f3f-8f3f-${String(1 + index).padStart(12, "0")}`,
 );
@@ -248,19 +251,23 @@ async function seedPeople(
   );
 }
 
+// example-domain:start
 const BASE_DATES = {
   oldest: new Date("2024-12-15T00:00:00.000Z"),
   mid: new Date("2024-12-22T00:00:00.000Z"),
   latest: new Date("2025-01-05T00:00:00.000Z"),
 };
+// example-domain:end
 
 async function clearTables(transaction: Transaction) {
   const qi = sequelize.getQueryInterface();
   const tables = [
+    // example-domain:start
     "metric_logs",
     "metric_settings",
     "metrics",
     "metric_categories",
+    // example-domain:end
     "memberships",
     "organizations",
     "users",
@@ -399,6 +406,7 @@ async function seedData(transaction: Transaction) {
     { transaction },
   );
 
+  // example-domain:start
   const revenueCategory = await models.MetricCategory.create(
     {
       id: SEED_IDS.revenueCategory,
@@ -1064,11 +1072,13 @@ async function seedData(transaction: Transaction) {
     ],
     { transaction },
   );
+  // example-domain:end
 
   return {
     primaryUser,
     secondaryUser,
     people,
+    // example-domain:start
     revenueCategory,
     productivityCategory,
     revenueMetric,
@@ -1098,6 +1108,7 @@ async function seedData(transaction: Transaction) {
     revenueLogs,
     deletableLogs,
     productivityLogs,
+    // example-domain:end
   };
 }
 
@@ -1152,6 +1163,7 @@ async function main() {
       password: "ContractSecondary!123",
       token: secondaryToken,
     },
+    // example-domain:start
     categories: {
       revenue: {
         id: result.revenueCategory.id,
@@ -1180,7 +1192,9 @@ async function main() {
         latestValue: result.productivityLogs[1]?.logValue ?? null,
       },
     },
+    // example-domain:end
     deletable: {
+      // example-domain:start
       categoryIds: [
         result.deletableCategory.id,
         ...result.extraDeletableCategories.map((category) => category.id),
@@ -1205,6 +1219,7 @@ async function main() {
       metricLogIds: result.deletableLogs
         .map((log) => log?.id ?? null)
         .filter(Boolean),
+      // example-domain:end
       membershipIds: MEMBER_MEMBERSHIP_IDS.slice(1),
       inviteIds: INVITE_IDS,
     },

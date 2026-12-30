@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { ZodOpenAPIMetadata } from "@asteasolutions/zod-to-openapi";
 import { registerSchema } from "./openapi-config.js";
+// example-domain:start
 import {
   metricBody,
   metricBodyPartial,
@@ -21,10 +22,13 @@ import {
   generateDummyMetricLogsBody,
 } from "@/features/metric-log/infrastructure/http/schema.zod.js";
 import { isIanaTimeZone, TZ_REGEX } from "@/utils/time-zone.js";
+// example-domain:end
 import {
+  // example-domain:start
   REQUEST_DATE_RANGE,
   requestDatePattern,
   zISODateTime,
+  // example-domain:end
   zNewPassword,
   zPassword,
   zPasswordConfirmation,
@@ -32,6 +36,7 @@ import {
 } from "@/constants/zod/zod-rules.js";
 import { ZodMessages } from "@/constants/zod/zod-messages.js";
 import { EMAIL_RULE } from "@/shared/constants/credential-rules.js";
+// example-domain:start
 import {
   METRIC_DISPLAY_TEXT_RULE,
   METRIC_TREND_RULE,
@@ -40,6 +45,7 @@ import {
   CONTROL_CHARS,
   TRIM_WHITESPACE,
 } from "@/shared/utils/text-validation.js";
+// example-domain:end
 
 // openapi3-ts's `SchemaObject`, which the generator's metadata takes, has no `if`,
 // `then`, `else` or `propertyNames`, though OpenAPI 3.1 allows them: such rules are cast
@@ -51,6 +57,7 @@ const schemaRules = (rules: SchemaRule) => rules as Partial<ZodOpenAPIMetadata>;
 const UUID_PATTERN =
   "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$";
 const UUID_REGEX = new RegExp(UUID_PATTERN);
+// example-domain:start
 // zod's own `datetime()` rule, the one the analytics routes run: UTC with a `Z`, an
 // uppercase `T`, and no offset (#371), in the range every request date has (ADR-0137).
 const UTC_DATETIME_PATTERN = requestDatePattern(
@@ -69,6 +76,7 @@ const NOT_BLANK_TEXT_REGEX = new RegExp(NOT_BLANK_TEXT_PATTERN);
 // and no `.`, which stops at a line break the route accepts (#390 Q21).
 const SEARCH_PATTERN = `[^${TRIM_WHITESPACE}]`;
 const SEARCH_REGEX = new RegExp(SEARCH_PATTERN);
+// example-domain:end
 
 // The pattern every request schema checks (`zEmail`). The spec's own copy once allowed `%`, so it
 // admitted addresses the API answered 400 (#364).
@@ -126,6 +134,7 @@ const queryParamMetadata = (
   },
 });
 
+// example-domain:start
 const deepObjectParamMetadata = (
   name: string,
   description: string,
@@ -410,6 +419,7 @@ export const MetricSettingsCursorQueryParamsSchema = z.object({
       ),
     ),
 });
+// example-domain:end
 
 // Auth Schemas
 export const UserSchema = registerSchema(
@@ -821,6 +831,7 @@ export const VerifyEmailRequestSchema = registerSchema(
   }),
 );
 
+// example-domain:start
 // Metric Category Schemas
 export const MetricCategorySchema = registerSchema(
   "MetricCategory",
@@ -1480,7 +1491,7 @@ const VisualizationQueryRawSchema = z
           in: "query",
           required: false,
           description:
-            "An IANA time zone the server knows. When omitted, the server's `DEFAULT_TZ`: Asia/Jakarta unless the deployment sets another, so the spec names no fixed default. A name that fits the pattern but is not a zone is refused with 400. Leave the parameter out rather than sending an empty string.",
+            "An IANA time zone the server knows. When omitted, the server's `DEFAULT_TZ`: Asia/Jakarta unless the deployment sets another, so the spec names no fixed default. An older name, such as `Asia/Calcutta`, works as the zone's current one, and `meta.tz` returns the name as sent. A name that fits the pattern but is not a zone is refused with 400. Leave the parameter out rather than sending an empty string.",
         },
       }),
     fill: FillEnumSchema.default("none").openapi({
@@ -1560,3 +1571,4 @@ export const DashboardVisualizationQueryParamsSchema =
     .superRefine(({ start, end }, ctx) => {
       validateAbsoluteRange(start, end, ctx);
     });
+// example-domain:end

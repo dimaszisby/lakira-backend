@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+// example-domain:start
 import { z } from "zod";
 import { zDateOptional } from "@/constants/zod/zod-rules.js";
 import { getDashboardVizSchema } from "@/features/public/analytics/infrastructure/http/schema.zod.js";
@@ -22,6 +23,7 @@ import {
   settingsBodyPartial,
   updateDisplayOptionsSchema,
 } from "@/features/public/metric-settings/infrastructure/http/schema.zod.js";
+// example-domain:end
 import { updateUserBody } from "@/features/shared/auth/infrastructure/http/schema.zod.js";
 
 /**
@@ -83,6 +85,7 @@ const HOOK = fs.readFileSync(
   "utf-8",
 );
 
+// example-domain:start
 const BOTH_DATES = {
   required: ["startDate", "deadlineDate"],
   properties: {
@@ -94,6 +97,7 @@ const TIME_FRAME_ON = {
   properties: { timeFrameEnabled: { const: true } },
   required: ["timeFrameEnabled"],
 };
+// example-domain:end
 
 /** Every schema in the spec, nested ones included. */
 function* walk(node: unknown): Generator<Schema> {
@@ -155,6 +159,7 @@ describe("the longest value a request may send", () => {
     ).toEqual([]);
   });
 
+  // example-domain:start
   it("is 64 for the two display options, and 1,000 points for a trend", () => {
     const patch =
       schemas.UpdateDisplayOptionsRequest!.properties!.displayOptions!;
@@ -163,6 +168,7 @@ describe("the longest value a request may send", () => {
     }
     expect(schemas.TrendResponse!.maxItems).toBe(1000);
   });
+  // example-domain:end
 });
 
 describe("request rules in the OpenAPI spec (#371)", () => {
@@ -181,6 +187,7 @@ describe("request rules in the OpenAPI spec (#371)", () => {
     expect(refused({ role: "admin", isPublicProfile: true })).toBe(false);
   });
 
+  // example-domain:start
   it("gives a display option patch a pattern that admits exactly what the route accepts", () => {
     const display =
       schemas.UpdateDisplayOptionsRequest!.properties!.displayOptions!;
@@ -275,6 +282,7 @@ describe("request rules in the OpenAPI spec (#371)", () => {
       expect(settingsBodyPartial.safeParse(dates).success).toBe(accepted);
     },
   );
+  // example-domain:end
 
   // Schemathesis 4.4.4's coverage phase recurses on such an `allOf` until Hypothesis aborts
   // the worker, and the run still exits 0 having skipped the operation.
@@ -287,6 +295,7 @@ describe("request rules in the OpenAPI spec (#371)", () => {
     expect(offending).toEqual([]);
   });
 
+  // example-domain:start
   it.each(["/analytics/metrics/{metricId}", "/analytics/dashboard"])(
     "states every range rule of %s in its parameters",
     (route) => {
@@ -304,8 +313,10 @@ describe("request rules in the OpenAPI spec (#371)", () => {
       expect(described.tz).toContain("not a zone is refused");
     },
   );
+  // example-domain:end
 });
 
+// example-domain:start
 // #421 (ADR-0137). The contract run sends what the pattern admits, whatever the format says: a
 // pattern that only refused year 0 admitted "", which the API answers 400.
 describe("the other request dates' pattern", () => {
@@ -454,6 +465,7 @@ describe("the analytics range's date-time pattern (#371)", () => {
     },
   );
 });
+// example-domain:end
 
 // ADR-0107 decision 2. Python's `\s`, `\d` and `\w` read Unicode, and JavaScript's do not, or
 // read another set of it: Python calls U+001C a space and U+FEFF not one.
@@ -468,6 +480,7 @@ describe("patterns the contract run reads (#390 Q21)", () => {
     );
   });
 
+  // example-domain:start
   type SearchParameter = Parameter & { schema: Schema };
   const parameter = (route: string, name: string) =>
     (spec.paths[route]!.get!.parameters! as SearchParameter[]).find(
@@ -521,8 +534,10 @@ describe("patterns the contract run reads (#390 Q21)", () => {
     expect(search.route("\n a \u2028")).toBe(true);
     expect(search.route("")).toBe(false);
   });
+  // example-domain:end
 });
 
+// example-domain:start
 // The routes refuse a control character anywhere, trim the text, then refuse it empty. The spec
 // said only the first, so it allowed a name of spaces that the API answers with 400 (#544).
 describe("names and units of nothing but blanks (#544)", () => {
@@ -600,8 +615,10 @@ describe("the filters of the lists (#543)", () => {
     },
   );
 });
+// example-domain:end
 
 describe("the contract hook's rewrites on the #371 operations", () => {
+  // example-domain:start
   it("names a rule (ADR-0107) in each rewrite the spec states only in prose", () => {
     for (const helper of [
       "_normalize_range",
@@ -635,11 +652,14 @@ describe("the contract hook's rewrites on the #371 operations", () => {
       JSON.stringify(schemas.UpdateMetricSettingsRequest!.anyOf),
     ).toContain("any other is refused with 400");
   });
+  // example-domain:end
 
   it("no longer rewrites what the spec now refuses itself", () => {
     expect(HOOK).not.toContain('body.pop("password"');
     expect(HOOK).not.toContain('body.pop("email"');
+    // example-domain:start
     expect(HOOK).not.toContain("_normalize_dashboard_limit");
     expect(HOOK).not.toContain('"timeFrameEnabled": False');
+    // example-domain:end
   });
 });

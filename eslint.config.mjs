@@ -123,7 +123,7 @@ const FEATURE_DEEP_IMPORTS = {
 // Same, minus Sequelize model files. Applied only to the three files that import another
 // feature's models (MODEL_ASSOCIATION_FILES below). Those are frozen as a recorded debt — cross-module foreign
 // keys are the deepest coupling, ID-only references the destination (ADR-0044
-// decision 4). The count is frozen at 7 by __tests__/unit/architecture.test.ts — see
+// decision 4). They are frozen by name in __tests__/unit/architecture.test.ts — see
 // docs/internal/initiatives/feature-boundaries/decisions.md D-02 and D-03.
 // A lookahead excludes `infrastructure/persistence/models/` and nothing else. The glob
 // version enumerated the allowed subpaths instead, because a `!…/models/**` negation had no
@@ -339,15 +339,17 @@ const FEATURE_DOOR_SCHEMAS = featureDoor(
   "/infrastructure/http/schema\\.zod(?:\\.js)?",
 );
 
+// example-domain:start
 // The three files that import another feature's models, and no other (ADR-0074 D-05). The
 // globs once covered all 11 model files and any feature's MetricReadMapper.ts or
-// TrendRepositorySequelize.ts. architecture.test.ts freezes the imports at 7: three model
+// TrendRepositorySequelize.ts. architecture.test.ts freezes the seven imports: three model
 // files imported others' for members nothing read, until #446.
 const MODEL_ASSOCIATION_FILES = [
   "src/features/public/metric/infrastructure/persistence/models/metric.sequelize.ts",
   "src/features/public/metric/infrastructure/persistence/mappers/MetricReadMapper.ts",
   "src/features/public/analytics/infrastructure/persistence/TrendRepositorySequelize.ts",
 ];
+// example-domain:end
 
 // Every block below restates these: a later block that sets no-restricted-imports
 // replaces the rule for the files it matches.
@@ -683,6 +685,7 @@ export default [
       ],
     },
   },
+  // example-domain:start
   {
     // The frozen exception: the files that import another feature's models.
     files: MODEL_ASSOCIATION_FILES,
@@ -701,6 +704,7 @@ export default [
       ],
     },
   },
+  // example-domain:end
   {
     files: [`src/features/*/*/domain/**/*.${EXT}`],
     rules: {

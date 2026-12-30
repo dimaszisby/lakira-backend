@@ -3,19 +3,25 @@ import type { Model } from "sequelize";
 import { NotFoundError } from "@/shared/domain/errors/DomainError.js";
 import { UserRepositorySequelize } from "@/features/auth/infrastructure/persistence/UserRepositorySequelize.js";
 import { MembershipRepositorySequelize } from "@/features/auth/infrastructure/persistence/MembershipRepositorySequelize.js";
+// example-domain:start
 import { MetricCategoryRepositorySequelize } from "@/features/metric-category/infrastructure/persistence/repositories/MetricCategoryRepositorySequelize.js";
 import { MetricRepositorySequelize } from "@/features/metric/infrastructure/persistence/repositories/MetricRepositorySequelize.js";
+// example-domain:end
 import { models } from "@/infrastructure/db/models.js";
+// example-domain:start
 import {
   api,
   authHeader,
   createCategory,
   createTestUser,
 } from "../helpers/test-utils.js";
+// example-domain:end
 import {
+  // example-domain:start
   TEST_ORG_ID,
   createMetricCategoryRow,
   createMetricRow,
+  // example-domain:end
   createUserRow,
 } from "../helpers/db-fixtures.js";
 
@@ -50,7 +56,9 @@ const deleteRightAfterUpdate = (model: { prototype: Model }) => {
 describe("a row deleted while it is being written (#424 K44)", () => {
   const users = new UserRepositorySequelize();
   const memberships = new MembershipRepositorySequelize();
+  // example-domain:start
   const categories = new MetricCategoryRepositorySequelize();
+  // example-domain:end
 
   afterEach(() => jest.restoreAllMocks());
 
@@ -91,6 +99,7 @@ describe("a row deleted while it is being written (#424 K44)", () => {
       );
     });
 
+    // example-domain:start
     it("a category", async () => {
       const { id: userId } = await createUserRow();
 
@@ -98,6 +107,7 @@ describe("a row deleted while it is being written (#424 K44)", () => {
         categories.update(userId, TEST_ORG_ID, GONE, { color: "#000000" }),
       ).rejects.toMatchObject(notFound("Metric Category not found"));
     });
+    // example-domain:end
   });
 
   describe("between the write and the read after it", () => {
@@ -121,6 +131,7 @@ describe("a row deleted while it is being written (#424 K44)", () => {
       );
     });
 
+    // example-domain:start
     it("a category", async () => {
       const { id: userId } = await createUserRow();
       const { id } = await createMetricCategoryRow(userId);
@@ -143,8 +154,10 @@ describe("a row deleted while it is being written (#424 K44)", () => {
         notFound("Metric not found"),
       );
     });
+    // example-domain:end
   });
 
+  // example-domain:start
   it("answers PUT /metric-categories/{id} with a 404, not a 500", async () => {
     const { token } = await createTestUser();
     const { category } = await createCategory(token);
@@ -158,4 +171,5 @@ describe("a row deleted while it is being written (#424 K44)", () => {
     expect(res.status).toBe(404);
     expect(res.body.message).toBe("Metric Category not found");
   });
+  // example-domain:end
 });

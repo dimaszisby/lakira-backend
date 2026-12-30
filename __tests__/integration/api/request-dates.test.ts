@@ -1,8 +1,10 @@
 import {
   api,
   authHeader,
+  // example-domain:start
   createMetric,
   createMetricLog,
+  // example-domain:end
   createTestUser,
 } from "../helpers/test-utils.js";
 
@@ -19,17 +21,21 @@ const cursor = (value: Record<string, unknown>) =>
  */
 describe("dates in requests", () => {
   let token: string;
+  // example-domain:start
   let metricId: string;
   let settingsId: string;
+  // example-domain:end
 
   beforeEach(async () => {
     token = (await createTestUser()).token;
+    // example-domain:start
     metricId = (await createMetric(token)).metric.id;
     const list = await api
       .get("/api/v1/metric-settings")
       .set("Authorization", authHeader(token))
       .query({ "filter[metricId]": metricId });
     settingsId = list.body.data.items[0].id;
+    // example-domain:end
   });
 
   const get = (path: string, query: Record<string, string>) =>
@@ -38,6 +44,7 @@ describe("dates in requests", () => {
       .query(query)
       .set("Authorization", authHeader(token));
 
+  // example-domain:start
   const putDates = (startDate: unknown, deadlineDate: unknown) =>
     api
       .put(`/api/v1/metric-settings/${settingsId}`)
@@ -46,7 +53,9 @@ describe("dates in requests", () => {
 
   const fields = (res: { body: { errors?: Array<{ field: string }> } }) =>
     res.body.errors?.map((e) => e.field);
+  // example-domain:end
 
+  // example-domain:start
   it.each([
     "0000-06-01T00:00:00Z",
     // Year 1 as written, and year 0 in UTC; then 9999, and 10000.
@@ -205,6 +214,7 @@ describe("dates in requests", () => {
       `${deadline.slice(0, 10)}T00:00:00.000Z`,
     ]);
   });
+  // example-domain:end
 
   it("refuses a made-up cursor on both organization lists", async () => {
     const made = [

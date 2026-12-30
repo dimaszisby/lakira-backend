@@ -2,8 +2,10 @@ import { describe, beforeEach, it, expect, jest } from "@jest/globals";
 import type { AuthRequest } from "@/types/request.context.js";
 import type { Response, NextFunction } from "express";
 import { createErrorHandler } from "@/shared/middleware/error.js";
+// example-domain:start
 import { Metric } from "@/features/metric/domain/entities/Metric.js";
 import { buildMetricSettings } from "../../factories/metric-settings.js";
+// example-domain:end
 import { InvalidTokenError } from "@/features/auth/domain/errors/InvalidTokenError.js";
 import {
   ConflictError,
@@ -67,6 +69,7 @@ const envelopeFor = (fn: () => unknown) => {
   return { status, body };
 };
 
+// example-domain:start
 const baseMetricProps = {
   id: "metric-1",
   userId: "user-1",
@@ -85,12 +88,14 @@ const metric = () => Metric.fromPersistence({ ...baseMetricProps });
 const LONG = "x".repeat(5000);
 // "Invalid" means control characters or unpaired surrogates — not punctuation.
 const UNPAIRED_SURROGATE = "bad\uD800value";
+// example-domain:end
 
 describe("domain throws produce a stable error envelope", () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
+  // example-domain:start
   describe("Metric entity", () => {
     it.each([
       ["rename: empty", () => metric().rename("   ")],
@@ -162,6 +167,7 @@ describe("domain throws produce a stable error envelope", () => {
       expect(body.message).not.toBe("Something went wrong!");
     });
   });
+  // example-domain:end
 
   // The existing "domain error" precedent, which extends AppError today. Its status
   // must survive the refactor unchanged, or every unauthenticated request changes shape.
@@ -181,7 +187,7 @@ describe("domain throws produce a stable error envelope", () => {
     [ValidationError, 400, "Passwords do not match"],
     [UnauthorizedError, 401, "Invalid email or password"],
     [ForbiddenError, 403, "Forbidden: only owner or admin can invite members"],
-    [NotFoundError, 404, "Metric not found"],
+    [NotFoundError, 404, "User not found"],
     [ConflictError, 409, "Email already in use"],
   ])("%p → %i with its own message", (ErrorClass, expected, message) => {
     const { status, body } = envelopeFor(() => {

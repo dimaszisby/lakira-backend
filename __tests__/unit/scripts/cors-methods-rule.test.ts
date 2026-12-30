@@ -46,7 +46,9 @@ describe("CORS methods rule (CFG-CORS-001)", () => {
   it("passes on the real pipeline, and sees the organization router's PATCH route", () => {
     const routers = [
       "src/features/shared/auth/infrastructure/http/organization.router.ts",
+      // example-domain:start
       "src/features/public/metric-settings/infrastructure/http/router.ts",
+      // example-domain:end
     ];
     const result = evaluate(
       read("src/shared/middleware/http-pipeline.ts"),

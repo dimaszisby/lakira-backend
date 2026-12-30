@@ -1,6 +1,8 @@
 import { describe, it, expect } from "@jest/globals";
 import { getOpenApiDocumentation } from "@/lib/openapi/openapi-docs.js";
 import { envelopeStatus } from "@/shared/utils/error-envelope.js";
+import { loadEnvOrExit } from "@/config/envManager.js";
+import { withTestEnv } from "../../helpers/env-test-utils.js";
 
 // Kit openapi-contract-polish (B-47, audit S14): the probes, the error
 // envelope's status, and the 413 and 415 every body can trigger.
@@ -140,7 +142,7 @@ describe("OpenAPI: the shared pipeline's answers (D-03, #374 Z20)", () => {
     "documents %s on every operation behind the body parser",
     (status) => {
       const all = behindParsers();
-      expect(all.length).toBeGreaterThan(40);
+      expect(all.length).toBeGreaterThan(20);
       const missing = all
         .filter(({ operation }) => !operation.responses[status])
         .map(({ name }) => name);
@@ -181,7 +183,7 @@ describe("OpenAPI: the shared pipeline's answers (D-03, #374 Z20)", () => {
           ({ operation }) => Boolean(operation.responses["304"]) === listed,
         )
         .map(({ name }) => name);
-    expect(names(true).length).toBeGreaterThan(15);
+    expect(names(true).length).toBeGreaterThan(5);
     expect(names(true).filter((name) => !name.startsWith("GET "))).toEqual([]);
     expect(names(false).filter((name) => name.startsWith("GET "))).toEqual([]);
   });
@@ -212,6 +214,7 @@ describe("OpenAPI: the shared pipeline's answers (D-03, #374 Z20)", () => {
   });
 });
 
+// example-domain:start
 describe("OpenAPI: GET /metrics/{id} says what a null relation means (#374 Z21)", () => {
   type Detail = {
     allOf: [unknown, { properties: Record<string, { anyOf: unknown[] }> }];
@@ -237,7 +240,33 @@ describe("OpenAPI: GET /metrics/{id} says what a null relation means (#374 Z21)"
     }
   });
 });
+// example-domain:end
 
+// #549 (L22, L23). The integration tests fail on an answer the spec leaves out, and on
+// nothing it lists too many of.
+describe("OpenAPI: what an operation cannot answer", () => {
+  it("lists no 409 on a read or on the login", () => {
+    const listed = operations()
+      .filter(({ name }) => /^GET |^POST \/auth\/login$/.test(name))
+      .filter(({ operation }) => "409" in operation.responses)
+      .map(({ name }) => name);
+    expect(listed).toEqual([]);
+  });
+
+  it("shows a refresh cookie that lives as long as the default", async () => {
+    const env = await withTestEnv(() => loadEnvOrExit(), {
+      overrides: { REFRESH_TOKEN_TTL_DAYS: undefined },
+    });
+    const { headers } = getOpenApiDocumentation().components as unknown as {
+      headers: { RefreshCookie: { example: string } };
+    };
+    expect(headers.RefreshCookie.example).toContain(
+      `Max-Age=${env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60};`,
+    );
+  });
+});
+
+// example-domain:start
 describe("OpenAPI: the tz parameter names no fixed default (#374 Z24)", () => {
   it.each(["GET /analytics/dashboard", "GET /analytics/metrics/{metricId}"])(
     "%s leaves the default to DEFAULT_TZ",
@@ -251,3 +280,4 @@ describe("OpenAPI: the tz parameter names no fixed default (#374 Z24)", () => {
     },
   );
 });
+// example-domain:end

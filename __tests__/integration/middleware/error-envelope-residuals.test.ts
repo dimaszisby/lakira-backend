@@ -33,10 +33,7 @@ describe("error envelope residuals", () => {
     );
   });
 
-  // Discovered in review (kit D-04): Express raises a URIError with status 400
-  // but no `expose` when a path parameter is not valid percent-encoding, and it
-  // used to become a masked 500 and a Sentry event. Only reachable behind auth,
-  // because the guard runs before the router decodes the parameter.
+  // example-domain:start
   // Out of scope (plan): an unknown path under an authenticated router answers
   // 401 before routing can find nothing. Pinned so a change is deliberate.
   it("answers an unknown path under an authenticated router with 401", async () => {
@@ -45,13 +42,17 @@ describe("error envelope residuals", () => {
     expect(res.status).toBe(401);
     expect(res.body).toMatchObject({ status: "fail" });
   });
+  // example-domain:end
 
+  // Discovered in review (kit D-04): Express raises a URIError with status 400
+  // but no `expose` when a path parameter is not valid percent-encoding, and it
+  // used to become a masked 500 and a Sentry event.
   describe("undecodable path parameters", () => {
     it("answers with a 400 envelope that does not echo the parameter", async () => {
       const { token } = await createTestUser();
 
       const res = await api
-        .get("/api/v1/metrics/%zz/trends")
+        .get("/api/v1/organizations/%zz/members")
         .set("Authorization", authHeader(token));
 
       expect(res.status).toBe(400);

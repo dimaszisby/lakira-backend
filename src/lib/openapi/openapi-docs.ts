@@ -22,6 +22,7 @@ import {
   ResetPasswordRequestSchema,
   RateLimitErrorSchema,
   VerifyEmailRequestSchema,
+  // example-domain:start
   MetricCategorySchema,
   CreateMetricCategoryRequestSchema,
   UpdateMetricCategoryRequestSchema,
@@ -58,6 +59,7 @@ import {
   DashboardVisualizationResponseSchema,
   VisualizationQueryParamsSchema,
   DashboardVisualizationQueryParamsSchema,
+  // example-domain:end
   SuccessResponseSchema,
   RefreshResponseSchema,
   SwitchOrgRequestSchema,
@@ -72,11 +74,15 @@ import {
   MembershipPageQuerySchema,
   UserOrganizationListResponseSchema,
   WaitingInviteListResponseSchema,
+  // example-domain:start
   successEnvelope,
+  // example-domain:end
 } from "./openapi-schemas.js";
 import {
   GetByIdParamSchema,
+  // example-domain:start
   GetTrendParamsSchema,
+  // example-domain:end
 } from "@/types/api/zod-request-params.schema.js";
 
 // The refresh cookie as login sets it: 64 random bytes in base64url, 86 characters
@@ -92,9 +98,8 @@ const refreshCookie = (description: string) =>
     });
 
 // Response headers, declared once in openapi-config.ts (kit
-// error-envelope-residuals, D-09). A route that sets the refresh cookie, clears
-// it, or sends the analytics validator points at these; it does not describe
-// the header again.
+// error-envelope-residuals, D-09). A route that sends one of them points at it here;
+// it does not describe the header again.
 const REFRESH_COOKIE_HEADERS = {
   "Set-Cookie": { $ref: "#/components/headers/RefreshCookie" },
 };
@@ -106,6 +111,7 @@ const CLEARED_REFRESH_COOKIE_HEADERS = {
 const RETRY_AFTER_HEADER = {
   "Retry-After": { $ref: "#/components/headers/RetryAfter" },
 };
+// example-domain:start
 const VALIDATOR_HEADERS = {
   ETag: { $ref: "#/components/headers/ETag" },
   "Cache-Control": { $ref: "#/components/headers/VisualizationCacheControl" },
@@ -123,6 +129,7 @@ const conditionalRequestHeaders = z.object({
     example: '"mJ3k0sVw2xQ9uYtR1aBcDeFgHiJ"',
   }),
 });
+// example-domain:end
 
 // Register all schemas with the OpenAPIRegistry
 // This is done in openapi-schemas.ts directly using registry.register
@@ -209,9 +216,6 @@ registry.registerPath({
     403: {
       $ref: "#/components/responses/ForbiddenError",
     },
-    409: {
-      $ref: "#/components/responses/ConflictError",
-    },
     500: {
       $ref: "#/components/responses/InternalServerError",
     },
@@ -235,9 +239,6 @@ registry.registerPath({
     },
     401: {
       $ref: "#/components/responses/UnauthorizedError",
-    },
-    409: {
-      $ref: "#/components/responses/ConflictError",
     },
     500: {
       $ref: "#/components/responses/InternalServerError",
@@ -1410,6 +1411,7 @@ registry.registerPath({
   },
 });
 
+// example-domain:start
 // Define paths for Metric Categories
 registry.registerPath({
   method: "post",
@@ -1507,9 +1509,6 @@ registry.registerPath({
     },
     404: {
       $ref: "#/components/responses/NotFoundError",
-    },
-    409: {
-      $ref: "#/components/responses/ConflictError",
     },
     500: {
       $ref: "#/components/responses/InternalServerError",
@@ -1700,9 +1699,6 @@ registry.registerPath({
     404: {
       $ref: "#/components/responses/NotFoundError",
     },
-    409: {
-      $ref: "#/components/responses/ConflictError",
-    },
     500: {
       $ref: "#/components/responses/InternalServerError",
     },
@@ -1890,9 +1886,6 @@ registry.registerPath({
     404: {
       $ref: "#/components/responses/NotFoundError",
     },
-    409: {
-      $ref: "#/components/responses/ConflictError",
-    },
     500: {
       $ref: "#/components/responses/InternalServerError",
     },
@@ -1926,9 +1919,6 @@ registry.registerPath({
     },
     404: {
       $ref: "#/components/responses/NotFoundError",
-    },
-    409: {
-      $ref: "#/components/responses/ConflictError",
     },
     500: {
       $ref: "#/components/responses/InternalServerError",
@@ -2243,9 +2233,6 @@ registry.registerPath({
     404: {
       $ref: "#/components/responses/NotFoundError",
     },
-    409: {
-      $ref: "#/components/responses/ConflictError",
-    },
     500: {
       $ref: "#/components/responses/InternalServerError",
     },
@@ -2502,6 +2489,8 @@ registry.registerPath({
     },
   },
 });
+
+// example-domain:end
 
 registry.registerPath({
   method: "get",

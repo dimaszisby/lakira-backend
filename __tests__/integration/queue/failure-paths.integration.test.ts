@@ -128,7 +128,7 @@ describe("the queue's failure paths against a broker", () => {
 
   // X63: a work queue declared with other arguments makes assertTopology fail in setup.
   it("survives a channel whose setup fails, and reports the queue unavailable", async () => {
-    const queue = QUEUES.METRIC_LOG_GENERATE_DUMMY;
+    const queue = QUEUES.AUTH_SEND_ACCOUNT_NOTICE;
     const rejections: unknown[] = [];
     const onRejection = (reason: unknown) => rejections.push(reason);
     process.on("unhandledRejection", onRejection);
@@ -251,7 +251,7 @@ describe("the queue's failure paths against a broker", () => {
 
   // Y61, the issue's repro: the worker consumed nothing once the broker closed its channel.
   it("reopens a consumer's channel once the broker accepts its declarations again", async () => {
-    const queue = QUEUES.METRIC_LOG_GENERATE_DUMMY;
+    const queue = QUEUES.AUTH_SEND_ACCOUNT_NOTICE;
     const handled: unknown[] = [];
     try {
       await mismatch(inspector, queue);
@@ -284,7 +284,7 @@ describe("the queue's failure paths against a broker", () => {
     }
   });
 
-  /** A consumer on the dummy-logs queue that records each message id it handles. */
+  /** A consumer that records each message id it handles. */
   const recordingConsumer = (queue: string, handled: unknown[]) => {
     const consumer = new RabbitMQConsumer({
       slots: new JobSlots(10),
@@ -301,7 +301,7 @@ describe("the queue's failure paths against a broker", () => {
   // Review M2: a consumed queue deleted at runtime cancels its consumer and leaves the
   // channel open, so before this the worker consumed nothing from it again.
   it("consumes again after the broker cancels the consumer by deleting its queue", async () => {
-    const queue = QUEUES.METRIC_LOG_GENERATE_DUMMY;
+    const queue = QUEUES.AUTH_SEND_ACCOUNT_NOTICE;
     const handled: unknown[] = [];
     try {
       recordingConsumer(queue, handled);
@@ -329,7 +329,7 @@ describe("the queue's failure paths against a broker", () => {
   // Review L4: on a reconnect of the whole connection the library sets the channel up
   // itself, and the reopen must not open a second one beside it.
   it("leaves one consumer after the whole connection reconnects", async () => {
-    const queue = QUEUES.METRIC_LOG_GENERATE_DUMMY;
+    const queue = QUEUES.AUTH_SEND_ACCOUNT_NOTICE;
     const handled: unknown[] = [];
     try {
       recordingConsumer(queue, handled);
@@ -358,7 +358,7 @@ describe("the queue's failure paths against a broker", () => {
 
   // Y61: the API's publisher did not redeclare the queue either.
   it("reopens the publisher's channel once the broker accepts its declarations again", async () => {
-    const queue = QUEUES.METRIC_LOG_GENERATE_DUMMY;
+    const queue = QUEUES.AUTH_SEND_ACCOUNT_NOTICE;
     try {
       await mismatch(inspector, queue);
       const publisher = new RabbitMQPublisher();
@@ -387,7 +387,7 @@ describe("the queue's failure paths against a broker", () => {
   // #313 (audit 2026-11-14 Y62): a refused channel is reported once per outage, though
   // every reopen attempt fails the same way.
   it("reports a refused publisher channel once while every reopen fails", async () => {
-    const queue = QUEUES.METRIC_LOG_GENERATE_DUMMY;
+    const queue = QUEUES.AUTH_SEND_ACCOUNT_NOTICE;
     try {
       await mismatch(inspector, queue);
       // A fresh publisher, connection and all, whose reportError is recorded: the app the

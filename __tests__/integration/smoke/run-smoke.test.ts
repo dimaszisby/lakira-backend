@@ -73,6 +73,19 @@ const runSmoke = (env: Record<string, string>) =>
     child.on("close", (code) => resolve({ code, output }));
   });
 
+/** The steps of the signed-in session, after the four checks that need no account. */
+const SESSION = [
+  "session: log in",
+  "session: refresh with the cookie",
+  "session: read the profile",
+  // example-domain:start
+  "session: create a metric",
+  "session: delete the metric",
+  // example-domain:end
+  "session: log out",
+  "session: the logged-out cookie is refused",
+];
+
 describe("tests/smoke/run-smoke.mjs against the real app", () => {
   it("passes every check and the whole session, and logs nothing secret", async () => {
     const { token, payload } = await createTestUser();
@@ -82,19 +95,11 @@ describe("tests/smoke/run-smoke.mjs against the real app", () => {
       SMOKE_PASSWORD: payload.password,
     });
 
-    expect(output).toContain("all 11 checks passed");
+    expect(output).toContain(`all ${4 + SESSION.length} checks passed`);
     expect(code).toBe(0);
     // A browser would send the cookie to logout (ADR-0096).
     expect(output).toContain("its path covers /auth/logout");
-    for (const step of [
-      "session: log in",
-      "session: refresh with the cookie",
-      "session: read the profile",
-      "session: create a metric",
-      "session: delete the metric",
-      "session: log out",
-      "session: the logged-out cookie is refused",
-    ]) {
+    for (const step of SESSION) {
       expect(output).toContain(`PASS  ${step}`);
     }
     expect(output).not.toContain(payload.password);
@@ -102,12 +107,14 @@ describe("tests/smoke/run-smoke.mjs against the real app", () => {
     expect(output).not.toMatch(JWT_PATTERN);
     expect(output).not.toMatch(/_refresh=/);
 
+    // example-domain:start
     // The metric it created is gone.
     const list = await api
       .get("/api/v1/metrics")
       .set("Authorization", authHeader(token));
     expect(list.status).toBe(200);
     expect(list.body.data.items).toHaveLength(0);
+    // example-domain:end
   }, 30_000);
 
   it("fails on a wrong password, naming the log-in step", async () => {
@@ -120,7 +127,7 @@ describe("tests/smoke/run-smoke.mjs against the real app", () => {
 
     expect(code).toBe(1);
     expect(output).toContain("FAIL  session: log in");
-    expect(output).toContain("6 later step(s) not run");
+    expect(output).toContain(`${SESSION.length - 1} later step(s) not run`);
     expect(output).not.toContain("not-the-password-1A!");
   }, 30_000);
 

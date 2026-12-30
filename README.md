@@ -17,6 +17,7 @@ REST API backend for Lakira, a personal metrics tracking platform. Built with Ex
 
 - Node.js 24 (`nvm use` will pick the right version from `.nvmrc`)
 - Docker & Docker Compose (for PostgreSQL, Redis, and RabbitMQ)
+- `jq`, for `npm test`: the tests of the Claude Code hooks run scripts that need it
 
 ## Quick Start
 

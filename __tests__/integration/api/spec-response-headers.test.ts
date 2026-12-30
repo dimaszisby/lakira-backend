@@ -4,8 +4,10 @@ import {
   api,
   authHeader,
   buildUserPayload,
+  // example-domain:start
   createCategory,
   createMetric,
+  // example-domain:end
   createTestUser,
 } from "../helpers/test-utils.js";
 import { APP_SHORT_NAME } from "@/config/app-name.js";
@@ -148,6 +150,7 @@ describe("the response headers the spec declares are sent", () => {
     expect(refreshCookie(res)).toMatch(new RegExp(`^${REFRESH_COOKIE_NAME}=;`));
   });
 
+  // example-domain:start
   it.each(["/analytics/dashboard", "/analytics/metrics/{metricId}"])(
     "GET %s sends the validator on the 200 and on the 304",
     async (route) => {
@@ -178,4 +181,5 @@ describe("the response headers the spec declares are sent", () => {
       expect(second.text).toBe("");
     },
   );
+  // example-domain:end
 });

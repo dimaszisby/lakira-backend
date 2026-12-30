@@ -10,6 +10,7 @@ const uniqueSuffix = () =>
 
 export const uniqueName = (prefix: string) => `${prefix}-${uniqueSuffix()}`;
 
+// example-domain:start
 const isoDate = (offsetDays = 0) => {
   const date = new Date(Date.now() + offsetDays * 24 * 60 * 60 * 1000);
   return date.toISOString().split("T")[0];
@@ -18,6 +19,7 @@ const isoDate = (offsetDays = 0) => {
 let logSequence = 0;
 const nextLogTimestamp = () =>
   new Date(Date.now() + logSequence++ * 1000).toISOString();
+// example-domain:end
 
 export const buildUserPayload = (
   overrides: Partial<Record<string, any>> = {},
@@ -99,6 +101,7 @@ export const createVerifiedTestUser = async (
   return created;
 };
 
+// example-domain:start
 export const buildCategoryPayload = (
   overrides: Partial<Record<string, any>> = {},
 ) => ({
@@ -230,3 +233,4 @@ export const createMetricLog = async (
 
   return { log: res.body.data, payload };
 };
+// example-domain:end

@@ -1,10 +1,10 @@
 """
 Schemathesis hook that injects deterministic IDs sourced from tmp/contract-seed.json.
 
-The hook ensures Hypothesis-generated cases always reference seeded metrics,
-metric settings, and metric logs so stateful endpoints hit real resources
-instead of random UUIDs that would 404. It also signs every request in, and gives
-the routes that need a password, a link or a session a person who has one (#248).
+The hook ensures Hypothesis-generated cases always reference seeded rows, so stateful
+endpoints hit real resources instead of random UUIDs that would 404. It also signs every
+request in, and gives the routes that need a password, a link or a session a person who has
+one (#248).
 """
 
 from __future__ import annotations
@@ -13,20 +13,26 @@ import json
 import os
 import sys
 import uuid
+# example-domain:start
 from datetime import datetime, timedelta, timezone
+# example-domain:end
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, NoReturn, Optional
 from urllib.parse import urlparse
 
+# example-domain:start
 import math
+# example-domain:end
 import re
 import schemathesis
 from schemathesis import GenerationMode
 from schemathesis.core.control import SkipTest
+# example-domain:start
 try:  # Python 3.9+ stdlib
     from zoneinfo import ZoneInfo
 except Exception:  # pragma: no cover - fallback for older runtimes
     ZoneInfo = None
+# example-domain:end
 
 SEED_FILE = Path(
     os.getenv("SCHEMATHESIS_SEED_FILE", "")
@@ -47,8 +53,10 @@ def _load_seed() -> Dict[str, Any]:
 
 
 SEED_DATA = _load_seed()
+# example-domain:start
 METRICS = SEED_DATA.get("metrics") or {}
 CATEGORIES = SEED_DATA.get("categories") or {}
+# example-domain:end
 DELETABLE = SEED_DATA.get("deletable") or {}
 PRIMARY_USER = SEED_DATA.get("primaryUser") or {}
 PRIMARY_USER_EMAIL = PRIMARY_USER.get("email")
@@ -62,6 +70,7 @@ PRIMARY_USER_TOKEN = os.getenv("SCHEMATHESIS_LOCAL_TOKEN") or PRIMARY_USER.get("
 PEOPLE = list(SEED_DATA.get("people") or [])
 
 
+# example-domain:start
 def _pick_metric(keys: tuple[str, ...]) -> Optional[Dict[str, Any]]:
     for key in keys:
         if key in METRICS:
@@ -69,8 +78,10 @@ def _pick_metric(keys: tuple[str, ...]) -> Optional[Dict[str, Any]]:
     for entry in METRICS.values():
         return entry
     return None
+# example-domain:end
 
 
+# example-domain:start
 def _pick_category(keys: tuple[str, ...]) -> Optional[Dict[str, Any]]:
     for key in keys:
         if key in CATEGORIES:
@@ -78,6 +89,7 @@ def _pick_category(keys: tuple[str, ...]) -> Optional[Dict[str, Any]]:
     for entry in CATEGORIES.values():
         return entry
     return None
+# example-domain:end
 
 
 def _rotate_ids_for_worker(values: list[str]) -> list[str]:
@@ -89,6 +101,7 @@ def _rotate_ids_for_worker(values: list[str]) -> list[str]:
     return values[offset:] + values[:offset]
 
 
+# example-domain:start
 PRIMARY_METRIC = _pick_metric(("revenue", "productivity"))
 PRIMARY_METRIC_ID = (PRIMARY_METRIC or {}).get("id")
 PRIMARY_SETTINGS_ID = (PRIMARY_METRIC or {}).get("settingsId")
@@ -104,14 +117,15 @@ DELETABLE_SETTINGS_IDS = _rotate_ids_for_worker(
     list(DELETABLE.get("metricSettingsIds") or [])
 )
 DELETABLE_LOG_IDS = _rotate_ids_for_worker(list(DELETABLE.get("metricLogIds") or []))
+# example-domain:end
 DELETABLE_MEMBERSHIP_IDS = _rotate_ids_for_worker(list(DELETABLE.get("membershipIds") or []))
 DELETABLE_INVITE_IDS = _rotate_ids_for_worker(list(DELETABLE.get("inviteIds") or []))
 PATCH_MEMBERSHIP_ID = SEED_DATA.get("patchMembershipId")
+# example-domain:start
 CREATED_METRIC_IDS: list[str] = []
 CREATED_CATEGORY_IDS: list[str] = []
 CREATED_LOG_IDS: list[str] = []
 CREATED_SETTINGS_IDS: list[str] = []
-LAST_CREATED_METRIC_ID: Optional[str] = None
 USED_SETTINGS_METRIC_IDS: set[str] = set()
 MAX_LOG_VALUE = 1_000_000
 LOGGED_AT_COUNTER = 0
@@ -138,6 +152,7 @@ BUCKET_UNIT = {
     "1m": "m",
     "1y": "y",
 }
+# example-domain:end
 HEADER_NAME_RE = re.compile(r"^[A-Za-z0-9!#$%&'*+.^_`|~-]+$")
 HEADER_VALUE_RE = re.compile(r"^[\x20-\x7E]*$")
 
@@ -186,7 +201,15 @@ def _sanitize_headers(headers: Optional[Dict[str, Any]]) -> Dict[str, str]:
 def _pop_deletable(pool: list[str], label: str) -> str:
     if pool:
         return pool.pop(0)
-    raise SkipTest(f"No seeded {label} IDs available for delete operations.")
+    _out_of_seeded(f"{label} left to delete")
+
+
+def _out_of_seeded(what: str) -> NoReturn:
+    # An error, not a skip: a skipped route goes untested and the run still passes.
+    raise RuntimeError(
+        f"No prepared {what}: seed the database again, or raise its count in "
+        "scripts/seed-contract-tests.ts."
+    )
 
 
 @schemathesis.auth(refresh_interval=None)
@@ -234,11 +257,7 @@ def _use_a_person(case) -> None:
     if route not in PERSON_BODY:
         return
     if not PEOPLE:
-        # An error, not a skip: a skipped route goes untested and the run still passes.
-        raise RuntimeError(
-            f"No prepared person left for {route}: seed the database again, or raise "
-            "PEOPLE_COUNT in scripts/seed-contract-tests.ts."
-        )
+        _out_of_seeded(f"person left for {route}")
     person = PEOPLE.pop(0)
 
     if route != "/memberships/{id}/make-owner":
@@ -316,10 +335,12 @@ def _debug_case_path(case, method: str, is_positive: bool) -> None:
     flags = {
         "login": _is_path(case, "/auth/login"),
         "register": _is_path(case, "/auth/register"),
+        # example-domain:start
         "categories": _is_path(case, "/metric-categories"),
         "metrics": _is_path(case, "/metrics"),
         "metricLogs": _is_path(case, "/metric-logs"),
         "metricSettings": _is_path(case, "/metric-settings"),
+        # example-domain:end
     }
     if not any(flags.values()):
         return
@@ -336,6 +357,7 @@ def _unique_suffix() -> str:
     return uuid.uuid4().hex[:8]
 
 
+# example-domain:start
 def _next_settings_metric_id() -> Optional[str]:
     while SETTINGS_CREATE_METRIC_IDS:
         metric_id = SETTINGS_CREATE_METRIC_IDS.pop(0)
@@ -489,6 +511,7 @@ def _force_valid_tz(query: Dict[str, Any]) -> None:
         return
     if not isinstance(tz, str) or not _is_valid_tz(tz):
         query["tz"] = "UTC"
+# example-domain:end
 
 
 def _sanitize_filter(query: Dict[str, Any]) -> None:
@@ -580,20 +603,18 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
 
     _use_a_person(case)
 
+    # example-domain:start
     # Metrics CRUD
     if _is_path(case, "/metrics/{id}"):
         override_id = PRIMARY_METRIC_ID
         if method == "DELETE":
             if CREATED_METRIC_IDS:
                 override_id = CREATED_METRIC_IDS.pop(0)
-            elif LAST_CREATED_METRIC_ID:
-                override_id = LAST_CREATED_METRIC_ID
-            elif DELETABLE_METRIC_IDS:
-                override_id = _pop_deletable(DELETABLE_METRIC_IDS, "metric")
             else:
-                raise SkipTest("No deletable metric ID available for delete.")
-        elif method in ("PUT", "PATCH") and LAST_CREATED_METRIC_ID:
-            override_id = LAST_CREATED_METRIC_ID
+                override_id = _pop_deletable(DELETABLE_METRIC_IDS, "metric")
+        elif method in ("PUT", "PATCH"):
+            # One not deleted yet: a 404 is in the spec, so it would pass untested.
+            override_id = next(reversed(CREATED_METRIC_IDS), PRIMARY_METRIC_ID)
         case.path_parameters = _update(case.path_parameters, {"id": override_id})
         if method in ("PUT", "PATCH"):
             body = case.body if isinstance(case.body, dict) else {}
@@ -636,6 +657,7 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
             body.setdefault("color", "#10B981")
             body.setdefault("icon", "🧪")
             _set_case_body(case, body)
+    # example-domain:end
 
     # Organization routes (fuzz-organization-routes kit)
     if _is_path(case, "/organizations/{id}/members"):
@@ -665,6 +687,7 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
             body["role"] = "member"
         _set_case_body(case, body)
 
+    # example-domain:start
     # Analytics visualizations per metric
     if _is_path(case, "/analytics/metrics/{metricId}"):
         case.path_parameters = _update(
@@ -737,9 +760,7 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
     if method == "POST" and _is_path(case, "/metric-settings"):
         metric_id = _next_settings_metric_id()
         if not metric_id:
-            raise SkipTest(
-                "No seeded metric IDs available for metric settings creation."
-            )
+            _out_of_seeded("metric left without settings")
         USED_SETTINGS_METRIC_IDS.add(metric_id)
         # Data: a metric that has no settings yet, since a second create is a 409.
         body = dict(case.body) if isinstance(case.body, dict) else {}
@@ -756,6 +777,7 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
         _order_settings_dates(body)
         _pair_settings_flags(body)
         _set_case_body(case, body)
+    # example-domain:end
 
     # Ensure creates use unique identifiers to avoid conflict 409s.
     if method == "POST" and _is_path(case, "/auth/register"):
@@ -769,6 +791,7 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
         body["isPublicProfile"] = True
         _set_case_body(case, body)
 
+    # example-domain:start
     if method == "POST" and _is_path(case, "/metric-categories"):
         body = case.body if isinstance(case.body, dict) else {}
         suffix = _unique_suffix()
@@ -794,6 +817,7 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
             elif PRIMARY_METRIC_ID is not None:
                 body["originalMetricId"] = PRIMARY_METRIC_ID
         _set_case_body(case, body)
+    # example-domain:end
 
 
 # Each list pages by an opaque cursor: `after` must be a nextCursor this API issued, and any
@@ -804,10 +828,12 @@ CURSOR_LISTS = (
     "/organizations",
     "/organizations/{id}/members",
     "/organizations/{id}/invites",
+    # example-domain:start
     "/metrics",
     "/metric-logs",
     "/metric-categories",
     "/metric-settings",
+    # example-domain:end
 )
 
 
@@ -818,6 +844,7 @@ def _fit_query(query: Dict[str, Any], method: str, route: str) -> None:
         return
     if route in CURSOR_LISTS:
         query.pop("after", None)
+    # example-domain:start
     if route in ("/analytics/dashboard", "/analytics/metrics/{metricId}"):
         _normalize_range(query)
         _normalize_last(query)
@@ -826,6 +853,7 @@ def _fit_query(query: Dict[str, Any], method: str, route: str) -> None:
         query["filter[metricId]"] = PRIMARY_METRIC_ID
     if route in ("/metric-logs/{id}", "/metric-logs/stats"):
         query["metricId"] = PRIMARY_METRIC_ID
+    # example-domain:end
 
 
 @schemathesis.hook("before_call")
@@ -854,9 +882,14 @@ def change_in_place(context, case, kwargs) -> None:
         case.headers["Cookie"] = cookie
 
 
-# The tool itself makes some bodies here that break the spec: it does not follow the `if` rules
-# on the dates (ADR-0107). A refusal of those is right, so only their body goes unjudged.
-BODIES_THE_TOOL_GETS_WRONG = ("PUT /metric-settings/{id}",)
+# The tool itself makes some bodies here that break the spec. A refusal of those is right, so
+# only their body goes unjudged.
+BODIES_THE_TOOL_GETS_WRONG = (
+    # example-domain:start
+    # It does not follow the `if` rules on the dates (ADR-0107).
+    "PUT /metric-settings/{id}",
+    # example-domain:end
+)
 
 
 @schemathesis.hook("after_call")
@@ -880,6 +913,7 @@ def require_a_judged_answer(context, case, response) -> None:
         )
 
 
+# example-domain:start
 @schemathesis.hook("after_call")
 def capture_created_metric(context, case, response) -> None:
     if getattr(case, "method", "GET").upper() != "POST":
@@ -894,8 +928,6 @@ def capture_created_metric(context, case, response) -> None:
         return
     metric_id = payload.get("data", {}).get("id")
     if isinstance(metric_id, str) and metric_id:
-        global LAST_CREATED_METRIC_ID
-        LAST_CREATED_METRIC_ID = metric_id
         CREATED_METRIC_IDS.append(metric_id)
 
 
@@ -948,3 +980,4 @@ def capture_created_metric_settings(context, case, response) -> None:
     settings_id = payload.get("data", {}).get("id")
     if isinstance(settings_id, str) and settings_id:
         CREATED_SETTINGS_IDS.append(settings_id)
+# example-domain:end

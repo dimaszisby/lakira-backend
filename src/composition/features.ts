@@ -1,4 +1,5 @@
 import type { MessageQueuePort } from "@/shared/application/ports/MessageQueuePort.js";
+// example-domain:start
 import {
   MetricAccessSequelize,
   MetricCacheRedis,
@@ -7,7 +8,9 @@ import {
   buildAnalyticsFeature,
   type AnalyticsFeature,
 } from "@/features/analytics/feature.js";
+// example-domain:end
 import type { AuthFeature } from "@/features/auth/feature.js";
+// example-domain:start
 import {
   buildMetricFeature,
   type MetricFeature,
@@ -28,29 +31,33 @@ import {
   DefaultMetricSettingsSequelize,
   MetricSettingsCacheRedis,
 } from "@/features/metric-settings/public.js";
+// example-domain:end
 import { buildWiredAuthFeature } from "./auth.js";
+// example-domain:start
 import { buildWiredMetricLogFeature } from "./metric-log.js";
+// example-domain:end
 
 /** Every feature the HTTP app serves, each built once and handed to its router (ADR-0072). */
 export type AppFeatures = {
   auth: AuthFeature;
+  // example-domain:start
   analytics: AnalyticsFeature;
   metric: MetricFeature;
   metricCategory: MetricCategoryFeature;
   metricLog: MetricLogFeature;
   metricSettings: MetricSettingsFeature;
+  // example-domain:end
 };
 
 /**
  * The features as the HTTP server runs them (ADR-0056, ADR-0072).
  *
  * The one place the app's features are built. A feature with a composition root of
- * its own (auth, metric-log) is built through it, so the server and the worker wire
- * it the same way. One auth instance serves the auth, organization, invite and
- * membership routers. One metric access adapter serves analytics, metric-log and
- * metric-settings: a feature's factory takes another feature's adapter, never
- * imports it (metric-access-wiring D-01). Import a feature here through its
- * `feature.ts` or `public.ts` only.
+ * its own, as auth has, is built through it, so the server and the worker wire it the
+ * same way. One auth instance serves the auth, organization, invite and membership
+ * routers. A feature's factory takes another feature's adapter, never imports it
+ * (metric-access-wiring D-01). Import a feature here through its `feature.ts` or
+ * `public.ts` only.
  *
  * `messageQueue` is what legitimately differs per process: the server passes its
  * publisher, a test passes nothing and gets the no-op queue.
@@ -58,10 +65,14 @@ export type AppFeatures = {
 export const buildWiredFeatures = ({
   messageQueue,
 }: { messageQueue?: MessageQueuePort } = {}): AppFeatures => {
+  // example-domain:start
+  // One access adapter serves analytics, metric-log and metric-settings.
   const metricAccess = new MetricAccessSequelize();
   const metricCache = new MetricCacheRedis();
+  // example-domain:end
   return {
     auth: buildWiredAuthFeature({ messageQueue }),
+    // example-domain:start
     analytics: buildAnalyticsFeature({ metricAccess }),
     // A new metric's settings row is written by metric-settings (ADR-0115).
     metric: buildMetricFeature({
@@ -82,5 +93,6 @@ export const buildWiredFeatures = ({
       metricAccess,
       metricCache,
     }),
+    // example-domain:end
   };
 };

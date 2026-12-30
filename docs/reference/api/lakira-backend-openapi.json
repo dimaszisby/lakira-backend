@@ -57,7 +57,7 @@
         "schema": {
           "type": "string"
         },
-        "example": "lakira_refresh=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb; Max-Age=604800; Path=/api/v1/auth; HttpOnly; SameSite=Strict"
+        "example": "lakira_refresh=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb; Max-Age=1209600; Path=/api/v1/auth; HttpOnly; SameSite=Strict"
       },
       "ClearedRefreshCookie": {
         "description": "Clears the `lakira_refresh` cookie: an empty value with an expiry in the past, on the same `Path=/api/v1/auth`, `HttpOnly` and `SameSite=Strict`.",
@@ -2803,9 +2803,6 @@
           "403": {
             "$ref": "#/components/responses/ForbiddenError"
           },
-          "409": {
-            "$ref": "#/components/responses/ConflictError"
-          },
           "413": {
             "$ref": "#/components/responses/PayloadTooLargeError"
           },
@@ -2849,9 +2846,6 @@
           },
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
-          },
-          "409": {
-            "$ref": "#/components/responses/ConflictError"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLargeError"
@@ -4702,9 +4696,6 @@
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
-          "409": {
-            "$ref": "#/components/responses/ConflictError"
-          },
           "413": {
             "$ref": "#/components/responses/PayloadTooLargeError"
           },
@@ -5144,9 +5135,6 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
-          },
-          "409": {
-            "$ref": "#/components/responses/ConflictError"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLargeError"
@@ -5594,9 +5582,6 @@
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
-          "409": {
-            "$ref": "#/components/responses/ConflictError"
-          },
           "413": {
             "$ref": "#/components/responses/PayloadTooLargeError"
           },
@@ -5675,9 +5660,6 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
-          },
-          "409": {
-            "$ref": "#/components/responses/ConflictError"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLargeError"
@@ -6305,9 +6287,6 @@
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
-          "409": {
-            "$ref": "#/components/responses/ConflictError"
-          },
           "413": {
             "$ref": "#/components/responses/PayloadTooLargeError"
           },
@@ -6723,7 +6702,7 @@
             "required": false,
             "name": "tz",
             "in": "query",
-            "description": "An IANA time zone the server knows. When omitted, the server's `DEFAULT_TZ`: Asia/Jakarta unless the deployment sets another, so the spec names no fixed default. A name that fits the pattern but is not a zone is refused with 400. Leave the parameter out rather than sending an empty string."
+            "description": "An IANA time zone the server knows. When omitted, the server's `DEFAULT_TZ`: Asia/Jakarta unless the deployment sets another, so the spec names no fixed default. An older name, such as `Asia/Calcutta`, works as the zone's current one, and `meta.tz` returns the name as sent. A name that fits the pattern but is not a zone is refused with 400. Leave the parameter out rather than sending an empty string."
           },
           {
             "schema": {
@@ -6893,7 +6872,7 @@
             "required": false,
             "name": "tz",
             "in": "query",
-            "description": "An IANA time zone the server knows. When omitted, the server's `DEFAULT_TZ`: Asia/Jakarta unless the deployment sets another, so the spec names no fixed default. A name that fits the pattern but is not a zone is refused with 400. Leave the parameter out rather than sending an empty string."
+            "description": "An IANA time zone the server knows. When omitted, the server's `DEFAULT_TZ`: Asia/Jakarta unless the deployment sets another, so the spec names no fixed default. An older name, such as `Asia/Calcutta`, works as the zone's current one, and `meta.tz` returns the name as sent. A name that fits the pattern but is not a zone is refused with 400. Leave the parameter out rather than sending an empty string."
           },
           {
             "schema": {

@@ -1,8 +1,10 @@
 import { defineListCursor, sortField } from "@/shared/utils/list-cursor.js";
+// example-domain:start
 import { metricCursor } from "@/features/public/metric/infrastructure/metric-cursor.js";
 import { metricLogCursor } from "@/features/public/metric-log/infrastructure/metric-log-cursor.js";
 import { metricCategoryCursor } from "@/features/public/metric-category/infrastructure/metric-category-cursor.js";
 import { metricSettingsCursor } from "@/features/public/metric-settings/infrastructure/metric-settings-cursor.js";
+// example-domain:end
 
 // #317 Y12, Q20 (ADR-0112): a list cursor decodes only to the shape its list
 // wrote, so nothing the client made up reaches the SQL.
@@ -163,6 +165,7 @@ describe("defineListCursor", () => {
   });
 });
 
+// example-domain:start
 describe("the four lists' cursors", () => {
   it.each([
     [
@@ -205,3 +208,4 @@ describe("the four lists' cursors", () => {
     ).toEqual({ sort: "-name", id: ID, nameLower: "a" });
   });
 });
+// example-domain:end
