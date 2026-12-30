@@ -19,20 +19,43 @@ export interface MetricRepository {
     organizationId: string,
     name: string,
     exceptId?: string,
+    tx?: PersistenceTransaction,
   ): Promise<boolean>;
-  categoryExists(
+  /**
+   * Whether the user has the category. One that is there can't be deleted until `tx` ends, so a
+   * metric is never put into one that is going (ADR-0158). Called before a metric's row is
+   * locked: the delete takes the two in that order.
+   */
+  lockCategory(
     userId: string,
     organizationId: string,
     categoryId: string,
+    tx: PersistenceTransaction,
   ): Promise<boolean>;
   // Cross-org: intentionally unscoped — allows referencing public metrics from any org for cloning.
-  originalMetricExists(userId: string, metricId: string): Promise<boolean>;
+  originalMetricExists(
+    userId: string,
+    metricId: string,
+    tx?: PersistenceTransaction,
+  ): Promise<boolean>;
   create(data: CreateMetricDTO, tx: PersistenceTransaction): Promise<Metric>;
   findOwnedById(
     userId: string,
     organizationId: string,
     metricId: string,
   ): Promise<Metric>;
-  save(organizationId: string, metric: Metric): Promise<Metric>;
+  /** As `findOwnedById`, and no other edit of the row starts until `tx` ends (ADR-0157). */
+  findOwnedByIdForUpdate(
+    userId: string,
+    organizationId: string,
+    metricId: string,
+    tx: PersistenceTransaction,
+  ): Promise<Metric>;
+  /** Writes every field, so the metric was read by `findOwnedByIdForUpdate` in the same `tx`. */
+  save(
+    organizationId: string,
+    metric: Metric,
+    tx: PersistenceTransaction,
+  ): Promise<Metric>;
   delete(organizationId: string, metric: Metric): Promise<void>;
 }

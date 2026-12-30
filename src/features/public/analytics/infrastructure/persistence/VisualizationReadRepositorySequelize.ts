@@ -262,10 +262,7 @@ export class VisualizationReadRepositorySequelize implements VisualizationReadRe
         tz: params.tz,
         range: { startISO: params.startISO, endISO: params.endISO },
         count: items.length,
-        totalMetrics:
-          metrics.length > 0
-            ? numberFrom(metrics[0].total_count, metrics.length)
-            : 0,
+        totalMetrics: totalOf(metrics),
         fallbackMetrics: items.filter((item) => item.fallbackRangeUsed).length,
       },
       sync: {
@@ -464,6 +461,11 @@ function numberFrom<T>(
   return Number.isFinite(n) ? n : fallback;
 }
 
+/**
+ * What a cached dashboard was built from: when each metric of the page, its settings and its
+ * category were last written, and how many metrics there are in all, which a metric off the page
+ * changes too (#550 L40).
+ */
 function buildVersionFingerprint(metrics: DashboardMetricRow[]) {
   const entries = metrics.map((m) => [
     m.metric_id,
@@ -471,8 +473,14 @@ function buildVersionFingerprint(metrics: DashboardMetricRow[]) {
     m.metric_settings_updated_at ?? "",
     m.category_updated_at ?? "",
   ]);
-  return createHash("sha1").update(JSON.stringify(entries)).digest("base64url");
+  return createHash("sha1")
+    .update(JSON.stringify([totalOf(metrics), entries]))
+    .digest("base64url");
 }
+
+/** Every row carries the count of all the dashboard's metrics, those off the page included. */
+const totalOf = (metrics: DashboardMetricRow[]): number =>
+  metrics.length ? numberFrom(metrics[0].total_count, metrics.length) : 0;
 
 function deriveEtagSeed(
   params: DashboardVizCacheKey,

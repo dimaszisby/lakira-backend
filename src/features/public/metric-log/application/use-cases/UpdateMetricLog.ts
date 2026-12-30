@@ -7,6 +7,7 @@ import { parseIsoDate } from "@/utils/date-io.js";
 import { MetricLogRepository } from "../../domain/repositories/MetricLogRepository.js";
 import { MetricLog } from "../../domain/entities/MetricLog.js";
 import { CachePort } from "../ports/CachePort.js";
+import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 
 type Input = {
   userId: string;
@@ -25,6 +26,7 @@ export class UpdateMetricLog {
   constructor(
     private repo: MetricLogRepository,
     private cache: CachePort,
+    private transactions: TransactionPort,
   ) {}
 
   async execute({
@@ -33,48 +35,56 @@ export class UpdateMetricLog {
     logId,
     updates,
   }: Input): Promise<MetricLog> {
-    const log = await this.repo.findById(userId, organizationId, logId);
-    if (!log) throw new NotFoundError("Log not found");
-    // A UUID means the same in either case, and the stored one is lower case.
-    if (
-      updates.metricId !== undefined &&
-      updates.metricId.toLowerCase() !== log.metricId.toLowerCase()
-    ) {
-      throw new ValidationError(
-        "metricId must be the metric this log belongs to.",
+    const saved = await this.transactions.runInTransaction(async (tx) => {
+      const log = await this.repo.findByIdForUpdate(
+        userId,
+        organizationId,
+        logId,
+        tx,
       );
-    }
-
-    if (typeof updates.logValue !== "undefined") {
-      log.setLogValue(updates.logValue);
-    }
-    if (typeof updates.type !== "undefined") {
-      log.setType(updates.type);
-    }
-    if (typeof updates.loggedAt !== "undefined") {
-      const timestamp =
-        updates.loggedAt instanceof Date
-          ? updates.loggedAt
-          : parseIsoDate(updates.loggedAt);
-      if (Number.isNaN(timestamp.getTime())) {
-        throw new ValidationError("loggedAt is invalid");
-      }
+      if (!log) throw new NotFoundError("Log not found");
+      // A UUID means the same in either case, and the stored one is lower case.
       if (
-        await this.repo.existsAtTimestamp(
-          organizationId,
-          log.metricId,
-          timestamp,
-          log.id,
-        )
+        updates.metricId !== undefined &&
+        updates.metricId.toLowerCase() !== log.metricId.toLowerCase()
       ) {
-        throw new ConflictError(
-          "A log entry already exists for this timestamp for this metric",
+        throw new ValidationError(
+          "metricId must be the metric this log belongs to.",
         );
       }
-      log.setLoggedAt(timestamp);
-    }
 
-    const saved = await this.repo.save(organizationId, log);
+      if (typeof updates.logValue !== "undefined") {
+        log.setLogValue(updates.logValue);
+      }
+      if (typeof updates.type !== "undefined") {
+        log.setType(updates.type);
+      }
+      if (typeof updates.loggedAt !== "undefined") {
+        const timestamp =
+          updates.loggedAt instanceof Date
+            ? updates.loggedAt
+            : parseIsoDate(updates.loggedAt);
+        if (Number.isNaN(timestamp.getTime())) {
+          throw new ValidationError("loggedAt is invalid");
+        }
+        if (
+          await this.repo.existsAtTimestamp(
+            organizationId,
+            log.metricId,
+            timestamp,
+            log.id,
+            tx,
+          )
+        ) {
+          throw new ConflictError(
+            "A log entry already exists for this timestamp for this metric",
+          );
+        }
+        log.setLoggedAt(timestamp);
+      }
+
+      return this.repo.save(organizationId, log, tx);
+    });
     if (this.cache.isEnabled()) {
       await this.cache.invalidate(
         userId,

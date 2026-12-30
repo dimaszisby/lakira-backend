@@ -56,7 +56,7 @@ export const buildMetricLogFeature = (
   return {
     createLog: new CreateMetricLog(repo, access, cache),
     getLog: new GetMetricLog(repo),
-    updateLog: new UpdateMetricLog(repo, cache),
+    updateLog: new UpdateMetricLog(repo, cache, tx),
     deleteLog: new DeleteMetricLog(repo, cache),
     getStats: new GetMetricLogStats(access, statsRepo),
     generateDummyLogs: new GenerateDummyMetricLogs(

@@ -1,6 +1,6 @@
 import { MetricLogRepositorySequelize } from "@/features/metric-log/infrastructure/persistence/repositories/MetricLogRepositorySequelize.js";
 import { MetricLogQueryRepositorySequelize } from "@/features/metric-log/infrastructure/persistence/repositories/MetricLogQueryRepositorySequelize.js";
-import { models } from "@/infrastructure/db/models.js";
+import { models, sequelize } from "@/infrastructure/db/models.js";
 import type { MetricLogDomain } from "@/types/domain/metric-log.domain.js";
 import {
   createMetricLogRow,
@@ -66,7 +66,9 @@ describe("MetricLog repositories (integration)", () => {
     foundOwner?.setLogValue(99);
     foundOwner?.setType("automatic");
     foundOwner?.setLoggedAt(new Date("2025-01-03T00:00:00Z"));
-    const saved = await repo.save(TEST_ORG_ID, foundOwner!);
+    const saved = await sequelize.transaction((tx) =>
+      repo.save(TEST_ORG_ID, foundOwner!, tx),
+    );
     expect(saved.logValue).toBe(99);
     expect(saved.type).toBe("automatic");
 

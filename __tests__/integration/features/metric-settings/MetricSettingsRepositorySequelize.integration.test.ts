@@ -1,5 +1,5 @@
 import { MetricSettingsRepositorySequelize } from "@/features/metric-settings/infrastructure/persistence/MetricSettingsRepositorySequelize.js";
-import { models } from "@/infrastructure/db/models.js";
+import { models, sequelize } from "@/infrastructure/db/models.js";
 import {
   createMetricRow,
   createMetricSettingsRow,
@@ -124,7 +124,9 @@ describe("MetricSettingsRepositorySequelize (integration)", () => {
     });
     settings.markAchieved();
 
-    const saved = await repo.save(TEST_ORG_ID, settings);
+    const saved = await sequelize.transaction((tx) =>
+      repo.save(TEST_ORG_ID, settings, tx),
+    );
     expect(saved.snapshot().goalEnabled).toBe(true);
     expect(saved.snapshot().goalType).toBe("incremental");
     expect(saved.snapshot().timeFrameEnabled).toBe(true);
@@ -200,8 +202,8 @@ describe("MetricSettingsRepositorySequelize (integration)", () => {
       },
     });
     await repo.delete(TEST_ORG_ID, dummy);
-    await expect(repo.save(TEST_ORG_ID, dummy)).rejects.toThrow(
-      "Metric Settings not found",
-    );
+    await expect(
+      sequelize.transaction((tx) => repo.save(TEST_ORG_ID, dummy, tx)),
+    ).rejects.toThrow("Metric Settings not found");
   });
 });

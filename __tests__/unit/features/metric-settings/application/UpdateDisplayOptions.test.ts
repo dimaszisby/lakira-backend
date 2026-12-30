@@ -12,6 +12,7 @@ type RepoMock = jest.Mocked<MetricSettingsRepository>;
 type CacheMock = jest.Mocked<CacheInvalidationPort>;
 
 const TEST_ORG_ID = "org-test-id";
+const TX = "tx";
 
 const setup = () => {
   const repo: RepoMock = {
@@ -19,6 +20,7 @@ const setup = () => {
     createMany: jest.fn<MetricSettingsRepository["createMany"]>(),
     findByMetricId: jest.fn(),
     findById: jest.fn(),
+    findByIdForUpdate: jest.fn<MetricSettingsRepository["findByIdForUpdate"]>(),
     save: jest.fn(),
     delete: jest.fn(),
     listByCursor: jest.fn(),
@@ -28,8 +30,19 @@ const setup = () => {
     invalidate: jest.fn(),
   };
 
-  const sut = new UpdateDisplayOptions(repo, cache);
-  return { sut, repo, cache };
+  const steps: string[] = [];
+  const transactions = {
+    runInTransaction: async <T>(work: (tx: unknown) => Promise<T>) => {
+      const result = await work(TX);
+      steps.push("commit");
+      return result;
+    },
+  };
+  cache.invalidate.mockImplementation(async () => {
+    steps.push("clear");
+  });
+  const sut = new UpdateDisplayOptions(repo, cache, transactions);
+  return { sut, repo, cache, steps };
 };
 
 describe("UpdateDisplayOptions", () => {
@@ -52,7 +65,7 @@ describe("UpdateDisplayOptions", () => {
 
   it("throws when settings missing", async () => {
     const { sut, repo } = setup();
-    repo.findById.mockResolvedValue(null);
+    repo.findByIdForUpdate.mockResolvedValue(null);
 
     await expect(
       sut.execute({
@@ -72,15 +85,14 @@ describe("UpdateDisplayOptions", () => {
   });
 
   it("updates display options, saves, and invalidates cache", async () => {
-    const { sut, repo, cache } = setup();
+    const { sut, repo, cache, steps } = setup();
     const entity = buildMetricSettings({
       id: "settings-20",
       metricId: "metric-55",
     });
     const updateSpy = jest.spyOn(entity, "updateDisplayOptions");
-    repo.findById.mockResolvedValue(entity);
+    repo.findByIdForUpdate.mockResolvedValue(entity);
     repo.save.mockResolvedValue(entity);
-    cache.invalidate.mockResolvedValue();
 
     const result = await sut.execute({
       userId: "user-5",
@@ -100,7 +112,15 @@ describe("UpdateDisplayOptions", () => {
       chartType: "bar",
       color: "#ABCDEF",
     });
-    expect(repo.save).toHaveBeenCalledWith(TEST_ORG_ID, entity);
+    // Read and written under one lock, and the cache cleared once it is let go (ADR-0157).
+    expect(repo.findByIdForUpdate).toHaveBeenCalledWith(
+      "user-5",
+      TEST_ORG_ID,
+      "settings-20",
+      TX,
+    );
+    expect(repo.save).toHaveBeenCalledWith(TEST_ORG_ID, entity, TX);
+    expect(steps).toEqual(["commit", "clear"]);
     expect(cache.invalidate).toHaveBeenCalledWith(
       "user-5",
       TEST_ORG_ID,

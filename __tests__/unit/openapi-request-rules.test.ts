@@ -61,6 +61,7 @@ type Schema = {
 };
 type Parameter = { name: string; in: string; description?: string };
 type Operation = {
+  description?: string;
   parameters?: Parameter[];
   requestBody?: { content: Record<string, { schema: Schema }> };
 };
@@ -641,6 +642,15 @@ describe("the contract hook's rewrites on the #371 operations", () => {
     const { description } = schemas.UpdateMetricSettingsRequest!;
     expect(description).toContain("the stored one decides");
     expect(description).toContain("refused with 400");
+  });
+
+  // #550 L43: judged by the stored goal, which no schema can read.
+  it("names ADR-0159 where a goal that is on is the one marked", () => {
+    expect(HOOK).toMatch(
+      /ADR-0107,\s+# ADR-0159[\s\S]{0,400}\{"id": GOAL_SETTINGS_ID\}/,
+    );
+    const { description } = spec.paths["/metric-settings/{id}/achieve"]!.patch!;
+    expect(description).toContain("Refused with 400");
   });
 
   // #423 K27: judged by the stored metric, which no schema can read.

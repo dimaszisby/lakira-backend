@@ -8,5 +8,7 @@
  * feature module now constructs nothing.) See ADR-0045.
  */
 export { MetricAccessSequelize } from "./infrastructure/providers/MetricAccessSequelize.js";
+// A category's delete leaves its metrics without one (ADR-0158).
+export { CategoryMetricsSequelize } from "./infrastructure/providers/CategoryMetricsSequelize.js";
 // Metric-log clears a metric's cached list and entry with it (#251).
 export { MetricCacheRedis } from "./infrastructure/cache/MetricCacheRedis.js";

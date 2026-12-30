@@ -120,6 +120,8 @@ describe("a category write clears the key its GET writes", () => {
       repo as never,
       cache as never,
       metricCache,
+      { leaveCategory: async () => undefined },
+      { runInTransaction: (work) => work("tx") },
     ).execute({
       userId: USER.id,
       organizationId: USER.organizationId,

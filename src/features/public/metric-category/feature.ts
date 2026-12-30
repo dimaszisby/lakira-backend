@@ -11,13 +11,16 @@ import { MetricCategoryFactory } from "./domain/services/MetricCategoryFactory.j
 import type { MetricCategoryRepository } from "./domain/repositories/MetricCategoryRepository.js";
 import type { CachePort } from "./application/ports/CachePort.js";
 import type { MetricCacheInvalidationPort } from "./application/ports/MetricCacheInvalidationPort.js";
+import type { CategoryMetricsPort } from "./application/ports/CategoryMetricsPort.js";
 import type { TransactionPort } from "@/shared/application/ports/TransactionPort.js";
 import { SequelizeTransactionPort } from "@/shared/infrastructure/persistence/SequelizeTransactionPort.js";
 
-/** What src/composition/ supplies: another feature's adapter (metric-access-wiring D-01, D-03). */
+/** What src/composition/ supplies: another feature's adapters (metric-access-wiring D-01, D-03). */
 export type MetricCategoryFeatureDeps = {
   /** The metric feature's caches, which hold the category's name, icon and color (#424). */
   metricCache: MetricCacheInvalidationPort;
+  /** The metrics a deleted category leaves without one (ADR-0158). */
+  categoryMetrics: CategoryMetricsPort;
 };
 
 export type MetricCategoryFeatureOverrides = {
@@ -27,7 +30,7 @@ export type MetricCategoryFeatureOverrides = {
 };
 
 export const buildMetricCategoryFeature = (
-  { metricCache }: MetricCategoryFeatureDeps,
+  { metricCache, categoryMetrics }: MetricCategoryFeatureDeps,
   overrides: MetricCategoryFeatureOverrides = {},
 ) => {
   const repo = overrides.repo ?? new MetricCategoryRepositorySequelize();
@@ -42,7 +45,13 @@ export const buildMetricCategoryFeature = (
     ),
     getCategory: new GetCategory(repo),
     updateCategory: new UpdateCategory(repo, cache, metricCache),
-    deleteCategory: new DeleteCategory(repo, cache, metricCache),
+    deleteCategory: new DeleteCategory(
+      repo,
+      cache,
+      metricCache,
+      categoryMetrics,
+      tx,
+    ),
     generateDummyCategories: new GenerateDummyCategories(
       repo,
       cache,

@@ -32,15 +32,6 @@ export class CreateMetric {
       throw new ConflictError("Metric already exists");
     }
 
-    if (input.categoryId) {
-      const exists = await this.repo.categoryExists(
-        input.userId,
-        input.organizationId,
-        input.categoryId,
-      );
-      if (!exists) throw new NotFoundError("Category not found");
-    }
-
     if (input.originalMetricId) {
       const exists = await this.repo.originalMetricExists(
         input.userId,
@@ -50,6 +41,15 @@ export class CreateMetric {
     }
 
     const metric = await this.tx.runInTransaction(async (t) => {
+      if (input.categoryId) {
+        const exists = await this.repo.lockCategory(
+          input.userId,
+          input.organizationId,
+          input.categoryId,
+          t,
+        );
+        if (!exists) throw new NotFoundError("Category not found");
+      }
       const created = await this.repo.create(input, t);
       await this.settings.createDefault(created.id, input.organizationId, t);
       return created;

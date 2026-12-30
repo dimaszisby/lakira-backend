@@ -34,5 +34,10 @@ export interface MetricCategoryRepository {
     patch: Partial<{ name: string; color: string; icon: string }>,
   ): Promise<MetricCategory>;
 
-  delete(userId: string, organizationId: string, id: string): Promise<void>;
+  delete(
+    userId: string,
+    organizationId: string,
+    id: string,
+    tx: PersistenceTransaction,
+  ): Promise<void>;
 }
