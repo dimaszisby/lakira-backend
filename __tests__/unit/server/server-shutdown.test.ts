@@ -16,7 +16,7 @@ jest.mock("@/utils/logger.js", () => ({
  * The API's side of worker-shutdown.test.ts. A required Redis gone for good stopped it with
  * exit code 1, and that code skipped the drain, so an email being sent was cut off (#425 K64).
  */
-const build = ({ rabbitMQ = true } = {}) => {
+const build = ({ rabbitMQ = true, monitor = false } = {}) => {
   const order: string[] = [];
   const closing = (name: string) =>
     jest.fn(async () => {
@@ -32,6 +32,7 @@ const build = ({ rabbitMQ = true } = {}) => {
     server,
     closeDatabase: closing("database"),
     disconnectRedis: closing("redis"),
+    queueMonitor: monitor ? { close: closing("queue-monitor") } : null,
     disconnectRabbitMQ: rabbitMQ ? closing("rabbitmq") : null,
   }));
   return { steps, order };
@@ -79,6 +80,18 @@ describe("the API's shutdown steps", () => {
     finish();
   });
 
+  // #561: a lost connection clears the monitor's readings, and the last metrics need them.
+  it.each<[StopKind]>([["clean"], ["crashed"]])(
+    "close the queue monitor ahead of its connection, when it stops %s",
+    async (kind) => {
+      const { steps, order } = build({ monitor: true });
+
+      await steps(kind);
+
+      expect(order.slice(-2)).toEqual(["queue-monitor", "rabbitmq"]);
+    },
+  );
+
   it("leave out what the process never opened", async () => {
     const order: string[] = [];
     await buildServerShutdownSteps(() => ({
@@ -89,6 +102,7 @@ describe("the API's shutdown steps", () => {
       disconnectRedis: async () => {
         order.push("redis");
       },
+      queueMonitor: null,
       disconnectRabbitMQ: null,
     }))("clean");
 

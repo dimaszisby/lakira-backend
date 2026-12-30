@@ -4,7 +4,11 @@ import logger, { logUnhandledRejection } from "@/utils/logger.js";
 import { APP_NAME, currentAppNameMismatch } from "@/config/app-name.js";
 import { warnWhenConnectionsAreInClearText } from "@/config/connection-warnings.js";
 import { observeDatabasePool } from "@/telemetry/database-pool-metrics.js";
-import { warnWhenTelemetryIsNotLoaded } from "@/telemetry/handle.js";
+import {
+  isTelemetryRunning,
+  warnWhenTelemetryIsNotLoaded,
+} from "@/telemetry/handle.js";
+import { observeJobQueues } from "@/telemetry/job-queue-metrics.js";
 
 // The app and its features: every feature built once, here, and handed to its
 // router (ADR-0072). Importing a feature constructs nothing (ADR-0045).
@@ -18,6 +22,7 @@ import {
   disconnectRabbitMQ,
 } from "./shared/infrastructure/queue/RabbitMQConnection.js";
 import { RabbitMQPublisher } from "./shared/infrastructure/queue/RabbitMQPublisher.js";
+import { QueueDepthMonitor } from "./shared/infrastructure/queue/QueueDepthMonitor.js";
 import sequelize from "./config/db.js";
 import { loadModels } from "./infrastructure/db/models.js";
 import { attachClientErrorHandler } from "@/shared/middleware/client-error.js";
@@ -68,6 +73,7 @@ const app = createApp(features);
 
 // HTTP Server Reference
 let server: http.Server | null = null;
+let queueMonitor: QueueDepthMonitor | null = null;
 
 const startServer = async () => {
   try {
@@ -90,6 +96,12 @@ const startServer = async () => {
     if (env.RABBITMQ_ENABLED) {
       connectRabbitMQ();
       logger.info("[SERVER] RabbitMQ connection initiated.");
+      // Only the metrics read it, so without them it would ask the broker for nothing.
+      if (isTelemetryRunning()) {
+        const monitor = new QueueDepthMonitor();
+        observeJobQueues(() => monitor.readings);
+        queueMonitor = monitor;
+      }
     }
 
     // Start HTTP Server
@@ -138,6 +150,7 @@ const shutdown = createShutdown({
     server,
     closeDatabase: () => sequelize.close(),
     disconnectRedis,
+    queueMonitor,
     disconnectRabbitMQ: env.RABBITMQ_ENABLED ? disconnectRabbitMQ : null,
   })),
 });

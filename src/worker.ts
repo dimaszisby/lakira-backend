@@ -20,6 +20,7 @@ import { buildWorkerShutdownSteps } from "./worker-shutdown.js";
 import { currentAppNameMismatch } from "./config/app-name.js";
 import { warnWhenConnectionsAreInClearText } from "./config/connection-warnings.js";
 import { observeDatabasePool } from "./telemetry/database-pool-metrics.js";
+import { observeJobSlots } from "./telemetry/job-queue-metrics.js";
 import { warnWhenTelemetryIsNotLoaded } from "./telemetry/handle.js";
 import { initSentry } from "./utils/sentry-init.js";
 import { reportError } from "./utils/error-report.js";
@@ -85,6 +86,7 @@ const startWorker = async (): Promise<void> => {
   // Every consumer says whether its jobs are bulk, which leave some of the slots
   // free, so an organization's import does not hold up the emails (ADR-0153).
   const slots = new JobSlots(env.DB_POOL_MAX);
+  observeJobSlots(slots);
   logger.info(
     `[WORKER] Running at most ${slots.size} job transactions at once (DB_POOL_MAX), at most ${slots.bulkSize} of them bulk.`,
   );
