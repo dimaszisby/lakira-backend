@@ -14,7 +14,8 @@ live in [`../explanation/`](../explanation/); alternatives live in [`../how-to/`
   node --version   # expect v24.x
   ```
 - **Docker**, for PostgreSQL and Redis.
-- **`jq`**, only for `npm test`: macOS has it, and on Debian or Ubuntu it is `apt install jq`.
+- **`jq`**, for `npm test`, and for Claude Code if you use it: its hooks refuse every edit and command without it.
+  macOS has it, and on Debian or Ubuntu it is `apt install jq`.
 
 ## 1. Install
 

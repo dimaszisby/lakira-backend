@@ -43,6 +43,12 @@ describe("warnWhenConnectionsAreInClearText (#510)", () => {
       { OTEL_EXPORTER_OTLP_ENDPOINT: `http://${HOST}:4318` },
       "traces and metrics",
     ],
+    // #552 L85: a scheme may be written in capitals.
+    [
+      "OTEL_EXPORTER_OTLP_ENDPOINT",
+      { OTEL_EXPORTER_OTLP_ENDPOINT: `HTTP://${HOST}:4318` },
+      "traces and metrics",
+    ],
   ])("warns once about %s for %j", (variable, settings, service) => {
     const warnings = warningsFor(settings);
 
@@ -61,7 +67,13 @@ describe("warnWhenConnectionsAreInClearText (#510)", () => {
 
   it.each<[string, Partial<Settings>]>([
     ["all use TLS", {}],
-    ["a TLS scheme is in capitals", { REDIS_URL: `REDISS://${HOST}:6379` }],
+    [
+      "a TLS scheme is in capitals",
+      {
+        REDIS_URL: `REDISS://${HOST}:6379`,
+        OTEL_EXPORTER_OTLP_ENDPOINT: `HTTPS://${HOST}/otlp`,
+      },
+    ],
     [
       "all are on this machine",
       {
