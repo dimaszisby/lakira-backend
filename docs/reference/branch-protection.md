@@ -2,17 +2,15 @@
 
 **Last updated:** 2027-01-01 (`main`); the rest 2026-08-30
 **Context:** Solo developer project — rules focus on CI gates and accidental self-destruction prevention, not team review workflows.
-**Verification:** the tables below were read back from the live API on 2026-08-30, and again on 2027-01-01. One row is ahead of that reading: `main`'s "Require branches up to date" goes off with the restart. Re-check with the command in [Verifying this document](#verifying-this-document).
+**Verification:** the tables below were read back from the live API on 2026-08-30, and `main`'s again on 2027-01-01, after its restart. Re-check with the command in [Verifying this document](#verifying-this-document).
 
 ---
 
 > [!NOTE]
-> **`main` starts again from `staging`, once** (#254,
-> [ADR-0161](../explanation/decisions/adr-0161-a-release-is-checked-by-its-files-and-main-starts-from-staging.md)).
-> Before that, `main` held one commit (`2fc7944 "Initial commit"`, 2025-01-21) that shared no history with `staging`, so no
-> release pull request could be opened. To see whether it has happened, run the
-> [promotion-chain check](#verifying-this-document). The steps are in
-> [release to `main`](../how-to/ci-cd/release-to-main.md).
+> **`main` was started again from `staging` on 2027-01-01** (#254,
+> [ADR-0161](../explanation/decisions/adr-0161-a-release-is-checked-by-its-files-and-main-starts-from-staging.md)). Before that,
+> `main` held one commit that shared no history with `staging`, so no release pull request could be opened. That commit is kept as
+> the tag `archive/main-initial-commit`. To release, follow [release to `main`](../how-to/ci-cd/release-to-main.md).
 
 ---
 
@@ -63,8 +61,6 @@ All three are **Active** with an **empty bypass list** — the rules apply to th
 | Require signed commits           | OFF                                                        |                                                                                           |
 
 ### `main` — release gate
-
-No release has used it yet.
 
 | Rule                             | Setting                                                    | Why                                                                                                      |
 | -------------------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
@@ -163,7 +159,7 @@ Promotion-chain health:
 ```bash
 git fetch origin dev staging main
 git merge-base origin/dev origin/staging   # expect a SHA
-git merge-base origin/staging origin/main  # empty output = main has not been restarted yet
+git merge-base origin/staging origin/main  # expect a SHA
 ```
 
 ---
