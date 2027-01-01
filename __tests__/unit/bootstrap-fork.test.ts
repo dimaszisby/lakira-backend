@@ -14,6 +14,8 @@ const ROOT = path.resolve(__dirname, "../..");
 const FIXTURE_FILES = [
   "scripts/bootstrap-fork.sh",
   "package.json",
+  "package-lock.json",
+  "CHANGELOG.md",
   ".env.example",
   ".env.test.example",
   "docker/db/init/01-create-dbs.sql",
@@ -1113,6 +1115,59 @@ describeTemplate("bootstrap-fork.sh: fork residue (R12)", () => {
     expect(read(dir, ADR)).toBe(before);
     expect(read(dir, "SECURITY.md")).toContain("](docs/internal/");
     expect(fs.existsSync(path.join(dir, "docs/internal"))).toBe(true);
+  });
+});
+
+// #261, ADR-0162. The template's releases are not the fork's: with its version, the fork's
+// first release would be tagged as if the template's changes were its own.
+describeTemplate("bootstrap-fork.sh: the version and the changelog", () => {
+  const read = (dir: string, file: string) =>
+    fs.readFileSync(path.join(dir, file), "utf-8");
+  const template = (file: string) => read(ROOT, file);
+  const dirs: string[] = [];
+  let dir: string;
+  beforeAll(() => {
+    dir = bootstrap("my-app");
+    dirs.push(dir);
+  });
+  afterAll(() => {
+    for (const made of dirs) fs.rmSync(made, { recursive: true, force: true });
+  });
+
+  it.each(["package.json", "package-lock.json"])(
+    "sets %s to 0.0.0, no release yet, and no other version in it",
+    (file) => {
+      const { version } = JSON.parse(template(file)) as { version: string };
+      const expected = JSON.parse(
+        template(file).replace(/lakira-backend/g, "my-app"),
+      ) as { version: string; packages?: Record<string, { version: string }> };
+      expected.version = "0.0.0";
+      if (expected.packages) expected.packages[""].version = "0.0.0";
+
+      expect(version).not.toBe("0.0.0");
+      expect(JSON.parse(read(dir, file))).toEqual(expected);
+    },
+  );
+
+  it("keeps the changelog's introduction and none of the template's releases", () => {
+    const upstream = template("CHANGELOG.md");
+    expect(upstream).toMatch(/^## /m);
+    expect(read(dir, "CHANGELOG.md")).toBe(
+      `${upstream.slice(0, upstream.search(/^## /m)).trimEnd()}\n`,
+    );
+    expect(read(dir, "CHANGELOG.md")).not.toMatch(/lakira/i);
+  });
+
+  it("leaves the fork's own releases alone on a later run", () => {
+    const changelog = "# Changelog\n\n## 0.1.0 - 2027-03-01\n\nOurs.\n";
+    fs.writeFileSync(path.join(dir, "CHANGELOG.md"), changelog);
+    const manifest = read(dir, "package.json").replace("0.0.0", "0.1.0");
+    fs.writeFileSync(path.join(dir, "package.json"), manifest);
+
+    run(dir, "my-app");
+
+    expect(read(dir, "CHANGELOG.md")).toBe(changelog);
+    expect(read(dir, "package.json")).toBe(manifest);
   });
 });
 
