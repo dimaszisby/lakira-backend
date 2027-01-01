@@ -14,7 +14,7 @@ This index tracks all Lakira backend security audit runs and their follow-up sta
 ## Cadence Policy
 
 - Full security audit every quarter.
-- Delta audit required before production releases.
+- Delta check required before production releases. Its result goes in the release pull request, not in this folder.
 - Additional delta audit after security incidents or major architecture shifts.
 
 ## Maintenance Expectations

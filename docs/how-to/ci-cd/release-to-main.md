@@ -35,19 +35,25 @@ A change that is merged after step 1 can still be in the release. It is then lis
 
 ## Steps
 
-1. **Check that staging passed on its newest commit,** its smoke tests included:
+1. **Check that staging passed on its newest commit,** its smoke tests included. `conclusion` must be `success`. Note
+   `databaseId`, the run's id, and `headSha`, its commit:
 
    ```bash
-   gh run list --branch staging --workflow backend-ci.yml --limit 1
+   gh run list --branch staging --workflow backend-ci.yml --limit 10 --json event,conclusion,databaseId,headSha --jq 'map(select(.event != "pull_request"))[0]'
    ```
 
-2. **Sign off the security delta:**
-   [Workflow B](../security/audit-branch-model.md#workflow-b-release-delta-sign-off-on-staging-mandatory).
+   The run of a release pull request is also listed under `staging`. It deploys and smokes nothing, so the command skips it.
 
-3. **Open the pull request:**
+2. **Read the security result of that run.** It must say `passed=true` ([the rules](../security/release-delta-sop.md)):
 
    ```bash
-   gh pr create --base main --head staging --title "chore(release): promote staging to main" --body "Releases staging to main."
+   gh run view <run id> --log | grep -oE "security:(delta|gate)\] (Findings|passed).*"
+   ```
+
+3. **Open the pull request,** with that result and the commit in its text:
+
+   ```bash
+   gh pr create --base main --head staging --title "chore(release): promote staging to main" --body "Security check on <commit>: passed. 0 critical, 0 high, <n> medium, <n> low."
    ```
 
 4. **Merge it with a merge commit** once its checks pass. The ruleset allows nothing else. With the production deploy on,
