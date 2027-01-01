@@ -66,12 +66,11 @@ describe("dummy data that is already there", () => {
     const { token } = await createTestUser();
     const { metric } = await createMetric(token);
     await createMetricLog(token, metric.id, {
-      loggedAt: new Date(NOW).toISOString(),
+      loggedAt: new Date(NOW - 15 * 24 * 60 * 60 * 1000).toISOString(),
     });
     jest.spyOn(Date, "now").mockReturnValue(NOW);
-    // The first log lands 15 days back, where nothing is; the second on the one above.
-    const random = jest.spyOn(Math, "random").mockReturnValue(0);
-    for (let i = 0; i < 3; i++) random.mockReturnValueOnce(0.5);
+    // The first log lands on now, where nothing is; the second 15 days back, on the one above.
+    jest.spyOn(Math, "random").mockReturnValue(0);
 
     const res = await api
       .post(`/api/v1/metric-logs/${metric.id}/dummy`)

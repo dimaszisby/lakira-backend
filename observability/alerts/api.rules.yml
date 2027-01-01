@@ -1,4 +1,4 @@
-# Five alerts to start from, in Prometheus's format: a Prometheus, Mimir or Grafana Cloud takes
+# Eight alerts to start from, in Prometheus's format: a Prometheus, Mimir or Grafana Cloud takes
 # them as they are. They name no app; `job` is the service, `<app>-api` or `<app>-worker`.
 #
 # The numbers are first guesses for a small API. Watch the dashboard for a week, then set each
@@ -59,3 +59,34 @@ groups:
         annotations:
           summary: "{{ $labels.job }}: Node is blocked for {{ $value | humanizeDuration }} at a time"
           description: "Something keeps the one thread busy, so every request waits. Look for a large response or a loop over many rows."
+
+      # The three below are silent where the job queue is off (RABBITMQ_ENABLED).
+      - alert: NoWorkerForJobs
+        expr: |
+          min by (job) (max by (job, messaging_destination_name) (jobs_queue_consumers{})) < 1
+        for: 5m
+        labels:
+          severity: urgent
+        annotations:
+          summary: "{{ $labels.job }}: no worker takes the jobs of at least one queue"
+          description: "For 5 minutes nobody listened to a queue, so its emails are queued and never sent. Start the worker. If it runs, its log says which queue the broker refused. The dashboard's workers panel names the queue."
+
+      - alert: JobQueueBackingUp
+        expr: |
+          max by (job, messaging_destination_name) (jobs_queue_waiting{messaging_destination_name!~".*[.]parking[.]queue"}) > 10
+        for: 10m
+        labels:
+          severity: soon
+        annotations:
+          summary: "{{ $value }} jobs wait in {{ $labels.messaging_destination_name }}"
+          description: "More than 10 jobs waited in one queue for 10 minutes. For an email queue, look at the email provider first: a trace of one of its jobs shows how long a send takes. Then look at the job slots panel."
+
+      - alert: JobsWaitForASlot
+        expr: |
+          sum by (job) (jobs_slots_waiting{}) > 0
+        for: 10m
+        labels:
+          severity: soon
+        annotations:
+          summary: "{{ $labels.job }}: {{ $value }} jobs wait for a slot"
+          description: "Every slot has been taken for 10 minutes. Look for a slow job in the traces first; raise DB_POOL_MAX, or run a second worker, only if the database can take it."

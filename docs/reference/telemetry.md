@@ -75,6 +75,11 @@ them is traced.
 | `db.client.connection.count`            | `db_client_connection_count`                  | Connections in Sequelize's pool, `used` and `idle`           |
 | `db.client.connection.max`              | `db_client_connection_max`                    | The most the pool may hold (`DB_POOL_MAX`)                   |
 | `db.client.connection.pending_requests` | `db_client_connection_pending_requests`       | Callers waiting for a connection                             |
+| `jobs.slots.used`                       | `jobs_slots_used`                             | Jobs the worker is running, each holding a slot              |
+| `jobs.slots.waiting`                    | `jobs_slots_waiting`                          | Jobs the worker has taken that wait for a slot               |
+| `jobs.slots.max`                        | `jobs_slots_max`                              | The most it runs at once (`DB_POOL_MAX`)                     |
+| `jobs.queue.waiting`                    | `jobs_queue_waiting`                          | Jobs in a queue that no worker has taken                     |
+| `jobs.queue.consumers`                  | `jobs_queue_consumers`                        | Workers listening to a queue. Not sent for the parking queue |
 | `nodejs.eventloop.delay.min`            | `nodejs_eventloop_delay_min_seconds`          | How late Node gets to its next piece of work: the shortest   |
 | `nodejs.eventloop.delay.max`            | `nodejs_eventloop_delay_max_seconds`          | The longest                                                  |
 | `nodejs.eventloop.delay.mean`           | `nodejs_eventloop_delay_mean_seconds`         | The average                                                  |
@@ -91,23 +96,31 @@ them is traced.
 | `v8js.memory.heap.space.physical_size`  | `v8js_memory_heap_space_physical_size_bytes`  | What the machine really gave                                 |
 | `v8js.resource.active`                  | `v8js_resource_active`                        | Timers, sockets and the like that are open                   |
 
+The worker sends the three `jobs.slots`. The API sends the two `jobs.queue`, which it reads from the broker every 30
+seconds: a worker that is down could not say so. Several API processes report the same queue, so take the highest, not the
+sum. While the broker is away, and with `RABBITMQ_ENABLED` off, neither is sent.
+
+A job frees its slot before it sends its email, so jobs behind a slow email provider show in `jobs.queue.waiting` and not in
+`jobs.slots.waiting`. Jobs waiting for a retry are in neither.
+
 A duration is a histogram: Prometheus stores it as three series, ending in `_bucket`, `_count` and `_sum`.
 
 A metric is split by these and nothing else:
 
-| Attribute                    | Example               |
-| ---------------------------- | --------------------- |
-| `http.request.method`        | `GET`                 |
-| `http.route`                 | `/api/v1/metrics/:id` |
-| `http.response.status_code`  | `200`                 |
-| `error.type`                 | `500`                 |
-| `db.system.name`             | `postgresql`          |
-| `db.operation.name`          | `SELECT`              |
-| `db.client.connection.state` | `used`                |
-| `nodejs.eventloop.state`     | `active`              |
-| `v8js.gc.type`               | `minor`               |
-| `v8js.heap.space.name`       | `old_space`           |
-| `v8js.resource.type`         | `Timeout`             |
+| Attribute                    | Example                               |
+| ---------------------------- | ------------------------------------- |
+| `http.request.method`        | `GET`                                 |
+| `http.route`                 | `/api/v1/metrics/:id`                 |
+| `http.response.status_code`  | `200`                                 |
+| `error.type`                 | `500`                                 |
+| `db.system.name`             | `postgresql`                          |
+| `db.operation.name`          | `SELECT`                              |
+| `db.client.connection.state` | `used`                                |
+| `messaging.destination.name` | `my-app.auth.send-verification-email` |
+| `nodejs.eventloop.state`     | `active`                              |
+| `v8js.gc.type`               | `minor`                               |
+| `v8js.heap.space.name`       | `old_space`                           |
+| `v8js.resource.type`         | `Timeout`                             |
 
 ## What never leaves
 

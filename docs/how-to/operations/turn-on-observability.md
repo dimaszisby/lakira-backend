@@ -66,11 +66,12 @@ A value that is wrong stops the app at start-up, with a message that names the s
 
 - [ ] In Grafana, **Dashboards → New → Import**, and upload `observability/dashboards/api-overview.json`.
 - [ ] Choose the service, the Prometheus data source and the Tempo one at the top. Every panel but **Slow requests** has
-      data within five minutes of use.
+      data within five minutes of use. The last row is about the job queue and stays empty where it is off: choose the
+      worker for **Job slots**, and the API for the two beside it.
 
 ## 6. The alerts
 
-`observability/alerts/api.rules.yml` has five, in Prometheus's format:
+`observability/alerts/api.rules.yml` has eight, in Prometheus's format:
 
 | Alert                          | It fires when                                           |
 | ------------------------------ | ------------------------------------------------------- |
@@ -79,6 +80,12 @@ A value that is wrong stops the app at start-up, with a message that names the s
 | `DatabaseConnectionsExhausted` | Requests wait for a database connection, for 5 minutes  |
 | `RefusedRequestsSpike`         | More than one 401, 403 or 429 a second, for 5 minutes   |
 | `EventLoopSlow`                | Node is blocked for over 0.1 s at a time, for 5 minutes |
+| `NoWorkerForJobs`              | No worker listens to a queue, for 5 minutes             |
+| `JobQueueBackingUp`            | More than 10 jobs wait in one queue, for 10 minutes     |
+| `JobsWaitForASlot`             | Jobs wait for a slot in the worker, for 10 minutes      |
+
+The last three are about the job queue, and stay silent where it is off. They have to be loaded before a worker carries your
+emails: with `RABBITMQ_ENABLED` on and no worker running, emails are queued and never sent, and nothing else says so.
 
 - [ ] Load them. In Grafana, **Alerting → Alert rules → Import to Grafana-managed rules**, with the YAML file as the source
       and your Prometheus as the data source. In a Prometheus of your own, name the file under `rule_files`.

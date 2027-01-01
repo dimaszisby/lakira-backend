@@ -13,6 +13,10 @@
   `docs/reference/environments.md`, held to the repo by `render-settings-doc.test.ts`. The
   decision is unchanged.
 
+> **Status note (2026-12-30).** Nothing compares the table of Render's settings with Render itself.
+> Issue #561 looked at a check and the owner kept it as it is; the reason, and the kind of key a
+> check would need, are in [`known-gaps.md`](../../reference/known-gaps.md). The decision is unchanged.
+
 > **Status note (2026-12-14).** "A push to `staging` deploys only when CI passes", in the
 > Consequences, is narrower than it reads (dated run of 2026-11-14 § 4.5, #320). `deploy_staging`
 > needs `tests` and `contract_local`, and no other job. `Lint & Typecheck` is a required check of

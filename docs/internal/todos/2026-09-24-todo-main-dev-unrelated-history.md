@@ -38,6 +38,9 @@ it by mistake will be accepted.
 
 ## Options (not chosen here)
 
+**Chosen on 2027-01-01:** the reset, with the old commit kept as a tag
+([ADR-0161](../../explanation/decisions/adr-0161-a-release-is-checked-by-its-files-and-main-starts-from-staging.md)).
+
 - **Reset `main` to `staging`** (force-push). This is the simplest: `main` then starts where
   promotion expects. It rewrites a protected branch, so branch protection has to be relaxed
   briefly. The old `Initial commit` is lost unless tagged first.

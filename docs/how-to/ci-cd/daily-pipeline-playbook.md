@@ -33,7 +33,8 @@ This guide explains how Lakira Backend’s automation works and what a junior de
    - `scripts/image-smoke.sh` builds the production image and runs it, the API and the worker
      (ADR-0055). Locally: `npm run docker:smoke`
 6. **Deploy (`deploy_staging` → `smoke_staging` on `staging`; `deploy_production` on `main`)**, each
-   needing `checks`, `tests`, `contract_local` and `image_smoke` (#392)
+   needing `checks`, `tests`, `contract_local` and `image_smoke` (#392). The production job is off for now:
+   [release to `main`](release-to-main.md)
 
 `checks`, `security_delta` and `image_smoke` run in parallel; the test jobs and `contract_local` wait
 for `security_delta` only. A failure in any job blocks the jobs that need it, so nothing deploys

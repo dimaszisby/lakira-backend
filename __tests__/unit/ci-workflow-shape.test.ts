@@ -98,9 +98,17 @@ describe("CI workflows (#319)", () => {
           .sort(),
       ).toEqual(["checks", "contract_local", "image_smoke", "tests"]);
       // `always()` or `!cancelled()` would deploy past a failed check.
-      expect(jobBlock(job)).toMatch(
-        /^ {4}if: github\.ref == 'refs\/heads\/(staging|main)'$/m,
-      );
+      const condition = {
+        deploy_staging: "if: github.ref == 'refs/heads/staging'",
+        // #316: nothing to deploy to until the owner turns it on.
+        deploy_production:
+          "if: github.ref == 'refs/heads/main' && vars.PRODUCTION_DEPLOY_ENABLED == 'true'",
+      }[job];
+      expect(
+        jobBlock(job)
+          .split("\n")
+          .filter((line) => /^ {4}if:/.test(line)),
+      ).toEqual([`    ${condition}`]);
     },
   );
 
@@ -110,6 +118,24 @@ describe("CI workflows (#319)", () => {
     expect(job).toContain("APP_RELEASE: ${{ github.sha }}");
     expect(job).not.toMatch(/^ {4}(if|needs|continue-on-error):/m);
     expect(job).not.toContain("continue-on-error");
+  });
+
+  // #316: a release is a merge commit, which staging never ran, so a gate that expects
+  // github.sha refuses every release.
+  it("expects staging to run its own newest commit, with the files of main", () => {
+    const job = jobBlock("deploy_production");
+    const gate = steps(job).find((step) => step.includes("test:smoke")) ?? "";
+    expect(gate).not.toContain("github.sha");
+    expect(gate).not.toContain("GITHUB_SHA");
+    expect(gate).toMatch(
+      /^ {10}SMOKE_EXPECTED_RELEASE="\$\(bash scripts\/staging-commit\.sh\)"\n {10}export SMOKE_EXPECTED_RELEASE\n {10}npm run test:smoke$/m,
+    );
+    // Nothing is migrated or deployed before the gate.
+    const order = ["test:smoke", "migrate:production:ci", "curl "].map((text) =>
+      steps(job).findIndex((step) => step.includes(text)),
+    );
+    expect(order).toEqual([...order].sort((x, y) => x - y));
+    expect(order).not.toContain(-1);
   });
 
   // Y65: production is smoked after its deploy, as staging is.

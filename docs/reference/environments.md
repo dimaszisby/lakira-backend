@@ -34,7 +34,7 @@ Treat this as the **single source of truth** when wiring CI and Render.
 | `staging` | Public “portfolio” environment on Render                | `https://lakira-backend-staging.onrender.com`                                    | `lakira_stage`       | Managed Redis (required: `REDIS_REQUIRED` defaults to `true` outside `test`) |
 | `prod`\*  | Production (CI job exists; service not yet provisioned) | `TBD` (no production web-service URL yet)                                        | `lakira_prod`        | Managed Redis (required)                                                     |
 
-\* CI already has a `deploy_production` job (runs on `main`, behind the `production` GitHub environment), but no production service is provisioned yet, and ADR-0042 moves it to a VPS.
+\* CI already has a `deploy_production` job (runs on `main`, behind the `production` GitHub environment), off until the variable `PRODUCTION_DEPLOY_ENABLED` is `true` (§ 6). No production service is provisioned yet, and ADR-0042 moves it to a VPS.
 
 ### 2.2 FE-Consumable Backend Contract (Authoritative Values)
 
@@ -325,6 +325,19 @@ CI has a `deploy_production` job (runs on `main`, needs `checks`, `tests`, `cont
 `image_smoke`, behind the `production` GitHub environment's approval gate), but no production service exists yet. ADR-0042 will put it on
 the VPS rather than Render.
 
+**The job is off until the repository variable `PRODUCTION_DEPLOY_ENABLED` is `true`**
+([ADR-0161](../explanation/decisions/adr-0161-a-release-is-checked-by-its-files-and-main-starts-from-staging.md)). Until then a
+[release to `main`](../how-to/ci-cd/release-to-main.md) runs the tests, and GitHub shows both production jobs as skipped. Before you set it:
+
+- [ ] The server exists, and the deploy step reaches it.
+- [ ] The `production` environment exists, with a required reviewer and limited to `main` (#508). A run creates it without
+      either.
+- [ ] Every secret below is set, and the smoke account exists.
+- [ ] The frontend's `main` sends the refresh cookie when a user switches organization
+      ([ADR-0120](../explanation/decisions/adr-0120-an-organization-switch-rotates-the-callers-session.md)). Without it, every
+      switch is refused.
+- [ ] The job worker is deployed, or the queue stays off (§ 7).
+
 - **Backend URL:** `TBD` (production service URL not available yet)
 - **Database:** `lakira_prod` with stricter access controls.
 - **Secrets the `deploy_production` job reads:** `RENDER_PRODUCTION_DEPLOY_HOOK_URL`, `PRODUCTION_DATABASE_URL`, and staging's `STAGING_BASE_URL`, `STAGING_SMOKE_EMAIL` and `STAGING_SMOKE_PASSWORD` for its pre-deploy gate.
@@ -360,3 +373,5 @@ worker from it, so it is ready to run (`image_smoke`, [`pipeline-overview.md`](c
   `node --import ./dist/instrument.js dist/worker.js`, and a deploy step beside the API's ([ADR-0040](../explanation/decisions/adr-0040-worker-process-deployment-topology.md),
   [ADR-0042](../explanation/decisions/adr-0042-vps-compose-deployment-topology.md)). The queue is turned on after the worker
   is consuming. Issue #493 tracks it.
+- **Load the alerts before the queue is turned on.** `NoWorkerForJobs` is the one that says a worker is missing
+  ([turn on observability § 6](../how-to/operations/turn-on-observability.md#6-the-alerts)).
