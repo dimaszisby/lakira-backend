@@ -75,10 +75,8 @@ jobs:
       #     "chore(dev-env): make local setup work from a fresh clone" starts with a
       #     space (header-trim, subject-empty, type-empty) — the mangled commit from
       #     the heredoc incident. It is immutable without rewriting a shared branch.
-      #   - `staging -> main` cannot run at all: the two branches have no common
-      #     ancestor, so commitlint aborts with "Cannot find merge-base".
-      #
-      # Both were verified by running commitlint over the real ranges.
+      #     Verified by running commitlint over the real range.
+      #   - `staging -> main` carries the same commits once more (ADR-0161).
       - name: Lint branch commits
         if: github.base_ref == 'dev'
         env:

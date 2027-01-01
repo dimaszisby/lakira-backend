@@ -27,7 +27,8 @@ verbatim from a clean clone.
 - [`development/`](./how-to/development/) — regenerate the OpenAPI spec, run Postgres in Docker,
   read application logs, read outbound email, see traces and metrics locally
 - [`testing/`](./how-to/testing/) — run the test suites
-- [`ci-cd/`](./how-to/ci-cd/) — the daily pipeline playbook, the pre-production smoke sequence
+- [`ci-cd/`](./how-to/ci-cd/) — the daily pipeline playbook, the pre-production smoke sequence,
+  release to `main`
 - [`operations/`](./how-to/operations/) — turn on observability: errors, traces, metrics, alerts
 - [`security/`](./how-to/security/) — run an audit, the release delta SOP, the branch model
 

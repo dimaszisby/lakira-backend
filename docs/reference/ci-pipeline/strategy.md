@@ -133,7 +133,8 @@ Logical environments:
   - Uses test/synthetic data.
 
 - **Production**
-  - A `deploy_production` CI job exists (runs on `main`), but no production service is provisioned.
+  - A `deploy_production` CI job exists (runs on `main`), but no production service is provisioned. The job is off until
+    `PRODUCTION_DEPLOY_ENABLED` is set (ADR-0161).
   - Per ADR-0042 it will run on the same VPS topology as staging, not on Render.
 
 Detailed environment URLs, config, and secrets are captured in `docs/reference/environments.md`.

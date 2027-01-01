@@ -64,6 +64,8 @@ Runs are grouped per ref. A newer push cancels the running one everywhere except
 the newer one contains. On `main`, a run waiting for the `production` approval holds the queue, so
 the next push to `main` runs nothing until that run is approved or rejected.
 
+A release into `main` follows [release to `main`](../../how-to/ci-cd/release-to-main.md).
+
 ### 3.2 Stages (Jobs)
 
 The workflow (`name: Lakira Backend CI`) has these jobs:
@@ -99,7 +101,9 @@ The workflow (`name: Lakira Backend CI`) has these jobs:
 9. **smoke_staging** (needs `deploy_staging`) – Smoke suite against live staging, with a login
    round trip as the staging smoke account (`staging` branch only; ADR-0095)
 10. **deploy_production** (needs the same four) – Deploy to production (`main` branch only, behind
-    the `production` environment's approval gate; no production service is provisioned yet)
+    the `production` environment's approval gate; no production service is provisioned yet). Off until the repository
+    variable `PRODUCTION_DEPLOY_ENABLED` is `true`. It first checks that `main` holds the files of staging's newest
+    commit (`scripts/staging-commit.sh`), and that staging runs that commit and is healthy (ADR-0161)
 11. **smoke_production** (needs `deploy_production`) – The smoke suite against production, with a
     login round trip as production's own smoke account (`main` branch only; #319). It needs the
     `PRODUCTION_BASE_URL`, `PRODUCTION_SMOKE_EMAIL` and `PRODUCTION_SMOKE_PASSWORD` secrets

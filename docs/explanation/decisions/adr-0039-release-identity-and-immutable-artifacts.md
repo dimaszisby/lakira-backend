@@ -10,6 +10,10 @@
   [ADR-0042](./adr-0042-vps-compose-deployment-topology.md) retires; see this record's Status.
 - **Origin:** `TF-2`, `TF-3` in the twelve-factor audit kit — [`twelve-factor`](../../internal/audits/twelve-factor/audit-2026-08-17.md)
 
+> **Status note (2027-01-01).** The production gate of Part 1 no longer waits for staging to report the commit pushed to
+> `main`, which staging never ran. It compares the files and then waits for staging's own commit
+> ([ADR-0161](./adr-0161-a-release-is-checked-by-its-files-and-main-starts-from-staging.md), #316).
+
 > **Status note (2026-12-14).** The Status line still holds (#320, Y48 of the dated run of
 > 2026-11-14). Part 1 is built: `APP_RELEASE` in the environment, and `release` on `/health`, in
 > Sentry and on every log line. Part 2 is not: the staging deploy hook names the run's commit

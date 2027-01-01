@@ -530,7 +530,10 @@ jobs:
     runs-on: ubuntu-latest
     # Every check, by name, as for staging (#392 Q61).
     needs: [checks, tests, contract_local, image_smoke]
-    if: github.ref == 'refs/heads/main'
+    # Off until the repository variable is "true": there is no production server yet, and a
+    # run would create the `production` environment without its approval rule (ADR-0161).
+    # What to do before turning it on: docs/reference/environments.md section 6.
+    if: github.ref == 'refs/heads/main' && vars.PRODUCTION_DEPLOY_ENABLED == 'true'
     environment: production # Manual approval gate via GitHub environment protection rules
     timeout-minutes: 20
     # NOTE: RENDER_PRODUCTION_DEPLOY_HOOK_URL must be configured in GitHub repo secrets
@@ -541,10 +544,11 @@ jobs:
     # STAGING_BASE_URL as a pre-deploy probe — if staging is unhealthy, the production
     # deploy aborts before migrations run.
     #
-    # SMOKE_EXPECTED_RELEASE (below) asserts staging's own /health reports this exact
-    # commit before promotion proceeds (ADR-0039 Part 1) — this gate now fails if
-    # staging is healthy but running a different commit than the one about to reach
-    # production, e.g. an out-of-band push to staging after the last promotion.
+    # The suite also waits for staging's /health to name the commit it expects (ADR-0039
+    # Part 1). That is staging's newest commit, not github.sha: a release is a new merge
+    # commit, and staging never ran it (#316). scripts/staging-commit.sh names it, and fails
+    # unless main holds exactly the same files. So the gate also fails when staging has
+    # moved on since the release: release the newer commit instead.
 
     steps:
       - name: Checkout
@@ -558,7 +562,6 @@ jobs:
       - name: Verify staging is healthy (smoke gate)
         env:
           SMOKE_BASE_URL: ${{ secrets.STAGING_BASE_URL }}
-          SMOKE_EXPECTED_RELEASE: ${{ github.sha }}
           # The session logs in as staging's dedicated smoke account; required in CI
           # (#258, ADR-0095).
           SMOKE_EMAIL: ${{ secrets.STAGING_SMOKE_EMAIL }}
@@ -568,6 +571,8 @@ jobs:
             echo "STAGING_BASE_URL secret is not configured — cannot gate production deploy on staging health."
             exit 1
           fi
+          SMOKE_EXPECTED_RELEASE="$(bash scripts/staging-commit.sh)"
+          export SMOKE_EXPECTED_RELEASE
           npm run test:smoke
 
       - name: Build
