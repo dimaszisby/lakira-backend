@@ -145,6 +145,10 @@ Later, you may add:
     bootstraps the same fork, runs `node scripts/remove-example-domain.mjs`, and then lint, `format:check`,
     typecheck, `docs:openapi:check`, the build, `db:migrate:test`, both test suites with their coverage limits
     and the contract check on what is left (ADR-0156). Neither job is a required check.
+  - `.github/workflows/release.yml` — `Release`, on a push to `main`. Tags a release that has a new version number and makes its
+    release page (ADR-0162). It is the only job that may write to the repository, so it installs no package, reads no secret
+    and runs one script, `scripts/github/release.ts`. How to release:
+    [`release-to-main.md`](../../how-to/ci-cd/release-to-main.md).
   - `.github/workflows/staging-check.yml` — `Staging Check`, once a day at 20:17 UTC and by hand. Runs the smoke suite
     against live staging and expects the `staging` branch's newest commit. A second job, which has no staging secret,
     opens an issue while staging fails and closes it when it passes (ADR-0135), and another when the check could not test

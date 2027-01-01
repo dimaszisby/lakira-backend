@@ -200,6 +200,7 @@ promoted from kit `D-NN` entries again (ADR-0043 from `registration-session`, AD
 | [ADR-0159](./adr-0159-the-achieved-mark-belongs-to-one-goal.md)                          | The achieved mark belongs to one goal: its type, value and dates                                                          | Accepted                                            | 2026-12-30 | issue #550                                        |
 | [ADR-0160](./adr-0160-the-original-of-a-metric-is-its-owners-own.md)                     | The original of a metric is one of its owner's own, in the same organization                                              | Accepted                                            | 2026-12-30 | issue #550                                        |
 | [ADR-0161](./adr-0161-a-release-is-checked-by-its-files-and-main-starts-from-staging.md) | A release is checked by its files, and `main` starts again from `staging`                                                 | Accepted                                            | 2027-01-01 | issues #316, #254; audit 2026-11-14 Y64           |
+| [ADR-0162](./adr-0162-releases-are-numbered-on-dev-and-tagged-on-main.md)                | Releases are numbered on `dev` and tagged on `main`, starting at 0.1.0                                                    | Accepted                                            | 2027-01-01 | issue #261                                        |
 
 ## Adding one
 

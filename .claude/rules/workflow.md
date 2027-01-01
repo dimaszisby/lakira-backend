@@ -93,6 +93,8 @@ repository; this section is that permission, for this repository only.
     commit, not an amend: the merge squashes them
   - skip a hook with `--no-verify`
   - open a promotion pull request. The `/promote` skill does, and only the owner starts it
+- **A release's version number** is set by `npm run release:prepare`, never by hand, in a pull request of its own into `dev`, and
+  only when the owner asks for it (`docs/how-to/ci-cd/release-to-main.md`, ADR-0162).
 - **No attribution** in a commit, a pull request or an issue: no `Co-Authored-By`, no session link,
   no "Generated with" line.
 - **Stage explicit paths** from `git status`, and account for every entry. Work that is not part of
@@ -124,7 +126,7 @@ both need `jq` (#552).
 
 The hook sees no change made by a shell command, so this rule covers it: **never change one of these files
 from the shell to get past the hook.** If the hook blocks an edit the task needs, stop and tell the owner.
-Two things are allowed: the command that generates a file (`npm install`, `npm run docs:openapi:generate`),
+Two things are allowed: the command that generates a file (`npm install`, `npm run docs:openapi:generate`, `npm run release:prepare`),
 and writing a `.env.test` of throwaway values in a task's own worktree for a test run.
 
 ## Subagent Strategy

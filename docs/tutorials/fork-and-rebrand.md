@@ -53,6 +53,7 @@ What it does:
 | Renames the Compose names        | containers, network and volumes take the `my_app_` prefix (`my_app_postgres_db`, `my_app_db_data_volume`), so the fork never shares the template's data  |
 | Removes `docs/internal/`         | the upstream project's working material, and turns each Markdown link into it into its text — pass `--keep-internal` to keep both                        |
 | Pads the Markdown tables         | whose columns the renames shifted, so `npm run format:check` passes                                                                                      |
+| Starts your own versions         | the version becomes `0.0.0`, no release yet, and `CHANGELOG.md` keeps only its introduction                                                              |
 | Writes `FORKED-FROM.md`          | recording `git rev-parse HEAD` (see step 1)                                                                                                              |
 
 The short name is the full name minus a trailing `-backend`, so `my-app-backend` becomes `my-app`
@@ -105,6 +106,10 @@ The script covers file contents. These are yours:
   check of staging read some, listed in [`environments.md`](../reference/environments.md).
 - **Dependabot comes along.** `.github/dependabot.yml` opens a pull request once a month with newer versions of the
   GitHub Actions. Delete the file if you do not want it.
+
+- **Your first release is 0.1.0,** or any number you choose. [Release to `main`](../how-to/ci-cd/release-to-main.md) has the
+  steps. If your copy brought the template's tags along (`git ls-remote --tags origin` lists them), delete each one, or your
+  release of the same number fails: `git push origin --delete v0.1.0`.
 
 - **The issue tracker is files, not settings.** Turn on private vulnerability reporting in your
   repository's settings, and run `npm run labels:sync -- --apply` once, since a fork copies
@@ -186,8 +191,7 @@ The script removed `docs/internal/`, which held the upstream SaaS-readiness audi
 this template. To read it, re-run step 2 with `--keep-internal` on a fresh copy, or read it in the upstream
 repository; its live status is `docs/internal/audits/saas-readiness/FINAL-AUDIT-SUMMARY.md`. As of the run of
 2026-12-28 the verdict is **GOLD**: no P0 or P1 is open, and all six caveats hold closed. Read its open P2
-findings before you ship. The production deploy gate cannot be passed by a pull-request merge. Errors,
-traces and metrics are built in and off:
+findings before you ship. Errors, traces and metrics are built in and off:
 [Turn on observability](../how-to/operations/turn-on-observability.md) is the checklist. The script generates
 `JWT_SECRET`, the database password and the broker login, not a Redis password (step 3). Other open findings are
 P3 hardening.

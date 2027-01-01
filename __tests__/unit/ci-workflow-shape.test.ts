@@ -282,6 +282,52 @@ describe("the daily staging check (#478)", () => {
   });
 });
 
+// #261, ADR-0162. What the job does is tested in `release.test.ts`.
+describe("the release workflow (#261)", () => {
+  const RELEASE = "release.yml";
+  const job = () => jobBlock("release", RELEASE);
+
+  it("runs on a push to main, and on nothing else", () => {
+    expect(read(RELEASE)).toMatch(
+      /^on:\n {2}push:\n {4}branches:\n {6}- main\n\n/m,
+    );
+  });
+
+  // Two releases in a row must each finish, or one of them gets no tag.
+  it("lets a release that is running finish", () => {
+    expect(read(RELEASE)).toMatch(
+      /^concurrency:\n {2}group: release\n {2}cancel-in-progress: false$/m,
+    );
+  });
+
+  // Whatever runs in this job can change the repository.
+  it("runs GitHub's own actions and the script, and installs nothing", () => {
+    expect(jobNames(RELEASE)).toEqual(["release"]);
+    expect(
+      [...job().matchAll(/uses: ([^@\s]+)@/g)].map((match) => match[1]),
+    ).toEqual(["actions/checkout", "actions/setup-node"]);
+    expect(job()).toMatch(/^ {10}persist-credentials: false$/m);
+    expect(job().match(/^ +run: .*/gm)).toEqual([
+      "        run: node scripts/github/release.ts publish",
+    ]);
+    const script = fs.readFileSync(
+      path.join(ROOT, "scripts/github/release.ts"),
+      "utf-8",
+    );
+    const imports = [...script.matchAll(/\bfrom "([^"]+)"/g)].map(
+      (match) => match[1],
+    );
+    expect(imports.length).toBeGreaterThan(0);
+    expect(imports.filter((name) => !name.startsWith("node:"))).toEqual([]);
+  });
+
+  it("gives its token to the script alone", () => {
+    const withToken = steps(job()).filter((step) => /token/i.test(step));
+    expect(withToken).toHaveLength(1);
+    expect(withToken[0]).toContain("release.ts publish");
+  });
+});
+
 // #507, ADR-0145: every step of a deploy job could read staging's secrets, the install and
 // the build included, and an action was whatever its owner pointed `v4` at.
 describe("what a workflow run may read and run (#507)", () => {
@@ -328,6 +374,25 @@ describe("what a workflow run may read and run (#507)", () => {
       "smoke_production: Run smoke tests (production)": smoke("PRODUCTION"),
       "smoke: Run smoke tests (staging)": smoke("STAGING"),
     });
+  });
+
+  // The whole list, as above. A job whose workflow sets no permissions gets GitHub's
+  // default, which may be to write.
+  it("lets only these write to the repository, and has every workflow say what it may", () => {
+    const writes = workflowFiles().flatMap((file) => {
+      const text = withoutComments(read(file));
+      expect(text).toMatch(/^permissions:\n {2}\S/m);
+      expect(text).not.toContain("write-all");
+      return [...text.matchAll(/^( *)([a-z-]+): write$/gm)].map(
+        (match) =>
+          `${file}, ${match[1].length === 2 ? "every job" : "one job"}: ${match[2]}`,
+      );
+    });
+    expect(writes).toEqual([
+      "promote-dev-to-staging.yml, every job: pull-requests",
+      "release.yml, one job: contents",
+      "staging-check.yml, one job: issues",
+    ]);
   });
 
   it.each(workflowFiles())("%s sets no secret outside a step", (file) => {

@@ -6,6 +6,8 @@
 #   ./scripts/bootstrap-fork.sh --name my-app --keep-internal
 #
 # What it does:
+#   0. Sets the version to 0.0.0 and empties CHANGELOG.md: the template's
+#      releases are not the fork's.
 #   1. Replaces "lakira-backend" with <new-name> in package.json,
 #      package-lock.json, .env.example, CI workflows, SECURITY.md, the issue
 #      forms' security link and the tracker link in
@@ -254,6 +256,31 @@ if [[ "$RENAME_TREE" == "true" && -f "$REPO_ROOT/$OLD_SPEC" && -e "$REPO_ROOT/$N
 fi
 if [[ "$ALREADY_RENAMED" == "false" ]]; then
   echo "Renaming '$CURRENT_NAME' → '$NEW_NAME' (short: lakira → $SHORT_NAME)"
+fi
+
+# ---------------------------------------------------------------------------
+# 0. Start the fork's own versions
+#
+# 0.0.0 is "no release yet" (scripts/github/release.ts), and the changelog keeps
+# its introduction alone: the template's releases are not the fork's (#261,
+# ADR-0162). Before step 1, whose rename of package.json is what makes a later
+# run skip this, so an interrupted run does not leave it undone. In the lockfile,
+# the versions after the first installed package are the dependencies'.
+# ---------------------------------------------------------------------------
+if [[ "$ALREADY_RENAMED" == "false" ]]; then
+  for f in "$REPO_ROOT/package.json" "$REPO_ROOT/package-lock.json"; do
+    rewrite_file "$f" awk '
+      /"node_modules\// { installed = 1 }
+      !installed && /^ +"version": "/ { sub(/"version": "[^"]*"/, "\"version\": \"0.0.0\"") }
+      { print }
+    '
+  done
+  rewrite_file "$REPO_ROOT/CHANGELOG.md" awk '
+    /^## / { exit }
+    /^$/ { blank = blank "\n"; next }
+    { printf "%s%s\n", blank, $0; blank = "" }
+  '
+  echo "Set the version to 0.0.0 and emptied CHANGELOG.md: your first release will be 0.1.0."
 fi
 
 if [[ "$RENAME_TREE" == "true" ]]; then
