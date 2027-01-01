@@ -1,6 +1,6 @@
 {
   "name": "lakira-backend",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "main": "./src/server.ts",
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -53,6 +53,8 @@
     "docs:openapi:validate": "tsx ./scripts/validate-openapi.ts",
     "docs:openapi:check": "npm run docs:openapi:generate && git ls-files --error-unmatch docs/reference/api/lakira-backend-openapi.json && git diff --exit-code docs/reference/api/lakira-backend-openapi.json",
     "labels:sync": "tsx scripts/github/sync-labels.ts",
+    "release:prepare": "node scripts/github/release.ts prepare",
+    "release:notes": "node scripts/github/release.ts notes",
     "security:audit:init": "node scripts/security/init-audit-doc-kit.mjs",
     "security:audit:seed": "dotenv -e .env.test -- tsx ./scripts/security/seed-audit.ts",
     "security:audit:probe": "tsx ./scripts/security/audit-probes.ts",

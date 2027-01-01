@@ -1,0 +1,45 @@
+# Tags each release into main that has a new number, and makes its release page (#261,
+# ADR-0162). The number is set on dev, by `npm run release:prepare` in an ordinary pull
+# request. A release without a new number gets no tag. The work is in
+# scripts/github/release.ts, which is tested; this file runs on main alone, so it stays short.
+#
+# This is the only job that may write to the repository. It runs GitHub's own actions and
+# one script, installs no package and reads no secret, so no other code holds its token.
+
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Tag and release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Create the tag and the release page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/github/release.ts publish

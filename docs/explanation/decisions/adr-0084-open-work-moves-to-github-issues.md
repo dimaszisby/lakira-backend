@@ -12,6 +12,9 @@
 > private vulnerability reporting turned on on 2026-10-28. Steps 2 and 3 carry out the rest of this
 > decision, and step 4 waits on B-57; register row B-101 tracks them until step 2 moves it to an
 > issue.
+>
+> **Status note (2027-01-01).** Step 4 is done in #261: releases are numbered
+> ([ADR-0162](./adr-0162-releases-are-numbered-on-dev-and-tagged-on-main.md)). Row B-57, which it waited on, became #254.
 
 ---
 

@@ -139,6 +139,15 @@ The spec is a build artifact — see [`api/README.md`](./api/README.md).
 
 Needs the GitHub CLI signed in. See [`issue-tracker.md`](./issue-tracker.md).
 
+## Releases
+
+| Command                   | Does                                                                                                                                                                                           |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run release:prepare` | Set the next version number and write its part of `CHANGELOG.md`. Say which: `-- patch`, `-- minor`, `-- major` or a greater `-- x.y.z`. Run it on a new branch from `dev`; it commits nothing |
+| `npm run release:notes`   | Print what a version's release page says: `-- 0.2.0`                                                                                                                                           |
+
+The steps are in [`release-to-main.md`](../how-to/ci-cd/release-to-main.md).
+
 ## Other scripts
 
 Less common, but real — several are what CI or deployment calls.
