@@ -10,7 +10,7 @@ All changes flow through a promotion chain — never PR directly into `staging` 
 
 - **work branches**: branch off `dev`, named `<type>/<issue>-<slug>`, such as `feat/123-refresh-token-rotation`: a Conventional Commits type (`feat/`, `fix/`, `docs/`, `chore/`, `ci/`, `refactor/`), the number of the issue and a slug. Target `dev` in your PR. See `.claude/rules/workflow.md` § Branching Convention.
 - **dev → staging**: promoted via CI after passing all checks.
-- **staging → main**: the owner releases it after a manual sign-off ([steps](docs/how-to/ci-cd/release-to-main.md)).
+- **staging → main**: the owner releases it after a manual sign-off ([steps](docs/how-to/ci-cd/release-to-main.md)). [`CHANGELOG.md`](CHANGELOG.md) lists what each numbered release added; don't edit it in your PR, since it is written from the commit titles.
 
 ## Commit Conventions
 
