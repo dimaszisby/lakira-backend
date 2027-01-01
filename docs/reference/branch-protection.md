@@ -1,24 +1,18 @@
 # GitHub Branch Protection Settings
 
-**Last updated:** 2026-08-30
+**Last updated:** 2027-01-01 (`main`); the rest 2026-08-30
 **Context:** Solo developer project — rules focus on CI gates and accidental self-destruction prevention, not team review workflows.
-**Verification:** the tables below were read back from the live API on 2026-08-30, not written from intent. Re-check with the command in [Verifying this document](#verifying-this-document).
+**Verification:** the tables below were read back from the live API on 2026-08-30, and again on 2027-01-01. One row is ahead of that reading: `main`'s "Require branches up to date" goes off with the restart. Re-check with the command in [Verifying this document](#verifying-this-document).
 
 ---
 
-> [!WARNING]
-> **`main` is severed from the promotion chain.** It holds exactly one commit
-> (`2fc7944 "Initial commit"`, 2025-01-21) and one file (`LICENSE`), and shares **no
-> common ancestor** with `staging` or `dev` — the repo has two unrelated root commits.
-> `GET /repos/:owner/:repo/compare/main...staging` returns `404 No common ancestor`, so a
-> `staging → main` PR **cannot be opened**.
->
-> Consequences: the `main (release gate)` ruleset has never been exercised;
-> `deploy_production` (`if: github.ref == 'refs/heads/main'`) has never deployed real code;
-> and `main`, being the default branch, is what the GitHub landing page shows.
->
-> `dev → staging` is healthy (merge-base `6490bf1`). Only the top of the chain is broken.
-> See [Reconnecting `main`](#reconnecting-main).
+> [!NOTE]
+> **`main` starts again from `staging`, once** (#254,
+> [ADR-0161](../explanation/decisions/adr-0161-a-release-is-checked-by-its-files-and-main-starts-from-staging.md)).
+> Before that, `main` held one commit (`2fc7944 "Initial commit"`, 2025-01-21) that shared no history with `staging`, so no
+> release pull request could be opened. To see whether it has happened, run the
+> [promotion-chain check](#verifying-this-document). The steps are in
+> [release to `main`](../how-to/ci-cd/release-to-main.md).
 
 ---
 
@@ -70,21 +64,21 @@ All three are **Active** with an **empty bypass list** — the rules apply to th
 
 ### `main` — release gate
 
-Currently unexercised — see the warning at the top of this document.
+No release has used it yet.
 
-| Rule                             | Setting                                                    | Why                                                                  |
-| -------------------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------- |
-| Require linear history           | OFF                                                        | Same reason as staging — merge commits needed                        |
-| Allowed merge methods            | Merge commit                                               | Preserves ancestry from staging                                      |
-| Require a pull request           | ON                                                         |                                                                      |
-| Required approvals               | 0                                                          | Solo dev — 1 approval would permanently block self-merges            |
-| Require conversation resolution  | ON                                                         |                                                                      |
-| Extra approval, unattributed PRs | ON (inert)                                                 | No-op at 0 approvals                                                 |
-| Required CI checks               | Lint & Typecheck, Unit & Integration Tests, contract_local |                                                                      |
-| Require branches up to date      | ON                                                         | Ensures main always tests against latest                             |
-| Restrict deletions               | ON                                                         |                                                                      |
-| Block force pushes               | ON                                                         |                                                                      |
-| Require signed commits           | ON                                                         | Narrower than it sounds — [see rationale](#solo-developer-rationale) |
+| Rule                             | Setting                                                    | Why                                                                                                      |
+| -------------------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Require linear history           | OFF                                                        | Same reason as staging — merge commits needed                                                            |
+| Allowed merge methods            | Merge commit                                               | Preserves ancestry from staging                                                                          |
+| Require a pull request           | ON                                                         |                                                                                                          |
+| Required approvals               | 0                                                          | Solo dev — 1 approval would permanently block self-merges                                                |
+| Require conversation resolution  | ON                                                         |                                                                                                          |
+| Extra approval, unattributed PRs | ON (inert)                                                 | No-op at 0 approvals                                                                                     |
+| Required CI checks               | Lint & Typecheck, Unit & Integration Tests, contract_local |                                                                                                          |
+| Require branches up to date      | OFF                                                        | `staging` never has `main`'s merge commits, so every release after the first would be blocked (ADR-0161) |
+| Restrict deletions               | ON                                                         |                                                                                                          |
+| Block force pushes               | ON                                                         |                                                                                                          |
+| Require signed commits           | ON                                                         | Narrower than it sounds — [see rationale](#solo-developer-rationale)                                     |
 
 ### Stale ruleset
 
@@ -139,7 +133,7 @@ That gap is what the `Commit Lint` job (`.github/workflows/commit-lint.yml`) clo
 It deliberately does **not** lint commit ranges on promotion PRs. Verified reasons:
 
 - `dev → staging` fails on pre-existing history: `chore(dev-env): make local setup work from a fresh clone` begins with a space (`header-trim`, `subject-empty`, `type-empty`) — the mangled commit from the heredoc incident recorded in `.claude/rules/workflow.md`. Immutable without rewriting a shared branch.
-- `staging → main` cannot run at all — commitlint aborts with `Cannot find merge-base`.
+- `staging → main` carries the same commits once more.
 
 ---
 
@@ -149,20 +143,7 @@ Recommended, **not yet applied**. Delete each entry as it lands.
 
 1. **Add `Security Delta Checks` as a required check on all three branches.** It is not required anywhere, yet it hard-fails (`Enforce security gate result` → `exit 1`) and the test jobs and `contract_local` all `needs:` it. If it fails, they are **skipped**, and GitHub counts skipped required checks as passing. Since ADR-0081, `Unit & Integration Tests` is a gate job that runs `if: always()` and fails when its suites did not succeed, skipped included, so that check can no longer pass this way; `contract_local` still can.
 2. **Add `Commit Lint` as a required check on all three branches**, once `.github/workflows/commit-lint.yml` has reported once on a PR. (A required check that has never reported leaves PRs pending forever.)
-3. **Reconnect `main`** — see below.
-4. **Delete the disabled `Protect main & develop (contract gate)` ruleset.**
-
----
-
-## Reconnecting `main`
-
-`main` cannot be reached by PR from `staging`. Three options, in preference order — all destroy nothing of substance, since `main` holds only `LICENSE`:
-
-1. **Fast-forward `main` onto `staging`'s history** by force-pushing. Cleanest result, but blocked by `Block force pushes` + `Restrict deletions`; requires temporarily adding yourself to the ruleset bypass list, or setting the ruleset to Disabled for the push and back to Active immediately after.
-2. **Merge with `--allow-unrelated-histories`** on a temp branch off `main`, then PR that into `main`. Keeps the ruleset untouched and produces an auditable PR, but permanently grafts the orphan root into history.
-3. **Delete and recreate `main` from `staging`.** Blocked by `Restrict deletions`, and it would reset the default-branch pointer. Least attractive.
-
-Confirm `LICENSE` survives whichever path is taken — it is the one file `main` has that `staging` may not.
+3. **Delete the disabled `Protect main & develop (contract gate)` ruleset.**
 
 ---
 
@@ -182,7 +163,7 @@ Promotion-chain health:
 ```bash
 git fetch origin dev staging main
 git merge-base origin/dev origin/staging   # expect a SHA
-git merge-base origin/staging origin/main  # empty output = still severed
+git merge-base origin/staging origin/main  # empty output = main has not been restarted yet
 ```
 
 ---

@@ -10,6 +10,10 @@ sign-in or session control lowers the verdict. See the paragraph dated 2026-12-2
 [`audit-2026-12-28.md`](./audit-2026-12-28.md). The paragraphs that follow are the history of the verdict, oldest
 first after the updates below.
 
+**2027-01-01 update (no new audit run):** a fix for Y64 is merged (#316, ADR-0161): the production gate compares the files of `main`
+with what staging runs, so a release can pass it. `main` still has to be started again from `staging` (#254). No run has
+confirmed it.
+
 **2026-12-29 update (no new audit run):** a fix for L20 is merged (#549): the analytics routes take an older time zone
 name, such as `Asia/Calcutta`, and ask the database for its current one. No run has confirmed it.
 
