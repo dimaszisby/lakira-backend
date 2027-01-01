@@ -294,9 +294,11 @@ when you replace it. A paid instance does not expire.
    runs no migration, and `/health` and `/ready` then answer 200 on a database with no tables.
 
    ```bash
-   gh run list --workflow backend-ci.yml --branch staging --limit 1
-   gh run rerun <run id> --failed
+   gh run list --workflow backend-ci.yml --branch staging --limit 10 --json event,conclusion,databaseId,headSha --jq 'map(select(.event != "pull_request"))[0]'
+   gh run rerun <databaseId> --failed
    ```
+
+   The first command skips the run of a release pull request, which is listed under `staging` too and deploys nothing.
 
    GitHub refuses to re-run a run older than 30 days, and a run that passed has nothing to re-run. Start a new one
    instead, which runs every check first:

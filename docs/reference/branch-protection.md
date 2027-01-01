@@ -1,8 +1,8 @@
 # GitHub Branch Protection Settings
 
-**Last updated:** 2027-01-01 (`main`); the rest 2026-08-30
+**Last updated:** 2027-01-02 (`main`); the rest 2026-08-30
 **Context:** Solo developer project — rules focus on CI gates and accidental self-destruction prevention, not team review workflows.
-**Verification:** the tables below were read back from the live API on 2026-08-30, and `main`'s again on 2027-01-01, after its restart. Re-check with the command in [Verifying this document](#verifying-this-document).
+**Verification:** the tables below were read back from the live API on 2026-08-30, and `main`'s again on 2027-01-02, after "up to date" was turned off. Re-check with the command in [Verifying this document](#verifying-this-document).
 
 ---
 

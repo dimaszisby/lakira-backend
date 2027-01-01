@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Define the required security checks and documentation updates before any production release or hotfix deployment.
+Define the required security checks before any production release or hotfix deployment, and where their result is recorded.
 
 This SOP is mandatory for backend release readiness.
 
@@ -19,6 +19,14 @@ Run this SOP when:
 - Driver: PR author or release owner.
 - Reviewer: code owner from `.github/CODEOWNERS`.
 - Approver: backend lead/release approver.
+
+## A Release Into `main`
+
+There is nothing to run by hand. CI runs both commands below on the push to `staging`, and again on the release pull request,
+where a failure blocks the merge. Read the result of the `staging` run, as
+[release to `main`](../ci-cd/release-to-main.md#steps) says.
+
+Run them by hand for the other cases above, or to look into a finding.
 
 ## Pre-Run Prerequisites
 
@@ -48,7 +56,8 @@ Expected artifacts:
 - Pass condition: `blocking=0` in `tmp/security/security-gate-result.json`.
 - Block condition: any unresolved High/Critical finding, or no such file. A run that could not scan removes the
   earlier one, and prints why.
-- Medium/Low findings: non-blocking but must have owner + target date in remediation tracking.
+- Medium/Low findings: non-blocking, but each has an open issue, or is accepted in
+  [`dependency-policy.md`](../../reference/security/dependency-policy.md).
 
 If the scan could not run, nothing is known about the packages. Fix what the message names, or wait for npm's
 registry, and run it again. An exception does not apply.
@@ -56,29 +65,25 @@ registry, and run it again. An exception does not apply.
 If blocked by a finding:
 
 1. Remediate and re-run commands.
-2. If temporary acceptance is required, follow `docs/reference/security/security-exceptions-policy.md` and document in run-level `decisions.md`.
+2. If temporary acceptance is required, follow `docs/reference/security/security-exceptions-policy.md`.
 
-## Required Documentation Updates
+Either one is a change of its own, and goes through `dev` and `staging` first. The check then runs on the new commit.
 
-For each release delta check, update the active run in `docs/internal/audits/security/`:
+## Where The Result Goes
 
-1. `audit-checklist.md`
-2. `findings-log.md`
-3. `remediation-plan.md`
-4. `metrics-tracker.md`
-5. `portfolio-summary.md` (sanitized)
+In the text of the pull request, as one line with the commit it was run on:
 
-If no active run exists for the current cycle, initialize one:
-
-```bash
-npm run security:audit:init -- --date YYYY-MM-DD
 ```
+Security check on 5622ff4b: passed. 0 critical, 0 high, 7 medium, 0 low.
+```
+
+Not in `docs/internal/audits/security/`. That folder is for [audits](./run-a-security-audit.md) only. A result written there
+makes a newer commit, and that one has not been checked.
 
 ## PR Requirements For Release
 
-- Security checklist in `.github/pull_request_template.md` is fully checked.
-- CI `security_delta` job must pass.
-- Security artifacts are available from CI upload (`backend-security-delta`) or attached references.
+- Its text has the result and the commit, as above.
+- CI `security_delta` job must pass. It keeps the full report for 90 days, as the artifact `backend-security-delta`.
 - Any open exception includes approver, rationale, and expiry.
 
 ## What GitHub Enforces
@@ -92,4 +97,4 @@ not one of the three, but `Unit & Integration Tests` fails when it does.
 npm run test:unit:security-framework && npm run security:delta:gate
 ```
 
-Then update audit docs and open PR with evidence links.
+Then put the result in the pull request.

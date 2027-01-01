@@ -1,6 +1,6 @@
 # Security Audit Master Checklist
 
-Use this checklist for every quarterly full audit and pre-release delta audit.
+Use this checklist for every quarterly full audit. The check before a release is shorter: `docs/how-to/security/release-delta-sop.md`.
 
 This is the one list of controls. `npm run security:audit:init` copies it into a new run, and the
 [control catalog](./control-catalog-asvs-ssdf.md) names the same ones. How to test a control is in

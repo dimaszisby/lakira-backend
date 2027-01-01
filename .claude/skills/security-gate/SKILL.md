@@ -58,15 +58,6 @@ Run the security checks defined in `docs/how-to/security/release-delta-sop.md`.
    - Remediate findings and re-run
    - If temporary exception needed: follow `docs/reference/security/security-exceptions-policy.md`
 
-6. **For production releases**, remind the user to update audit docs in `docs/internal/audits/security/`:
-   - `audit-checklist.md`
-   - `findings-log.md`
-   - `remediation-plan.md`
-   - `metrics-tracker.md`
-   - `portfolio-summary.md`
-
-   If no active audit run exists:
-
-   ```bash
-   npm run security:audit:init -- --date YYYY-MM-DD
-   ```
+6. **For a release into `main`**, CI has already run both commands on `staging`'s commit. Read that result, and put it in the
+   release pull request with its commit, as `docs/how-to/ci-cd/release-to-main.md` says. Write nothing in
+   `docs/internal/audits/security/`: that folder is for audits.

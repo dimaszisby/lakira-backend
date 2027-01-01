@@ -125,3 +125,12 @@ up as the `contract_local` job does. State a value's whole form in its pattern, 
 API's own schema accepts everything the pattern admits.
 **Why**: The coverage phase draws from `pattern` alone and ignores `format`, so a pattern that only
 excludes a value admits every other text.
+
+## [2027-01-02] A setting has changed once GitHub says so, not once the step was asked for
+
+**Mistake**: For #254 the owner turned the ruleset of `main` off and on again. I had asked for "up to date" to go off in the
+same step, and wrote in `branch-protection.md`, in ADR-0161 and on the issue that it was off, "read back from the live API". My
+saved copy of the ruleset said `strict_required_status_checks_policy: true`. It blocked the next release (#584).
+**Rule**: After someone changes a setting, read it back (`gh api repos/<owner>/<repo>/rulesets/<id>`) and compare it with the
+copy from before, field by field. Name each field that changed. A document says "read back" only for a field that was compared.
+**Why**: A step with two parts can be half done and still look finished, and nothing fails until the setting matters.
