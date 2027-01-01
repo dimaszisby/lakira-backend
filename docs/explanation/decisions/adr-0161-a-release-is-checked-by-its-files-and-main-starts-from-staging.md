@@ -7,6 +7,9 @@
   [ADR-0090](./adr-0090-ci-is-the-only-path-that-deploys-staging.md) is unchanged
 - **Origin:** finding Y64 of the dated run of 2026-11-14 (P2), and the owner's choices on 2027-01-01
 
+> **Status note (2027-01-01).** Decision 2 is done. The owner set `main` to staging's commit `9760886e` and turned the ruleset on
+> again, with "up to date" off. The old commit, `2fc79449`, is the tag `archive/main-initial-commit`.
+
 ---
 
 ## Context

@@ -1,6 +1,6 @@
 # Todo — `main` shares no history with `dev` or `staging`
 
-- **Status:** Issue #254 (was register row B-57). Open
+- **Status:** Closed (2027-01-01) by issue #254 (was register row B-57): `main` was started again from `staging`
 - **Created:** 2026-09-24
 - **Owner:** unassigned
 - **Origin:** raised in the 2026-09-24 handoff and filed by the `saas-audit-closeout` kit; see its
