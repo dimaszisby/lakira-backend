@@ -79,6 +79,10 @@ Open the failed `Release` run. It says which of these it is:
 
 The first happens when `dev` has a newer workflow file than the release. GitHub lets no workflow tag such a commit.
 
+A `v*` tag can't be moved or deleted, not even by the owner. To remove a wrong one, switch off the ruleset `release tags` in
+the repository's settings, delete the tag, and switch the ruleset on again
+([`branch-protection.md`](../../reference/branch-protection.md#release-tags)).
+
 ## When the gate fails
 
 | It says                                                               | Do this                                                                                          |
