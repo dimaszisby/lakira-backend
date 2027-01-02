@@ -87,7 +87,8 @@ Both are pinned to exact content
   uv pip compile tests/contract/schemathesis/requirements.in --generate-hashes --universal --python-version 3.11 -o tests/contract/schemathesis/requirements.txt
   ```
 
-  It keeps every version it can. Add `--upgrade --exclude-newer <a week ago, as YYYY-MM-DD>` to renew them all.
+  It keeps every version it can, so a fix in a package that only comes along with another needs a line in
+  `requirements.in` too, as `pytest` has. Add `--upgrade --exclude-newer <a week ago, as YYYY-MM-DD>` to renew them all.
 
 ## The Production Image
 
@@ -242,7 +243,8 @@ It was accepted on 2026-09-29 without an end date (`npm-audit-findings` D-04), a
 
 For `jest` and `sequelize-cli`, the fixes are in majors they do not accept yet, so an override would break rule 1 above.
 
-`npm audit` does not read the contract tests' Python packages. Dependabot does, and shows one Medium there, in `pytest` (#590).
+`npm audit` does not read the contract tests' Python packages. Dependabot does. Its one
+alert there, a Medium in `pytest`, is fixed by 9.2.0, which came with Schemathesis 4.5.4 (#590).
 
 ## Superseded Snapshot (2026-12-26)
 

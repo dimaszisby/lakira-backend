@@ -668,10 +668,11 @@ pyrate-limiter==3.9.0 \
     --hash=sha256:6b882e2c77cda07a241d3730975daea4258344b39c878f1dd8849df73f70b0ce \
     --hash=sha256:77357840c8cf97a36d67005d4e090787043f54000c12c2b414ff65657653e378
     # via schemathesis
-pytest==8.4.2 \
-    --hash=sha256:86c0d0b93306b961d58d62a4db4879f27fe25513d4b969df351abdddb3c30e01 \
-    --hash=sha256:872f880de3fc3a5bdc88a11b39c9710c3497a547cfa9320bc3c5e62fbf272e79
+pytest==9.2.0 \
+    --hash=sha256:07acdcf88ec174f907dc01af70bf52d49b014bbab03faeeade31c96b18c2e588 \
+    --hash=sha256:97c4f3b1f3c7414aa36465e09b8220f1d03627993bd51b1282e193753c80557b
     # via
+    #   -r tests/contract/schemathesis/requirements.in
     #   pytest-subtests
     #   schemathesis
 pytest-subtests==0.14.2 \
@@ -915,9 +916,9 @@ rpds-py==2026.9.1 \
     # via
     #   jsonschema
     #   referencing
-schemathesis==4.4.4 \
-    --hash=sha256:04a8e495b458734e7fc61caa347a047f257db00af411d78531a318dcf7128179 \
-    --hash=sha256:79ab2d6173bb6bad035468330f8d24830b95a6c5916fe7525e6709fd6647374c
+schemathesis==4.5.4 \
+    --hash=sha256:1fc6caddd2f069950c30428009bb2ec09a7725ffb089aeba94edf339d93faa0c \
+    --hash=sha256:68a920568931cfaed577f36186aaa82a2bb87e23d0ff0acdfefba37a9a9d8047
     # via -r tests/contract/schemathesis/requirements.in
 six==1.17.0 \
     --hash=sha256:4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274 \
