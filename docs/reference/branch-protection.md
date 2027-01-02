@@ -1,8 +1,8 @@
-# GitHub Branch Protection Settings
+# GitHub Branch Protection And Security Settings
 
-**Last updated:** 2027-01-01 (`main`); the rest 2026-08-30
+**Last updated:** 2027-01-02 (`main`, the release tags and the security settings); the rest 2026-08-30
 **Context:** Solo developer project — rules focus on CI gates and accidental self-destruction prevention, not team review workflows.
-**Verification:** the tables below were read back from the live API on 2026-08-30, and `main`'s again on 2027-01-01, after its restart. Re-check with the command in [Verifying this document](#verifying-this-document).
+**Verification:** the tables below were read back from the live API on 2026-08-30, and `main`'s again on 2027-01-02, after "up to date" was turned off. The [release tags](#release-tags) and the [security settings](#security-settings) were read back on 2027-01-02, after the owner turned them on (#508). Re-check with the commands in [Verifying this document](#verifying-this-document).
 
 ---
 
@@ -26,7 +26,7 @@ All changes must flow in this direction. Never PR directly into `staging` or `ma
 
 ## Rulesets
 
-All three are **Active** with an **empty bypass list** — the rules apply to the repo owner too.
+The three branch rulesets and the one for release tags are **Active** with an **empty bypass list** — the rules apply to the repo owner too.
 
 ### `dev` — integration gate
 
@@ -76,9 +76,96 @@ All three are **Active** with an **empty bypass list** — the rules apply to th
 | Block force pushes               | ON                                                         |                                                                                                          |
 | Require signed commits           | ON                                                         | Narrower than it sounds — [see rationale](#solo-developer-rationale)                                     |
 
+### Release tags
+
+The ruleset `release tags` covers every tag that starts with `v`
+([ADR-0162](../explanation/decisions/adr-0162-releases-are-numbered-on-dev-and-tagged-on-main.md)).
+
+| Rule               | Setting | Why                                                          |
+| ------------------ | ------- | ------------------------------------------------------------ |
+| Restrict updates   | ON      | A release tag always names the commit that was released      |
+| Restrict deletions | ON      | A deleted tag could be made again on another commit          |
+| Restrict creations | OFF     | The `Release` workflow creates the tag, or the owner by hand |
+
+To remove a wrong tag, switch the ruleset off, delete the tag, and switch the ruleset on again.
+
 ### Stale ruleset
 
-Ruleset `11838021`, **"Protect main & develop (contract gate)"**, is present but **disabled**. It predates the three above and targets a `develop` branch that does not exist. Safe to delete; kept only because deleting it is not urgent.
+Ruleset `11838021`, **"Protect main & develop (contract gate)"**, is present but **disabled**. It predates the three branch rulesets and targets a `develop` branch that does not exist. Safe to delete; kept only because deleting it is not urgent.
+
+---
+
+## Security settings
+
+GitHub keeps these outside the code, so **a fork starts without them**.
+
+| Setting                                | Value                                            | Why                                                                                                                                               |
+| -------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Dependabot alerts                      | ON                                               | A flaw found later in a package we already use shows up by itself. What to do with one: [`dependency-policy.md`](./security/dependency-policy.md) |
+| Dependabot security updates            | OFF                                              | Packages are updated by hand, a week after their release                                                                                          |
+| Secret scanning                        | ON                                               | Finds a key that reached the repository, in its history too. It knows the keys of common services, not every secret                               |
+| Push protection                        | ON                                               | Refuses a push that holds such a key                                                                                                              |
+| Default workflow token                 | Read                                             | A new workflow can change nothing unless it asks for it                                                                                           |
+| Actions may create pull requests       | ON                                               | `promote-dev-to-staging.yml` opens the promotion pull request                                                                                     |
+| Actions must be pinned by full commit  | ON                                               | A run that names an action by its tag fails ([ADR-0145](../explanation/decisions/adr-0145-a-secret-reaches-one-step-and-an-action-is-pinned.md))  |
+| Environment `production`, reviewer     | The owner, who may approve a deploy they started | The approval before a production deploy. With one person, anything stricter would block every deploy                                              |
+| Environment `production`, branches     | `main` only                                      | No other branch can deploy to production                                                                                                          |
+| Environment `production`, admin bypass | ON                                               | GitHub's default. The only admin is also the only reviewer                                                                                        |
+| Private vulnerability reporting        | ON                                               | [`SECURITY.md`](../../SECURITY.md) sends reporters there                                                                                          |
+
+### Setting them again
+
+For a fork. After one setting was lost, run only its command. You need to be an admin of the repository. Run the commands from
+its folder, and stop at the first error. They cover the table above and the release tags, not the three branch rulesets: set those by hand, from the
+tables under [Rulesets](#rulesets).
+
+Three things to know first:
+
+- **Delete the template's release tags before the last command,** if your copy has them
+  ([fork guide](../tutorials/fork-and-rebrand.md)). Afterwards, GitHub refuses it.
+- **Merge the pinned workflows into every branch first.** Otherwise a workflow that still uses a tag fails.
+- **A private repository needs a paid plan for some of them.** GitHub's documentation, read on 2027-01-02, asks for GitHub Pro
+  or Team for the rulesets and for limiting an environment to a branch, an organization on GitHub Team with Secret Protection
+  for secret scanning and push protection, and GitHub Enterprise for the reviewer. Without the reviewer, **nothing asks before
+  a production deploy**.
+
+```bash
+# Dependabot alerts
+gh api --silent -X PUT repos/{owner}/{repo}/vulnerability-alerts
+
+# Secret scanning and push protection
+gh api --silent -X PATCH repos/{owner}/{repo} \
+  -f 'security_and_analysis[secret_scanning][status]=enabled' \
+  -f 'security_and_analysis[secret_scanning_push_protection][status]=enabled'
+
+# The default workflow token
+gh api --silent -X PUT repos/{owner}/{repo}/actions/permissions/workflow \
+  -f default_workflow_permissions=read -F can_approve_pull_request_reviews=true
+
+# Actions pinned by commit
+gh api --silent -X PUT repos/{owner}/{repo}/actions/permissions \
+  -F enabled=true -f allowed_actions=all -F sha_pinning_required=true
+
+# The production environment, with yourself as the reviewer, for main only
+gh api --silent -X PUT repos/{owner}/{repo}/environments/production \
+  -F prevent_self_review=false \
+  -f 'reviewers[][type]=User' -F "reviewers[][id]=$(gh api user --jq .id)" \
+  -F 'deployment_branch_policy[protected_branches]=false' \
+  -F 'deployment_branch_policy[custom_branch_policies]=true'
+gh api --silent -X POST repos/{owner}/{repo}/environments/production/deployment-branch-policies \
+  -f name=main -f type=branch
+
+# Private vulnerability reporting
+gh api --silent -X PUT repos/{owner}/{repo}/private-vulnerability-reporting
+
+# Release tags can't be moved or deleted
+gh api --silent -X POST repos/{owner}/{repo}/rulesets \
+  -f name='release tags' -f target=tag -f enforcement=active -F 'bypass_actors[]' \
+  -f 'conditions[ref_name][include][]=refs/tags/v*' -F 'conditions[ref_name][exclude][]' \
+  -f 'rules[][type]=update' -f 'rules[][type]=deletion'
+```
+
+Then read them back, as below: a setting has changed once GitHub says so.
 
 ---
 
@@ -152,6 +239,18 @@ for id in $(gh api repos/:owner/:repo/rulesets --jq '.[].id'); do
   gh api "repos/:owner/:repo/rulesets/$id" --jq \
     '"=== \(.name) [\(.enforcement)] ===", (.rules[] | "  \(.type): \(.parameters // {} | tostring)")'
 done
+```
+
+The security settings. The first command prints `204` when the alerts are on, and `404` when they are off:
+
+```bash
+gh api -i repos/{owner}/{repo}/vulnerability-alerts 2>/dev/null | head -1
+gh api repos/{owner}/{repo} --jq '.security_and_analysis | map_values(.status)'
+gh api repos/{owner}/{repo}/actions/permissions
+gh api repos/{owner}/{repo}/actions/permissions/workflow
+gh api repos/{owner}/{repo}/private-vulnerability-reporting
+gh api repos/{owner}/{repo}/environments/production --jq '{can_admins_bypass, reviewers: [.protection_rules[].reviewers[]?.reviewer.login]}'
+gh api repos/{owner}/{repo}/environments/production/deployment-branch-policies --jq '[.branch_policies[].name]'
 ```
 
 Promotion-chain health:

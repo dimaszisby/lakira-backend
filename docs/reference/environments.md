@@ -294,9 +294,11 @@ when you replace it. A paid instance does not expire.
    runs no migration, and `/health` and `/ready` then answer 200 on a database with no tables.
 
    ```bash
-   gh run list --workflow backend-ci.yml --branch staging --limit 1
-   gh run rerun <run id> --failed
+   gh run list --workflow backend-ci.yml --branch staging --limit 10 --json event,conclusion,databaseId,headSha --jq 'map(select(.event != "pull_request"))[0]'
+   gh run rerun <databaseId> --failed
    ```
+
+   The first command skips the run of a release pull request, which is listed under `staging` too and deploys nothing.
 
    GitHub refuses to re-run a run older than 30 days, and a run that passed has nothing to re-run. Start a new one
    instead, which runs every check first:
@@ -330,8 +332,8 @@ the VPS rather than Render.
 [release to `main`](../how-to/ci-cd/release-to-main.md) runs the tests, and GitHub shows both production jobs as skipped. Before you set it:
 
 - [ ] The server exists, and the deploy step reaches it.
-- [ ] The `production` environment exists, with a required reviewer and limited to `main` (#508). A run creates it without
-      either.
+- [x] The `production` environment exists, with a required reviewer and limited to `main` (#508). A fork has to
+      [create it](branch-protection.md#setting-them-again) first: a run would create it without either.
 - [ ] Every secret below is set, and the smoke account exists.
 - [ ] The frontend's `main` sends the refresh cookie when a user switches organization
       ([ADR-0120](../explanation/decisions/adr-0120-an-organization-switch-rotates-the-callers-session.md)). Without it, every

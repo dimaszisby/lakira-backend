@@ -28,8 +28,7 @@ by name. A skipped gate is listed as skipped, with the reason. -->
 
 - [ ] `npm run test:unit:security-framework`
 - [ ] `npm run security:delta:gate`
-- [ ] Updated security audit artifacts when required (`docs/internal/audits/security/**`)
-- [ ] For production release PRs: followed `docs/how-to/security/release-delta-sop.md`
+- [ ] For a release into `main`: this text has the security result of `staging`, and its commit (`docs/how-to/ci-cd/release-to-main.md`)
 
 ## Notes for reviewers
 

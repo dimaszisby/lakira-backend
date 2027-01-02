@@ -180,7 +180,42 @@ Rules for adding an override:
 - These dev-only alerts do **not** ship to production builds, but we keep them documented with owners so we can react once upstream fixes exist.
 - Junior devs should reference this table before running `npm audit`; do **not** run `npm audit fix --force` (per policy) because it would downgrade or break the toolchain.
 
-## Current Audit Snapshot (2026-12-26)
+## Current Audit Snapshot (2027-01-02)
+
+Full `npm audit`: **26 moderate, 0 high/critical**. Before #589 it reported one High more, in `js-yaml`.
+`npm audit --omit=dev`: **7 moderate, 0 high/critical** — the value the CI gate evaluates. It was 2 on 2026-12-26: the other
+five are advisories published since (#580).
+
+### What changed
+
+#589 moved `js-yaml` inside the majors already in use, to releases of 2026-12-06, for
+[GHSA-2xrw-5p2q-h55j](https://github.com/advisories/GHSA-2xrw-5p2q-h55j): a YAML file of about 1 MB can crash the process that
+reads it. `package.json` did not change.
+
+| Package   | From → to       | Reached through                                         | Surface | Severity |
+| --------- | --------------- | ------------------------------------------------------- | ------- | -------- |
+| `js-yaml` | 4.3.2 → 4.3.3   | ESLint (`@eslint/eslintrc`), commitlint (`cosmiconfig`) | Dev     | high     |
+| `js-yaml` | 3.15.2 → 3.15.3 | Jest's coverage (`@istanbuljs/load-nyc-config`)         | Dev     | high     |
+
+It could not be used against the API, which does not ship it. The three tools read only their own settings with it, and this
+repository has none in YAML.
+
+### What remains
+
+| Root                                                                      | Severity | Why it stays                                                                                                           |
+| ------------------------------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `uuid` via `sequelize`                                                    | moderate | accepted, `npm-audit-findings` D-04; fixed only by a `sequelize` major (a downgrade)                                   |
+| `glob`, `minimatch`, `@isaacs/nonrecursive-glob-match` via `@sentry/node` | moderate | #580. The app never loads Sentry's bundler plugins; `@sentry/node` 11.30.0, the newest, still takes an affected `glob` |
+| `glob`, `minimatch` via `jest`                                            | moderate | dev only, 16 packages of Jest's; 30.5.2 is the newest, and npm's "fix" is a downgrade                                  |
+| `glob`, `minimatch` via `sequelize-cli`                                   | moderate | dev only; 6.6.5 is the newest, and pins `js-beautify` 1.15.4                                                           |
+
+For `jest` and `sequelize-cli`, the fixes are in majors they do not accept yet, so an override would break rule 1 above.
+
+`npm audit` does not read the contract tests' Python packages. Dependabot does, and shows one Medium there, in `pytest` (#590).
+
+## Superseded Snapshot (2026-12-26)
+
+> Superseded by the 2027-01-02 snapshot above. Retained as a record of what was true then.
 
 Full `npm audit`: **23 moderate, 0 high/critical**, since #504 on 2026-12-27. #307 had taken it from 36 (1 critical,
 4 high and 31 moderate) to 24.

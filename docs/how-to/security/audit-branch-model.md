@@ -8,8 +8,7 @@ This guide explains:
 
 - why audits must be run and recorded on specific branches
 - what to run in each phase
-- what artifacts to produce
-- what documents to update for traceability
+- where the result is recorded
 
 ## Core Principle
 
@@ -29,14 +28,14 @@ Security evidence must match the exact code that is promoted.
 
 2. `staging`
 
-- Run release security delta checks on the release candidate.
-- Record results in the active audit run folder under `docs/internal/audits/security/`.
+- CI runs the release security delta checks on the release candidate.
+- Record the result in the release pull request.
 - Use this branch as final security sign-off input before promotion.
 
 3. `main`
 
 - Receive only reviewed and validated changes from `staging`.
-- Keep merge evidence in PR history and audit artifacts.
+- Keep merge evidence in PR history.
 
 ## Workflow A: Continuous Security Checks on `dev`
 
@@ -68,25 +67,26 @@ npm run security:delta:gate
 - inspect `tmp/security/security-delta-report.json`
 - remediate and re-run until `blocking=0`
 
-5. Open PR to target branch with evidence summary in PR description.
+5. Open PR to target branch with the result in its description.
 
 ## Workflow B: Release Delta Sign-Off on `staging` (Mandatory)
 
-Run this before opening `staging -> main` PR.
+Do this before opening the `staging -> main` PR.
 
-1. Sync `staging`:
+1. Read the result of CI's run on `staging`'s newest commit, and put it in the PR:
+   [release to `main`](../ci-cd/release-to-main.md#steps), steps 1 to 3. CI runs the same commands as Workflow A.
+
+2. Pass criteria: `passed=true` and `blocking=0`.
+
+3. If blocked:
+
+- remediate high/critical findings first, through `dev` and `staging`
+- read the result of the new run
+- only use exception flow if required by `security-exceptions-policy.md`
+
+To look into a finding by hand, run Workflow A's commands on `staging`. They need these values:
 
 ```bash
-git fetch origin
-git checkout staging
-git pull origin staging
-```
-
-2. Prepare environment:
-
-```bash
-nvm use          # reads .nvmrc
-npm ci
 export NODE_ENV=test
 export DATABASE_URL=postgres://postgres:postgres@localhost:5432/lakira_ci
 export DB_HOST=localhost
@@ -99,61 +99,8 @@ export REDIS_REQUIRED=false
 export DISABLE_RATE_LIMITING=true
 ```
 
-3. Execute release security delta:
-
-```bash
-npm run test:unit:security-framework
-npm run security:delta:gate
-```
-
-4. Pass criteria:
-
-- `tmp/security/security-gate-result.json` has `"passed": true`
-- `tmp/security/security-gate-result.json` has `"blocking": 0`
-
-5. If blocked:
-
-- remediate high/critical findings first
-- re-run commands
-- only use exception flow if required by `security-exceptions-policy.md`
-
-## Record the Snapshot in Audit Artifacts
-
-After successful run on `staging`, update the active audit run folder:
-
-`docs/internal/audits/security/audit-YYYY-MM-DD/`
-
-Required updates:
-
-1. `README.md`
-
-- latest run timestamp (UTC)
-- current gate status
-- summary counts (critical/high/medium/low)
-
-2. `audit-checklist.md`
-
-- mark relevant controls as `PASS` or `PRECHECK`
-- add evidence references from `tmp/security/*`
-
-3. `findings-log.md`
-
-- record whether new findings exist
-- ensure status/owner/SLA fields are complete
-
-4. `remediation-plan.md`
-
-- map open findings to owner and target date
-- keep historical remediations intact
-
-5. `metrics-tracker.md`
-
-- set latest current metrics from this run
-
-6. `portfolio-summary.md`
-
-- add sanitized release-ready narrative
-- do not include secrets, internal exploit details, or sensitive endpoints
+Nothing goes in `docs/internal/audits/security/`. That folder is for audits, and a result written there makes a newer commit
+than the one that was checked.
 
 ## Quarterly Full Audit Workflow
 
@@ -164,20 +111,14 @@ code of `dev` as it stands when it starts.
 
 For release-related PRs:
 
-1. Use `.github/pull_request_template.md`.
-2. Complete Security Checklist entries.
-3. Ensure CI required checks are green:
-
-- `checks`
-- `security_delta`
-- `tests`
-
-4. Ensure Code Owners review is present for security-owned paths.
+1. Put the security result in the text, with the commit it was run on.
+2. Wait for the checks that [`branch-protection.md`](../../reference/branch-protection.md) lists for `main`. It asks for no
+   review.
 
 ## Common Mistakes to Avoid
 
 1. Running checks only on `dev` and using that as final release evidence.
-2. Forgetting to update audit docs after a passing staging run.
+2. Opening the release PR without the security result of the staging run.
 3. Treating `npm ci` warning output as gate failure evidence.
 4. Running `npm audit fix --force` without review and evidence.
 5. Publishing sensitive details in portfolio-facing summary docs.

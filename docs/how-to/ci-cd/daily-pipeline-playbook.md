@@ -59,16 +59,10 @@ unless every one of them passed.
 
 ## 1.2 Production Release Security Delta (Mandatory)
 
-Before every production release, run the release SOP:
+CI runs the security delta on `staging`'s commit and on the release pull request. Read its result and put it in that pull request:
 
-- `docs/how-to/security/release-delta-sop.md`
-
-Minimum required local commands:
-
-```bash
-npm run test:unit:security-framework
-npm run security:delta:gate
-```
+- the steps: [release to `main`](release-to-main.md#steps)
+- the rules: `docs/how-to/security/release-delta-sop.md`
 
 GitHub requires a pull request and three checks before a merge, and no review:
 [`branch-protection.md`](../../reference/branch-protection.md). `security_delta` is not one of the three, but
@@ -89,7 +83,7 @@ Before committing or opening a PR:
 9. Run `npm run test:unit:security-framework` after changing security templates/scripts/policies.
 10. Run `npm run security:delta:gate` for backend/security-impacting changes.
 11. Stage files and let Husky run `npm run lint-staged` (ESLint + Prettier on staged files) before the commit is created.
-12. For production release PRs, follow `docs/how-to/security/release-delta-sop.md` and update the active security audit run docs.
+12. For production release PRs, follow [release to `main`](release-to-main.md).
 
 Document command outputs or screenshots in the PR description for easier reviewer triage.
 
