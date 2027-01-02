@@ -28,6 +28,7 @@ const FIXTURE_FILES = [
   "SECURITY.md",
   ".github/labels.json",
   "docs/reference/known-gaps.md",
+  "docs/reference/security/accepted-findings.json",
   ".github/workflows/staging-check.yml",
 ];
 
@@ -1120,7 +1121,7 @@ describeTemplate("bootstrap-fork.sh: fork residue (R12)", () => {
 
 // #261, ADR-0162. The template's releases are not the fork's: with its version, the fork's
 // first release would be tagged as if the template's changes were its own.
-describeTemplate("bootstrap-fork.sh: the version and the changelog", () => {
+describeTemplate("bootstrap-fork.sh: what starts again in a fork", () => {
   const read = (dir: string, file: string) =>
     fs.readFileSync(path.join(dir, file), "utf-8");
   const template = (file: string) => read(ROOT, file);
@@ -1156,6 +1157,21 @@ describeTemplate("bootstrap-fork.sh: the version and the changelog", () => {
       `${upstream.slice(0, upstream.search(/^## /m)).trimEnd()}\n`,
     );
     expect(read(dir, "CHANGELOG.md")).not.toMatch(/lakira/i);
+  });
+
+  // #586, ADR-0163: the template's owner accepted them, not the fork's.
+  const ACCEPTED = "docs/reference/security/accepted-findings.json";
+  it("takes over no accepted security finding", () => {
+    expect(JSON.parse(template(ACCEPTED))).not.toEqual([]);
+    expect(read(dir, ACCEPTED)).toBe("[]\n");
+  });
+
+  it("leaves the fork's own accepted findings alone on a later run", () => {
+    fs.writeFileSync(path.join(dir, ACCEPTED), template(ACCEPTED));
+
+    run(dir, "my-app");
+
+    expect(read(dir, ACCEPTED)).toBe(template(ACCEPTED));
   });
 
   it("leaves the fork's own releases alone on a later run", () => {

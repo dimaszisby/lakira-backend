@@ -35,6 +35,8 @@ Out of scope for this v1 framework:
 - Reusable audit templates: `docs/reference/security/audit-run-template/`
 - Audit run history: `docs/internal/audits/security/index.md`
 - Dependency policy: `docs/reference/security/dependency-policy.md`
+- Accepting a finding for a time: `docs/reference/security/security-exceptions-policy.md`, and the list,
+  `docs/reference/security/accepted-findings.json`
 - Junior/new developer guides: `docs/how-to/security/`
   - Guide index: `docs/how-to/security/README.md`
   - Framework basics: `docs/how-to/security/security-framework-junior-guide.md`

@@ -377,6 +377,9 @@ Checks` job re-raises a failed gate (`exit 1`), and the `Unit Tests`, `Integrati
   every finding was judged (#506): an answer of `npm audit` that is no scan, a report or a policy
   without its lists, and a severity or a status the policy does not name all fail it. A new check
   that reads a tool's output says how it tells "nothing found" from "did not run"
+- A High with no fix yet passes only with an entry in `docs/reference/security/accepted-findings.json`: one advisory in one
+  package, for at most 90 days (ADR-0163). Never add an entry, or give one new dates, unless the owner has approved that
+  entry. `security-exceptions-policy.md` has its fields. A Critical always blocks
 - A workflow sets a secret on the step that uses it, never on a job or the workflow, and pins an action by its
   full commit with its version in a comment (ADR-0145). `ci-workflow-shape.test.ts` holds the list of steps
   and their secrets: a new one is added there. A job a pull request runs reads none, since a run from a fork

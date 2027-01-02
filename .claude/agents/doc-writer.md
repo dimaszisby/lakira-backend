@@ -124,7 +124,8 @@ pointer.
 - Dated audit runs: `docs/internal/audits/security/` — scaffold with `npm run security:audit:init`
 - **Never reformat or condense files under `docs/internal/audits/security/`.** Their columns and
   section headers are schema-validated by `security-framework.validation.test.ts`
-- Security decisions go into `decisions.md` of the nearest audit run, referencing the commit SHA
+- A security decision of an audit goes into `decisions.md` of that run, referencing the commit SHA. An accepted finding in a
+  package goes into `docs/reference/security/accepted-findings.json`, once the owner has approved it
 
 ### Changelog entries
 

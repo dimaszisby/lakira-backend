@@ -7,7 +7,8 @@
 #
 # What it does:
 #   0. Sets the version to 0.0.0 and empties CHANGELOG.md: the template's
-#      releases are not the fork's.
+#      releases are not the fork's. Empties the list of accepted security
+#      findings too: whoever owns the fork accepts its risks.
 #   1. Replaces "lakira-backend" with <new-name> in package.json,
 #      package-lock.json, .env.example, CI workflows, SECURITY.md, the issue
 #      forms' security link and the tracker link in
@@ -281,6 +282,10 @@ if [[ "$ALREADY_RENAMED" == "false" ]]; then
     { printf "%s%s\n", blank, $0; blank = "" }
   '
   echo "Set the version to 0.0.0 and emptied CHANGELOG.md: your first release will be 0.1.0."
+  # Accepting a finding is its owner's decision (ADR-0163). The gate blocks a High again.
+  rewrite_file "$REPO_ROOT/docs/reference/security/accepted-findings.json" \
+    awk 'BEGIN { print "[]" }'
+  echo "Emptied the list of accepted security findings."
 fi
 
 if [[ "$RENAME_TREE" == "true" ]]; then

@@ -42,50 +42,64 @@ const normalize = (v) =>
     .trim()
     .toLowerCase();
 
-const isAcceptedExceptionValid = (finding, policy, now) => {
+const parseDate = (value) => {
+  const date = value ? new Date(value) : null;
+  return date && !Number.isNaN(date.getTime()) ? date : null;
+};
+
+const addDays = (date, days) => {
+  const later = new Date(date);
+  later.setUTCDate(later.getUTCDate() + days);
+  return later;
+};
+
+/** Why an exception does not hold by its dates, or null when it does. */
+const whyExpiryInvalid = (exception, acceptedPolicy, now) => {
+  const expiresAt = parseDate(exception.expiresAtUtc);
+  if (!expiresAt) return "missing or invalid expiresAtUtc";
+  if (expiresAt <= now) return "exception is expired";
+
+  const maxDays = Number(acceptedPolicy.maxExpiryDays ?? 0);
+  if (maxDays > 0) {
+    const approvedAt = parseDate(exception.approvedAtUtc);
+    if (!approvedAt) return "missing or invalid approvedAtUtc";
+    // From the approval, or one for too long would start to hold as its end came near. From
+    // now as well, or an approval dated ahead would buy more.
+    if ([approvedAt, now].some((from) => expiresAt > addDays(from, maxDays))) {
+      return `exception expiry exceeds max ${maxDays} days`;
+    }
+  }
+  return null;
+};
+
+/** Why the acceptance of a finding does not hold, or null when it does. */
+const whyAcceptanceInvalid = (finding, policy, now) => {
   const acceptedPolicy = policy.acceptedRisk ?? {};
+  if (!acceptedPolicy.requireException) return null;
 
-  if (!acceptedPolicy.requireException)
-    return { ok: true, reason: "no exception required" };
-
-  const exception = finding.exception;
-  if (!exception || typeof exception !== "object") {
-    return { ok: false, reason: "missing exception metadata" };
+  // One for each advisory behind the finding (#586). All of them must hold.
+  const exceptions = [finding.exception].flat();
+  if (
+    exceptions.length === 0 ||
+    exceptions.some((one) => !one || typeof one !== "object")
+  ) {
+    return "missing exception metadata";
   }
 
   const severity = normalize(finding.severity);
   const allowed = (acceptedPolicy.allowedSeverities ?? []).map(normalize);
   if (allowed.length > 0 && !allowed.includes(severity)) {
-    return {
-      ok: false,
-      reason: `severity ${severity} not allowed for accepted risk`,
-    };
+    return `severity ${severity} not allowed for accepted risk`;
   }
 
-  const expiresRaw = exception.expiresAtUtc;
-  const expiresAt = expiresRaw ? new Date(expiresRaw) : null;
-  if (acceptedPolicy.requireFutureExpiry) {
-    if (!expiresAt || Number.isNaN(expiresAt.getTime())) {
-      return { ok: false, reason: "missing or invalid expiresAtUtc" };
-    }
-    if (expiresAt <= now) {
-      return { ok: false, reason: "exception is expired" };
-    }
-
-    const maxDays = Number(acceptedPolicy.maxExpiryDays ?? 0);
-    if (maxDays > 0) {
-      const max = new Date(now);
-      max.setUTCDate(max.getUTCDate() + maxDays);
-      if (expiresAt > max) {
-        return {
-          ok: false,
-          reason: `exception expiry exceeds max ${maxDays} days`,
-        };
-      }
+  if (!acceptedPolicy.requireFutureExpiry) return null;
+  for (const exception of exceptions) {
+    const why = whyExpiryInvalid(exception, acceptedPolicy, now);
+    if (why) {
+      return exception.advisory ? `${exception.advisory}: ${why}` : why;
     }
   }
-
-  return { ok: true, reason: "accepted risk valid" };
+  return null;
 };
 
 // Without one of these the gate would pass while it judged nothing (#506).
@@ -136,13 +150,13 @@ const evaluate = (deltaReport, policy) => {
       if (resolvedStatuses.has(status)) continue;
 
       if (status === acceptedStatus) {
-        const check = isAcceptedExceptionValid(finding, policy, now);
-        if (!check.ok) {
+        const why = whyAcceptanceInvalid(finding, policy, now);
+        if (why) {
           blockingFindings.push({
             id: finding.id,
             severity,
             status,
-            reason: `accepted risk invalid: ${check.reason}`,
+            reason: `accepted risk invalid: ${why}`,
           });
         }
         continue;
@@ -152,6 +166,12 @@ const evaluate = (deltaReport, policy) => {
         id: finding.id,
         severity,
         status,
+        // What an entry in accepted-findings.json would have to name.
+        ...(finding.advisories && {
+          advisories: finding.advisories.map(
+            (a) => `${a.id ?? "unnamed"}:${a.severity}`,
+          ),
+        }),
         reason: openStatuses.has(status)
           ? "unresolved high/critical finding"
           : "high/critical finding with a status the policy does not know",
@@ -159,6 +179,18 @@ const evaluate = (deltaReport, policy) => {
     }
 
     if (severity === "medium" || severity === "low") {
+      const why =
+        status === acceptedStatus
+          ? whyAcceptanceInvalid(finding, policy, now)
+          : null;
+      if (why) {
+        backlogWarnings.push({
+          id: finding.id,
+          severity,
+          reason: `accepted risk invalid: ${why}`,
+        });
+      }
+
       const missing = mediumLowRequiredFields.filter(
         (field) => finding[field] === undefined || finding[field] === "",
       );
@@ -210,10 +242,18 @@ const main = async () => {
     `[security:gate] passed=${result.passed} blocking=${result.totals.blocking} backlogWarnings=${result.totals.backlogWarnings}`,
   );
 
+  for (const warning of result.backlogWarnings) {
+    console.error(
+      `[security:gate] WARN: ${warning.id} severity=${warning.severity} reason=${warning.reason}`,
+    );
+  }
   if (!result.passed) {
     for (const blocked of result.blockingFindings) {
+      const advisories = blocked.advisories
+        ? ` advisories=${blocked.advisories.join(",")}`
+        : "";
       console.error(
-        `[security:gate] BLOCK: ${blocked.id} severity=${blocked.severity} status=${blocked.status} reason=${blocked.reason}`,
+        `[security:gate] BLOCK: ${blocked.id} severity=${blocked.severity} status=${blocked.status}${advisories} reason=${blocked.reason}`,
       );
     }
     process.exit(1);
