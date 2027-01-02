@@ -1,0 +1,37 @@
+[
+  {
+    "advisory": "GHSA-ph72-6qx5-m2gq",
+    "package": "glob",
+    "severity": "medium",
+    "justification": "Fixed in glob 15.0.14, and no release of @sentry/node takes it: 11.30.0, the newest on 2027-01-02, asks for ^14.0.6. An override would cross a major.",
+    "compensatingControls": "The app never loads it. On 2027-01-02, in the production image, the server, the worker and @sentry/node loaded no file of glob.",
+    "approvedBy": "repository owner",
+    "approvedAtUtc": "2027-01-02",
+    "reviewAtUtc": "2027-02-01",
+    "expiresAtUtc": "2027-04-02",
+    "issue": 593
+  },
+  {
+    "advisory": "GHSA-w4g8-mp59-hhc3",
+    "package": "glob",
+    "severity": "low",
+    "justification": "Fixed in glob 15.0.14, and no release of @sentry/node takes it: 11.30.0, the newest on 2027-01-02, asks for ^14.0.6. An override would cross a major.",
+    "compensatingControls": "The app never loads it. On 2027-01-02, in the production image, the server, the worker and @sentry/node loaded no file of glob.",
+    "approvedBy": "repository owner",
+    "approvedAtUtc": "2027-01-02",
+    "reviewAtUtc": "2027-02-01",
+    "expiresAtUtc": "2027-04-02",
+    "issue": 593
+  },
+  {
+    "advisory": "GHSA-w5hq-g745-h8pq",
+    "package": "uuid",
+    "severity": "medium",
+    "justification": "Fixed in uuid 11.1.1, and sequelize 6.37.8, its newest stable release, asks for ^8.3.2. An override would cross three majors, and npm's own fix downgrades sequelize.",
+    "compensatingControls": "The hole is in v3, v5 and v6 when they are given a buffer. sequelize calls v1 and v4 only, and the app does not use the package.",
+    "approvedBy": "repository owner",
+    "approvedAtUtc": "2027-01-02",
+    "reviewAtUtc": "2027-03-01",
+    "expiresAtUtc": "2027-04-02"
+  }
+]

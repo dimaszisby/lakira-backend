@@ -54,6 +54,7 @@ What it does:
 | Removes `docs/internal/`         | the upstream project's working material, and turns each Markdown link into it into its text — pass `--keep-internal` to keep both                        |
 | Pads the Markdown tables         | whose columns the renames shifted, so `npm run format:check` passes                                                                                      |
 | Starts your own versions         | the version becomes `0.0.0`, no release yet, and `CHANGELOG.md` keeps only its introduction                                                              |
+| Empties the accepted findings    | `docs/reference/security/accepted-findings.json`: a security hole with no fix yet is accepted by whoever owns the app, so a High blocks your CI again    |
 | Writes `FORKED-FROM.md`          | recording `git rev-parse HEAD` (see step 1)                                                                                                              |
 
 The short name is the full name minus a trailing `-backend`, so `my-app-backend` becomes `my-app`

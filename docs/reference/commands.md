@@ -113,7 +113,7 @@ migration follows [roll back a remote migration](../how-to/ci-cd/roll-back-a-rem
 
 | Command                          | Does                                                                                                         |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `npm run security:delta:check`   | Dependency vulnerability delta                                                                               |
+| `npm run security:delta:check`   | Dependency vulnerability delta, with the findings accepted in `security/accepted-findings.json` marked       |
 | `npm run security:gate:evaluate` | Evaluate findings against `security/ci-gate-policy.json`                                                     |
 | `npm run security:delta:gate`    | Both, in order                                                                                               |
 | `npm run security:audit:init`    | Scaffold a dated audit run from the template                                                                 |
