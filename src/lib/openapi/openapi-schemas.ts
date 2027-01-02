@@ -1146,10 +1146,9 @@ export const MetricSettingsSchema = registerSchema(
 // value sent without its flag is judged by the stored one (ADR-0133). A schema can state
 // neither, so the descriptions say them.
 //
-// No `allOf` here holds more than one schema. Schemathesis 4.4.4's coverage phase
-// re-canonicalises such an `allOf` and, with an `if` in it, recurses until Hypothesis
-// aborts the worker; the run still exits 0, having skipped the operation. So the two
-// date rules chain through `else`, and the alert rule sits alone in `allOf`.
+// The two date rules chain through `else`, and the alert rule sits alone in `allOf`: an older
+// Schemathesis could not read an `allOf` of several schemas with an `if` in it (#371). Version
+// 4.36.5 can (#597).
 //
 const BOTH_DATES_REQUIRED: SchemaRule = {
   required: ["startDate", "deadlineDate"],

@@ -5,6 +5,20 @@
 # nothing: their settings are `schemathesis.toml` at the repo root (#248). Each block names its
 # operations with `include-name`, which matches exactly, and excuses only a 400 (#364).
 
+# The same two settings as the local and CI runs, for the same reasons (#597): the tool's own
+# list of good answers also holds 409 and 429, and it would reuse values of earlier answers.
+[checks.positive_data_acceptance]
+expected-statuses = ["2xx", "401", "403", "404", "5xx"]
+
+[phases.examples.extra-data-sources]
+responses = false
+
+[phases.coverage.extra-data-sources]
+responses = false
+
+[phases.fuzzing.extra-data-sources]
+responses = false
+
 # A token the generator cannot know. Each route refuses one that is not in the database with
 # 400, by design (anti-enumeration): the reset link, the verification link and the
 # email-change link (#364).

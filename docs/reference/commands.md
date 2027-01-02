@@ -85,6 +85,8 @@ python3.12 -m venv .venv-schemathesis
 .venv-schemathesis/bin/pip install -r tests/contract/schemathesis/requirements.txt
 ```
 
+A green run does not test every limit of a value: [what it leaves out](../how-to/ci-cd/daily-pipeline-playbook.md#what-a-green-run-leaves-out).
+
 To send only some operations, name them as the spec does: `SCHEMATHESIS_LOCAL_ENDPOINTS`, or `SCHEMATHESIS_STAGING_ENDPOINTS` for
 the staging run, takes a list such as `GET /metrics,PUT /metric-settings/{id}`. It replaces the default tags, and a name the spec
 does not have stops the run before a request is sent.

@@ -103,7 +103,8 @@ function buildTags(tagString) {
 
 // A worker thread that raises dies with this line on stderr, and Schemathesis still
 // exits 0: the operations it held go untested, a phase reports them "skipped", and the
-// run passes. A spec Schemathesis 4.4.4 could not cover did exactly that (#371).
+// run passes. A spec Schemathesis 4.4.4 could not cover did exactly that (#371), and 4.36.5
+// still exits 0 as long as one other operation was tested (#597).
 const WORKER_CRASH = /^Exception in thread /m;
 
 function runCommand(command, args, options = {}) {

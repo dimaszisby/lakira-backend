@@ -9,8 +9,8 @@
 # its description and gets one hook rewrite naming ADR-0107; nothing else is rewritten (#371).
 #
 # A block for one operation names it with `include-name` ("METHOD /path"), which matches it
-# exactly. In Schemathesis 4.4.4 a block's `include-*` keys combine as OR, so `include-path` with
-# `include-method` covers every operation of that method (#364).
+# exactly. A block's `include-*` keys combine as OR, in Schemathesis 4.36.5 too, so `include-path`
+# with `include-method` covers every operation of that method (#364).
 
 # A route that refuses every request it is sent is untested, and the run says so in a warning.
 # It fails the run: as text only, the list grew from four routes to eleven unread (#248). Give the
@@ -18,3 +18,21 @@
 # `warnings = false` and write down why.
 [warnings]
 fail-on = true
+
+# What a request the spec allows may be answered with. The tool's own list also holds 409 and 429,
+# which would hide a wrong one: every request here gets data that conflicts with nothing (#597).
+# A 5xx is not excused by this, it fails its own check.
+[checks.positive_data_acceptance]
+expected-statuses = ["2xx", "401", "403", "404", "5xx"]
+
+# The tool can reuse values of earlier answers in later requests. It would send an email address
+# that is already taken, or the id of a row another route has deleted. The hook gives each route
+# the rows it needs (#597).
+[phases.examples.extra-data-sources]
+responses = false
+
+[phases.coverage.extra-data-sources]
+responses = false
+
+[phases.fuzzing.extra-data-sources]
+responses = false

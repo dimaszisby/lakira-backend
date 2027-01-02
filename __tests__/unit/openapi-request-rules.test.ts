@@ -283,20 +283,7 @@ describe("request rules in the OpenAPI spec (#371)", () => {
       expect(settingsBodyPartial.safeParse(dates).success).toBe(accepted);
     },
   );
-  // example-domain:end
 
-  // Schemathesis 4.4.4's coverage phase recurses on such an `allOf` until Hypothesis aborts
-  // the worker, and the run still exits 0 having skipped the operation.
-  it("puts no conditional in an allOf of more than one schema", () => {
-    const offending = [...walk(spec)].filter(
-      (schema) =>
-        (schema.allOf?.length ?? 0) > 1 &&
-        schema.allOf!.some((sub) => [...walk(sub)].some((s) => "if" in s)),
-    );
-    expect(offending).toEqual([]);
-  });
-
-  // example-domain:start
   it.each(["/analytics/metrics/{metricId}", "/analytics/dashboard"])(
     "states every range rule of %s in its parameters",
     (route) => {
