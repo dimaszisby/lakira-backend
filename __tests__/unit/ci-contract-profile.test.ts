@@ -98,9 +98,18 @@ describe("a route the contract run cannot use fails it (#248)", () => {
   });
 
   // A 400 used to be accepted on eight routes, for a password or a token the generator could
-  // not know, and with it any wrong 400 on their other fields.
-  it("accepts no 400 for a request the spec admits", () => {
-    expect(settings("schemathesis.toml")).not.toMatch(/expected-statuses/);
+  // not know, and with it any wrong 400 on their other fields. The tool's own list takes a 409
+  // and a 429 as well (#597).
+  it("accepts no 400, 409 or 429 for a request the spec admits", () => {
+    const lists = settings("schemathesis.toml").match(
+      /^.*expected-statuses.*$/gm,
+    );
+    expect(lists).toEqual([
+      'expected-statuses = ["2xx", "401", "403", "404", "5xx"]',
+    ]);
+    expect(settings("schemathesis.toml")).toContain(
+      `[checks.positive_data_acceptance]\n${lists![0]}`,
+    );
   });
 
   // A `--header` on the command line wins over the one the hook sets, so every request would

@@ -362,3 +362,166 @@ describe("metricId on PUT /metric-logs/{id} (#436 J23)", () => {
   });
 });
 // example-domain:end
+
+// example-domain:start
+// The other way round: what the spec allows at its very edge, the API takes. The contract run
+// sends next to none of these here. Its tool makes few variations of a body with rules between
+// its fields, and none of a text with the pattern of a name (#597).
+describe("the limits of a metric's and its settings' bodies (#597)", () => {
+  type Limited = {
+    $ref?: string;
+    type?: string | string[];
+    enum?: unknown[];
+    minimum?: number;
+    maximum?: number;
+    exclusiveMinimum?: number;
+    minLength?: number;
+    maxLength?: number;
+    properties?: Record<string, Limited>;
+    anyOf?: Limited[];
+  };
+  type Body = Record<string, unknown>;
+  type Limit = { at: string[]; value: unknown };
+  const { paths, components } = spec as unknown as {
+    paths: Record<
+      string,
+      Record<
+        string,
+        { requestBody: { content: Record<string, { schema: Limited }> } }
+      >
+    >;
+    components: { schemas: Record<string, Limited> };
+  };
+
+  /** Each limit of a body: the field's path and a value right on the limit. */
+  function* limits(schema: Limited, at: string[] = []): Generator<Limit> {
+    if (schema.$ref) {
+      yield* limits(components.schemas[schema.$ref.split("/").pop()!]!, at);
+      return;
+    }
+    const types = [schema.type].flat();
+    const values = [
+      ...(schema.enum ?? (types.includes("boolean") ? [true, false] : [])),
+      ...(types.includes("null") ? [null] : []),
+      ...[schema.minimum, schema.maximum].filter((n) => n !== undefined),
+      ...[schema.minLength, schema.maxLength]
+        .filter((n) => n !== undefined)
+        .map((n) => "a".repeat(n)),
+      // The limit itself is not allowed, so a value just above it.
+      ...(schema.exclusiveMinimum === undefined
+        ? []
+        : [schema.exclusiveMinimum + 0.01]),
+    ];
+    for (const value of values) yield { at, value };
+    for (const [name, property] of Object.entries(schema.properties ?? {})) {
+      yield* limits(property, [...at, name]);
+    }
+    for (const part of schema.anyOf ?? []) yield* limits(part, at);
+  }
+
+  const withValue = (body: Body, { at, value }: Limit): Body => {
+    const [field, ...rest] = at as [string, ...string[]];
+    return {
+      ...body,
+      [field]: rest.length
+        ? withValue((body[field] ?? {}) as Body, { at: rest, value })
+        : value,
+    };
+  };
+
+  // A value is only allowed beside the right others: a goal needs its type and its value, and
+  // one of them may be empty only while goals are off. The time frame and the alert are alike.
+  const ON = {
+    goalEnabled: true,
+    goalType: "cumulative",
+    goalValue: 10,
+    timeFrameEnabled: true,
+    startDate: "2026-01-01T00:00:00Z",
+    deadlineDate: "2026-01-31T00:00:00Z",
+    alertEnabled: true,
+    alertThresholds: 50,
+  };
+  const OFF = {
+    goalEnabled: false,
+    timeFrameEnabled: false,
+    alertEnabled: false,
+  };
+  const beside = (value: unknown) =>
+    value === null || value === false ? OFF : ON;
+
+  // A second metric with the same name is a 409.
+  let names = 0;
+  const metricBody = () => ({
+    name: `At the limit ${(names += 1)}`,
+    defaultUnit: "kg",
+  });
+  const LONGEST_UNIT = { at: ["defaultUnit"], value: "a".repeat(32) };
+  const HIGHEST_ALERT = { at: ["alertThresholds"], value: 100 };
+
+  it.each([
+    {
+      operation: "post /metrics",
+      others: metricBody,
+      known: LONGEST_UNIT,
+    },
+    {
+      operation: "put /metrics/{id}",
+      others: () => ({}),
+      known: LONGEST_UNIT,
+    },
+    {
+      operation: "post /metric-settings",
+      others: beside,
+      known: HIGHEST_ALERT,
+    },
+    {
+      operation: "put /metric-settings/{id}",
+      others: beside,
+      known: HIGHEST_ALERT,
+    },
+    {
+      operation: "patch /metric-settings/{id}/display",
+      others: () => ({}),
+      known: { at: ["displayOptions", "color"], value: "a" },
+    },
+  ])("are taken by $operation", async ({ operation, others, known }) => {
+    const [method, route] = operation.split(" ") as [
+      "post" | "put" | "patch",
+      string,
+    ];
+    const found = [
+      ...limits(
+        paths[route]![method]!.requestBody.content["application/json"]!.schema,
+      ),
+    ];
+    // Proves the walk reads the spec: this one is there today.
+    expect(found).toContainEqual(known);
+
+    const { token } = await createTestUser();
+    const { metric } = await createMetric(token);
+    const where = { metricId: metric.id };
+    const settings = await models.MetricSettings.findOne({
+      where,
+      rejectOnEmpty: true,
+    });
+    const id = route.startsWith("/metrics") ? metric.id : settings.id;
+
+    const refused: unknown[] = [];
+    for (const limit of found) {
+      const body: Body = withValue(others(limit.value), limit);
+      if (operation === "post /metric-settings") {
+        // A metric has one set of settings, so the last one goes first.
+        await models.MetricSettings.destroy({ where, force: true });
+        body.metricId = metric.id;
+      }
+      const res = await api[method](`/api/v1${route.replace("{id}", id)}`)
+        .set("Authorization", authHeader(token))
+        .send(body);
+      if (res.status >= 300) {
+        refused.push({ ...limit, status: res.status, body: res.body });
+      }
+    }
+    expect(refused).toEqual([]);
+  });
+});
+// example-domain:end

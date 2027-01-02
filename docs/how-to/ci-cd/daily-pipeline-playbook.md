@@ -163,7 +163,7 @@ Always push fixes to the same branch; reruns are automatic once CI detects new c
 4. **Run suites**
    - Schemathesis: `npm run docs:openapi:generate && npm run test:contract:schemathesis:local:gate`, the profile CI runs. The bare `test:contract:schemathesis:local` runs `quick`, the spec's examples only.
 5. **CI parity**  
-   In `backend-ci.yml`, the `security_delta`, `unit`, `integration` and `contract_local` jobs set `DISABLE_RATE_LIMITING=true`, and `contract_local` extracts the same token. If a contract job fails, the job log prints the failing case and a `curl` line that reproduces it; inspect the artifacts under `tests/contract/schemathesis/reports/**`, review `tmp/backend-contract.log`, and mirror `npm run contract:local:gate` locally (adjust `CONTRACT_LOCAL_PORT` if needed): the same profile and seed as CI. A run that "lost a worker thread" failed even if every case passed: a Schemathesis worker raised (the traceback is above it in the log), and the operations it held went untested. An `allOf` of more than one schema holding an `if` did this (ADR-0107).
+   In `backend-ci.yml`, the `security_delta`, `unit`, `integration` and `contract_local` jobs set `DISABLE_RATE_LIMITING=true`, and `contract_local` extracts the same token. If a contract job fails, the job log prints the failing case and a `curl` line that reproduces it; inspect the artifacts under `tests/contract/schemathesis/reports/**`, review `tmp/backend-contract.log`, and mirror `npm run contract:local:gate` locally (adjust `CONTRACT_LOCAL_PORT` if needed): the same profile and seed as CI. A run that "lost a worker thread" failed even if every case passed: a Schemathesis worker raised (the traceback is above it in the log), and the operations it held went untested. In Schemathesis 4.4.4 an `allOf` of more than one schema holding an `if` did this (ADR-0107); 4.36.5 reads one.
 
 ### Validation expectations during contract runs
 
@@ -201,8 +201,23 @@ spec, so a wrong 400 there would pass. The message names the part of the request
 
 - **The hook changed it.** Send a value the spec allows. Change a query in `_fit_query`, never by
   assigning `case.query`: the tool then checks it again as text, and takes it for invalid.
-- **The tool made it that way,** because it does not follow a rule of the spec. Only then add the
-  operation to `BODIES_THE_TOOL_GETS_WRONG`, and write down which rule.
+- **The tool made it that way,** because it does not follow a rule of the spec. Put the value right in
+  `inject_seeded_ids`, and write down which rule.
+
+### What a green run leaves out
+
+The run tests every operation, but not every limit of its values. Schemathesis 4.36.5 says nothing when
+it leaves these out (#597):
+
+- **A body with a rule between its fields** (`if` and `then`). The tool builds one body, then changes one
+  field at a time. If that one body breaks the rule, all its variations are dropped.
+- **A text whose `pattern` lists several characters outside ASCII,** as the pattern of a name does. The tool
+  finds no text for it. If the body also has no `example`, it can skip the operation in the `Coverage` phase.
+
+Both still get 15 random requests. The limits themselves, such as the longest text or the highest number,
+need a test of our own: "the limits of a metric's and its settings' bodies" in
+`__tests__/integration/api/requests-match-the-spec.test.ts` reads them from the spec and sends each one.
+Add a route there when its body has either of these.
 
 ## 8. Escalation & Support
 
