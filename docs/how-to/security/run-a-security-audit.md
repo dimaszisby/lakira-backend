@@ -137,7 +137,8 @@ From `tmp/security/security-delta-report.json`:
 
 - `summary.totalFindings`
 - `summary.severityCounts`
-- `summary.unresolvedHighCritical`
+- `summary.accepted`: how many are on the list of accepted findings
+- `summary.unresolvedHighCritical`: all of them, accepted ones included
 
 From `tmp/security/security-gate-result.json`:
 
@@ -164,7 +165,15 @@ Cause: unresolved high/critical findings.
 Fix:
 
 - Remediate finding, then re-run `npm run security:delta:gate`.
-- If truly temporary, use formal exception process from `docs/reference/security/security-exceptions-policy.md`.
+- If a package has no fix yet, a High can be accepted for at most 90 days:
+  [`security-exceptions-policy.md`](../../reference/security/security-exceptions-policy.md).
+
+### The list of accepted findings cannot be used
+
+Cause: an entry in `docs/reference/security/accepted-findings.json` is incomplete. The message names it and what is wrong.
+
+Fix: complete it, as [`security-exceptions-policy.md`](../../reference/security/security-exceptions-policy.md) says, and run
+the check again.
 
 ### The dependency scan did not run
 

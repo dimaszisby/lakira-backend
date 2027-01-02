@@ -117,7 +117,8 @@ Both are pinned to exact content
   - references advisories or changelog,
   - links to affected docs/checklists,
   - states test evidence.
-- If forced downgrades or patch forks are necessary, log the decision in `decisions.md` of the current audit run, as `docs/reference/security/security-exceptions-policy.md` says for an exception.
+- A forced downgrade or a patch fork is a decision for an ADR. A finding it leaves open is an exception, recorded as
+  [`security-exceptions-policy.md`](./security-exceptions-policy.md) says.
 
 ## Transitive Overrides
 
@@ -145,7 +146,9 @@ Rules for adding an override:
 ## Exceptions
 
 - When upstream fixes are not available:
-  - Add temporary suppression note in `docs/reference/security/dependency-policy.md` (this file) or a companion log.
+  - Accept it for at most 90 days, in [`accepted-findings.json`](./accepted-findings.json), once it is approved as
+    [`security-exceptions-policy.md`](./security-exceptions-policy.md) asks. The gate reads that list, and blocks a High that is not
+    on it.
   - Monitor advisory weekly; create a calendar reminder.
   - Prefer defense-in-depth mitigations (rate limiting, schema validation, feature flags).
 
@@ -182,32 +185,60 @@ Rules for adding an override:
 
 ## Current Audit Snapshot (2027-01-02)
 
-Full `npm audit`: **26 moderate, 0 high/critical**. Before #589 it reported one High more, in `js-yaml`.
-`npm audit --omit=dev`: **7 moderate, 0 high/critical** — the value the CI gate evaluates. It was 2 on 2026-12-26: the other
-five are advisories published since (#580).
+Full `npm audit`: **25 moderate, 0 high/critical**. Before #589 and #580 it was 1 high and 26 moderate.
+`npm audit --omit=dev`: **5 moderate, 0 high/critical** — the value the CI gate evaluates. It was 2 on 2026-12-26: the other
+three are `glob` and the two Sentry packages that bring it in. All five are accepted, below.
 
 ### What changed
 
-#589 moved `js-yaml` inside the majors already in use, to releases of 2026-12-06, for
-[GHSA-2xrw-5p2q-h55j](https://github.com/advisories/GHSA-2xrw-5p2q-h55j): a YAML file of about 1 MB can crash the process that
-reads it. `package.json` did not change.
+Both changes stay inside the majors already in use, take no release less than a week old, and leave `package.json` as it was.
 
-| Package   | From → to       | Reached through                                         | Surface | Severity |
-| --------- | --------------- | ------------------------------------------------------- | ------- | -------- |
-| `js-yaml` | 4.3.2 → 4.3.3   | ESLint (`@eslint/eslintrc`), commitlint (`cosmiconfig`) | Dev     | high     |
-| `js-yaml` | 3.15.2 → 3.15.3 | Jest's coverage (`@istanbuljs/load-nyc-config`)         | Dev     | high     |
+| Package                                  | From → to         | Reached through                                                  | Surface | Severity |
+| ---------------------------------------- | ----------------- | ---------------------------------------------------------------- | ------- | -------- |
+| `js-yaml` (#589)                         | 4.3.2 → 4.3.3     | ESLint (`@eslint/eslintrc`), commitlint (`cosmiconfig`)          | Dev     | high     |
+| `js-yaml` (#589)                         | 3.15.2 → 3.15.3   | Jest's coverage (`@istanbuljs/load-nyc-config`)                  | Dev     | high     |
+| `minimatch` (#580)                       | 11.0.16 → 11.0.26 | `@sentry/node` (`@sentry/bundler-plugins`), `@typescript-eslint` | Runtime | moderate |
+| `@isaacs/nonrecursive-glob-match` (#580) | 1.1.7 → 1.1.13    | `minimatch`                                                      | Runtime | moderate |
 
-It could not be used against the API, which does not ship it. The three tools read only their own settings with it, and this
-repository has none in YAML.
+- **`js-yaml`**, [GHSA-2xrw-5p2q-h55j](https://github.com/advisories/GHSA-2xrw-5p2q-h55j): a YAML file of about 1 MB can crash the
+  process that reads it. The API does not ship it, and the three tools have no YAML settings file here to read.
+- **`minimatch`**, [GHSA-p9q2-3w37-w9wr](https://github.com/advisories/GHSA-p9q2-3w37-w9wr) and
+  [GHSA-69rp-mmxg-f33g](https://github.com/advisories/GHSA-69rp-mmxg-f33g): a pattern or a list of names can use up time or
+  memory. The production image holds it, and the app never loads it.
+
+### Accepted, with an end date
+
+[`accepted-findings.json`](./accepted-findings.json) has who approved each, when to look again and when it ends. This is why.
+
+**`glob`, through `@sentry/node`:**
+
+| Field                | Value                                                                                                                                                                              |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Findings             | [GHSA-ph72-6qx5-m2gq](https://github.com/advisories/GHSA-ph72-6qx5-m2gq), medium, and [GHSA-w4g8-mp59-hhc3](https://github.com/advisories/GHSA-w4g8-mp59-hhc3), low                |
+| Why                  | They are fixed in `glob` 15.0.14, and no Sentry release takes it: 11.30.0, the newest, asks for `^14.0.6`. An override would cross a major, against rule 1 above                   |
+| Compensating control | The app never loads it. On 2027-01-02, in the production image, `dist/server.js`, `dist/worker.js` and `@sentry/node` loaded no file of `glob`, `minimatch` or the bundler plugins |
+| Upstream             | getsentry/sentry-javascript has a pull request open for the fixed `glob`, number 28050 (#593)                                                                                      |
+
+Importing one of Sentry's bundler plugins, such as `@sentry/node/rollup`, would end the compensating control.
+
+**`uuid`, through `sequelize`:**
+
+| Field                | Value                                                                                                                                                                        |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Findings             | [GHSA-w5hq-g745-h8pq](https://github.com/advisories/GHSA-w5hq-g745-h8pq), medium                                                                                             |
+| Why                  | It is fixed in `uuid` 11.1.1, and `sequelize` 6.37.8, the newest stable one, asks for `^8.3.2`. An override would cross three majors, and npm's "fix" downgrades `sequelize` |
+| Compensating control | The hole is in `v3`, `v5` and `v6`, when they are given a buffer. `sequelize` calls `v1` and `v4` only, and the app does not use the package                                 |
+
+It was accepted on 2026-09-29 without an end date (`npm-audit-findings` D-04), and again with one in #586.
 
 ### What remains
 
-| Root                                                                      | Severity | Why it stays                                                                                                           |
-| ------------------------------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `uuid` via `sequelize`                                                    | moderate | accepted, `npm-audit-findings` D-04; fixed only by a `sequelize` major (a downgrade)                                   |
-| `glob`, `minimatch`, `@isaacs/nonrecursive-glob-match` via `@sentry/node` | moderate | #580. The app never loads Sentry's bundler plugins; `@sentry/node` 11.30.0, the newest, still takes an affected `glob` |
-| `glob`, `minimatch` via `jest`                                            | moderate | dev only, 16 packages of Jest's; 30.5.2 is the newest, and npm's "fix" is a downgrade                                  |
-| `glob`, `minimatch` via `sequelize-cli`                                   | moderate | dev only; 6.6.5 is the newest, and pins `js-beautify` 1.15.4                                                           |
+| Root                                    | Severity | Why it stays                                                                          |
+| --------------------------------------- | -------- | ------------------------------------------------------------------------------------- |
+| `uuid` via `sequelize`                  | moderate | accepted until 2027-04-02, above                                                      |
+| `glob` via `@sentry/node`               | moderate | accepted until 2027-04-02, above                                                      |
+| `glob`, `minimatch` via `jest`          | moderate | dev only, 16 packages of Jest's; 30.5.2 is the newest, and npm's "fix" is a downgrade |
+| `glob`, `minimatch` via `sequelize-cli` | moderate | dev only; 6.6.5 is the newest, and pins `js-beautify` 1.15.4                          |
 
 For `jest` and `sequelize-cli`, the fixes are in majors they do not accept yet, so an override would break rule 1 above.
 

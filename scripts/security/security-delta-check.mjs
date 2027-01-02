@@ -4,6 +4,12 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
+import {
+  acceptanceOf,
+  advisoriesBehind,
+  normalizeSeverity,
+  readAcceptedFindings,
+} from "./accepted-findings.mjs";
 import { evaluateCorsMethodsRule } from "./cors-methods-rule.mjs";
 import { readEnvDefaults } from "./env-defaults-rule.mjs";
 import { scanWithRetries } from "./npm-audit-scan.mjs";
@@ -20,6 +26,11 @@ const DEFAULT_AUDIT_RAW = path.join(
   "tmp/security/npm-audit-production.json",
 );
 
+const DEFAULT_ACCEPTED = path.join(
+  ROOT,
+  "docs/reference/security/accepted-findings.json",
+);
+
 // evaluate-gate.mjs writes it beside the report.
 const GATE_RESULT = "security-gate-result.json";
 
@@ -29,7 +40,11 @@ const AUDIT_RETRY_WAIT_MS = 2_000;
 
 const parseArgs = () => {
   const args = process.argv.slice(2);
-  const out = { output: DEFAULT_OUTPUT, auditRaw: DEFAULT_AUDIT_RAW };
+  const out = {
+    output: DEFAULT_OUTPUT,
+    auditRaw: DEFAULT_AUDIT_RAW,
+    accepted: DEFAULT_ACCEPTED,
+  };
 
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
@@ -39,16 +54,25 @@ const parseArgs = () => {
     } else if (arg === "--audit-raw") {
       out.auditRaw = path.resolve(ROOT, args[i + 1]);
       i += 1;
+    } else if (arg === "--accepted") {
+      out.accepted = path.resolve(ROOT, args[i + 1]);
+      i += 1;
     }
   }
 
   return out;
 };
 
-// One it does not know stays as it is, and the gate blocks it (#506).
-const normalizeSeverity = (value) => {
-  const v = String(value ?? "unknown").toLowerCase();
-  return v === "moderate" ? "medium" : v;
+// No file accepts nothing.
+const readAcceptedList = async (acceptedPath) => {
+  let text;
+  try {
+    text = await fs.readFile(acceptedPath, "utf8");
+  } catch (error) {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  }
+  return readAcceptedFindings(text);
 };
 
 const addDays = (date, days) => {
@@ -84,7 +108,7 @@ const parseJsonSafely = (raw) => {
   }
 };
 
-const runNpmAudit = async (auditRawPath, nowIso) => {
+const runNpmAudit = async (auditRawPath, nowIso, accepted) => {
   let result;
   const { answer, failure } = await scanWithRetries({
     ask: () => {
@@ -131,6 +155,8 @@ const runNpmAudit = async (auditRawPath, nowIso) => {
           .filter(Boolean)
           .join(", ")
       : "";
+    const advisories = advisoriesBehind(pkg, answer.vulnerabilities);
+    const acceptance = acceptanceOf(severity, advisories, accepted);
 
     findings.push({
       id: `AUTO-NPM-${pkg}`,
@@ -143,7 +169,10 @@ const runNpmAudit = async (auditRawPath, nowIso) => {
       impact: severity === "critical" ? "critical" : severity,
       businessRisk:
         "Known vulnerable dependency may expose runtime or tooling attack surface.",
-      status: "open",
+      // Accepted by the list alone. The gate judges the severity and the dates.
+      status: acceptance ? "accepted" : "open",
+      ...(acceptance && { exception: acceptance }),
+      advisories,
       owner: "backend-security",
       source: "npm_audit_production",
       owaspAsvsRef: "V14.2",
@@ -430,7 +459,7 @@ const countBySeverity = (findings) =>
   );
 
 const main = async () => {
-  const { output, auditRaw } = parseArgs();
+  const { output, auditRaw, accepted } = parseArgs();
   const nowIso = new Date().toISOString();
 
   await fs.mkdir(path.dirname(output), { recursive: true });
@@ -438,11 +467,13 @@ const main = async () => {
   await fs.rm(output, { force: true });
   await fs.rm(path.join(path.dirname(output), GATE_RESULT), { force: true });
 
-  const npmAudit = await runNpmAudit(auditRaw, nowIso);
+  const acceptedList = await readAcceptedList(accepted);
+  const npmAudit = await runNpmAudit(auditRaw, nowIso, acceptedList);
   const staticChecks = await runStaticChecks(nowIso);
 
   const findings = [...npmAudit.findings, ...staticChecks.findings];
   const severityCounts = countBySeverity(findings);
+  const acceptedCount = findings.filter((f) => f.status === "accepted").length;
 
   const report = {
     schemaVersion: "1.0.0",
@@ -464,6 +495,8 @@ const main = async () => {
     summary: {
       totalFindings: findings.length,
       severityCounts,
+      accepted: acceptedCount,
+      // Accepted ones included: whether an acceptance holds is the gate's to say.
       unresolvedHighCritical:
         (severityCounts.critical ?? 0) + (severityCounts.high ?? 0),
     },
@@ -477,7 +510,7 @@ const main = async () => {
   console.log("[security:delta] Security delta check complete");
   console.log(`[security:delta] Output: ${path.relative(ROOT, output)}`);
   console.log(
-    `[security:delta] Findings total=${report.summary.totalFindings} critical=${severityCounts.critical} high=${severityCounts.high} medium=${severityCounts.medium} low=${severityCounts.low}`,
+    `[security:delta] Findings total=${report.summary.totalFindings} critical=${severityCounts.critical} high=${severityCounts.high} medium=${severityCounts.medium} low=${severityCounts.low} accepted=${acceptedCount}`,
   );
 };
 

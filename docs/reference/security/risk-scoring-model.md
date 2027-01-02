@@ -73,7 +73,7 @@ CI soft gate fails on unresolved Critical/High findings.
 Resolved means either:
 
 - Verified/Closed, or
-- Accepted with valid exception approval and non-expired date per policy.
+- Accepted with valid exception approval and non-expired date per policy. A Critical can't be.
 
 Any other status counts as open, one the policy does not name included. So does `Fixed`, which the findings log
 uses before a fix is verified. A severity the policy does not name blocks. A dependency scan that did not run

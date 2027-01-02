@@ -115,3 +115,4 @@ Each audit run folder must include:
 - How to test a control: `docs/how-to/security/test-the-security-controls.md`
 - Deep framework lifecycle: `docs/reference/security/security-audit-framework.md`
 - Gate behavior: `docs/reference/security/ci-gate-policy.json`
+- A finding with no fix yet: `docs/reference/security/security-exceptions-policy.md`

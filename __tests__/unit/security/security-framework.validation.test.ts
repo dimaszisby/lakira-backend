@@ -595,6 +595,7 @@ describe("security framework validation suite", () => {
           severity: "high",
           status: "accepted",
           exception: {
+            approvedAtUtc: new Date().toISOString(),
             expiresAtUtc: futureDate.toISOString(),
           },
           targetFixVersion: "next-patch",

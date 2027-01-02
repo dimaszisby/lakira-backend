@@ -56,6 +56,8 @@ A change that is merged after step 1 can still be in the release. It is then lis
    gh pr create --base main --head staging --title "chore(release): promote staging to main" --body "Security check on <commit>: passed. 0 critical, 0 high, <n> medium, <n> low."
    ```
 
+   With a High that was accepted, write `1 high, accepted until <date>`: step 2 counts it as well.
+
 4. **Merge it with a merge commit** once its checks pass. The ruleset allows nothing else. With the production deploy on,
    promote nothing more to `staging` until production is approved and the gate has passed.
 

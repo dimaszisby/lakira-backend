@@ -54,10 +54,11 @@ Expected artifacts:
 ## Gate Decision Rules
 
 - Pass condition: `blocking=0` in `tmp/security/security-gate-result.json`.
-- Block condition: any unresolved High/Critical finding, or no such file. A run that could not scan removes the
+- Block condition: any unresolved High/Critical finding, or no such file. A High on the list of
+  [accepted findings](../../reference/security/security-exceptions-policy.md) passes until its end date. A run that could not scan removes the
   earlier one, and prints why.
-- Medium/Low findings: non-blocking, but each has an open issue, or is accepted in
-  [`dependency-policy.md`](../../reference/security/dependency-policy.md).
+- Medium/Low findings: non-blocking, but each has an open issue, or is on that list. One whose acceptance has ended is
+  printed as a warning.
 
 If the scan could not run, nothing is known about the packages. Fix what the message names, or wait for npm's
 registry, and run it again. An exception does not apply.
@@ -65,7 +66,8 @@ registry, and run it again. An exception does not apply.
 If blocked by a finding:
 
 1. Remediate and re-run commands.
-2. If temporary acceptance is required, follow `docs/reference/security/security-exceptions-policy.md`.
+2. If there is no fix yet, accept a High for at most 90 days, as
+   [`security-exceptions-policy.md`](../../reference/security/security-exceptions-policy.md) says.
 
 Either one is a change of its own, and goes through `dev` and `staging` first. The check then runs on the new commit.
 
@@ -77,6 +79,8 @@ In the text of the pull request, as one line with the commit it was run on:
 Security check on 5622ff4b: passed. 0 critical, 0 high, 7 medium, 0 low.
 ```
 
+An accepted High is counted too, so say until when: `1 high, accepted until 2027-04-02`.
+
 Not in `docs/internal/audits/security/`. That folder is for [audits](./run-a-security-audit.md) only. A result written there
 makes a newer commit, and that one has not been checked.
 
@@ -84,7 +88,7 @@ makes a newer commit, and that one has not been checked.
 
 - Its text has the result and the commit, as above.
 - CI `security_delta` job must pass. It keeps the full report for 90 days, as the artifact `backend-security-delta`.
-- Any open exception includes approver, rationale, and expiry.
+- Any open exception is on the list of accepted findings, with its approver, rationale and expiry.
 
 ## What GitHub Enforces
 
