@@ -213,7 +213,7 @@ An exception under [`security-exceptions-policy.md`](./security-exceptions-polic
 | Why                  | They are fixed in `glob` 15.0.14, and no Sentry release takes it: 11.30.0, the newest, asks for `^14.0.6`. An override would cross a major, against rule 1 above                   |
 | Compensating control | The app never loads it. On 2027-01-02, in the production image, `dist/server.js`, `dist/worker.js` and `@sentry/node` loaded no file of `glob`, `minimatch` or the bundler plugins |
 | Approved             | 2027-01-02, by the owner (#580)                                                                                                                                                    |
-| Look again           | 2027-02-01. getsentry/sentry-javascript has a pull request open for the fixed `glob`, number 28050                                                                                 |
+| Look again           | 2027-02-01 (#593). getsentry/sentry-javascript has a pull request open for the fixed `glob`, number 28050                                                                          |
 | Expires              | 2027-04-02                                                                                                                                                                         |
 
 Importing one of Sentry's bundler plugins, such as `@sentry/node/rollup`, would end the compensating control.
