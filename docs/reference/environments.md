@@ -332,8 +332,8 @@ the VPS rather than Render.
 [release to `main`](../how-to/ci-cd/release-to-main.md) runs the tests, and GitHub shows both production jobs as skipped. Before you set it:
 
 - [ ] The server exists, and the deploy step reaches it.
-- [ ] The `production` environment exists, with a required reviewer and limited to `main` (#508). A run creates it without
-      either.
+- [x] The `production` environment exists, with a required reviewer and limited to `main` (#508). A fork has to
+      [create it](branch-protection.md#setting-them-again) first: a run would create it without either.
 - [ ] Every secret below is set, and the smoke account exists.
 - [ ] The frontend's `main` sends the refresh cookie when a user switches organization
       ([ADR-0120](../explanation/decisions/adr-0120-an-organization-switch-rotates-the-callers-session.md)). Without it, every

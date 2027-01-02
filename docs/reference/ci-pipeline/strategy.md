@@ -171,13 +171,16 @@ what the two share:
 To align Lakira with modern production expectations (and to strengthen portfolio value), CI/CD should include basic **security and compliance checks**:
 
 1. **Dependency & Vulnerability Scanning**
-   - Enable GitHub **Dependabot** for npm dependencies.
+   - GitHub's **Dependabot alerts** are on for the npm and Python packages
+     ([settings](../branch-protection.md#security-settings)). Packages are updated by hand
+     ([policy](../security/dependency-policy.md)).
    - Enable GitHub **Dependency Review** so PRs surface vulnerable packages before merge.
    - The `security_delta` job runs the security framework tests, `npm run security:delta:check` and
      the gate evaluation; Critical/High findings fail the pipeline.
 
 2. **Secret Scanning**
-   - Enable GitHub **secret scanning** and **push protection** for the repository.
+   - GitHub's **secret scanning** and **push protection** are on
+     ([settings](../branch-protection.md#security-settings)).
    - Never commit `.env` files with real secrets.
 
 3. **Static Application Security Testing (SAST)**

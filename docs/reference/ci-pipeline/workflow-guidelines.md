@@ -239,15 +239,17 @@ Never:
 - Commit real `.env` files,
 - Put tokens/passwords directly into YAML, except the test jobs' own, which protect nothing.
 
-### 6.2 Additional Security Gates (Optional but Recommended)
+### 6.2 GitHub's Own Protections
 
-Enable GitHub’s built-in security features:
+These are on, as settings of the repository ([`branch-protection.md`](../branch-protection.md#security-settings)). You meet
+three of them when you write a workflow:
 
-- Secret scanning,
-- Dependabot alerts,
-- Dependency review.
+- **The default token may only read.** Give a workflow that writes its own `permissions`.
+- **An action that is not pinned by its full commit is refused,** and the run fails.
+- **A push that holds the key of a common service is refused.** Take the key out of the commit, and replace it if it was real.
 
-These complement your own tests and keep the portfolio aligned with real-world expectations.
+Dependabot alerts and secret scanning are on too. Dependency review, which checks a pull request's new packages, is optional and
+not set up.
 
 ---
 

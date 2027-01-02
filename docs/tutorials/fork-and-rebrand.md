@@ -111,9 +111,13 @@ The script covers file contents. These are yours:
   steps. If your copy brought the template's tags along (`git ls-remote --tags origin` lists them), delete each one, or your
   release of the same number fails: `git push origin --delete v0.1.0`.
 
-- **The issue tracker is files, not settings.** Turn on private vulnerability reporting in your
-  repository's settings, and run `npm run labels:sync -- --apply` once, since a fork copies
+- **The issue tracker is files, not settings.** Run `npm run labels:sync -- --apply` once, since a fork copies
   `.github/` but not the labels ([`issue-tracker.md`](../reference/issue-tracker.md)).
+
+- **GitHub's protections are settings, so your repository starts without them.** That means no alerts about unsafe packages, no
+  check for leaked keys, no approval before a production deploy, and no rules on your branches. Once the template's tags are
+  gone, run [these commands](../reference/branch-protection.md#setting-them-again). They turn on private vulnerability
+  reporting too. The branch rules are on the same page, to set by hand.
 
 ### Rotating a password in place
 
