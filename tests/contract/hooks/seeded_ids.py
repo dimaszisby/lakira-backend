@@ -720,9 +720,7 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
         case.path_parameters = _update(case.path_parameters, {"id": PRIMARY_SETTINGS_ID})
         if method in ("PATCH", "PUT"):
             body = case.body if isinstance(case.body, dict) else {}
-            # The spec refuses an empty object (`minProperties: 1`), but Schemathesis
-            # 4.4.4's coverage phase sends `{}` anyway and calls it schema-compliant: a
-            # generator gap, not a spec gap (#371).
+            # A request may come without a body (#600).
             display = body.get("displayOptions")
             if not isinstance(display, dict) or not display:
                 body["displayOptions"] = {"showOnDashboard": True}
@@ -770,7 +768,9 @@ def inject_seeded_ids(context, case, kwargs) -> None:  # kwargs unused but requi
         _set_case_body(case, body)
 
     if method in ("PUT", "PATCH") and _is_path(case, "/metric-settings/{id}"):
-        body = case.body if isinstance(case.body, dict) else {}
+        # The spec does not say that the body is required, so some requests come without one,
+        # and the route refuses those (#600).
+        body = case.body if isinstance(case.body, dict) else {"alertEnabled": False}
         # Only the settings' own metric is taken, which the spec can state only in prose
         # (ADR-0107, ADR-0138). `requests-match-the-spec.test.ts` covers another one.
         if "metricId" in body:
@@ -859,20 +859,25 @@ def _fit_query(query: Dict[str, Any], method: str, route: str) -> None:
 
 @schemathesis.hook("before_call")
 def change_in_place(context, case, kwargs) -> None:
-    """The query and the cookies, which cannot be assigned like the rest.
+    """The query and the cookies, which cannot be changed like the rest.
 
-    After an assignment the tool checks the request against the spec again. It has already
-    written the query as text by then (`"true"`, `filter[metricId]`), which the spec does not
-    allow, so it would take the request for an invalid one and let any refusal pass (#543).
+    Before it sends a request, the tool checks what a hook changed against the spec again. It has
+    already written the query as text by then (`filter[metricId]`), which the spec does not allow,
+    so it would take the request for an invalid one and let any refusal pass (#543).
 
-    So this comes after `inject_seeded_ids`: reading `meta` has the tool check the request, and
-    nothing may be assigned after it. `require_a_judged_answer` fails the run if this stops
-    working.
+    So this comes after `inject_seeded_ids`: reading `meta` has the tool check the changes made
+    there, and the last line has it take the query and the cookies as they are. That line calls
+    an internal function, since the tool has no public one for this (#597).
+    `require_a_judged_answer` fails the run if this stops working.
     """
     _ = case.meta
     if _is_positive_case(case) and isinstance(case.query, dict):
         _fit_query(case.query, case.method.upper(), _normalize_path(case.operation.path))
+    _keep_the_cookie(case)
+    case._sync_validated_hashes()
 
+
+def _keep_the_cookie(case) -> None:
     # The tool keeps the cookie of each answer and sends it first on that route's next request:
     # every refresh after the first would renew the first person's session, and one without a
     # cookie would have one. A `Cookie` header wins over what it kept (#248).
@@ -881,16 +886,6 @@ def change_in_place(context, case, kwargs) -> None:
     cookie = "; ".join(f"{name}={value}" for name, value in (case.cookies or {}).items())
     if HEADER_VALUE_RE.match(cookie):
         case.headers["Cookie"] = cookie
-
-
-# The tool itself makes some bodies here that break the spec. A refusal of those is right, so
-# only their body goes unjudged.
-BODIES_THE_TOOL_GETS_WRONG = (
-    # example-domain:start
-    # It does not follow the `if` rules on the dates (ADR-0107).
-    "PUT /metric-settings/{id}",
-    # example-domain:end
-)
 
 
 @schemathesis.hook("after_call")
@@ -905,8 +900,6 @@ def require_a_judged_answer(context, case, response) -> None:
         for location, part in case.meta.components.items()
         if not part.mode.is_positive
     ]
-    if case.operation.label in BODIES_THE_TOOL_GETS_WRONG and parts == ["body"]:
-        return
     if parts or not case.meta.generation.mode.is_positive:
         raise RuntimeError(
             f"The {' and '.join(parts) or 'request'} of {case.operation.label} is not one the "
